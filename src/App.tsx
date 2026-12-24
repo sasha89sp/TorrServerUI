@@ -198,6 +198,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
+  const [appVersion, setAppVersion] = useState<string>('1.5.1');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -281,6 +282,7 @@ export default function App() {
         dbStatesRef.current = dbStates;
         const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
+        if (info.version) setAppVersion(info.version);
         setDesign(d);
         setLayout(l);
         setSettings(s);
@@ -2330,7 +2332,10 @@ export default function App() {
     if (!isTauri) return services;
     const matrixUrl = telemetry.server_url || `http://${lanInfo.lanIp}:8090`;
     const matrixHost = matrixUrl.replace(/^https?:\/\//, '');
+    const isLoopbackLan = !lanInfo.lanIp || lanInfo.lanIp === '127.0.0.1' || lanInfo.lanIp === 'localhost';
     const lanHost = `${lanInfo.lanIp}:${lanInfo.port}`;
+    const mtxHostResolved = matrixHost.includes('127.0.0.1') ? `${lanInfo.lanIp}:8090` : matrixHost;
+    const mtxIsLoopback = mtxHostResolved.includes('127.0.0.1') || mtxHostResolved.includes('localhost');
     return [
       {
         id: 'browser',
@@ -2349,20 +2354,20 @@ export default function App() {
       {
         id: 'lampa',
         label: 'Lampa LAN',
-        value: lanHost,
-        status: lanBridgeRunning ? 'ok' : 'muted',
+        value: isLoopbackLan ? `localhost:${lanInfo.port}` : lanHost,
+        status: lanBridgeRunning ? (isLoopbackLan ? 'warn' : 'ok') : 'muted',
         copy_value: `http://${lanHost}`,
       },
       {
         id: 'matrix',
         label: 'MatriX LAN',
-        value: matrixHost.includes('127.0.0.1') ? `${lanInfo.lanIp}:8090` : matrixHost,
-        status: telemetry.online ? 'ok' : 'muted',
+        value: mtxIsLoopback ? 'localhost:8090' : mtxHostResolved,
+        status: telemetry.online ? (mtxIsLoopback ? 'warn' : 'ok') : 'muted',
         copy_value: matrixUrl.includes('127.0.0.1') ? `http://${lanInfo.lanIp}:8090` : matrixUrl,
       },
       {
         id: 'matrix_web',
-        label: 'MatriX.xxx',
+        label: 'MatriX Web',
         value: 'Открыть',
         status: telemetry.online ? 'ok' : 'muted',
         action: 'open_matrix',
@@ -2382,8 +2387,8 @@ export default function App() {
       {
         id: 'webdav',
         label: 'WebDAV',
-        value: `rev. ${telemetry.webdav_rev}`,
-        status: telemetry.webdav_rev > 0 ? 'ok' : 'muted',
+        value: `лок. rev. ${telemetry.webdav_rev}`,
+        status: 'muted',
         action: 'sync_webdav',
       },
     ];
@@ -3824,6 +3829,7 @@ export default function App() {
                   )}
                   <BottomStatusBar
                     isTauri={isTauri}
+                    appVersion={appVersion}
                     telemetry={telemetry}
                     speedHistory={speedHistory}
                     design={design}

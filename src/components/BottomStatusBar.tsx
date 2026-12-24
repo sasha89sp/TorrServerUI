@@ -38,6 +38,7 @@ const ALL_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
 
 interface BottomStatusBarProps {
   isTauri: boolean;
+  appVersion?: string;
   telemetry: LiveTelemetry;
   speedHistory: number[];
   design: DesignConfig;
@@ -59,6 +60,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
+  appVersion = '1.5.1',
   telemetry,
   speedHistory,
   design,
@@ -225,8 +227,13 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         return (
           <UiStatusWidget
             key={id}
-            value={`CPU ${telemetry.cpu_pct}% · RAM ${telemetry.ram_mb} MB · ${telemetry.ping_ms} мс`}
+            value={
+              telemetry.ping_ms > 0
+                ? `CPU ${telemetry.cpu_pct}% · RAM ${telemetry.ram_mb} MB · пинг ${telemetry.ping_ms} мс`
+                : `CPU ${telemetry.cpu_pct}% · RAM ${telemetry.ram_mb} MB`
+            }
             className="sb-hide-xs"
+            title="Нагрузка процесса и задержка до MatriX"
           />
         );
       case 'profile':
@@ -249,7 +256,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </div>
         );
       case 'version':
-        return <UiStatusWidget key={id} value="v1.5.1" className="sb-hide-xs" />;
+        return <UiStatusWidget key={id} value={`v${appVersion}`} className="sb-hide-xs" />;
       default:
         return null;
     }

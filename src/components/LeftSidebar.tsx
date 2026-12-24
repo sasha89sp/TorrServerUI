@@ -56,11 +56,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onTogglePower,
   onToast,
 }) => {
-  const [powerExpanded, setPowerExpanded] = useState(true);
+  const [powerExpanded, setPowerExpanded] = useState(false);
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
   const powerModes = powerModesProp ?? powerModesLocal;
   const [winProxyOn, setWinProxyOn] = useState(false);
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -212,48 +213,61 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <ArgusIcon name="gear" size={12} />
             </button>
           </div>
-          {services.map((svc) => (
-            <div key={svc.id} className="z2-row z-row-item" style={{ paddingRight: 4 }}>
-              <button
-                type="button"
-                onClick={() => onServiceAction(svc)}
-                title={svc.copy_value ? `Копировать ${svc.copy_value}` : svc.label}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textAlign: 'left' }}
-              >
-                <span
-                  className={`status-dot ${
-                    svc.status === 'ok' ? 'emerald' : svc.status === 'accent' ? 'accent' : svc.status === 'warn' ? 'amber' : 'muted'
-                  }`}
-                />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {svc.label}
-                </span>
-                <span className="z2-val tnum">{svc.value}</span>
-              </button>
-              {svc.copy_value && (
+          {services.map((svc) => {
+            const isCopied = copiedId === svc.id;
+            const showRefresh = svc.id === 'matrix' || svc.id === 'rqbit';
+            const triggerCopy = () => {
+              onServiceAction(svc);
+              if (svc.copy_value) {
+                setCopiedId(svc.id);
+                window.setTimeout(() => setCopiedId((cur) => (cur === svc.id ? null : cur)), 1400);
+              }
+            };
+            return (
+              <div key={svc.id} className="z2-row z-row-item" style={{ paddingRight: 4, gap: 4 }}>
                 <button
                   type="button"
-                  className="btn-icon"
-                  style={{ width: 18, height: 18 }}
-                  onClick={() => onServiceAction(svc)}
-                  title={`Копировать ${svc.copy_value}`}
+                  onClick={triggerCopy}
+                  title={svc.copy_value ? `Копировать ${svc.copy_value}` : svc.label}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, background: 'none', border: 'none', color: 'inherit', padding: 0, cursor: 'pointer', textAlign: 'left' }}
                 >
-                  <ArgusIcon name="copy" size={10} />
+                  <span
+                    className={`status-dot ${
+                      svc.status === 'ok' ? 'emerald' : svc.status === 'accent' ? 'accent' : svc.status === 'warn' ? 'amber' : 'muted'
+                    }`}
+                  />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {svc.label}
+                  </span>
+                  <span className="z2-val tnum">{svc.value}</span>
                 </button>
-              )}
-              {(svc.id.toLowerCase().includes('matrix') || svc.id.toLowerCase().includes('rqbit')) && (
-                <button
-                  type="button"
-                  className="btn-icon"
-                  style={{ width: 18, height: 18 }}
-                  onClick={() => (onRefreshService ? onRefreshService(svc) : onServiceAction(svc))}
-                  title="Обновить статус"
-                >
-                  <ArgusIcon name="refresh" size={10} />
-                </button>
-              )}
-            </div>
-          ))}
+                <div style={{ width: 38, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                  {svc.copy_value && (
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      style={{ width: 18, height: 18, color: isCopied ? 'var(--emerald)' : undefined }}
+                      onClick={triggerCopy}
+                      title={isCopied ? 'Скопировано' : `Копировать ${svc.copy_value}`}
+                    >
+                      <ArgusIcon name={isCopied ? 'check' : 'copy'} size={10} />
+                    </button>
+                  )}
+                  {showRefresh && (
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      style={{ width: 18, height: 18 }}
+                      onClick={() => (onRefreshService ? onRefreshService(svc) : onServiceAction(svc))}
+                      title="Обновить статус"
+                    >
+                      <ArgusIcon name="refresh" size={10} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
           <button
             type="button"
             className="z2-row z-row-item"
@@ -314,15 +328,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 >
                   Win Прокси: {winProxyOn ? 'Вкл' : 'Выкл'}
                 </button>
-                <button
-                  type="button"
-                  className="argus-btn xs"
-                  style={{ fontSize: 9.8, minWidth: 42, justifyContent: 'center' }}
-                  onClick={() => setWinProxyTarget((t) => (t === 'AWG' ? 'Tor' : 'AWG'))}
-                  title="Переключить цель системного прокси"
+                <select
+                  className="argus-inp"
+                  value={winProxyTarget}
+                  onChange={(e) => setWinProxyTarget(e.target.value as 'AWG' | 'Tor')}
+                  style={{ height: 22, fontSize: 9.8, padding: '0 4px', minWidth: 78 }}
+                  title="Цель и порт системного прокси Windows"
+                  aria-label="Цель системного прокси Windows"
                 >
-                  {winProxyTarget}
-                </button>
+                  <option value="AWG">AWG :{winProxyPorts?.awg ?? 10810}</option>
+                  <option value="Tor">Tor :{winProxyPorts?.tor ?? 10809}</option>
+                </select>
               </div>
             </div>
           )}
