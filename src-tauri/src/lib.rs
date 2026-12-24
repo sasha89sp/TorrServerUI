@@ -246,11 +246,8 @@ pub fn run() {
                     } else {
                         worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
                     }
-                    for id in ["aria2c", "tor", "asrx_p2p"] {
+                    for id in ["aria2c", "tor", "asrx_p2p", "wireproxy", "lyrebird"] {
                         worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
-                    }
-                    for id in ["wireproxy", "lyrebird"] {
-                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, false);
                     }
                 })
                 .await;
