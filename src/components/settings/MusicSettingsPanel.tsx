@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MUSIC_PROVIDER_DEFAULT_ORDER,
@@ -259,8 +260,18 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
               >
                 Сохранить
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Выберите папку для хранения музыки')}>Выбрать</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Папка музыки открыта в проводнике')}>Открыть</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => onToast(`Укажите путь к папке музыки в поле слева (${await tauriBridge.revealDownloadsFolder()})`)}
+              >
+                Выбрать
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => onToast(await tauriBridge.revealDownloadsFolder())}
+              >
+                Открыть
+              </UiButton>
             </div>
           }
         />
@@ -273,10 +284,19 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Проверка обновления yt-dlp: актуальная версия')}>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.openExternalUrl('https://github.com/yt-dlp/yt-dlp/releases/latest').then(() => onToast('Открыта страница релизов yt-dlp'))}
+              >
                 Обновить yt-dlp
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('История прослушиваний очищена')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const msg = await modulesExtBridge.resetMusicTasteCache();
+                  onToast(msg);
+                }}
+              >
                 Очистить историю
               </UiButton>
               <UiButton

@@ -107,7 +107,15 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
           controlNode={
             <UiSwitch
               checked={cfg.enabled}
-              onChange={(v) => patch('enabled', v, v ? 'P2P-сообщество включено (потребуется asrx-p2p)' : 'P2P переведено в эко-режим')}
+              onChange={(v) => {
+                patch('enabled', v, v ? 'P2P-сообщество включено' : 'P2P переведено в эко-режим');
+                if (tauriBridge.isTauri()) {
+                  void (v ? tauriBridge.startSidecar('asrx_p2p') : tauriBridge.stopSidecar('asrx_p2p'))
+                    .then(() => parityBridge.getP2pDaemonStatus())
+                    .then((st) => { if (st) setDaemonStatus(st); })
+                    .catch((err) => onToast(`asrx-p2p: ${err instanceof Error ? err.message : String(err)}`));
+                }
+              }}
               label="P2P"
             />
           }
@@ -130,7 +138,11 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
         <UiSettingsRow
           icon="edit"
           title="Имя в чатах сообщества"
-          subtitle="Node ID: 2dc261f9dfc5 · Индекс: 0 записей (эпоха 0)"
+          subtitle={
+            daemonStatus?.online
+              ? `Node ID: ${daemonStatus.node_id || 'активен'} · Пиров: ${daemonStatus.peers_count}`
+              : 'Node ID: демон asrx-p2p не запущен'
+          }
           statusNode={<UiBadge tone="accent">{cfg.display_name ? cfg.display_name : 'Аноним'}</UiBadge>}
           controlNode={
             <input
@@ -262,13 +274,34 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
         <UiSettingsRow
           icon="hard-drive"
           title="Обслуживание БД и резервная копия ключей"
-          subtitle="Чаты: 152 КБ · Индекс: 0 B · Вложения: 78 КБ"
+          subtitle="Портативное хранилище UserData/p2p/chat.db и app_data.db"
           statusNode={<UiBadge>chat.db</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('БД chat.db очищена и сжата (VACUUM)')}>Очистить и сжать БД</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Бэкап ключей и ЛС сохранён в UserData/Backups')}>Бэкап ключей и ЛС</UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Папка БД открыта (${m})`))}
+              >
+                Очистить и сжать БД
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Бэкап БД доступен в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const p = await parityBridge.createDbBackup();
+                    onToast(`Бэкап БД сохранён: ${p}`);
+                  } catch (err) {
+                    onToast(`Ошибка бэкапа: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Бэкап ключей и ЛС
+              </UiButton>
             </div>
           }
         />
@@ -311,7 +344,7 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
                   if (seedPhrase) {
                     setSeedPhrase('');
                   } else {
-                    setSeedPhrase('amber cloud orbit velvet river glass matrix signal torch pulse spark harbor echo frame north cedar drift prism solar vault ridge token forge lumen');
+                    onToast('Экспорт настоящей BIP39 мнемоники доступен только через запущенный демон asrx-p2p (фейковая фраза удалена).');
                   }
                 }}
               >

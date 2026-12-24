@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { modulesExtBridge } from '../api/modulesExtBridge';
 import type { MediaRow } from '../types/argus';
 import type { WaveFilterState } from '../components/workspace/MusicWaveFilterBar';
 
@@ -33,6 +34,24 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [tvCast, setTvCast] = useState(false);
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void modulesExtBridge.loadMusicConfig().then((cfg) => {
+      if (!active || !cfg) return;
+      if (typeof cfg.volume === 'number' && cfg.volume >= 0 && cfg.volume <= 1) {
+        setVolume(cfg.volume);
+      }
+      if (cfg.repeat_mode === 'off' || cfg.repeat_mode === 'queue' || cfg.repeat_mode === 'one') {
+        setRepeatMode(cfg.repeat_mode);
+      }
+      if (typeof cfg.replay_gain_enabled === 'boolean') setReplayGain(cfg.replay_gain_enabled);
+      if (typeof cfg.crossfade_enabled === 'boolean') setCrossfade(cfg.crossfade_enabled);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!currentTrackId && musicRows.length > 0) {

@@ -355,5 +355,6 @@
 - **Настройки «VPN / Tor» (`search_smart.rs`, `process_mgr.rs`, `VpnTorSettingsPanel.tsx`):** исправлено чтение портов из `amnezia_settings.json` / `tor`, автогенерация `UserData/tor/torrc` с мостами и `lyrebird` при старте `tor`, кнопки `Из буфера`, `Вставить и проверить`, `Проверить Tor` и ссылки/папка `wireproxy`.
 - **Настройки «WebDAV» (`WebDavSyncPanel.tsx`, `webdav_sync.rs`):** `PROPFIND` с Basic Auth (`username`/`password`), реальные плейлисты из SQLite (`listPlaylistsState`), запуск LAN-моста по кнопке `Синхронизировать`, стартовая ревизия `rev. 0` и честные статусы по `secrets.enc`.
 - **Настройки «Хранилище» (`StorageBackupPanel.tsx`):** реальные `pruneCacheFrames`/`clearCache`, реальный список и откат снимков профиля (`list_profile_snapshots`/`load_profile_snapshot`), полный бэкап БД + ZIP (`createDbBackup` + `exportProfileArchiveZip`) и сохранение параметров расписания.
+- **Настройки «Музыка» и «Сообщество P2P» (`MusicSettingsPanel.tsx`, `useMusicDeck.ts`, `P2pSettingsPanel.tsx`):** живые действия папки загрузок, `yt-dlp` релизов, сброса вкусов и инициализации `useMusicDeck` из `music_settings.json`; в P2P — реальный `node_id`, автоуправление сайдкаром `asrx_p2p`, бэкап БД и честный статус BIP39 без захардкоженной мнемоники.
 
 

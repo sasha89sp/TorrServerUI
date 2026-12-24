@@ -14,7 +14,8 @@ next_action: >
   - Добиты пробелы «Загрузки и Lampa» (`7222cb3`): `/offline.m3u`, живой IP в памятке, `aria2SetSpeedLimit` и реальные кнопки `aria2c`.
   - Добиты пробелы «VPN / Tor» (`573080c`): исправлен `amnezia_settings.json` / `tor`, автогенерация `torrc`, буфер и `Проверить Tor`.
   - Добиты пробелы «WebDAV» (`db47835`): Basic Auth в `probeWebDav`, реальные плейлисты SQLite, `Синхронизировать` → LAN-мост, `rev. 0`.
-  - Добиты пробелы «Хранилище» (`StorageBackupPanel.tsx`): `pruneCacheFrames`, `clearCache`, реальные снимки `listProfileSnapshotsMeta`, откат `load_profile_snapshot`, `Создать бэкап сейчас` (БД + ZIP) и сохранение настроек бэкапа.
+  - Добиты пробелы «Хранилище» (`1cfd2c7`): `pruneCacheFrames`, `clearCache`, реальные снимки/откат, БД + ZIP бэкап.
+  - Добиты пробелы «Музыка» и «Сообщество P2P» (`MusicSettingsPanel.tsx`, `useMusicDeck.ts`, `P2pSettingsPanel.tsx`): папка загрузок, `yt-dlp` релизы, загрузка громкости/повтора/RG/Crossfade; реальный `node_id`, старт/стоп `asrx_p2p` по тумблеру, `createDbBackup` и удаление фейковой BIP39-фразы.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---
