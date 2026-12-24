@@ -26,11 +26,11 @@ fn open_path_in_os(path: &Path) -> Result<(), String> {
     #[cfg(not(target_os = "android"))]
     {
         let res = if cfg!(target_os = "windows") {
-            Command::new("explorer").arg(path).spawn()
+            std::process::Command::new("explorer").arg(path).spawn()
         } else if cfg!(target_os = "macos") {
-            Command::new("open").arg(path).spawn()
+            std::process::Command::new("open").arg(path).spawn()
         } else {
-            Command::new("xdg-open").arg(path).spawn()
+            std::process::Command::new("xdg-open").arg(path).spawn()
         };
         res.map_err(|e| format!("Не удалось открыть папку {}: {e}", path.display()))?;
         Ok(())

@@ -1,8 +1,11 @@
 project: AsrX
-version: "1.5.9"
+version: "1.5.10"
 current_stage: 8
 last_updated: "2026-12-24"
 next_action: >
+  Исправлена доступность `std::process::Command` в `commands_libreget.rs` на десктопе (ADR-127, версия `1.5.9 → 1.5.10`):
+  (1) В `open_path_in_os` вызовы `Command::new` заменены на явный `std::process::Command::new` внутри `#[cfg(not(target_os = "android"))]`, что полностью устраняет ошибку компиляции E0433 на Windows, macOS и Linux без предупреждения на Android.
+  (2) Полный кроссплатформенный VPN-движок `amnezia-box` (`sing-box + with_awg`, полная замена `wireproxy`): парсеры `.conf`/`vpn://`/`vless://`/`vmess://`/`trojan://`/`ss://`/`hy2://`/JSON, маршрутизация (`Прокси` / `Системный` / `TUN`), DoH DNS, split-tunneling и 4-платформенная сборка в CI (`build-tauri.yml`, `build_amnezia_box.sh`). Все `.rs` файлы `<= 499` строк. Следующий шаг: выполнить push в репозиторий для сборки релизов v1.5.10 в GitHub Actions.
   Исправлена ошибка компиляции E0308 (mismatched types) и очищены предупреждения компилятора в GitHub Actions CI (версия `1.5.8 → 1.5.9`):
   (1) `src-tauri/src/backend/boot.rs`: результат `match worker_backend.process_mgr.start(...)` присвоен в `let _ = ...;` (устранено возвращение `TauriActivityEvent` в блоке `if`), что устраняет сбой компиляции `asrx-tauri` на Windows, Android, macOS и Linux.
   (2) Очищены неиспользуемые импорты и переменные: удалены `Duration` в `commands_hum.rs` и `Command` в `commands_libreget.rs`, `tauri::Emitter` в `lib.rs` ограничен `#[cfg(desktop)]` для устранения предупреждения на Android, добавлен `let _ = title;` в `commands.rs`.

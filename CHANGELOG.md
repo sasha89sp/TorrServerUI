@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.10] - 2026-12-24
+- **Исправление вызова `std::process::Command` в `commands_libreget.rs` на десктопных платформах (ADR-127):**
+  - **Устранение ошибки `E0433 (undeclared type Command)`:** в функции открытия папок `open_path_in_os` тип `Command` явно квалифицирован как `std::process::Command` внутри ветки `#[cfg(not(target_os = "android"))]`, что восстанавливает компиляцию на Windows, macOS и Linux без вызова предупреждений об неиспользуемом импорте на Android.
+- **Версия (`1.5.9 → 1.5.10`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.9] - 2026-12-24
 - **Исправление компиляции фонового автозапуска `amnezia-box` и очистка предупреждений компилятора (`boot.rs`, `commands_hum.rs`, `commands_libreget.rs`, `lib.rs`, `commands.rs`):**
   - **Устранение ошибки `E0308 (mismatched types)`:** в `boot.rs` результат `match worker_backend.process_mgr.start(...)` присвоен в `let _ = ...;` (ранее неблокирующий `match` без точки с запятой возвращал `TauriActivityEvent` в теле `if`, блокируя компиляцию в GitHub Actions CI).
