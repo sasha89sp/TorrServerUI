@@ -3,6 +3,7 @@ import { metadataBridge } from '../api/metadataBridge';
 import type { DesignConfig, LayoutConfig, MediaRow, TabId, ZoneId } from '../types/argus';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig, type ResolvedMetadata } from '../types/metadata';
 import type { PlaylistRecord } from '../types/stage3';
+import type { DownloadSettingsConfig } from '../types/modules234';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -37,6 +38,14 @@ interface RightInspectorProps {
   onCastToTv?: (row: MediaRow) => void;
   onExportM3u?: (row: MediaRow) => void;
   forceHidden?: boolean;
+  downloadCfg?: DownloadSettingsConfig;
+  onUpdateDownloadCfg?: (next: DownloadSettingsConfig) => void;
+  lanInfo?: { lanIp: string; port: number };
+  lanBridgeRunning?: boolean;
+  onToggleLanBridge?: (enable: boolean) => void;
+  freeDiskGb?: number;
+  downloadRows?: MediaRow[];
+  onOpenStorageSettings?: () => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -69,6 +78,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onCastToTv,
   onExportM3u,
   forceHidden = false,
+  downloadCfg,
+  onUpdateDownloadCfg,
+  lanInfo,
+  lanBridgeRunning = false,
+  onToggleLanBridge,
+  freeDiskGb = 0,
+  downloadRows = [],
+  onOpenStorageSettings,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -132,7 +149,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const healthPct = row
     ? Math.max(5, Math.min(100, Math.round((row.seeds / Math.max(1, row.seeds + row.leechers)) * 100)))
     : 0;
-  const progressPct = row ? Math.max(0, Math.min(100, Math.round(row.progress * 100))) : 0;
+  const progressPct = row ? Math.max(0, Math.min(100, Math.round(row.progress))) : 0;
 
   const toggleFile = (file: string) => {
     setSelectedFiles((prev) => {
@@ -326,6 +343,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   selectedFiles={selectedFiles}
                   onToggleFile={toggleFile}
                   onRowAction={onRowAction}
+                  onPlayFile={onPlayFile}
+                  onCastToTv={onCastToTv}
+                  downloadCfg={downloadCfg}
+                  onUpdateDownloadCfg={onUpdateDownloadCfg}
+                  lanInfo={lanInfo}
+                  lanBridgeRunning={lanBridgeRunning}
+                  onToggleLanBridge={onToggleLanBridge}
+                  freeDiskGb={freeDiskGb}
+                  downloadRows={downloadRows}
+                  onOpenStorageSettings={onOpenStorageSettings}
                   onToast={onToast}
                 />
               ) : tab === 'overview' ? (
@@ -676,10 +703,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     : 'Смотреть'}
               </UiButton>
               <UiButton
-                title={isMusicRow ? 'Сохранить офлайн' : 'Скачать'}
-                onClick={() => onRowAction(isMusicRow ? 'act_save_offline' : 'act_download', row)}
+                title={isMusicRow ? 'Сохранить офлайн' : row.id.startsWith('rq-') ? 'Показать в папке' : 'Скачать'}
+                onClick={() =>
+                  onRowAction(
+                    isMusicRow ? 'act_save_offline' : row.id.startsWith('rq-') ? 'act_reveal' : 'act_download',
+                    row
+                  )
+                }
               >
-                <ArgusIcon name="download" size={13} />
+                <ArgusIcon name={row.id.startsWith('rq-') ? 'folder' : 'download'} size={13} />
               </UiButton>
               <UiButton
                 title={isMusicRow ? 'Нравится' : 'В избранное'}

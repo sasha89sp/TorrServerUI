@@ -131,7 +131,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   if (spec.dataType === 'progress_bar') {
-    const pct = Math.max(0, Math.min(100, Number(raw) || 0));
+    const pct = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>

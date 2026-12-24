@@ -247,14 +247,50 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
 
-        let progress_frac = if finished {
-            1.0
+        let progress_pct = if finished {
+            100.0
         } else if total > 0 {
-            (progress_bytes as f64 / total as f64).clamp(0.0, 1.0)
+            (((progress_bytes as f64 / total as f64) * 1000.0).round() / 10.0).clamp(0.0, 100.0)
         } else {
             0.0
         };
+        let audio_files = files
+            .iter()
+            .filter(|f| {
+                let fl = f.to_lowercase();
+                fl.ends_with(".flac")
+                    || fl.ends_with(".mp3")
+                    || fl.ends_with(".wav")
+                    || fl.ends_with(".m4a")
+                    || fl.ends_with(".ogg")
+                    || fl.ends_with(".opus")
+                    || fl.ends_with(".ape")
+                    || fl.ends_with(".wv")
+            })
+            .count();
+        let video_files = files
+            .iter()
+            .filter(|f| {
+                let fl = f.to_lowercase();
+                fl.ends_with(".mkv")
+                    || fl.ends_with(".mp4")
+                    || fl.ends_with(".avi")
+                    || fl.ends_with(".mov")
+                    || fl.ends_with(".ts")
+                    || fl.ends_with(".m2ts")
+                    || fl.ends_with(".webm")
+            })
+            .count();
+        let lower = name.to_lowercase();
+        let media_type = if audio_files > 0 && video_files == 0 {
+            if audio_files >= 2 { "Альбом" } else { "Трек" }
+        } else if lower.contains("s0") || lower.contains("сезон") || lower.contains("серии") {
+            "Сериал"
+        } else {
+            "Фильм"
+        };
         let status_label = match state_str {
+            "paused" if finished => "Офлайн",
             "paused" => "Пауза",
             "error" => "Ошибка",
             _ if finished && ul_mb > 0.01 => "Раздаётся",
@@ -267,8 +303,13 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             .take(2)
             .collect::<String>()
             .to_uppercase();
-        let lower = name.to_lowercase();
-        let quality = if lower.contains("2160p") || lower.contains("4k") {
+        let quality = if media_type == "Альбом" || media_type == "Трек" {
+            if files.iter().any(|f| f.to_lowercase().ends_with(".flac")) {
+                "FLAC"
+            } else {
+                "MP3"
+            }
+        } else if lower.contains("2160p") || lower.contains("4k") {
             "2160p"
         } else if lower.contains("1080p") {
             "1080p"
@@ -289,7 +330,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             "output_folder": output_folder,
             "title": if clean.is_empty() { name } else { clean.as_str() },
             "year": year_opt.unwrap_or(2025),
-            "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
+            "type": media_type,
             "raw_name": name,
             "studio": "rqbit",
             "tracker": "rqbit",
@@ -305,7 +346,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             "downloaded_gb": ((progress_bytes as f64 / 1_073_741_824.0) * 100.0).round() / 100.0,
             "speed_dl_mb": (dl_mb * 10.0).round() / 10.0,
             "speed_ul_mb": (ul_mb * 10.0).round() / 10.0,
-            "progress": progress_frac,
+            "progress": progress_pct,
             "ratio": ratio,
             "eta": if finished { "Готово" } else { "rqbit" },
             "status": status_label,

@@ -193,11 +193,10 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     let ul_bps = item.get("upload_speed").and_then(|v| v.as_f64()).unwrap_or(0.0);
     let loaded = item.get("loaded_size").and_then(|v| v.as_u64()).unwrap_or(0);
     let progress = if size_bytes > 0 {
-        ((loaded as f64 / size_bytes as f64) * 100.0).round() / 100.0
+        (((loaded as f64 / size_bytes as f64) * 1000.0).round() / 10.0).clamp(0.0, 100.0)
     } else {
         0.0
-    }
-    .clamp(0.0, 1.0);
+    };
     let lower = raw_title.to_lowercase();
     let quality = if lower.contains("2160p") || lower.contains("4k") {
         "2160p"
@@ -254,7 +253,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         "speed_ul_mb": ((ul_bps / (1024.0 * 1024.0)) * 10.0).round() / 10.0,
         "progress": progress,
         "ratio": 1.0,
-        "eta": if progress >= 1.0 { "Готово" } else { "Поток" },
+        "eta": if progress >= 100.0 { "Готово" } else { "Поток" },
         "status": if seeds > 0 { "Раздача" } else { "В сети" },
         "date_ts": date_ts_ms,
         "in_lib": false,

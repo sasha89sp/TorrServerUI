@@ -345,26 +345,21 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             )}
 
             {isVisibleAt('engine_disk_eco', 'row1_left') && activeTab === 'offline_downloads' && (
-              <>
-                <UiSelect
-                  compact
-                  value={downloadBackend}
-                  onChange={(v) => {
-                    const next = v as DownloadBackendKind;
-                    if (onDownloadBackendChange) onDownloadBackendChange(next);
-                    else onToast(`Движок загрузок: ${next}`);
-                  }}
-                  options={[
-                    { value: 'hybrid', label: 'Гибрид (rqbit+aria2)' },
-                    { value: 'rqbit', label: 'librqbit (встроен.)' },
-                    { value: 'aria2', label: 'aria2c' },
-                    { value: 'matrix', label: 'MatriX' },
-                  ]}
-                />
-                <span className="tnum" style={{ fontSize: 11, color: 'var(--emerald)', whiteSpace: 'nowrap' }}>
-                  {telemetry.free_disk_gb.toFixed(1)} GB
-                </span>
-              </>
+              <UiSelect
+                compact
+                value={downloadBackend}
+                onChange={(v) => {
+                  const next = v as DownloadBackendKind;
+                  if (onDownloadBackendChange) onDownloadBackendChange(next);
+                  else onToast(`Движок загрузок: ${next}`);
+                }}
+                options={[
+                  { value: 'hybrid', label: 'Гибрид (rqbit+aria2)' },
+                  { value: 'rqbit', label: 'librqbit (встроен.)' },
+                  { value: 'aria2', label: 'aria2c' },
+                  { value: 'matrix', label: 'MatriX' },
+                ]}
+              />
             )}
 
             {isVisibleAt('mode_switch', 'row1_left') && (activeTab === 'history' || activeTab === 'favorites') && (
@@ -459,9 +454,11 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   }
                 }}
                 placeholder={
-                  activeTab === 'releases' || activeTab === 'offline_downloads'
-                    ? 'Поиск или вставьте magnet: / infohash…'
-                    : 'Поиск фильмов, музыки, трекера…'
+                  activeTab === 'offline_downloads'
+                    ? 'Фильтр загрузок или magnet: / infohash…'
+                    : activeTab === 'releases'
+                      ? 'Поиск или вставьте magnet: / infohash…'
+                      : 'Поиск фильмов, музыки, трекера…'
                 }
               />
               {searchQuery ? (
@@ -524,6 +521,11 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                         {chip}
                       </button>
                     ))}
+                  </>
+                ) : activeTab === 'offline_downloads' ? (
+                  <>
+                    <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Качество: Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'FLAC', label: 'FLAC' }, { value: 'Офлайн', label: 'Офлайн' }]} />
+                    <UiSelect compact value={searchSort} onChange={onSearchSortChange ?? (() => undefined)} options={[{ value: 'progress', label: 'Сорт.: Прогресс' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'name', label: 'По названию' }]} />
                   </>
                 ) : (
                   <>

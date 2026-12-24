@@ -1,6 +1,16 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  parityBridge,
+  type DlnaTvDevice,
+  type StorageCategoryItem,
+} from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { MediaRow } from '../../types/argus';
+import type {
+  DownloadBackendKind,
+  DownloadSettingsConfig,
+  DownloadsOnCompleteAction,
+} from '../../types/modules234';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
@@ -13,6 +23,16 @@ interface DownloadsInspectorTabsProps {
   selectedFiles: Set<string>;
   onToggleFile: (f: string) => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
+  onPlayFile?: (row: MediaRow, fileIndex: number) => void;
+  onCastToTv?: (row: MediaRow) => void;
+  downloadCfg?: DownloadSettingsConfig;
+  onUpdateDownloadCfg?: (next: DownloadSettingsConfig) => void;
+  lanInfo?: { lanIp: string; port: number };
+  lanBridgeRunning?: boolean;
+  onToggleLanBridge?: (enable: boolean) => void;
+  freeDiskGb?: number;
+  downloadRows?: MediaRow[];
+  onOpenStorageSettings?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -22,37 +42,92 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
   selectedFiles,
   onToggleFile,
   onRowAction,
+  onPlayFile,
+  onCastToTv,
+  downloadCfg,
+  onUpdateDownloadCfg,
+  lanInfo,
+  lanBridgeRunning = false,
+  onToggleLanBridge,
+  freeDiskGb = 0,
+  downloadRows = [],
+  onOpenStorageSettings,
   onToast,
 }) => {
-  const [orderMode, setOrderMode] = useState('sequential');
-  const [tvDevice, setTvDevice] = useState('auto');
-  const [lanBridge, setLanBridge] = useState(true);
-  const [showOffline, setShowOffline] = useState(true);
-  const [syncViewed, setSyncViewed] = useState(true);
-  const [dlnaEnabled, setDlnaEnabled] = useState(true);
-  const [engine, setEngine] = useState('hybrid');
-  const [threads, setThreads] = useState('2');
-  const [speedLimit, setSpeedLimit] = useState('0');
-  const [seeding, setSeeding] = useState(false);
-  const [autoPause, setAutoPause] = useState(true);
-  const [wakeLock, setWakeLock] = useState(false);
-  const [catFolders, setCatFolders] = useState(true);
-  const [quietMode, setQuietMode] = useState(false);
-  const [onDone, setOnDone] = useState('nothing');
+  const [verifying, setVerifying] = useState(false);
+  const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
+  const [tvControlUrl, setTvControlUrl] = useState('');
+  const [tvScanning, setTvScanning] = useState(false);
+  const [storageCats, setStorageCats] = useState<StorageCategoryItem[]>([]);
+  const [storageLoading, setStorageLoading] = useState(false);
+
+  const lanBase = `http://${lanInfo?.lanIp || '127.0.0.1'}:${lanInfo?.port || 8091}`;
+  const isRqbitRow = row.id.startsWith('rq-');
+  const isAudioRow = row.type === 'Альбом' || row.type === 'Трек';
+  const progressPct = Math.max(0, Math.min(100, Math.round(row.progress)));
+
+  const patchCfg = (patch: Partial<DownloadSettingsConfig>) => {
+    if (!downloadCfg || !onUpdateDownloadCfg) return;
+    onUpdateDownloadCfg({ ...downloadCfg, ...patch });
+  };
+
+  const scanStorage = useCallback(async () => {
+    setStorageLoading(true);
+    try {
+      const cats = await parityBridge.scanStorageCategories();
+      setStorageCats(cats);
+    } catch (err) {
+      onToast(`Ошибка сканирования диска: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setStorageLoading(false);
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    if (tab === 'space') {
+      void scanStorage();
+    }
+  }, [tab, scanStorage]);
 
   if (tab === 'file') {
+    const firstSelected = row.files.find((f) => selectedFiles.has(f));
+    const fileIdx = firstSelected ? Math.max(1, row.files.indexOf(firstSelected) + 1) : 1;
+    const statusTone =
+      progressPct >= 100 || row.status === 'Офлайн' || row.status === 'Раздаётся'
+        ? 'emerald'
+        : row.status === 'Ошибка'
+          ? 'rose'
+          : row.status === 'Загрузка'
+            ? 'accent'
+            : 'muted';
+
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-          <UiBadge tone="accent">Приоритет #1</UiBadge>
-          <UiBadge tone="emerald">BLAKE3: OK</UiBadge>
+          <UiBadge tone={statusTone}>{row.status}</UiBadge>
+          <UiBadge tone={progressPct >= 100 ? 'emerald' : 'accent'}>
+            {progressPct}%
+          </UiBadge>
         </div>
 
-        <UiButton size="xs" variant="primary" onClick={() => onToast(`Запуск следующей серии: ${row.title}`)}>
-          <ArgusIcon name="play" size={11} /> Запустить след. серию
+        <UiButton
+          size="xs"
+          variant="primary"
+          disabled={row.files.length === 0}
+          onClick={() => {
+            if (onPlayFile) onPlayFile(row, fileIdx);
+            else onRowAction('act_play', row);
+          }}
+        >
+          <ArgusIcon name="play" size={11} /> {isAudioRow ? 'Слушать файл' : 'Открыть файл'}
         </UiButton>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {row.files.length === 0 && (
+            <div style={{ fontSize: 10.8, color: 'var(--text-dim)', padding: '8px', borderRadius: 4, border: '1px dashed var(--border-soft)' }}>
+              Список файлов пока не получен от движка.
+            </div>
+          )}
           {row.files.map((f) => {
             const checked = selectedFiles.has(f);
             return (
@@ -84,24 +159,45 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
           })}
         </div>
 
-        <UiSelect
-          compact
-          value={orderMode}
-          onChange={setOrderMode}
-          options={[
-            { value: 'sequential', label: 'По порядку (для стриминга)' },
-            { value: 'rarest', label: 'Сначала редкие куски' },
-            { value: 'largest', label: 'Сначала крупные файлы' },
-          ]}
-        />
-
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-          <UiButton size="xs" onClick={() => onToast(`Проверка BLAKE3 запущена: ${row.title}`)}>Проверить BLAKE3</UiButton>
-          <UiButton size="xs" onClick={() => onToast(`Поднято на #1 в очереди: ${row.title}`)}>▲ #1 в очереди</UiButton>
+          <UiButton
+            size="xs"
+            disabled={verifying || !isRqbitRow}
+            onClick={() => {
+              if (!isRqbitRow) {
+                onToast('Проверка BLAKE3 доступна для загрузок rqbit');
+                return;
+              }
+              setVerifying(true);
+              void tauriBridge
+                .verifyRqbitFiles(row.id.slice(3))
+                .then((msg) => onToast(msg))
+                .catch((err) => onToast(`Ошибка проверки: ${err instanceof Error ? err.message : String(err)}`))
+                .finally(() => setVerifying(false));
+            }}
+          >
+            {verifying ? 'Проверка…' : 'Проверить BLAKE3'}
+          </UiButton>
+          <UiButton
+            size="xs"
+            onClick={() => onRowAction('act_seed', row)}
+          >
+            {row.status === 'Пауза' ? 'Продолжить' : 'Пауза / Старт'}
+          </UiButton>
           <UiButton size="xs" onClick={() => onRowAction('act_copy_magnet', row)}>Magnet</UiButton>
-          <UiButton size="xs" onClick={() => onToast(`LAN HTTP: http://192.168.1.82:8091/dl/${row.infohash.slice(0, 8)}`)}>LAN HTTP</UiButton>
-          <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>Показать в папке</UiButton>
-          <UiButton size="xs" onClick={() => onToast(`Отправлено в Сообщество P2P: ${row.title}`)}>В Сообщество</UiButton>
+          <UiButton size="xs" onClick={() => onRowAction('act_lan', row)}>LAN HTTP</UiButton>
+          <UiButton
+            size="xs"
+            style={{ gridColumn: '1 / -1' }}
+            onClick={() => {
+              void tauriBridge
+                .revealDownloadsFolder(isRqbitRow ? row.output_folder : undefined)
+                .then((msg) => onToast(`Открыто: ${msg}`))
+                .catch((err) => onToast(`Ошибка папки: ${err instanceof Error ? err.message : String(err)}`));
+            }}
+          >
+            Показать в папке
+          </UiButton>
         </div>
 
         <UiButton size="xs" onClick={() => onRowAction('act_delete_disk', row)}>
@@ -112,52 +208,90 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
   }
 
   if (tab === 'tv') {
+    const links: [string, string][] = [
+      ['Lampa URL', lanBase],
+      ['Плагин', `${lanBase}/lampa-sync.js`],
+      ['Все M3U', `${lanBase}/all.m3u`],
+      ['Офлайн M3U', `${lanBase}/offline.m3u`],
+      ['MSX', `${lanBase}/msx/start.json`],
+    ];
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>DLNA Телевизор</div>
         <div style={{ display: 'flex', gap: 5 }}>
           <UiSelect
             compact
-            value={tvDevice}
-            onChange={setTvDevice}
+            value={tvControlUrl}
+            onChange={setTvControlUrl}
             style={{ flex: 1 }}
             options={[
-              { value: 'auto', label: 'Автовыбор ТВ в сети' },
-              { value: 'lg', label: 'LG OLED (192.168.1.44)' },
-              { value: 'samsung', label: 'Samsung TV (192.168.1.51)' },
+              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : 'ТВ не найдены' },
+              ...tvs.map((t) => ({ value: t.control_url, label: t.name })),
             ]}
           />
-          <UiButton size="xs" onClick={() => onToast('Поиск DLNA ТВ в сети завершён')}>Найти ТВ</UiButton>
+          <UiButton
+            size="xs"
+            disabled={tvScanning}
+            onClick={() => {
+              setTvScanning(true);
+              void parityBridge
+                .discoverTvs(2200)
+                .then((found) => {
+                  setTvs(found);
+                  if (found.length > 0) setTvControlUrl(found[0].control_url);
+                  onToast(found.length > 0 ? `Найдено ТВ: ${found.length}` : 'DLNA-телевизоры в сети не найдены');
+                })
+                .catch((err) => onToast(`Ошибка поиска ТВ: ${err instanceof Error ? err.message : String(err)}`))
+                .finally(() => setTvScanning(false));
+            }}
+          >
+            {tvScanning ? 'Поиск…' : 'Найти ТВ'}
+          </UiButton>
         </div>
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, cursor: 'pointer' }}>
-          <UiSwitch checked={lanBridge} onChange={setLanBridge} label="Включить LAN-мост" />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, cursor: 'pointer' }}>
-          <UiSwitch checked={showOffline} onChange={setShowOffline} label="Показывать офлайн-файлы" />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, cursor: 'pointer' }}>
-          <UiSwitch checked={syncViewed} onChange={setSyncViewed} label="Синхронизация просмотренных серий" />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, cursor: 'pointer' }}>
-          <UiSwitch checked={dlnaEnabled} onChange={setDlnaEnabled} label="Встроенный DLNA/UPnP-сервер" />
-        </label>
+        <UiButton
+          size="xs"
+          onClick={() => {
+            if (onCastToTv) onCastToTv(row);
+            else onToast('Трансляция на ТВ недоступна');
+          }}
+        >
+          <ArgusIcon name="tv" size={11} /> Отправить «{row.title.slice(0, 22)}»
+        </UiButton>
 
-        <input type="text" className="argus-inp mono" readOnly value="http://192.168.1.82:8091" style={{ fontSize: 10.6 }} />
+        <UiSwitch
+          checked={lanBridgeRunning}
+          onChange={(v) => {
+            if (onToggleLanBridge) onToggleLanBridge(v);
+            else patchCfg({ lan_bridge_enabled: v });
+          }}
+          label="Включить LAN-мост"
+        />
+        <UiSwitch
+          checked={downloadCfg?.lan_bridge_expose_offline_only ?? true}
+          onChange={(v) => patchCfg({ lan_bridge_expose_offline_only: v })}
+          label="Показывать офлайн-файлы"
+        />
+        <UiSwitch
+          checked={downloadCfg?.lan_bridge_auto_mark_viewed ?? true}
+          onChange={(v) => patchCfg({ lan_bridge_auto_mark_viewed: v })}
+          label="Синхронизация просмотренных серий"
+        />
+        <UiSwitch
+          checked={downloadCfg?.dlna_server_enabled ?? true}
+          onChange={(v) => patchCfg({ dlna_server_enabled: v })}
+          label="Флаг DLNA/UPnP-сервера"
+        />
+
+        <input type="text" className="argus-inp mono" readOnly value={lanBase} style={{ fontSize: 10.6 }} />
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-          {[
-            ['Lampa URL', 'http://192.168.1.82:8091'],
-            ['Плагин', 'http://192.168.1.82:8091/lampa-sync.js'],
-            ['Все M3U', 'http://192.168.1.82:8091/all.m3u'],
-            ['Офлайн M3U', 'http://192.168.1.82:8091/offline.m3u'],
-            ['MSX', 'http://192.168.1.82:8091/msx/start.json'],
-          ].map(([label, url]) => (
+          {links.map(([label, url]) => (
             <UiButton
               key={label}
               size="xs"
               onClick={() => {
                 if (navigator.clipboard) void navigator.clipboard.writeText(url);
-                onToast(`${label} скопирован`);
+                onToast(`${label} скопирован: ${url}`);
               }}
             >
               {label}
@@ -169,15 +303,16 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
   }
 
   if (tab === 'engine') {
+    const cfg = downloadCfg;
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <UiSelect
           compact
-          value={engine}
-          onChange={setEngine}
+          value={cfg?.backend ?? 'hybrid'}
+          onChange={(v) => patchCfg({ backend: v as DownloadBackendKind })}
           options={[
-            { value: 'librqbit', label: 'librqbit' },
-            { value: 'aria2c', label: 'aria2c' },
+            { value: 'rqbit', label: 'librqbit (встроен.)' },
+            { value: 'aria2', label: 'aria2c' },
             { value: 'hybrid', label: 'Гибрид (rqbit + aria2c)' },
             { value: 'matrix', label: 'MatriX' },
           ]}
@@ -185,69 +320,156 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
           <div>
             <div style={{ fontSize: 10.2, color: 'var(--text-dim)', marginBottom: 3 }}>Потоки</div>
-            <UiSelect compact value={threads} onChange={setThreads} options={['1', '2', '3', '4'].map((v) => ({ value: v, label: `${v}` }))} />
+            <UiSelect
+              compact
+              value={String(cfg?.aria2_parallel ?? 2)}
+              onChange={(v) => patchCfg({ aria2_parallel: Number(v) || 2 })}
+              options={['1', '2', '3', '4'].map((v) => ({ value: v, label: v }))}
+            />
           </div>
           <div>
             <div style={{ fontSize: 10.2, color: 'var(--text-dim)', marginBottom: 3 }}>Лимит</div>
-            <UiSelect compact value={speedLimit} onChange={setSpeedLimit} options={[{ value: '0', label: '∞' }, { value: '5', label: '5 МБ/с' }, { value: '10', label: '10 МБ/с' }]} />
+            <UiSelect
+              compact
+              value={String(cfg?.speed_limit_mbps ?? 0)}
+              onChange={(v) => {
+                const lim = Number(v) || 0;
+                patchCfg({ speed_limit_mbps: lim });
+                if (tauriBridge.isTauri()) {
+                  void parityBridge.aria2SetSpeedLimit(lim, cfg?.aria2_rpc_port ?? 16800).catch(() => undefined);
+                }
+              }}
+              options={[
+                { value: '0', label: '∞' },
+                { value: '5', label: '5 МБ/с' },
+                { value: '10', label: '10 МБ/с' },
+                { value: '25', label: '25 МБ/с' },
+              ]}
+            />
           </div>
         </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          <UiButton size="xs" onClick={() => onToast('Скачивание aria2c…')}>Скачать</UiButton>
-          <UiButton size="xs" onClick={() => onToast('Укажите aria2c.exe')}>Указать</UiButton>
-          <UiButton size="xs" onClick={() => onToast('aria2c найден')}>Найти aria2c</UiButton>
+          <UiButton
+            size="xs"
+            onClick={() => {
+              void parityBridge
+                .aria2Probe(cfg?.aria2_rpc_port ?? 16800)
+                .then((ver) => onToast(ver ? `aria2c RPC активен: v${ver}` : 'aria2c RPC не отвечает'))
+                .catch((err) => onToast(`aria2c: ${err instanceof Error ? err.message : String(err)}`));
+            }}
+          >
+            Проверить aria2c
+          </UiButton>
+          <UiButton
+            size="xs"
+            onClick={() => void tauriBridge.openExternalUrl('https://github.com/aria2/aria2/releases')}
+          >
+            Релизы aria2c
+          </UiButton>
         </div>
-        <UiSwitch checked={seeding} onChange={setSeeding} label="Помогать раздаче (Ratio 2.0)" />
-        <UiSwitch checked={autoPause} onChange={setAutoPause} label="Автопауза при стриме" />
-        <UiSwitch checked={wakeLock} onChange={setWakeLock} label="Wake Lock (не усыплять)" />
-        <UiSwitch checked={catFolders} onChange={setCatFolders} label="Сортировать по папкам категорий" />
-        <UiSwitch checked={quietMode} onChange={setQuietMode} label="Тихий режим днём" />
+        <UiSwitch checked={cfg?.seeding_enabled ?? false} onChange={(v) => patchCfg({ seeding_enabled: v })} label="Помогать раздаче" />
+        <UiSwitch checked={cfg?.aria2_auto_pause_on_play ?? true} onChange={(v) => patchCfg({ aria2_auto_pause_on_play: v })} label="Автопауза при стриме" />
+        <UiSwitch checked={cfg?.wake_lock_enabled ?? true} onChange={(v) => patchCfg({ wake_lock_enabled: v })} label="Wake Lock (не усыплять)" />
+        <UiSwitch checked={cfg?.category_folders ?? true} onChange={(v) => patchCfg({ category_folders: v })} label="Сортировать по папкам категорий" />
+        <UiSwitch checked={cfg?.quiet_schedule_enabled ?? false} onChange={(v) => patchCfg({ quiet_schedule_enabled: v })} label="Тихий режим днём" />
         <UiSelect
           compact
-          value={onDone}
-          onChange={setOnDone}
+          value={cfg?.on_complete_action ?? 'nothing'}
+          onChange={(v) => patchCfg({ on_complete_action: v as DownloadsOnCompleteAction })}
           options={[
             { value: 'nothing', label: 'По завершении: Ничего' },
-            { value: 'stop_seed', label: 'Остановить раздачу' },
-            { value: 'sleep', label: 'Перевести ПК в сон' },
+            { value: 'stop_seeding', label: 'Остановить раздачу' },
+            { value: 'sleep_pc', label: 'Перевести ПК в сон' },
           ]}
         />
         <div style={{ display: 'flex', gap: 5 }}>
-          <UiButton size="xs" style={{ flex: 1 }} onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>Открыть папку</UiButton>
-          <UiButton size="xs" style={{ flex: 1 }} onClick={() => onToast('Выберите папку загрузок')}>Выбрать…</UiButton>
+          <UiButton
+            size="xs"
+            style={{ flex: 1 }}
+            onClick={() => {
+              void tauriBridge
+                .revealDownloadsFolder(cfg?.custom_downloads_dir || undefined)
+                .then((msg) => onToast(`Открыто: ${msg}`))
+                .catch((err) => onToast(`Ошибка папки: ${err instanceof Error ? err.message : String(err)}`));
+            }}
+          >
+            Открыть папку
+          </UiButton>
+          {onOpenStorageSettings && (
+            <UiButton size="xs" style={{ flex: 1 }} onClick={onOpenStorageSettings}>
+              Хранилище
+            </UiButton>
+          )}
         </div>
       </div>
     );
   }
 
+  const totalDlGb = downloadRows.reduce((s, r) => s + (r.downloaded_gb || 0), 0);
+  const totalUpGb = downloadRows.reduce((s, r) => s + (r.downloaded_gb || 0) * (r.ratio || 0), 0);
+  const avgRatio = totalDlGb > 0 ? totalUpGb / totalDlGb : 0;
+  const totalBytes = storageCats.reduce((s, c) => s + (c.size_bytes || 0), 0);
+
   return (
     <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <table className="z6-kv tnum">
         <tbody>
-          <tr><td>Скачано</td><td className="mono">48.2 ГБ</td></tr>
-          <tr><td>Отдано</td><td className="mono">19.4 ГБ</td></tr>
-          <tr><td>Ratio</td><td className="mono">0.40</td></tr>
-          <tr><td>Свободно</td><td className="mono" style={{ color: 'var(--emerald)' }}>142.8 ГБ</td></tr>
-          <tr><td>Занято AsrX</td><td className="mono">20.1 ГБ</td></tr>
+          <tr><td>Скачано (список)</td><td className="mono">{totalDlGb.toFixed(2)} ГБ</td></tr>
+          <tr><td>Отдано (список)</td><td className="mono">{totalUpGb.toFixed(2)} ГБ</td></tr>
+          <tr><td>Ratio</td><td className="mono">{avgRatio.toFixed(2)}</td></tr>
+          <tr><td>Свободно</td><td className="mono" style={{ color: 'var(--emerald)' }}>{freeDiskGb.toFixed(1)} ГБ</td></tr>
+          <tr><td>Занято AsrX</td><td className="mono">{(totalBytes / (1024 * 1024)).toFixed(1)} МБ</td></tr>
         </tbody>
       </table>
       <div style={{ display: 'flex', gap: 5 }}>
-        <UiButton size="xs" style={{ flex: 1 }} onClick={() => onToast('Статистика места обновлена')}>Обновить</UiButton>
-        <UiButton size="xs" style={{ flex: 1 }} onClick={() => onToast('Просмотренные файлы очищены')}>Очистить просм.</UiButton>
+        <UiButton size="xs" style={{ flex: 1 }} disabled={storageLoading} onClick={() => void scanStorage()}>
+          {storageLoading ? 'Сканирование…' : 'Обновить'}
+        </UiButton>
+        {onOpenStorageSettings && (
+          <UiButton size="xs" style={{ flex: 1 }} onClick={onOpenStorageSettings}>
+            Все разделы
+          </UiButton>
+        )}
       </div>
-      {[
-        ['Фильмы и сериалы', '18.4 ГБ', 'Удалить просм.'],
-        ['Музыка', '1.2 ГБ', 'Открыть папку'],
-        ['Временный кэш и бэкапы', '412 МБ', 'Очистить кэш'],
-        ['P2P-чаты (chat.db)', '2.4 МБ', 'Сжать WAL'],
-        ['Кэш вложений P2P (blobs)', '78.6 МБ', 'Очистить P2P'],
-      ].map(([title, size, action]) => (
-        <div key={title} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '5px 7px', border: '1px solid var(--border-soft)', borderRadius: 4, background: 'var(--bg-input)', fontSize: 10.6 }}>
+      {storageCats.length === 0 && !storageLoading && (
+        <div style={{ fontSize: 10.6, color: 'var(--text-dim)', padding: '6px 8px', border: '1px dashed var(--border-soft)', borderRadius: 4 }}>
+          Данные о категориях диска доступны в Tauri v2.
+        </div>
+      )}
+      {storageCats.map((cat) => (
+        <div key={cat.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, padding: '5px 7px', border: '1px solid var(--border-soft)', borderRadius: 4, background: 'var(--bg-input)', fontSize: 10.6 }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
-            <div className="mono" style={{ color: 'var(--text-dim)', fontSize: 10 }}>{size}</div>
+            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cat.label}</div>
+            <div className="mono" style={{ color: 'var(--text-dim)', fontSize: 10 }}>{cat.size_text}</div>
           </div>
-          <UiButton size="xs" onClick={() => onToast(`${action}: выполнено`)}>{action}</UiButton>
+          {cat.cleanable ? (
+            <UiButton
+              size="xs"
+              onClick={() => {
+                void parityBridge
+                  .cleanStorageCategory(cat.id)
+                  .then((next) => {
+                    setStorageCats(next);
+                    onToast(`Очищено: ${cat.label}`);
+                  })
+                  .catch((err) => onToast(`Ошибка очистки: ${err instanceof Error ? err.message : String(err)}`));
+              }}
+            >
+              Очистить
+            </UiButton>
+          ) : (
+            <UiButton
+              size="xs"
+              onClick={() => {
+                void tauriBridge
+                  .revealDownloadsFolder()
+                  .then((msg) => onToast(`Открыто: ${msg}`))
+                  .catch((err) => onToast(`Ошибка папки: ${err instanceof Error ? err.message : String(err)}`));
+              }}
+            >
+              Открыть
+            </UiButton>
+          )}
         </div>
       ))}
     </div>
