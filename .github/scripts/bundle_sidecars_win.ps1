@@ -229,6 +229,12 @@ if (-not (Test-ValidBin $ffTarget 5000000)) {
     }
 }
 
+# 9. gallery-dl.exe (1800+ gallery & social media extractor for LibreGet)
+$gdlTarget = Join-Path $Stage "gallery-dl.exe"
+if (-not (Test-ValidBin $gdlTarget 2000000)) {
+    Save-ValidatedFile "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" $gdlTarget 2000000 | Out-Null
+}
+
 Remove-Item $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Windows sidecar staging contents:"
 Get-ChildItem -Path $Stage | Select-Object Name, Length | Format-Table -AutoSize

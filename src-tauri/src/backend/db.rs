@@ -132,6 +132,7 @@ impl AppDb {
 
         crate::backend::db_playlists::ensure_playlist_tables(&conn)?;
         crate::backend::db_hum::ensure_hum_tables(&conn)?;
+        crate::backend::db_libreget::ensure_libreget_tables(&conn)?;
 
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM asrx_p2p_messages", [], |r| r.get(0))

@@ -5,6 +5,7 @@ pub mod activity;
 pub mod aria2_client;
 pub mod db;
 pub mod db_hum;
+pub mod db_libreget;
 pub mod db_playlists;
 pub mod diagnostics;
 pub mod diagnostics_procs;
@@ -16,6 +17,11 @@ pub mod hum_ytm_parse;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
 pub mod lan_bridge_sort;
+pub mod libreget_bridge;
+pub mod libreget_probe;
+pub mod libreget_runner;
+pub mod libreget_runner_args;
+pub mod libreget_types;
 pub mod matrix;
 pub mod matrix_sync;
 pub mod metadata;
@@ -55,6 +61,8 @@ use tokio::sync::RwLock;
 
 use crate::backend::db::AppDb;
 use crate::backend::lan_bridge::LanBridgeState;
+use crate::backend::libreget_bridge::LibreGetBridgeState;
+use crate::backend::libreget_runner::LibreGetRunnerState;
 use crate::backend::process_mgr::ProcessManager;
 
 pub struct BackendState {
@@ -67,6 +75,8 @@ pub struct BackendState {
     pub disks: Arc<Mutex<Disks>>,
     pub process_mgr: Arc<ProcessManager>,
     pub lan_bridge: Arc<LanBridgeState>,
+    pub libreget_runner: Arc<LibreGetRunnerState>,
+    pub libreget_bridge: Arc<LibreGetBridgeState>,
 }
 
 impl BackendState {
@@ -82,7 +92,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.4 (Tauri v2)")
+            .user_agent("AsrX/1.5.5 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 
@@ -104,6 +114,8 @@ impl BackendState {
             disks: Arc::new(Mutex::new(disks)),
             process_mgr: Arc::new(ProcessManager::default()),
             lan_bridge: Arc::new(LanBridgeState::default()),
+            libreget_runner: Arc::new(LibreGetRunnerState::default()),
+            libreget_bridge: Arc::new(LibreGetBridgeState::default()),
         }
     }
 

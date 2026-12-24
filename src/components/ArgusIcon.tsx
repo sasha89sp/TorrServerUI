@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Activity,
   ArrowDown,
+  ArrowDownToLine,
   ArrowUp,
   ArrowUpDown,
   Bolt,
@@ -152,6 +153,7 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'repeat': return <Repeat {...props} />;
     case 'shuffle': return <Shuffle {...props} />;
     case 'timer': return <Timer {...props} />;
+    case 'libreget': return <ArrowDownToLine {...props} />;
     default: return <Info {...props} />;
   }
 };

@@ -5,6 +5,7 @@ pub mod backend;
 pub mod commands;
 pub mod commands_extra;
 pub mod commands_hum;
+pub mod commands_libreget;
 pub mod commands_media;
 pub mod commands_metadata;
 pub mod commands_modules;
@@ -254,6 +255,13 @@ pub fn run() {
                         .start(mtx_url.clone(), boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
                         .await;
                 }
+                let lg_cfg = crate::backend::libreget_types::load_libreget_config(&boot_backend.userdata_dir);
+                if lg_cfg.bridge_enabled {
+                    let _ = boot_backend
+                        .libreget_bridge
+                        .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
+                        .await;
+                }
                 let _ = boot_handle.emit("asrx://engines-booted", true);
             });
             #[cfg(desktop)]
@@ -429,6 +437,25 @@ pub fn run() {
             commands_rest::vpn_check_external_ip,
             commands_rest::mpv_launch_ipc,
             commands_rest::mpv_get_status,
+            commands_libreget::libreget_get_config,
+            commands_libreget::libreget_save_config,
+            commands_libreget::libreget_tools_status,
+            commands_libreget::libreget_install_tool,
+            commands_libreget::libreget_probe_url,
+            commands_libreget::libreget_start_download,
+            commands_libreget::libreget_list_tasks,
+            commands_libreget::libreget_pause_task,
+            commands_libreget::libreget_retry_task,
+            commands_libreget::libreget_remove_task,
+            commands_libreget::libreget_clear_completed,
+            commands_libreget::libreget_open_folder,
+            commands_libreget::libreget_pick_folder,
+            commands_libreget::libreget_play_file,
+            commands_libreget::libreget_get_lan_url,
+            commands_libreget::libreget_bridge_status,
+            commands_libreget::libreget_toggle_bridge,
+            commands_libreget::libreget_export_extension,
+            commands_libreget::libreget_import_cookies,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

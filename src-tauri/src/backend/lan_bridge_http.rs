@@ -210,7 +210,7 @@ pub fn is_media_filename(name: &str) -> bool {
     matches!(
         ext.as_str(),
         "mkv" | "mp4" | "m4v" | "avi" | "ts" | "m2ts" | "mov" | "wmv" | "flv" | "webm" | "mpg"
-            | "mpeg" | "vob" | "mp3" | "flac" | "m4a" | "aac" | "ogg" | "wav"
+            | "mpeg" | "vob" | "mp3" | "flac" | "m4a" | "aac" | "ogg" | "opus" | "wav"
     )
 }
 
@@ -461,6 +461,17 @@ pub fn collect_offline_media(userdata_dir: &Path) -> Vec<OfflineMediaItem> {
     let mut items = Vec::new();
     let dl_dir = resolve_downloads_dir(userdata_dir);
     collect_dir_recursive(&dl_dir, 4, &mut items);
+
+    let lg_cfg = crate::backend::libreget_types::load_libreget_config(userdata_dir);
+    if lg_cfg.expose_to_lampa_dlna {
+        let lg_dir = crate::backend::libreget_types::resolve_libreget_save_dir(userdata_dir, &lg_cfg);
+        if !lg_dir.starts_with(&dl_dir) {
+            collect_dir_recursive(&lg_dir, 4, &mut items);
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|it| seen.insert(it.id.clone()));
     items.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
     items
 }

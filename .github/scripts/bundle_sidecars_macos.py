@@ -227,13 +227,35 @@ def bundle_arch(arch: str, app: Path) -> None:
         ):
             make_executable(ff_dst)
 
+        # 8. gallery-dl (pure-Python standalone zipapp for LibreGet galleries)
+        gdl_dst = macos_dir / "gallery-dl"
+        try:
+            gdl_pkg = tmp / f"gdl_pkg_{arch}"
+            gdl_pkg.mkdir(parents=True, exist_ok=True)
+            subprocess.check_call(
+                ["python3", "-m", "pip", "install", "--quiet", "--no-compile", "--target", str(gdl_pkg), "gallery-dl"]
+            )
+            import zipapp
+
+            zipapp.create_archive(
+                gdl_pkg,
+                target=gdl_dst,
+                interpreter="/usr/bin/env python3",
+                main="gallery_dl:main",
+                compressed=True,
+            )
+            make_executable(gdl_dst)
+            print(f"Bundled gallery-dl zipapp ({gdl_dst.stat().st_size} bytes)")
+        except Exception as exc:
+            print(f"::warning::Skipping gallery-dl bundling ({arch}): {exc}")
+
 
 def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:
     arm_m = arm_app / "Contents" / "MacOS"
     x64_m = x64_app / "Contents" / "MacOS"
     uni_m = uni_app / "Contents" / "MacOS"
     uni_m.mkdir(parents=True, exist_ok=True)
-    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "asrx-p2p", "ffmpeg"):
+    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "gallery-dl", "asrx-p2p", "ffmpeg"):
         a = arm_m / name
         x = x64_m / name
         dst = uni_m / name

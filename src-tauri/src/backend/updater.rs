@@ -154,6 +154,20 @@ pub fn get_about_bundle() -> AboutBundlePayload {
         license: "MIT".to_string(),
         url: "https://lrclib.net".to_string(),
     });
+    credits.push(OpenSourceCreditItem {
+        name: "LibreGet".to_string(),
+        author: "OpenSelena".to_string(),
+        role: "Архитектура универсального загрузчика (yt-dlp/gallery-dl, мост браузера, cookies, архив дедупликации)".to_string(),
+        license: "GPL-3.0-or-later".to_string(),
+        url: "https://github.com/OpenSelena/libreget".to_string(),
+    });
+    credits.push(OpenSourceCreditItem {
+        name: "gallery-dl".to_string(),
+        author: "mikf".to_string(),
+        role: "Скачивание фото- и арт-галерей с 100+ площадок (Pixiv, ArtStation, DeviantArt, Reddit и др.)".to_string(),
+        license: "GPL-2.0".to_string(),
+        url: "https://github.com/mikf/gallery-dl".to_string(),
+    });
     AboutBundlePayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
         build_number: current_build_number(),

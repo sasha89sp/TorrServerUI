@@ -64,7 +64,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tauri-sidecars-win-x64
-          key: tauri-win-core-sidecars-v3
+          key: tauri-win-core-sidecars-v4
 
       - name: Bundle built-in MatriX, mpv.exe, and rqbit.exe
         shell: pwsh
@@ -222,6 +222,19 @@ jobs:
             }
           }
 
+          # 10. gallery-dl.exe (1800+ galleries & social media extractor for LibreGet)
+          $gdl = Join-Path $sdir "gallery-dl.exe"
+          if (-not ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000)) {
+            try {
+              Invoke-WebRequest -Uri "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" -Headers $headers -OutFile $gdl -TimeoutSec 120
+              if ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000) {
+                Write-Host "Bundled gallery-dl.exe ($((Get-Item $gdl).Length) bytes)"
+              }
+            } catch {
+              Write-Warning "gallery-dl bundling skipped: $($_.Exception.Message)"
+            }
+          }
+
       - name: Package portable ZIP (Full + Lite)
         shell: pwsh
         run: |
@@ -233,7 +246,7 @@ jobs:
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stageLite/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
           $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe")
-          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "ffmpeg.exe", "wireproxy.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
+          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "wireproxy.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force

@@ -67,7 +67,8 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird.exe"]),
             ("wireproxy", "AmneziaWG wireproxy", &["wireproxy.exe", "awg-proxy.exe"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg.exe"]),
-            ("ytdlp", "Аудио yt-dlp", &["yt-dlp.exe"]),
+            ("ytdlp", "Видео/Аудио yt-dlp", &["yt-dlp.exe"]),
+            ("gallerydl", "Галереи gallery-dl", &["gallery-dl.exe"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["asrx-p2p.exe"]),
         ]
     } else if cfg!(target_os = "android") {
@@ -80,7 +81,8 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
             ("wireproxy", "AmneziaWG wireproxy", &["libwireproxy.so", "wireproxy"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["libffmpeg.so", "ffmpeg"]),
-            ("ytdlp", "Аудио yt-dlp", &["libytdlp.so", "yt-dlp"]),
+            ("ytdlp", "Видео/Аудио yt-dlp", &["libytdlp.so", "yt-dlp"]),
+            ("gallerydl", "Галереи gallery-dl", &["libgallerydl.so", "gallery-dl"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["libasrx_p2p.so", "asrx-p2p"]),
         ]
     } else {
@@ -93,7 +95,8 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird"]),
             ("wireproxy", "AmneziaWG wireproxy", &["wireproxy", "awg-proxy"]),
             ("ffmpeg", "Медиа-инструмент ffmpeg", &["ffmpeg"]),
-            ("ytdlp", "Аудио yt-dlp", &["yt-dlp"]),
+            ("ytdlp", "Видео/Аудио yt-dlp", &["yt-dlp"]),
+            ("gallerydl", "Галереи gallery-dl", &["gallery-dl"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["asrx-p2p"]),
         ]
     }

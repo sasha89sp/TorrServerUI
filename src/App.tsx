@@ -22,6 +22,9 @@ const CommunityView = lazy(() =>
 const HumView = lazy(() =>
   import('./components/workspace/HumView').then((m) => ({ default: m.HumView }))
 );
+const LibreGetView = lazy(() =>
+  import('./components/workspace/LibreGetView').then((m) => ({ default: m.LibreGetView }))
+);
 const DesignDrawer = lazy(() =>
   import('./components/DesignDrawer').then((m) => ({ default: m.DesignDrawer }))
 );
@@ -46,6 +49,7 @@ import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
 import { getLegacyTvRemuxMode, getPreferredDlnaTv, parityBridge, type LampaTvPrefs } from './api/parityBridge';
+import { libregetBridge } from './api/libregetBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -225,7 +229,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.4');
+  const [appVersion, setAppVersion] = useState<string>('1.5.5');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -299,7 +303,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.4',
+            version: '1.5.5',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -459,15 +463,19 @@ export default function App() {
         return [...prev.slice(-23), Math.max(0, nextVal)];
       });
     });
+    const unsubLibreGet = libregetBridge.subscribeBridgeEvent((ev) => {
+      pushToast(`LibreGet перехватил: ${ev.title || ev.domain || ev.url}`);
+    });
     return () => {
       alive = false;
       unsubTrace();
       unsubTel();
+      unsubLibreGet();
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
       }
     };
-  }, []);
+  }, [pushToast]);
 
   useEffect(() => {
     applyDesignToDocument(design);
@@ -2044,6 +2052,43 @@ export default function App() {
     [activeTab, isTauri, pushToast]
   );
 
+  const handleCastUrlToTv = useCallback(
+    async (url: string, title: string, posterUrl?: string) => {
+      try {
+        const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+        const savedCtrl = getPreferredDlnaTv();
+        if (isTauri) {
+          if (savedCtrl) {
+            try {
+              await parityBridge.castUrlToTv(savedCtrl, url, title, {
+                posterUrl,
+                remuxLegacy,
+              });
+              pushToast(`Отправлено на ТВ: ${title}`);
+              return;
+            } catch {
+              // Fallback to live SSDP discovery
+            }
+          }
+          const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
+          if (tvs.length > 0) {
+            await parityBridge.castUrlToTv(tvs[0].control_url, url, title, {
+              posterUrl,
+              remuxLegacy,
+            });
+            pushToast(`Отправлено на ${tvs[0].name}: ${title}`);
+            return;
+          }
+        }
+        navigator.clipboard?.writeText(url).catch(() => undefined);
+        pushToast(`ТВ не найден — LAN-ссылка скопирована: ${url}`);
+      } catch (err) {
+        pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [isTauri, pushToast]
+  );
+
   const handleToggleCheck = useCallback((id: string) => {
     setCheckedIds((prev) => {
       const next = new Set(prev);
@@ -2856,7 +2901,8 @@ export default function App() {
             activeTab !== 'settings' &&
             activeTab !== 'constructor' &&
             activeTab !== 'community' &&
-            activeTab !== 'hum';
+            activeTab !== 'hum' &&
+            activeTab !== 'libreget';
           const isLeftRail = leftCollapsed || narrowHideLeft;
           const showLeftPanel =
             layout.zones.left_nav.visible &&
@@ -3203,6 +3249,10 @@ export default function App() {
                 ) : activeTab === 'hum' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка Hum…</div>}>
                     <HumView player={humPlayer} onToast={pushToast} />
+                  </Suspense>
+                ) : activeTab === 'libreget' ? (
+                  <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка LibreGet…</div>}>
+                    <LibreGetView onToast={pushToast} onCastUrlToTv={handleCastUrlToTv} />
                   </Suspense>
                 ) : activeTab === 'community' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка сообщества…</div>}>

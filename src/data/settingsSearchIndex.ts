@@ -666,6 +666,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     subtitle: 'Скопировать готовые локальные адреса моста :8091',
     keywords: 'links m3u msx dlna xml all.m3u offline.m3u ссылки',
   },
+  {
+    id: 'dl-libreget',
+    tabId: 'downloads',
+    group: 'LibreGet (YouTube / 1800+ сайтов / Галереи)',
+    title: 'Универсальный загрузчик LibreGet и сайдкар gallery-dl',
+    subtitle: 'Скачивание видео/аудио/галерей, мост браузера :18765, расширение, Cookies, Lampa/DLNA экспорт',
+    keywords: 'libreget yt-dlp gallery-dl youtube vk rutube twitch cookies extension bridge браузер расширение галереи',
+  },
 
   // 9. VPN / Tor (vpn)
   {

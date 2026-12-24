@@ -138,6 +138,7 @@ export type TabId =
   | 'hum'
   | 'my_wave_sub'
   | 'my_wave_all_playlists'
+  | 'libreget'
   | 'community'
   | 'constructor'
   | 'settings';

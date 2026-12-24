@@ -213,9 +213,80 @@ pub async fn open_rutracker_auth_window(app: AppHandle) -> Result<(), String> {
     }
 }
 
+#[cfg(desktop)]
+fn build_libreget_browser_script(port: u16) -> String {
+    format!(
+        r#"(function(){{
+  if (window.__ASRX_LIBREGET_INIT__) return;
+  window.__ASRX_LIBREGET_INIT__ = true;
+  const API = 'http://127.0.0.1:{port}';
+  function mountBar() {{
+    if (!document.body || document.getElementById('__asrx_lg_pill')) return;
+    const host = document.createElement('div');
+    host.id = '__asrx_lg_pill';
+    host.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(19,21,26,0.92);border:1px solid rgba(34,211,238,0.55);color:#e6eaf0;font:600 12px/1.2 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);backdrop-filter:blur(8px);';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '⬇ В LibreGet';
+    btn.style.cssText = 'border:none;background:transparent;color:#22d3ee;font:inherit;cursor:pointer;padding:2px 4px;';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.style.cssText = 'border:none;background:transparent;color:#949ba8;font:700 14px/1 system-ui;cursor:pointer;padding:0 3px;';
+    closeBtn.onclick = () => host.remove();
+    btn.onclick = async () => {{
+      const prevTxt = btn.textContent;
+      btn.textContent = 'Отправка…';
+      let streamUrl = '';
+      try {{
+        const vid = document.querySelector('video[src],video source[src]');
+        if (vid && vid.src && vid.src.startsWith('http')) streamUrl = vid.src;
+        if (!streamUrl && window.performance && performance.getEntriesByType) {{
+          const res = performance.getEntriesByType('resource').map(e => e.name).reverse();
+          const hit = res.find(u => /\.(m3u8|mpd)(\?|$)/i.test(u));
+          if (hit) streamUrl = hit;
+        }}
+      }} catch {{}}
+      try {{
+        const resp = await fetch(API + '/api/download', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{
+            url: location.href,
+            stream_url: streamUrl || undefined,
+            title: document.title || '',
+            referer: location.href,
+            cookies: document.cookie || ''
+          }})
+        }});
+        if (resp.ok) {{
+          btn.textContent = '✓ Добавлено';
+        }} else {{
+          btn.textContent = 'Ошибка';
+        }}
+      }} catch {{
+        try {{ await navigator.clipboard.writeText(streamUrl || location.href); }} catch {{}}
+        btn.textContent = 'URL скопирован (CSP)';
+      }}
+      setTimeout(() => {{ btn.textContent = prevTxt; }}, 2400);
+    }};
+    host.appendChild(btn);
+    host.appendChild(closeBtn);
+    document.body.appendChild(host);
+  }}
+  if (document.readyState === 'loading') {{
+    document.addEventListener('DOMContentLoaded', mountBar);
+  }} else {{
+    mountBar();
+  }}
+}})();"#
+    )
+}
+
 #[tauri::command]
 pub async fn open_in_app_browser(
     app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
     url: String,
     title: Option<String>,
 ) -> Result<(), String> {
@@ -225,6 +296,7 @@ pub async fn open_in_app_browser(
     }
     #[cfg(not(desktop))]
     {
+        let _ = backend;
         return crate::commands_system::open_external_url(app, trimmed.to_string());
     }
     #[cfg(desktop)]
@@ -235,12 +307,15 @@ pub async fn open_in_app_browser(
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Браузер AsrX".to_string());
+        let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
+        let script = build_libreget_browser_script(port);
         if let Some(existing) = app.get_webview_window(IN_APP_BROWSER_LABEL) {
             let _ = existing.navigate(parsed);
             let _ = existing.set_title(&win_title);
             let _ = existing.show();
             let _ = existing.unminimize();
             let _ = existing.set_focus();
+            let _ = existing.eval(&script);
             return Ok(());
         }
         WebviewWindowBuilder::new(&app, IN_APP_BROWSER_LABEL, WebviewUrl::External(parsed))
@@ -248,6 +323,7 @@ pub async fn open_in_app_browser(
             .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
+            .initialization_script(&script)
             .build()
             .map_err(|err| format!("Не удалось открыть встроенный браузер: {err}"))?;
         Ok(())

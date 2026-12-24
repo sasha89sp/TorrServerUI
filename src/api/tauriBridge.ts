@@ -78,7 +78,7 @@ export async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>
   return (await window.__TAURI_INTERNALS__.invoke(cmd, args)) as T;
 }
 
-function listenTauriEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
+export function listenTauriEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
   const internals = window.__TAURI_INTERNALS__;
   if (!internals?.invoke || !internals?.transformCallback) {
     return () => undefined;
@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.4-tauri-preview',
+      version: '1.5.5-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.4 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.5 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.4',
-      latest_version: 'v1.5.4',
+      current_version: '1.5.5',
+      latest_version: 'v1.5.5',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,11 +981,13 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.4',
-      changelog: '## [1.5.4]\n- Исправлена работа DLNA/UPnP для 10-летних ТВ Samsung и Philips на Windows и macOS (MediaServer + SSDP :1900, мульти-NIC поиск, прямое HTTP Range 206 проксирование без 302 и ремукс MPEG-TS).\n- Поиск в настройках теперь ищет сразу по всем 15 разделам с быстрым переходом и подсветкой.',
+      version: '1.5.5',
+      changelog: '## [1.5.5]\n- Встроен универсальный загрузчик LibreGet выше «Сообщество» (yt-dlp + gallery-dl + ffmpeg, очередь SQLite с дедупликацией, прокси AWG/Tor, Cookies, HTTP-мост :18765, расширение Chrome/Edge/Firefox, перехват во встроенном браузере и экспорт в Lampa ТВ / DLNA).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
+        { name: 'LibreGet', author: 'OpenSelena', role: 'Универсальный загрузчик видео/аудио/галерей, мост браузера и cookies', license: 'GPL-3.0-or-later', url: 'https://github.com/OpenSelena/libreget' },
+        { name: 'gallery-dl', author: 'mikf', role: 'Загрузка фото- и арт-галерей с 100+ площадок', license: 'GPL-2.0', url: 'https://github.com/mikf/gallery-dl' },
         { name: 'LRCLIB', author: 'tranxuanthang', role: 'Каталог синхронизированных (LRC) и обычных текстов песен', license: 'MIT', url: 'https://lrclib.net' },
         { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },
         { name: 'mpv / libmpv', author: 'mpv-player', role: 'Видео- и аудиоплеер с аппаратным ускорением и IPC', license: 'GPL-2.0 / LGPL-2.1', url: 'https://mpv.io/' },

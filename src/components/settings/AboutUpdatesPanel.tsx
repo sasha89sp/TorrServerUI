@@ -129,6 +129,20 @@ const GUIDE_TOPICS: GuideTopic[] = [
       },
     ],
   },
+  {
+    id: 6,
+    label: '7. LibreGet',
+    steps: [
+      {
+        title: 'Видео, музыка и галереи с 1800+ сайтов',
+        body: 'Во вкладке «LibreGet» (выше «Сообщество») можно проверять ссылки, выбирать точный формат 4K/1080p/MP3/Opus или скачивать целые галереи через yt-dlp и gallery-dl с учётом прокси AmneziaWG/Tor и Cookies.',
+      },
+      {
+        title: 'Мост браузера, расширение и Lampa / DLNA',
+        body: 'Локальный HTTP-мост (:18765) принимает ссылки из встроенного WebView-браузера (кнопка «⬇ В LibreGet») и распакованного расширения Chrome/Edge/Firefox; готовые файлы сразу проигрываются в mpv и видны в Lampa ТВ и по DLNA.',
+      },
+    ],
+  },
 ];
 
 const QA_SCENARIOS: QaScenario[] = [
@@ -216,6 +230,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: 'Откройте «Настройки → Хранилище и Бэкапы» → создайте снимок и архив профиля .zip.',
     expected: 'Архив создаётся в UserData/Backups/ и содержит актуальные JSON-конфиги и базу данных.',
   },
+  {
+    id: 'libreget_flow',
+    module: 'LibreGet',
+    title: 'Анализ, загрузка, мост :18765 и отправка в mpv / ТВ',
+    steps: 'Откройте «LibreGet» → вставьте ссылку и нажмите «Проверить» → запустите загрузку → проверьте «Смотреть» (mpv), «На ТВ» (DLNA) и экспорт расширения браузера.',
+    expected: 'Метаданные и список форматов подгружаются с учётом AWG/Tor, прогресс обновляется в реальном времени, готовый файл открывается в mpv и отдаётся по DLNA / Lampa.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -250,7 +271,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.5.4',
+    version: '1.5.5',
     build_number: null,
     changelog: '',
     credits: [],
