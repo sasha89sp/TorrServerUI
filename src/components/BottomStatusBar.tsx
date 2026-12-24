@@ -233,7 +233,9 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         return (
           <div key={id} className="sb-chip" style={{ padding: '0 6px' }}>
             <div className="prof-seg">
-              {DEVICE_PROFILES.map((p) => (
+              {DEVICE_PROFILES.filter(
+                (p) => p.id !== 'lite' || layout.show_lite_in_statusbar !== false
+              ).map((p) => (
                 <button
                   key={p.id}
                   type="button"

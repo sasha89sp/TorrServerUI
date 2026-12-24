@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
+import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
 import type {
   ActivityEvent,
   AppSettingsSplit,
+  BottomStatusWidgetId,
   DesignConfig,
   DeviceProfileId,
   LayoutConfig,
@@ -78,10 +80,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [wakeLock, setWakeLock] = useState(false);
   const [osNotif, setOsNotif] = useState(true);
   const [lanRefreshWake, setLanRefreshWake] = useState(true);
-  const [sbActivity, setSbActivity] = useState(true);
-  const [sbTelemetry, setSbTelemetry] = useState(true);
-  const [sbModes, setSbModes] = useState(true);
-  const [sbLite, setSbLite] = useState(true);
+
+  const bottomWidgets: BottomStatusWidgetId[] =
+    layout.bottom_status_widgets && layout.bottom_status_widgets.length > 0
+      ? layout.bottom_status_widgets
+      : DEFAULT_BOTTOM_WIDGETS;
+  const sbActivity = bottomWidgets.includes('activity');
+  const sbTelemetry = bottomWidgets.includes('cpu_ram');
+  const sbModes = bottomWidgets.includes('profile');
+  const sbLite = layout.show_lite_in_statusbar !== false;
+  const toggleBottomWidget = (id: BottomStatusWidgetId, enabled: boolean) => {
+    const next = enabled
+      ? bottomWidgets.includes(id)
+        ? bottomWidgets
+        : [...bottomWidgets, id]
+      : bottomWidgets.filter((w) => w !== id);
+    onUpdateLayout({ ...layout, bottom_status_widgets: next });
+  };
+  const setSbActivity = (v: boolean) => toggleBottomWidget('activity', v);
+  const setSbTelemetry = (v: boolean) => toggleBottomWidget('cpu_ram', v);
+  const setSbModes = (v: boolean) => toggleBottomWidget('profile', v);
+  const setSbLite = (v: boolean) => onUpdateLayout({ ...layout, show_lite_in_statusbar: v });
 
   const capClass = design.capsules.enabled ? `set-cap-${design.capsules.style}` : 'set-cap-off';
   const patchPortable = <K extends keyof AppSettingsSplit['portable']>(key: K, val: AppSettingsSplit['portable'][K]) => {
@@ -332,8 +351,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 style: p.style,
                                 mode: p.mode === 'scatter_hover' ? 'swarm' : p.mode,
                               },
+                              os_icon: {
+                                ...design.icon_system.os_icon,
+                                taskbar_style: p.style,
+                                tray_style: p.style,
+                              },
                             },
                           });
+                          void tauriBridge.applyOsIcon(
+                            p.style,
+                            p.style,
+                            design.icon_system.grid_size,
+                            design.icon_system.seam_opacity_pct
+                          );
                           onToast(`Применён пресет иконки: ${p.label}`);
                         }}
                       >

@@ -185,6 +185,7 @@ export interface LayoutConfig {
   panels_swapped?: boolean;
   show_dev_toolbar?: boolean;
   bottom_status_widgets?: BottomStatusWidgetId[];
+  show_lite_in_statusbar?: boolean;
   telemetry_bar_position?: TelemetryBarPosition;
   telemetry_bar_widgets?: TelemetryWidgetId[];
   tab_overrides: Record<

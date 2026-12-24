@@ -78,6 +78,12 @@ export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
     }
     onChangeIcon(next);
     setReplayKey((n) => n + 1);
+    void tauriBridge.applyOsIcon(
+      next.os_icon.taskbar_style,
+      next.os_icon.tray_style,
+      next.grid_size,
+      next.seam_opacity_pct
+    );
     onToast('Пресет иконки применён');
   };
 
