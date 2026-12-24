@@ -629,6 +629,20 @@
 - `crates/ui/ui/asrx_icon_state.slint`, `components/settings_icon_section.slint`, `components/asrx_splash_overlay.slint` — состояние `AsrXIconState`, секция Режима B в «Настройки → Анимации» и заставка запуска.
 - `crates/app/src/icon_bridge.rs`, `icon_bridge_callbacks.rs` — кеш `slint::Image`, таймер 60 FPS с остановкой в покое/трее/Лайт-режиме (`0.0% CPU`), синхронизация ОС и привязка колбэков.
 
+## Tauri v2 бэкенд и React/TypeScript UI (`src-tauri/` + `src/`, ADR-104–108)
+- `src-tauri/Cargo.toml` — изолированный workspace Tauri v2 (`tokio` с `io-util`, переиспользует `torrserver-core` без конфликта `wry`/`tao`).
+- `src-tauri/src/lib.rs` — точка входа Tauri v2 (`#![recursion_limit = "256"]`), трей с `Rescue` и полным `stop_all()` на «Выход», автостарт `MatriX`/`rqbit`, failsafe splash, регистрация всех IPC-команд.
+- `src-tauri/src/backend/process_mgr.rs` — оркестратор дочерних сайдкаров (`UserData/pids/`, `kill_pid_tree` `taskkill /F /T /PID`).
+- `src-tauri/src/backend/updater.rs` — проверка обновлений Windows строго по Tauri-ассетам и `ASRX_BUILD_NUMBER`, `checksums.txt`, замена `.zip`/`.exe`.
+- `src-tauri/src/backend/metadata_cascade.rs` — реальный каскад метаданных и постеров (Кинопоиск, TMDB, Apple iTunes RU, TVMaze, IMDb, RuWikipedia), кеш 14 дн., `sync_poster_to_matrix`, `prune_cache_frames`.
+- `src-tauri/src/backend/music.rs`, `commands_music.rs` — чарты Deezer / Apple Music RSS, поиск Deezer / iTunes RU, пересборка волны и сохранение треков в `UserData/Downloads/Music/`.
+- `src-tauri/src/backend/lan_bridge.rs`, `dlna_cast.rs`, `tv_remux.rs`, `commands_tv.rs` — Smart LAN Bridge (`:8091`, `/all.m3u`, `/msx/start.json`, `/lampa-sync.js`, живой `ffmpeg` `/tv-remux/stream.ts`), SSDP/UPnP `AVTransport:1` и разбор аудиодорожек `ffmpeg`.
+- `src-tauri/src/backend/storage_mgr.rs`, `p2p_client.rs`, `os_utils.rs`, `commands_extra.rs` — 5 категорий диска, снимок `app_data.db`, HTTP-клиент `asrx-p2p.exe`, WinINET системный прокси и автозапуск `HKCU\...\Run`.
+- `src-tauri/src/backend/aria2_client.rs`, `webdav_sync.rs`, `vpn_check.rs`, `mpv_ipc.rs`, `commands_rest.rs` — `aria2c` JSON-RPC, WebDAV `MKCOL`/`PUT`/`GET` + `.sync.lock` + `sync_manifest.json`, проверка SOCKS5h/внешнего IP и `mpv` JSON IPC.
+- `src-tauri/src/backend/search_rutracker.rs` — прямой HTML-поиск RuTracker (`windows-1251`, cookie, SOCKS5 failover), встроен в `search.rs`.
+- `src/api/parityBridge.ts`, `src/utils/releaseHelpers.ts` — типизированный мост новых Tauri IPC-команд и чистый хелпер `mergePlaylistRowsWithMissing` («Не в MatriX»).
+- `.github/workflows/build-tauri.yml` — параллельная сборка Windows/macOS/Linux, 10 Windows-сайдкаров, `checksums.txt` и автопубликация prerelease `v1.5.1-tauri.<run_number>` на push.
+
 ## Превью в Google AI Studio Build (не входит в бинарники)
 - `src/App.tsx`, `index.html`, `public/asrx-icon.png` — оболочка превью `AsrX` в AI Studio: переключатель симуляторов `Argus Studio` / классический, обзор релиза `v1.5.0` и сводка по Cargo workspace.
 - `public/assets/aistudio/asrx.simulator_353a7dab.html` — эталонный интерактивный симулятор Argus Studio Standard (Режимы A/B, 6 тем, диагностика).
