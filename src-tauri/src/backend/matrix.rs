@@ -5,9 +5,10 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
 
-use crate::backend::BackendState;
+pub use crate::backend::telemetry::{
+    sample_telemetry, sample_telemetry_bundle, spawn_telemetry_loop, LiveTelemetryPayload,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatrixProbeResult {
@@ -19,25 +20,10 @@ pub struct MatrixProbeResult {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct LiveTelemetryPayload {
-    pub online: bool,
-    pub server_url: String,
-    pub dl_bps: u64,
-    pub ul_bps: u64,
-    pub cache_bytes: u64,
-    pub ping_ms: u64,
-    pub cpu_pct: f32,
-    pub ram_mb: u64,
-    pub awg_mode: String,
-    pub tor_on: bool,
-    pub webdav_rev: u64,
-    pub active_torrents: usize,
-    pub offline_count: usize,
-    pub free_disk_gb: f64,
-}
-
-pub async fn probe_matrix(http: &Client, base_url: &str) -> MatrixProbeResult {
+pub async fn probe_matrix_with_totals(
+    http: &Client,
+    base_url: &str,
+) -> (MatrixProbeResult, u64, u64, u64) {
     let url = base_url.trim().trim_end_matches('/').to_string();
     let t0 = Instant::now();
     let echo_url = format!("{url}/echo");
@@ -45,33 +31,48 @@ pub async fn probe_matrix(http: &Client, base_url: &str) -> MatrixProbeResult {
         Ok(resp) if resp.status().is_success() => {
             let ping_ms = t0.elapsed().as_millis() as u64;
             let version = resp.text().await.unwrap_or_default().trim().to_string();
-            let list = list_torrents(http, &url).await.unwrap_or_default();
-            MatrixProbeResult {
+            let (count, dl, ul, cache) = fetch_matrix_list_stats(http, &url).await;
+            let probe = MatrixProbeResult {
                 online: true,
                 url,
                 version: if version.is_empty() { "MatriX".to_string() } else { version },
                 ping_ms,
-                active_torrents: list.len(),
+                active_torrents: count,
                 error: None,
-            }
+            };
+            (probe, dl, ul, cache)
         }
-        Ok(resp) => MatrixProbeResult {
-            online: false,
-            url,
-            version: String::new(),
-            ping_ms: t0.elapsed().as_millis() as u64,
-            active_torrents: 0,
-            error: Some(format!("HTTP {}", resp.status())),
-        },
-        Err(err) => MatrixProbeResult {
-            online: false,
-            url,
-            version: String::new(),
-            ping_ms: 0,
-            active_torrents: 0,
-            error: Some(err.to_string()),
-        },
+        Ok(resp) => (
+            MatrixProbeResult {
+                online: false,
+                url,
+                version: String::new(),
+                ping_ms: t0.elapsed().as_millis() as u64,
+                active_torrents: 0,
+                error: Some(format!("HTTP {}", resp.status())),
+            },
+            0,
+            0,
+            0,
+        ),
+        Err(err) => (
+            MatrixProbeResult {
+                online: false,
+                url,
+                version: String::new(),
+                ping_ms: 0,
+                active_torrents: 0,
+                error: Some(err.to_string()),
+            },
+            0,
+            0,
+            0,
+        ),
     }
+}
+
+pub async fn probe_matrix(http: &Client, base_url: &str) -> MatrixProbeResult {
+    probe_matrix_with_totals(http, base_url).await.0
 }
 
 pub async fn list_torrents(http: &Client, base_url: &str) -> Result<Vec<Value>, String> {
@@ -352,25 +353,25 @@ pub async fn upload_torrent_file(
     Ok(matrix_item_to_media_row(val))
 }
 
-async fn sample_matrix_totals(http: &Client, base_url: &str) -> (u64, u64, u64) {
+async fn fetch_matrix_list_stats(http: &Client, base_url: &str) -> (usize, u64, u64, u64) {
     let endpoint = format!("{}/torrents", base_url.trim_end_matches('/'));
     let Ok(resp) = http
         .post(&endpoint)
         .json(&json!({ "action": "list" }))
-        .timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(3))
         .send()
         .await
     else {
-        return (0, 0, 0);
+        return (0, 0, 0, 0);
     };
     if !resp.status().is_success() {
-        return (0, 0, 0);
+        return (0, 0, 0, 0);
     }
     let Ok(val) = resp.json::<Value>().await else {
-        return (0, 0, 0);
+        return (0, 0, 0, 0);
     };
     let Some(arr) = val.as_array() else {
-        return (0, 0, 0);
+        return (0, 0, 0, 0);
     };
     let mut dl: u64 = 0;
     let mut ul: u64 = 0;
@@ -387,90 +388,5 @@ async fn sample_matrix_totals(http: &Client, base_url: &str) -> (u64, u64, u64) 
         ul = ul.saturating_add(u.max(0.0) as u64);
         cache = cache.saturating_add(c);
     }
-    (dl, ul, cache)
-}
-
-pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
-    let url = backend.matrix_url.read().await.clone();
-    let probe = probe_matrix(&backend.http, &url).await;
-    let (mtx_dl, mtx_ul, mtx_cache) = if probe.online {
-        sample_matrix_totals(&backend.http, &url).await
-    } else {
-        (0, 0, 0)
-    };
-    let rq_totals = crate::backend::rqbit_client::get_rqbit_stats_totals(&backend.http).await;
-
-    let (cpu_pct, ram_mb) = {
-        if let Ok(mut sys) = backend.sys.lock() {
-            sys.refresh_cpu_usage();
-            sys.refresh_memory();
-            let cpu = sys.global_cpu_usage();
-            let pid_mem = sysinfo::get_current_pid()
-                .ok()
-                .and_then(|pid| {
-                    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-                    sys.process(pid).map(|p| p.memory() / (1024 * 1024))
-                })
-                .unwrap_or_else(|| (sys.used_memory() / (1024 * 1024)).min(4096));
-            (cpu.clamp(0.0, 100.0), pid_mem)
-        } else {
-            (0.0, 0)
-        }
-    };
-
-    let free_disk_gb = {
-        if let Ok(mut disks) = backend.disks.lock() {
-            disks.refresh(true);
-            let target_path = std::fs::canonicalize(&backend.userdata_dir)
-                .unwrap_or_else(|_| backend.userdata_dir.clone());
-            let matched = disks
-                .list()
-                .iter()
-                .filter(|d| target_path.starts_with(d.mount_point()))
-                .max_by_key(|d| d.mount_point().as_os_str().len())
-                .map(|d| d.available_space());
-            matched
-                .or_else(|| disks.list().iter().map(|d| d.available_space()).max())
-                .map(|b| (b as f64) / (1024.0 * 1024.0 * 1024.0))
-                .unwrap_or(0.0)
-        } else {
-            0.0
-        }
-    };
-
-    let tor_on = backend.process_mgr.is_running("tor");
-    let awg_on = backend.process_mgr.is_running("wireproxy");
-    let webdav_rev = backend
-        .db
-        .list_playlists_state()
-        .map(|s| s.playlists.iter().map(|p| p.revision as u64).sum())
-        .unwrap_or(0);
-
-    LiveTelemetryPayload {
-        online: probe.online,
-        server_url: probe.url,
-        dl_bps: mtx_dl.saturating_add(rq_totals.dl_bps),
-        ul_bps: mtx_ul.saturating_add(rq_totals.ul_bps),
-        cache_bytes: mtx_cache,
-        ping_ms: probe.ping_ms,
-        cpu_pct: (cpu_pct * 10.0).round() / 10.0,
-        ram_mb,
-        awg_mode: if awg_on { "on" } else { "off" }.to_string(),
-        tor_on,
-        webdav_rev,
-        active_torrents: probe.active_torrents,
-        offline_count: rq_totals.count,
-        free_disk_gb: (free_disk_gb * 10.0).round() / 10.0,
-    }
-}
-
-pub fn spawn_telemetry_loop(app: AppHandle, backend: std::sync::Arc<BackendState>) {
-    tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_millis(1500));
-        loop {
-            interval.tick().await;
-            let payload = sample_telemetry(&backend).await;
-            let _ = app.emit("asrx://telemetry", &payload);
-        }
-    });
+    (arr.len(), dl, ul, cache)
 }

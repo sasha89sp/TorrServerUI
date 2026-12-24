@@ -1,0 +1,186 @@
+//! Cached live host telemetry & adaptive background loop for AsrX Tauri v2.
+//! Avoids duplicate MatriX list fetches, N+1 rqbit polling, repeated volume scans,
+//! and SQLite DDL inside the telemetry timer.
+
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use reqwest::Client;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter};
+#[cfg(desktop)]
+use tauri::Manager;
+
+use crate::backend::matrix::{probe_matrix_with_totals, MatrixProbeResult};
+use crate::backend::rqbit_client::RqbitTotals;
+use crate::backend::BackendState;
+
+const DISK_CACHE_TTL: Duration = Duration::from_secs(30);
+const RQBIT_IDLE_TTL: Duration = Duration::from_secs(15);
+const RQBIT_ACTIVE_TTL: Duration = Duration::from_secs(5);
+const REV_CACHE_TTL: Duration = Duration::from_secs(15);
+
+static DISK_CACHE: OnceLock<Mutex<Option<(Instant, f64)>>> = OnceLock::new();
+static RQBIT_CACHE: OnceLock<Mutex<Option<(Instant, RqbitTotals)>>> = OnceLock::new();
+static REV_CACHE: OnceLock<Mutex<Option<(Instant, u64)>>> = OnceLock::new();
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LiveTelemetryPayload {
+    pub online: bool,
+    pub server_url: String,
+    pub dl_bps: u64,
+    pub ul_bps: u64,
+    pub cache_bytes: u64,
+    pub ping_ms: u64,
+    pub cpu_pct: f32,
+    pub ram_mb: u64,
+    pub awg_mode: String,
+    pub tor_on: bool,
+    pub webdav_rev: u64,
+    pub active_torrents: usize,
+    pub offline_count: usize,
+    pub free_disk_gb: f64,
+}
+
+async fn get_cached_rqbit_totals(http: &Client) -> RqbitTotals {
+    let cache = RQBIT_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((ts, ref cached)) = *guard {
+            let ttl = if cached.dl_bps > 0 || cached.ul_bps > 0 {
+                RQBIT_ACTIVE_TTL
+            } else {
+                RQBIT_IDLE_TTL
+            };
+            if ts.elapsed() < ttl {
+                return cached.clone();
+            }
+        }
+    }
+    let fresh = crate::backend::rqbit_client::get_rqbit_stats_totals(http).await;
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((Instant::now(), fresh.clone()));
+    }
+    fresh
+}
+
+fn get_cached_free_disk_gb(backend: &BackendState) -> f64 {
+    let cache = DISK_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((ts, gb)) = *guard {
+            if ts.elapsed() < DISK_CACHE_TTL {
+                return gb;
+            }
+        }
+    }
+    let gb = if let Ok(mut disks) = backend.disks.lock() {
+        disks.refresh(true);
+        let target_path = std::fs::canonicalize(&backend.userdata_dir)
+            .unwrap_or_else(|_| backend.userdata_dir.clone());
+        let matched = disks
+            .list()
+            .iter()
+            .filter(|d| target_path.starts_with(d.mount_point()))
+            .max_by_key(|d| d.mount_point().as_os_str().len())
+            .map(|d| d.available_space());
+        matched
+            .or_else(|| disks.list().iter().map(|d| d.available_space()).max())
+            .map(|b| (b as f64) / (1024.0 * 1024.0 * 1024.0))
+            .unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((Instant::now(), gb));
+    }
+    gb
+}
+
+fn get_cached_playlist_revisions(backend: &BackendState) -> u64 {
+    let cache = REV_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = cache.lock() {
+        if let Some((ts, rev)) = *guard {
+            if ts.elapsed() < REV_CACHE_TTL {
+                return rev;
+            }
+        }
+    }
+    let rev = backend.db.sum_playlist_revisions();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((Instant::now(), rev));
+    }
+    rev
+}
+
+pub async fn sample_telemetry_bundle(
+    backend: &BackendState,
+) -> (LiveTelemetryPayload, MatrixProbeResult, bool) {
+    let url = backend.matrix_url.read().await.clone();
+    let (probe, mtx_dl, mtx_ul, mtx_cache) = probe_matrix_with_totals(&backend.http, &url).await;
+    let rq_totals = get_cached_rqbit_totals(&backend.http).await;
+
+    let (cpu_pct, ram_mb) = if let Ok(mut sys) = backend.sys.lock() {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get() as f32)
+            .unwrap_or(1.0);
+        sysinfo::get_current_pid()
+            .ok()
+            .and_then(|pid| {
+                sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+                sys.process(pid).map(|p| {
+                    let proc_cpu = (p.cpu_usage() / cores).clamp(0.0, 100.0);
+                    (proc_cpu, p.memory() / (1024 * 1024))
+                })
+            })
+            .unwrap_or((0.0, 0))
+    } else {
+        (0.0, 0)
+    };
+
+    let free_disk_gb = get_cached_free_disk_gb(backend);
+    let tor_on = backend.process_mgr.is_running("tor");
+    let awg_on = backend.process_mgr.is_running("wireproxy");
+    let webdav_rev = get_cached_playlist_revisions(backend);
+
+    let payload = LiveTelemetryPayload {
+        online: probe.online,
+        server_url: probe.url.clone(),
+        dl_bps: mtx_dl.saturating_add(rq_totals.dl_bps),
+        ul_bps: mtx_ul.saturating_add(rq_totals.ul_bps),
+        cache_bytes: mtx_cache,
+        ping_ms: probe.ping_ms,
+        cpu_pct: (cpu_pct * 10.0).round() / 10.0,
+        ram_mb,
+        awg_mode: if awg_on { "on" } else { "off" }.to_string(),
+        tor_on,
+        webdav_rev,
+        active_torrents: probe.active_torrents,
+        offline_count: rq_totals.count,
+        free_disk_gb: (free_disk_gb * 10.0).round() / 10.0,
+    };
+    (payload, probe, rq_totals.online)
+}
+
+pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
+    sample_telemetry_bundle(backend).await.0
+}
+
+pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(5000));
+        loop {
+            interval.tick().await;
+            #[cfg(desktop)]
+            {
+                let hidden = app
+                    .get_webview_window("main")
+                    .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
+                    .unwrap_or(false);
+                if hidden {
+                    continue;
+                }
+            }
+            let payload = sample_telemetry(&backend).await;
+            let _ = app.emit("asrx://telemetry", &payload);
+        }
+    });
+}

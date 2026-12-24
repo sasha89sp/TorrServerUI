@@ -41,15 +41,28 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const runSafe = async (fn: () => Promise<void>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
     setBusy(true);
+    setError(null);
     try {
       await onCreate(trimmed);
       setNewName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -59,7 +72,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
     const trimmed = editDraft.trim();
     setEditingId(null);
     if (!trimmed) return;
-    await onRename(id, trimmed);
+    await runSafe(() => onRename(id, trimmed));
   };
 
   const handleDrop = async (targetId: string) => {
@@ -73,7 +86,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
     if (fromIdx < 0 || toIdx < 0) return;
     const [moved] = ids.splice(fromIdx, 1);
     ids.splice(toIdx, 0, moved);
-    await onReorder(ids);
+    await runSafe(() => onReorder(ids));
   };
 
   return (
@@ -125,6 +138,12 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
               <ArgusIcon name="plus" size={12} /> Создать
             </button>
           </form>
+
+          {error && (
+            <div style={{ fontSize: 11.2, color: 'var(--rose)', background: 'rgba(251, 113, 133, 0.1)', border: '1px solid rgba(251, 113, 133, 0.3)', padding: '6px 9px', borderRadius: 4 }}>
+              {error}
+            </div>
+          )}
 
           {/* Draggable playlist rows */}
           <div style={{ fontSize: 10.8, color: 'var(--text-dim)' }}>
@@ -238,7 +257,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                 <select
                   className="argus-inp"
                   value={pl.sort_mode}
-                  onChange={(e) => void onSetSortMode(pl.id, e.target.value)}
+                  onChange={(e) => void runSafe(() => onSetSortMode(pl.id, e.target.value))}
                   style={{ height: 24, fontSize: 10.8, padding: '0 6px' }}
                   title="Сортировка внутри плейлиста"
                 >
@@ -266,7 +285,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                     type="button"
                     className="btn-icon"
                     style={{ width: 22, height: 22, color: 'var(--rose)' }}
-                    onClick={() => void onDelete(pl.id)}
+                    onClick={() => void runSafe(() => onDelete(pl.id))}
                     title="Удалить плейлист"
                   >
                     <ArgusIcon name="trash" size={11} />

@@ -1065,8 +1065,11 @@ export const tauriBridge = {
     if (isTauriRuntime()) {
       try {
         return await invokeTauri<PlaylistsStatePayload>('list_playlists_state');
-      } catch {
-        return readMockPlaylists();
+      } catch (firstErr) {
+        await new Promise((resolve) => window.setTimeout(resolve, 120));
+        return await invokeTauri<PlaylistsStatePayload>('list_playlists_state').catch(() => {
+          throw firstErr instanceof Error ? firstErr : new Error(String(firstErr));
+        });
       }
     }
     return readMockPlaylists();

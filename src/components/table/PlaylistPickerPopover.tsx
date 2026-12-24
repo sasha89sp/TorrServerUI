@@ -32,6 +32,7 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
   const [newName, setNewName] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -59,8 +60,11 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
 
   const handleToggle = async (plId: string, nextVal: boolean) => {
     setBusyId(plId);
+    setError(null);
     try {
       await onToggle(plId, row, nextVal);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyId(null);
     }
@@ -71,9 +75,12 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
     const trimmed = newName.trim();
     if (!trimmed) return;
     setCreating(true);
+    setError(null);
     try {
       await onCreateAndAdd(trimmed, row);
       setNewName('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setCreating(false);
     }
@@ -176,6 +183,12 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
           })
         )}
       </div>
+
+      {error && (
+        <div style={{ fontSize: 10.6, color: 'var(--rose)', background: 'rgba(251, 113, 133, 0.1)', borderRadius: 4, padding: '4px 6px', marginTop: 6 }}>
+          {error}
+        </div>
+      )}
 
       <div className="vt-ctx-sep" style={{ margin: '6px 0' }} />
 

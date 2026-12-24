@@ -73,10 +73,10 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     void refreshSnapshot();
     void runSelfCheck(false);
     const id = window.setInterval(() => {
-      if (!paused) {
+      if (!paused && !document.hidden) {
         void refreshSnapshot();
       }
-    }, 2000);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [paused, refreshSnapshot, runSelfCheck]);
 
@@ -277,7 +277,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Live-профайлер системы (обновление 2 с)</span>
+          <span>Live-профайлер системы (обновление 4 с)</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <UiButton
               size="xs"

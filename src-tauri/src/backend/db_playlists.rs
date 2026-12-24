@@ -215,7 +215,6 @@ fn slugify_playlist_id(name: &str) -> String {
 impl AppDb {
     pub fn list_playlists_state(&self) -> Result<PlaylistsStatePayload, String> {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
-        ensure_playlist_tables(&conn)?;
 
         let mut links: HashMap<String, Vec<String>> = HashMap::new();
         {
@@ -328,6 +327,7 @@ impl AppDb {
             params![id, trimmed, now, next_pos],
         )
         .map_err(|e| format!("create_playlist error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(PlaylistRecord {
             id,
             name: trimmed.to_string(),
@@ -346,12 +346,23 @@ impl AppDb {
             return Err("Название плейлиста не может быть пустым".to_string());
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let duplicate: Option<String> = conn
+            .query_row(
+                "SELECT id FROM playlists WHERE LOWER(TRIM(name)) = LOWER(TRIM(?1)) AND id != ?2 LIMIT 1",
+                params![trimmed, id],
+                |r| r.get(0),
+            )
+            .ok();
+        if duplicate.is_some() {
+            return Err(format!("Плейлист «{trimmed}» уже существует"));
+        }
         let now = Utc::now().timestamp();
         conn.execute(
             "UPDATE playlists SET name = ?2, revision = revision + 1, updated_at = ?3 WHERE id = ?1",
             params![id, trimmed, now],
         )
         .map_err(|e| format!("rename_playlist error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 
@@ -367,6 +378,7 @@ impl AppDb {
             params![id],
         )
         .map_err(|e| format!("delete_playlist error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 
@@ -381,6 +393,7 @@ impl AppDb {
             .map_err(|e| format!("reorder_playlists error: {e}"))?;
         }
         tx.commit().map_err(|e| format!("tx commit error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 
@@ -395,6 +408,7 @@ impl AppDb {
             params![id, allowed],
         )
         .map_err(|e| format!("set_playlist_sort_mode error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 
@@ -409,6 +423,16 @@ impl AppDb {
             return Err("Пустой infohash".to_string());
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM playlists WHERE id = ?1",
+                params![playlist_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists == 0 {
+            return Err(format!("Плейлист «{playlist_id}» не найден в базе данных"));
+        }
         if assigned {
             let now = Utc::now().timestamp();
             let next_pos: i64 = conn
@@ -419,7 +443,7 @@ impl AppDb {
                 )
                 .unwrap_or(0);
             conn.execute(
-                "INSERT OR REPLACE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
+                "INSERT OR IGNORE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
                  VALUES(?1, ?2, ?3, ?4)",
                 params![playlist_id, hash, now, next_pos],
             )
@@ -431,6 +455,11 @@ impl AppDb {
             )
             .map_err(|e| format!("remove playlist error: {e}"))?;
         }
+        let _ = conn.execute(
+            "UPDATE playlists SET revision = revision + 1, updated_at = ?2 WHERE id = ?1",
+            params![playlist_id, Utc::now().timestamp()],
+        );
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 
@@ -454,6 +483,7 @@ impl AppDb {
         )
         .ok();
         tx.commit().map_err(|e| format!("tx commit error: {e}"))?;
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE);");
         Ok(())
     }
 

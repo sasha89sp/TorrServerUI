@@ -184,6 +184,14 @@ export default function App() {
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const designRef = useRef(design);
+  const tableStoreRef = useRef(tableStore);
+  tableStoreRef.current = tableStore;
+  const releaseSortRef = useRef(releaseSort);
+  releaseSortRef.current = releaseSort;
+  const inspectorOverlayRef = useRef(false);
+  const assignRowToPlaylistByNameRef = useRef<(infohash: string, playlistName?: string) => Promise<void>>(
+    async () => undefined
+  );
   const toastSeq = useRef(1);
   const undoTimerRef = useRef<number | null>(null);
   const lastSeenClipRef = useRef<string>('');
@@ -213,13 +221,6 @@ export default function App() {
   }, []);
 
   const deck = useMusicDeck(musicRows, pushToast);
-
-  useEffect(() => {
-    setSpeedHistory((prev) => {
-      const nextVal = telemetry.dl_bps > 0 ? telemetry.dl_bps / (1024 * 1024) : 0;
-      return [...prev.slice(-23), Math.max(0, nextVal)];
-    });
-  }, [telemetry]);
 
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
@@ -269,7 +270,12 @@ export default function App() {
           track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
           track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
           track(tauriBridge.getMediaStatesMap().catch(() => ({} as Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>))),
-          track(tauriBridge.listPlaylistsState().catch(() => ({ playlists: [], links: {}, music_playlists: [] }))),
+          track(tauriBridge.listPlaylistsState().catch((err) => {
+            if (alive) {
+              pushToast(`Ошибка загрузки плейлистов: ${err instanceof Error ? err.message : String(err)}`);
+            }
+            return null;
+          })),
         ]);
         if (!alive) return;
         dbStatesRef.current = dbStates;
@@ -294,7 +300,7 @@ export default function App() {
         }
         setMusicRows(mergeDbStates(muRows));
         setServices(svcs);
-        setPlaylistsState(plState);
+        if (plState) setPlaylistsState(plState);
         void (async () => {
           setSearchBusy(true);
           try {
@@ -375,7 +381,13 @@ export default function App() {
       }
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
-    const unsubTel = tauriBridge.subscribeTelemetry(setTelemetry);
+    const unsubTel = tauriBridge.subscribeTelemetry((t) => {
+      setTelemetry(t);
+      setSpeedHistory((prev) => {
+        const nextVal = t.dl_bps > 0 ? t.dl_bps / (1024 * 1024) : 0;
+        return [...prev.slice(-23), Math.max(0, nextVal)];
+      });
+    });
     return () => {
       alive = false;
       unsubTrace();
@@ -391,9 +403,13 @@ export default function App() {
   }, [design]);
 
   const refreshPlaylists = useCallback(async () => {
-    const next = await tauriBridge.listPlaylistsState();
-    setPlaylistsState(next);
-  }, []);
+    try {
+      const next = await tauriBridge.listPlaylistsState();
+      setPlaylistsState(next);
+    } catch (err) {
+      pushToast(`Ошибка чтения плейлистов (SQLite): ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushToast]);
 
   const refreshRqbit = useCallback(async () => {
     if (!tauriBridge.isTauri()) return;
@@ -418,8 +434,8 @@ export default function App() {
     if (!isTauri) return;
     void refreshRunningSidecars();
     const timer = window.setInterval(() => {
-      void refreshRunningSidecars();
-    }, 6000);
+      if (!document.hidden) void refreshRunningSidecars();
+    }, 15000);
     return () => window.clearInterval(timer);
   }, [isTauri, refreshRunningSidecars]);
 
@@ -434,11 +450,12 @@ export default function App() {
     prevOnlineRef.current = telemetry.online;
   }, [isTauri, telemetry.online]);
 
-  // Real clipboard monitor (polls every 1.2s when enabled on Releases/Downloads).
+  // Real clipboard monitor (paused while window is hidden; also checks on focus).
   useEffect(() => {
     if (!clipboardMonitor || !isTauri) return;
     let active = true;
     const poll = async () => {
+      if (document.hidden) return;
       const raw = (await tauriBridge.readClipboardText()).trim();
       if (!active || !raw || raw === lastSeenClipRef.current) return;
       if (/^magnet:\?xt=urn:btih:/i.test(raw) || /^[0-9a-f]{40}$/i.test(raw)) {
@@ -453,6 +470,7 @@ export default function App() {
             if (!active) return;
             setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
             setSelectedId(created.id);
+            await assignRowToPlaylistByNameRef.current(created.infohash, cat);
             pushToast(`Автодобавлено из буфера: ${created.title}`);
           } catch (err) {
             pushToast(`Буфер: ошибка добавления (${err instanceof Error ? err.message : String(err)})`);
@@ -460,12 +478,17 @@ export default function App() {
         }
       }
     };
+    const onFocus = () => {
+      void poll();
+    };
     const id = window.setInterval(() => {
       void poll();
-    }, 1200);
+    }, 4000);
+    window.addEventListener('focus', onFocus);
     return () => {
       active = false;
       window.clearInterval(id);
+      window.removeEventListener('focus', onFocus);
     };
   }, [activeTab, clipboardMonitor, isTauri, pushToast, releasePlaylist]);
 
@@ -544,9 +567,10 @@ export default function App() {
     void refreshRqbit();
     void refreshAria2();
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void refreshRqbit();
       void refreshAria2();
-    }, 5000);
+    }, 8000);
     return () => window.clearInterval(timer);
   }, [isTauri, activeTab, refreshRqbit, refreshAria2]);
 
@@ -674,7 +698,7 @@ export default function App() {
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
     if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
     const list = isRel ? mediaRows : isSrch ? searchRows : isDl ? rqbitRows : isHist ? historyRows : favoritesPool;
-    const batchSize = posterBackfillTick > 0 ? 18 : 6;
+    const batchSize = posterBackfillTick > 0 ? 8 : 5;
     const pending = list
       .filter(
         (r) =>
@@ -742,7 +766,7 @@ export default function App() {
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
           if (alive) setPosterBackfillTick((t) => t + 1);
-        }, 350);
+        }, 900);
       }
     });
     return () => {
@@ -758,10 +782,39 @@ export default function App() {
         setReleaseSort((cur) => (cur === 'manual' ? 'new' : cur));
       } else {
         const pl = playlistsState.playlists.find((p) => p.name === name);
-        setReleaseSort(pl?.sort_mode || 'new');
+        const mode = pl?.sort_mode || 'new';
+        setReleaseSort(mode);
+        if (pl && mode !== 'manual') {
+          const mappedCol =
+            mode === 'name'
+              ? 'title'
+              : mode === 'new' || mode === 'date'
+                ? 'added_at'
+                : mode;
+          const desc = lampaTvPrefs.playlist_sort_dirs[pl.id] ?? mode !== 'name';
+          const scopeKey = `releases::pl:${pl.id}`;
+          setTableStore((prev) => {
+            const baseCfg =
+              prev.perTab[scopeKey] ||
+              prev.perTab.releases ||
+              defaultTableV2ForTab('releases');
+            const curTop = baseCfg.sortStack[0];
+            if (curTop?.colId === mappedCol && curTop?.desc === desc) return prev;
+            const nextStore: PerTabTableStore = {
+              ...prev,
+              perTab: {
+                ...prev.perTab,
+                [scopeKey]: { ...baseCfg, sortStack: [{ colId: mappedCol, desc }] },
+              },
+            };
+            tableStoreRef.current = nextStore;
+            void tauriBridge.saveTableTabs(nextStore);
+            return nextStore;
+          });
+        }
       }
     },
-    [playlistsState.playlists]
+    [playlistsState.playlists, lampaTvPrefs.playlist_sort_dirs]
   );
 
   const handleToggleTorrentPlaylist = useCallback(
@@ -787,6 +840,7 @@ export default function App() {
     },
     [playlistsState.playlists, pushToast, refreshPlaylists]
   );
+  assignRowToPlaylistByNameRef.current = assignRowToPlaylistByName;
 
   const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
     setLampaTvPrefs((prev) => {
@@ -865,15 +919,16 @@ export default function App() {
       const plName = playlistsState.playlists.find((p) => p.id === playlistId)?.name || playlistId;
       let targetHash = (row.infohash || '').trim().toLowerCase();
       if (!targetHash) {
-        pushToast('У раздачи нет infohash — нельзя добавить в плейлист');
-        return;
+        const msg = 'У раздачи нет infohash — нельзя добавить в плейлист';
+        pushToast(msg);
+        throw new Error(msg);
       }
+      let matrixPending = false;
       if (assigned) {
         try {
           targetHash = await ensureRowInMatrix(row, plName);
-        } catch (err) {
-          pushToast(`Не удалось добавить в MatriX: ${err instanceof Error ? err.message : String(err)}`);
-          return;
+        } catch {
+          matrixPending = true;
         }
       }
       setPlaylistsState((prev) => {
@@ -892,12 +947,15 @@ export default function App() {
         await refreshPlaylists();
         pushToast(
           assigned
-            ? `Добавлено в «${plName}» (MatriX + SQLite)`
+            ? matrixPending
+              ? `Сохранено в «${plName}» (SQLite; MatriX недоступен)`
+              : `Добавлено в «${plName}» (MatriX + SQLite)`
             : `Убрано из «${plName}»`
         );
       } catch (err) {
         pushToast(`Ошибка плейлиста: ${err instanceof Error ? err.message : String(err)}`);
         await refreshPlaylists();
+        throw err;
       }
     },
     [ensureRowInMatrix, playlistsState.playlists, pushToast, refreshPlaylists]
@@ -905,14 +963,28 @@ export default function App() {
 
   const handlePlaylistPickerCreateAndAdd = useCallback(
     async (name: string, row: MediaRow) => {
+      let recCreated: { id: string; name: string } | null = null;
       try {
         const rec = await tauriBridge.createPlaylist(name);
-        const targetHash = await ensureRowInMatrix(row, rec.name);
+        recCreated = rec;
+        let targetHash = (row.infohash || '').trim().toLowerCase();
+        let matrixPending = false;
+        try {
+          targetHash = await ensureRowInMatrix(row, rec.name);
+        } catch {
+          matrixPending = true;
+        }
         await tauriBridge.toggleTorrentPlaylist(rec.id, targetHash, true);
-        await refreshPlaylists();
-        pushToast(`Создан «${rec.name}» и добавлено (MatriX + SQLite)`);
+        pushToast(
+          matrixPending
+            ? `Создан «${rec.name}» (SQLite; MatriX недоступен)`
+            : `Создан «${rec.name}» и добавлено (MatriX + SQLite)`
+        );
       } catch (err) {
         pushToast(`Ошибка создания плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+        throw err;
+      } finally {
+        if (recCreated) await refreshPlaylists();
       }
     },
     [ensureRowInMatrix, pushToast, refreshPlaylists]
@@ -921,14 +993,20 @@ export default function App() {
   const assignRowToPlaylistByName = useCallback(
     async (infohash: string, playlistName?: string) => {
       if (!playlistName || !infohash) return;
-      const pl = playlistsState.playlists.find((p) => p.name === playlistName);
+      const needle = playlistName.trim().toLowerCase();
+      const pl = playlistsState.playlists.find((p) => p.name.trim().toLowerCase() === needle);
       if (!pl) return;
       const h = infohash.trim().toLowerCase();
-      await tauriBridge.toggleTorrentPlaylist(pl.id, h, true);
-      await refreshPlaylists();
+      try {
+        await tauriBridge.toggleTorrentPlaylist(pl.id, h, true);
+        await refreshPlaylists();
+      } catch (err) {
+        pushToast(`Ошибка добавления в плейлист «${pl.name}»: ${err instanceof Error ? err.message : String(err)}`);
+      }
     },
-    [playlistsState.playlists, refreshPlaylists]
+    [playlistsState.playlists, pushToast, refreshPlaylists]
   );
+  assignRowToPlaylistByNameRef.current = assignRowToPlaylistByName;
 
   const playlistMemberHashes = useMemo(() => {
     const s = new Set<string>();
@@ -965,6 +1043,7 @@ export default function App() {
   }, []);
 
   const persistTableStore = useCallback((next: PerTabTableStore) => {
+    tableStoreRef.current = next;
     setTableStore(next);
     void tauriBridge.saveTableTabs(next);
   }, []);
@@ -1005,20 +1084,22 @@ export default function App() {
 
   const handleUpdateTableConfig = useCallback(
     (next: TableV2Config, undoLabel?: string) => {
-      const prevStore = tableStore;
+      const prevStore = tableStoreRef.current;
+      const prevCfg = prevStore.perTab[tableScopeKey] || activeTableConfig;
       const updated: PerTabTableStore = {
-        ...tableStore,
-        perTab: { ...tableStore.perTab, [tableScopeKey]: next },
+        ...prevStore,
+        perTab: { ...prevStore.perTab, [tableScopeKey]: next },
       };
       persistTableStore(updated);
 
       // One-way sync of sort mode & direction to SQLite + lampa_tv_prefs.json (AsrX -> Lampa TV)
-      const prevTop = activeTableConfig.sortStack[0];
+      const prevTop = prevCfg.sortStack[0];
       const nextTop = next.sortStack[0];
+      const wasManual = releaseSortRef.current === 'manual';
       if (
         activeTab === 'releases' &&
         nextTop &&
-        (prevTop?.colId !== nextTop.colId || prevTop?.desc !== nextTop.desc)
+        (wasManual || prevTop?.colId !== nextTop.colId || prevTop?.desc !== nextTop.desc)
       ) {
         const mappedMode =
           nextTop.colId === 'title' || nextTop.colId === 'name'
@@ -1029,20 +1110,36 @@ export default function App() {
                 ? 'size'
                 : nextTop.colId === 'kp'
                   ? 'kp'
-                  : 'new';
-        if (activeReleasePlaylist) {
-          void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, mappedMode).then(() => refreshPlaylists());
-          patchLampaTvPrefs({
-            playlist_sort_dirs: {
-              ...lampaTvPrefs.playlist_sort_dirs,
-              [activeReleasePlaylist.id]: nextTop.desc,
-            },
-          });
-        } else {
-          patchLampaTvPrefs({
-            lampa_sort_col: mappedMode,
-            lampa_sort_desc: nextTop.desc,
-          });
+                  : nextTop.colId === 'added_at' ||
+                      nextTop.colId === 'date' ||
+                      nextTop.colId === 'new' ||
+                      nextTop.colId === 'published_at' ||
+                      nextTop.colId === 'updated_at'
+                    ? 'new'
+                    : null;
+        if (wasManual) {
+          setReleaseSort(mappedMode || '');
+        }
+        if (mappedMode) {
+          if (activeReleasePlaylist) {
+            void tauriBridge
+              .setPlaylistSortMode(activeReleasePlaylist.id, mappedMode)
+              .then(() => refreshPlaylists())
+              .catch((err) =>
+                pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`)
+              );
+            patchLampaTvPrefs({
+              playlist_sort_dirs: {
+                ...lampaTvPrefs.playlist_sort_dirs,
+                [activeReleasePlaylist.id]: nextTop.desc,
+              },
+            });
+          } else {
+            patchLampaTvPrefs({
+              lampa_sort_col: mappedMode,
+              lampa_sort_desc: nextTop.desc,
+            });
+          }
         }
       }
 
@@ -1055,7 +1152,6 @@ export default function App() {
       }
     },
     [
-      tableStore,
       tableScopeKey,
       activeTableConfig,
       activeTab,
@@ -1067,6 +1163,41 @@ export default function App() {
       showUndo,
       pushToast,
     ]
+  );
+
+  const handleOpenPlaylistPicker = useCallback(
+    (r: MediaRow, anchor: { x: number; y: number }) => setPlaylistPicker({ row: r, anchor }),
+    []
+  );
+  const handleOpenTableModal = useCallback(() => setTableModalOpen(true), []);
+  const handleSelectRow = useCallback((row: MediaRow) => {
+    setSelectedId(row.id);
+    if (inspectorOverlayRef.current) setOverlayInspOpen(true);
+  }, []);
+  const handleExitManualSort = useCallback(() => {
+    setReleaseSort((cur) => (cur === 'manual' ? '' : cur));
+  }, []);
+  const handleReorderPlaylistRows = useCallback(
+    (orderedHashes: string[]) => {
+      if (!activeReleasePlaylist) return;
+      const plId = activeReleasePlaylist.id;
+      setPlaylistsState((prev) => {
+        const existing = prev.links[plId] || [];
+        const orderedSet = new Set(orderedHashes);
+        const rest = existing.filter((h) => !orderedSet.has(h.toLowerCase()));
+        return {
+          ...prev,
+          links: { ...prev.links, [plId]: [...orderedHashes, ...rest] },
+        };
+      });
+      void tauriBridge
+        .reorderPlaylistTorrents(plId, orderedHashes)
+        .then(() => refreshPlaylists())
+        .catch((err) =>
+          pushToast(`Ошибка порядка: ${err instanceof Error ? err.message : String(err)}`)
+        );
+    },
+    [activeReleasePlaylist, pushToast, refreshPlaylists]
   );
 
   const handleToggleTableScope = useCallback(
@@ -1198,6 +1329,7 @@ export default function App() {
   const numericWidth = simWidth === '100%' ? 1440 : parseInt(simWidth, 10);
   const narrowHideLeft = numericWidth < 900;
   const inspectorOverlay = numericWidth < 1200;
+  inspectorOverlayRef.current = inspectorOverlay;
   const bpClass = numericWidth < 640 ? 'bp-xs' : numericWidth < 900 ? 'bp-sm' : '';
 
   const dlCombinedPool = useMemo(() => {
@@ -3659,44 +3791,15 @@ export default function App() {
                         editMode={editMode}
                         manualSortActive={activeTab === 'releases' && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
                         playlistMemberHashes={playlistMemberHashes}
-                        onOpenPlaylistPicker={(r, anchor) => setPlaylistPicker({ row: r, anchor })}
-                        onReorderRows={
-                          activeTab === 'releases' && activeReleasePlaylist
-                            ? (orderedHashes) => {
-                                const plId = activeReleasePlaylist.id;
-                                setPlaylistsState((prev) => {
-                                  const existing = prev.links[plId] || [];
-                                  const orderedSet = new Set(orderedHashes);
-                                  const rest = existing.filter((h) => !orderedSet.has(h.toLowerCase()));
-                                  return {
-                                    ...prev,
-                                    links: { ...prev.links, [plId]: [...orderedHashes, ...rest] },
-                                  };
-                                });
-                                void tauriBridge
-                                  .reorderPlaylistTorrents(plId, orderedHashes)
-                                  .then(() => refreshPlaylists())
-                                  .catch((err) =>
-                                    pushToast(`Ошибка порядка: ${err instanceof Error ? err.message : String(err)}`)
-                                  );
-                              }
-                            : undefined
-                        }
-                        onExitManualSort={() => {
-                          setReleaseSort('custom');
-                          if (activeReleasePlaylist) {
-                            void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, 'custom').then(() => refreshPlaylists());
-                          }
-                        }}
-                        onSelect={(row) => {
-                          setSelectedId(row.id);
-                          if (inspectorOverlay) setOverlayInspOpen(true);
-                        }}
+                        onOpenPlaylistPicker={handleOpenPlaylistPicker}
+                        onReorderRows={activeTab === 'releases' && activeReleasePlaylist ? handleReorderPlaylistRows : undefined}
+                        onExitManualSort={handleExitManualSort}
+                        onSelect={handleSelectRow}
                         onToggleCheck={handleToggleCheck}
                         onToggleCheckAll={handleToggleCheckAll}
                         onRowAction={handleRowAction}
                         onUpdateConfig={handleUpdateTableConfig}
-                        onOpenTableConfig={() => setTableModalOpen(true)}
+                        onOpenTableConfig={handleOpenTableModal}
                       />
                     </div>
                   </>
@@ -3854,32 +3957,57 @@ export default function App() {
           lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
           onSetLampaPlaylist={handleToggleLampaPlaylist}
           onCreate={async (name) => {
-            const rec = await tauriBridge.createPlaylist(name);
-            await refreshPlaylists();
-            pushToast(`Создан плейлист «${rec.name}»`);
+            try {
+              const rec = await tauriBridge.createPlaylist(name);
+              await refreshPlaylists();
+              pushToast(`Создан плейлист «${rec.name}»`);
+            } catch (err) {
+              pushToast(`Ошибка создания плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+              throw err;
+            }
           }}
           onRename={async (id, name) => {
-            await tauriBridge.renamePlaylist(id, name);
-            await refreshPlaylists();
-            pushToast(`Переименовано в «${name}»`);
+            try {
+              await tauriBridge.renamePlaylist(id, name);
+              await refreshPlaylists();
+              pushToast(`Переименовано в «${name}»`);
+            } catch (err) {
+              pushToast(`Ошибка переименования: ${err instanceof Error ? err.message : String(err)}`);
+              throw err;
+            }
           }}
           onDelete={async (id) => {
-            const target = playlistsState.playlists.find((p) => p.id === id);
-            await tauriBridge.deletePlaylist(id);
-            if (target && releasePlaylist === target.name) setReleasePlaylist('Все');
-            if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
-            await refreshPlaylists();
-            pushToast(`Удалён плейлист «${target?.name || id}»`);
+            try {
+              const target = playlistsState.playlists.find((p) => p.id === id);
+              await tauriBridge.deletePlaylist(id);
+              if (target && releasePlaylist === target.name) setReleasePlaylist('Все');
+              if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
+              await refreshPlaylists();
+              pushToast(`Удалён плейлист «${target?.name || id}»`);
+            } catch (err) {
+              pushToast(`Ошибка удаления плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+              throw err;
+            }
           }}
           onReorder={async (ids) => {
-            await tauriBridge.reorderPlaylists(ids);
-            await refreshPlaylists();
+            try {
+              await tauriBridge.reorderPlaylists(ids);
+              await refreshPlaylists();
+            } catch (err) {
+              pushToast(`Ошибка порядка плейлистов: ${err instanceof Error ? err.message : String(err)}`);
+              throw err;
+            }
           }}
           onSetSortMode={async (id, sortMode) => {
-            await tauriBridge.setPlaylistSortMode(id, sortMode);
-            const target = playlistsState.playlists.find((p) => p.id === id);
-            if (target && releasePlaylist === target.name) setReleaseSort(sortMode);
-            await refreshPlaylists();
+            try {
+              await tauriBridge.setPlaylistSortMode(id, sortMode);
+              const target = playlistsState.playlists.find((p) => p.id === id);
+              if (target && releasePlaylist === target.name) setReleaseSort(sortMode);
+              await refreshPlaylists();
+            } catch (err) {
+              pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+              throw err;
+            }
           }}
           onImportSlintDb={async () => {
             try {

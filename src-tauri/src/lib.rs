@@ -193,6 +193,27 @@ pub fn run() {
             cleanup_after_update();
             let (userdata_dir, portable_mode) = resolve_userdata_dir(app);
             let backend = Arc::new(BackendState::new(userdata_dir.clone(), portable_mode));
+            let (db_in_mem, db_err) = backend.db.storage_status();
+            if db_in_mem {
+                let db_path = userdata_dir.join("app_data.db");
+                let err_detail = format!(
+                    "Путь: {}. {}",
+                    db_path.display(),
+                    db_err.unwrap_or_else(|| "app_data.db недоступен для записи — изменения потеряются при перезапуске".to_string())
+                );
+                eprintln!("[AsrX DB ERROR] {err_detail}");
+                crate::backend::activity::emit_activity(
+                    app.handle(),
+                    &userdata_dir,
+                    "БД",
+                    "error",
+                    "SQLite работает в памяти (данные не сохраняются!)",
+                    &err_detail,
+                    "SQLite",
+                    0,
+                    None,
+                );
+            }
             app.manage(AppState {
                 userdata_dir,
                 portable_mode,
@@ -412,6 +433,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                 }
             }

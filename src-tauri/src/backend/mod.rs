@@ -30,6 +30,7 @@ pub mod search_smart;
 pub mod settings_modules;
 pub mod sidecars;
 pub mod storage_mgr;
+pub mod telemetry;
 pub mod tv_remux;
 pub mod updater;
 pub mod vpn_check;
@@ -64,8 +65,9 @@ impl BackendState {
         let _ = crate::platform::process_guard::ensure_initialized();
         let db_path = userdata_dir.join("app_data.db");
         let db = AppDb::open(&db_path).unwrap_or_else(|err| {
-            eprintln!("SQLite open warning ({}): {err}", db_path.display());
-            AppDb::open_in_memory().expect("in-memory sqlite fallback must succeed")
+            let msg = format!("SQLite open failed ({}): {err}", db_path.display());
+            eprintln!("{msg}");
+            AppDb::open_in_memory_with_error(msg).expect("in-memory sqlite fallback must succeed")
         });
 
         let http = Client::builder()

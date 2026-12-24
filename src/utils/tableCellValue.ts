@@ -4,10 +4,15 @@ import { formatGb } from '../data/summaryRegistry';
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
-export function formatDateV2(tsRaw: number, fmt: DateFormatKindV2): string {
-  if (!tsRaw || !Number.isFinite(tsRaw) || tsRaw <= 0) return '—';
+export function normalizeTsMs(tsRaw: number): number {
+  if (!tsRaw || !Number.isFinite(tsRaw) || tsRaw <= 0) return 0;
   // Backends send Unix ms (`>= 1e11`), while legacy mock/Slint entries may send Unix seconds.
-  const ms = tsRaw > 10_000_000_000 ? tsRaw : tsRaw * 1000;
+  return tsRaw > 10_000_000_000 ? tsRaw : tsRaw * 1000;
+}
+
+export function formatDateV2(tsRaw: number, fmt: DateFormatKindV2): string {
+  const ms = normalizeTsMs(tsRaw);
+  if (!ms) return '—';
   const d = new Date(ms);
   if (Number.isNaN(d.getTime()) || d.getFullYear() < 1990 || d.getFullYear() > 2100) return '—';
   if (fmt === 'relative') {
@@ -147,46 +152,76 @@ function parseDurationSeconds(val: string | undefined): number {
   return parts[0] || 0;
 }
 
+function qualityRank(raw: string | undefined): number {
+  const q = (raw || '').trim().toLowerCase();
+  if (!q || q === '—') return 0;
+  if (q.includes('2160') || q.includes('4k')) return 5;
+  if (q.includes('1080')) return 4;
+  if (q.includes('flac')) return 4;
+  if (q.includes('720')) return 3;
+  if (q.includes('mp3')) return 2;
+  if (q.includes('hd')) return 1;
+  return 0;
+}
+
+const ZERO_IS_MISSING_COLS = new Set([
+  'new', 'date', 'added_at', 'published_at', 'updated_at', 'file_modified',
+  'last_played', 'finished_at', 'year', 'my_rating', 'quality', 'audio_bitrate',
+  'video_bitrate', 'duration',
+]);
+
+function isMissingSortVal(val: number | string, colId: string): boolean {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return true;
+    if ((colId === 'kp' || colId === 'imdb') && val <= 0) return true;
+    if (ZERO_IS_MISSING_COLS.has(colId) && val <= 0) return true;
+    return false;
+  }
+  const s = val.trim();
+  return !s || s === '—' || s === '-';
+}
+
 export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): number | string {
   switch (colId) {
     case 'name':
     case 'title': return row.title.toLowerCase();
     case 'position':
     case 'queue_pos': return rowIdx;
-    case 'size': return row.size_gb;
-    case 'remaining_bytes': return Math.max(0, row.size_gb - row.downloaded_gb);
+    case 'size': return Number.isFinite(row.size_gb) ? row.size_gb : 0;
+    case 'remaining_bytes': return Math.max(0, (row.size_gb || 0) - (row.downloaded_gb || 0));
     case 'downloaded_bytes':
-    case 'dl_of_size': return row.downloaded_gb;
-    case 'uploaded_total': return row.downloaded_gb * row.ratio;
-    case 'uploaded_session': return row.speed_ul_mb * 0.12;
+    case 'dl_of_size': return row.downloaded_gb || 0;
+    case 'uploaded_total': return (row.downloaded_gb || 0) * (row.ratio || 0);
+    case 'uploaded_session': return (row.speed_ul_mb || 0) * 0.12;
     case 'new':
     case 'date':
     case 'added_at':
     case 'published_at':
     case 'updated_at':
     case 'file_modified':
-    case 'last_played':
-    case 'finished_at': return row.date_ts;
+    case 'last_played': return normalizeTsMs(row.date_ts);
+    case 'finished_at': return row.progress >= 100 ? normalizeTsMs(row.date_ts) : 0;
+    case 'quality': return qualityRank(row.quality);
     case 'duration': return parseDurationSeconds(row.duration || (row.type === 'Сериал' ? '48:00' : '2:18:00'));
-    case 'seeds': return row.seeds;
-    case 'leechers': return row.leechers;
-    case 'peers': return row.seeds * 10000 + row.leechers;
-    case 'p2p_active_peers': return row.peers;
-    case 'completed_count': return row.seeds * 4 + row.opens * 3;
-    case 'availability': return row.seeds > 0 ? 100 : row.progress;
-    case 'kp': return row.kp ?? -1;
-    case 'imdb': return row.imdb ?? -1;
+    case 'seeds': return row.seeds || 0;
+    case 'leechers': return row.leechers || 0;
+    case 'peers': return (row.seeds || 0) * 1_000_000 + (row.leechers || 0);
+    case 'p2p_active_peers': return row.peers || 0;
+    case 'completed_count': return (row.seeds || 0) * 4 + (row.opens || 0) * 3;
+    case 'availability': return row.seeds > 0 ? 100 : (row.progress || 0);
+    case 'kp': return row.kp != null && Number.isFinite(row.kp) ? row.kp : -1;
+    case 'imdb': return row.imdb != null && Number.isFinite(row.imdb) ? row.imdb : -1;
     case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
     case 'video_bitrate': return row.quality === '2160p' ? 24.5 : row.type === 'Трек' ? 0 : 8.2;
     case 'files_count': return row.files.length;
     case 'bpm': return row.type === 'Трек' ? 112 + (rowIdx * 9) % 34 : 0;
-    case 'speed_dl': return row.speed_dl_mb;
-    case 'speed_ul': return row.speed_ul_mb;
-    case 'progress': return row.progress;
-    case 'ratio': return row.ratio;
-    case 'year': return row.year;
+    case 'speed_dl': return row.speed_dl_mb || 0;
+    case 'speed_ul': return row.speed_ul_mb || 0;
+    case 'progress': return row.progress || 0;
+    case 'ratio': return row.ratio || 0;
+    case 'year': return row.year || 0;
     case 'launch_count':
-    case 'play_count': return row.opens;
+    case 'play_count': return row.opens || 0;
     case 'audio_bitrate': return row.bitrate || 0;
     case 'library': return row.in_lib ? 1 : 0;
     case 'watched': return row.watched ? 1 : 0;
@@ -203,11 +238,15 @@ export function sortMediaRows(rows: MediaRow[], sortStack: SortKey[]): MediaRow[
     for (const key of sortStack) {
       const av = getSortKeyValue(a.row, a.idx, key.colId);
       const bv = getSortKeyValue(b.row, b.idx, key.colId);
+      const aMiss = isMissingSortVal(av, key.colId);
+      const bMiss = isMissingSortVal(bv, key.colId);
+      if (aMiss !== bMiss) return aMiss ? 1 : -1;
+      if (aMiss && bMiss) continue;
       let cmp = 0;
       if (typeof av === 'number' && typeof bv === 'number') {
         cmp = av - bv;
       } else {
-        cmp = String(av).localeCompare(String(bv), 'ru');
+        cmp = String(av).localeCompare(String(bv), 'ru', { numeric: true, sensitivity: 'base' });
       }
       if (cmp !== 0) return key.desc ? -cmp : cmp;
     }

@@ -28,6 +28,8 @@ pub struct P2pMessageRecord {
 
 pub struct AppDb {
     pub(crate) conn: Mutex<Connection>,
+    is_in_memory: bool,
+    open_error: Option<String>,
 }
 
 impl AppDb {
@@ -40,6 +42,8 @@ impl AppDb {
             .map_err(|e| format!("SQLite open failed {}: {e}", path.display()))?;
         let db = Self {
             conn: Mutex::new(conn),
+            is_in_memory: false,
+            open_error: None,
         };
         db.init_schema()?;
         Ok(db)
@@ -50,9 +54,21 @@ impl AppDb {
             .map_err(|e| format!("SQLite in-memory open failed: {e}"))?;
         let db = Self {
             conn: Mutex::new(conn),
+            is_in_memory: true,
+            open_error: None,
         };
         db.init_schema()?;
         Ok(db)
+    }
+
+    pub fn open_in_memory_with_error(err: String) -> Result<Self, String> {
+        let mut db = Self::open_in_memory()?;
+        db.open_error = Some(err);
+        Ok(db)
+    }
+
+    pub fn storage_status(&self) -> (bool, Option<String>) {
+        (self.is_in_memory, self.open_error.clone())
     }
 
     fn init_schema(&self) -> Result<(), String> {
@@ -300,6 +316,17 @@ impl AppDb {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
             .map_err(|e| format!("wal_checkpoint error: {e}"))
+    }
+
+    pub fn sum_playlist_revisions(&self) -> u64 {
+        let Ok(conn) = self.conn.lock() else {
+            return 0;
+        };
+        conn.query_row("SELECT COALESCE(SUM(revision), 0) FROM playlists", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap_or(0)
+        .max(0) as u64
     }
 
     pub fn check_health(&self) -> (bool, usize, bool) {

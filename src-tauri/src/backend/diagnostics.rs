@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::backend::activity::{emit_activity, read_app_log_tail, read_crash_log};
-use crate::backend::matrix::{probe_matrix, sample_telemetry};
+use crate::backend::matrix::{probe_matrix, sample_telemetry_bundle};
 use crate::backend::rqbit_client::probe_rqbit;
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::BackendState;
@@ -77,10 +77,7 @@ fn measure_sidecar_rams(backend: &BackendState) -> (u64, u64, usize) {
 }
 
 pub async fn collect_diagnostics_snapshot(backend: &BackendState) -> DiagnosticsSnapshot {
-    let telemetry = sample_telemetry(backend).await;
-    let url = backend.matrix_url.read().await.clone();
-    let probe = probe_matrix(&backend.http, &url).await;
-    let rqbit_online = probe_rqbit(&backend.http).await;
+    let (telemetry, probe, rqbit_online) = sample_telemetry_bundle(backend).await;
     let (matrix_ram_mb, rqbit_ram_mb, running_sidecars_count) = measure_sidecar_rams(backend);
     let (crash_log_exists, crash_log_content) = read_crash_log(&backend.userdata_dir);
     let app_log_lines = read_app_log_tail(&backend.userdata_dir, 140);
@@ -110,6 +107,7 @@ pub async fn run_system_self_check(backend: &BackendState) -> Vec<SelfCheckItem>
     let mut items = Vec::new();
 
     // 1. SQLite app_data.db
+    let (is_in_memory, open_error) = backend.db.storage_status();
     let (db_ok, tables, read_only) = backend.db.check_health();
     let db_size_kb = fs::metadata(backend.userdata_dir.join("app_data.db"))
         .map(|m| m.len() / 1024)
@@ -117,8 +115,22 @@ pub async fn run_system_self_check(backend: &BackendState) -> Vec<SelfCheckItem>
     items.push(SelfCheckItem {
         id: "db".into(),
         label: "SQLite app_data.db (WAL)".into(),
-        status: if db_ok && !read_only { "OK" } else if db_ok { "WARN" } else { "ERROR" }.into(),
-        detail: if db_ok {
+        status: if is_in_memory {
+            "ERROR"
+        } else if db_ok && !read_only {
+            "OK"
+        } else if db_ok {
+            "WARN"
+        } else {
+            "ERROR"
+        }
+        .into(),
+        detail: if is_in_memory {
+            format!(
+                "ВНИМАНИЕ: база работает В ПАМЯТИ — плейлисты и история не сохранятся! ({})",
+                open_error.unwrap_or_else(|| "не удалось открыть файл БД".into())
+            )
+        } else if db_ok {
             format!("Таблиц: {tables} · {db_size_kb} КБ · read_only={read_only}")
         } else {
             "Не удалось прочитать структуру базы данных".into()

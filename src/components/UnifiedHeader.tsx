@@ -588,6 +588,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                               { value: 'date', label: 'Новые' },
                               { value: 'size', label: 'Размер' },
                               { value: 'kp', label: 'Рейтинг КП' },
+                              { value: 'name', label: 'По названию' },
                             ]
                       }
                     />

@@ -131,7 +131,7 @@ pub async fn get_rqbit_stats_totals(http: &Client) -> RqbitTotals {
         dl_bps: 0,
         ul_bps: 0,
     };
-    for item in arr.iter().take(40) {
+    for item in arr.iter().take(20) {
         let id_num = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
         if let Ok(r) = http
             .get(format!("{DEFAULT_RQBIT_ADDR}/torrents/{id_num}/stats/v1"))

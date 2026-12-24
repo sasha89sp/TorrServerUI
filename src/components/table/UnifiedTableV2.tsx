@@ -60,7 +60,7 @@ interface ColDragState {
   threshold: number;
 }
 
-export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
+export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   rows,
   config,
   design,
@@ -136,6 +136,10 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
 
   const configRef = useRef(config);
   configRef.current = config;
+  const manualSortActiveRef = useRef(manualSortActive);
+  manualSortActiveRef.current = manualSortActive;
+  const onExitManualSortRef = useRef(onExitManualSort);
+  onExitManualSortRef.current = onExitManualSort;
   const onUpdateConfigRef = useRef(onUpdateConfig);
   onUpdateConfigRef.current = onUpdateConfig;
   const onReorderRowsRef = useRef(onReorderRows);
@@ -307,9 +311,10 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
     (colId: string, multi: boolean, forceDesc?: boolean) => {
       const spec = findColumnSpec(colId);
       if (!spec?.sortable) return;
-      if (manualSortActive) onExitManualSort?.();
+      const cfg = configRef.current;
+      const wasManual = manualSortActiveRef.current;
       const defaultDesc = !isTextSortColumn(spec.dataType);
-      const prev = manualSortActive ? [] : [...config.sortStack];
+      const prev = wasManual ? [] : [...cfg.sortStack];
       const existingIdx = prev.findIndex((s) => s.colId === colId);
       let nextStack = prev;
       if (forceDesc !== undefined) {
@@ -325,9 +330,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
       } else {
         nextStack = [{ colId, desc: defaultDesc }];
       }
-      onUpdateConfig({ ...config, sortStack: nextStack });
+      if (scrollRef.current && nextStack[0]?.colId !== prev[0]?.colId) {
+        scrollRef.current.scrollTop = 0;
+      }
+      if (wasManual) onExitManualSortRef.current?.();
+      onUpdateConfigRef.current({ ...cfg, sortStack: nextStack });
     },
-    [config, onUpdateConfig, manualSortActive, onExitManualSort]
+    []
   );
 
   const handleReorder = useCallback((fromId: string, toId: string, insertAfter: boolean) => {
@@ -348,7 +357,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
     (e: React.PointerEvent, colId: string, label: string) => {
       if (colId === 'title' || colId === 'select_cb') return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const threshold = e.pointerType === 'mouse' ? 6 : 8;
+      const threshold = e.pointerType === 'mouse' ? 9 : 10;
       dragStateRef.current = {
         colId,
         label: label || 'Столбец',
@@ -893,4 +902,4 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
       />
     </UiSurface>
   );
-};
+});

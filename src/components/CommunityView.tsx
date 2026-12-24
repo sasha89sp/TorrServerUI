@@ -123,7 +123,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       void parityBridge.scanStorageCategories().then((cats) => {
         if (alive) setStorageCats(cats);
       }).catch(() => undefined);
-      const timer = window.setInterval(() => void refreshDaemon(), 6000);
+      const timer = window.setInterval(() => {
+        if (!document.hidden) void refreshDaemon();
+      }, 12000);
       return () => {
         alive = false;
         window.clearInterval(timer);
