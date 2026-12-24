@@ -73,8 +73,29 @@ pub async fn save_vpn_config(
     backend: State<'_, Arc<BackendState>>,
     config: AmneziaSettings,
 ) -> Result<AmneziaSettings, String> {
+    let prev: AmneziaSettings = load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
     let normalized = normalize_vpn_config(config);
     save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
+    let needs_awg_restart = prev.active_config_id != normalized.active_config_id
+        || prev.local_socks_port != normalized.local_socks_port;
+    let ud = backend.userdata_dir.clone();
+    let pm = backend.process_mgr.clone();
+    let mode = normalized.mode;
+    let tor_on = normalized.tor.enabled;
+    let _ = tokio::task::spawn_blocking(move || {
+        if mode == torrserver_core::vpn::AmneziaMode::Off {
+            let _ = pm.stop(&ud, "wireproxy");
+        } else if pm.is_running("wireproxy") && needs_awg_restart {
+            let _ = pm.stop(&ud, "wireproxy");
+            let _ = pm.start(&ud, "wireproxy");
+        }
+        if tor_on && !pm.is_running("tor") {
+            let _ = pm.start(&ud, "tor");
+        } else if !tor_on && pm.is_running("tor") {
+            let _ = pm.stop(&ud, "tor");
+        }
+    })
+    .await;
     Ok(normalized)
 }
 

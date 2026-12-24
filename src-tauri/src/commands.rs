@@ -35,6 +35,7 @@ pub struct RuntimeInfo {
     pub build_number: Option<u64>,
     pub userdata_path: String,
     pub portable_mode: bool,
+    pub started_minimized: bool,
     pub db_in_memory: bool,
     pub db_error: Option<String>,
     pub db_path: String,
@@ -90,6 +91,7 @@ pub fn get_runtime_info(
         build_number: crate::backend::updater::current_build_number(),
         userdata_path: state.userdata_dir.to_string_lossy().to_string(),
         portable_mode: state.portable_mode,
+        started_minimized: state.started_minimized,
         db_in_memory,
         db_error,
         db_path,
@@ -394,11 +396,13 @@ pub fn report_boot_progress(app: AppHandle, state: State<'_, AppState>, progress
 #[tauri::command]
 pub fn finish_splash_transition(app: AppHandle, state: State<'_, AppState>) {
     state.boot_progress.store(100, Ordering::Relaxed);
-    if let Some(main_win) = app.get_webview_window("main") {
-        let _ = main_win.show();
-        #[cfg(desktop)]
-        let _ = main_win.unminimize();
-        let _ = main_win.set_focus();
+    if !state.started_minimized {
+        if let Some(main_win) = app.get_webview_window("main") {
+            let _ = main_win.show();
+            #[cfg(desktop)]
+            let _ = main_win.unminimize();
+            let _ = main_win.set_focus();
+        }
     }
     if let Some(splash_win) = app.get_webview_window("splash") {
         let _ = splash_win.close();

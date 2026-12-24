@@ -229,7 +229,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.6');
+  const [appVersion, setAppVersion] = useState<string>('1.5.7');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -303,7 +303,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.6',
+            version: '1.5.7',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -337,6 +337,9 @@ export default function App() {
         dbStatesRef.current = dbStates;
         const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
+        if (info.started_minimized) {
+          setShowSplash(false);
+        }
         if (info.version) {
           setAppVersion(
             info.build_number ? `${info.version} (#${info.build_number})` : info.version
@@ -1871,31 +1874,6 @@ export default function App() {
 
   const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || row.type === 'Альбом')) {
-      if (isTauri && !row.stream_url?.trim()) {
-        const q = `${row.artist || ''} ${row.title}`.trim();
-        pushToast(`Поиск потока для «${row.title}»…`);
-        void modulesExtBridge
-          .searchMusicTracks(q, 5)
-          .then((hits) => {
-            const playable = hits.find((h) => Boolean(h.stream_url?.trim()));
-            if (playable?.stream_url) {
-              const patched: MediaRow = {
-                ...row,
-                stream_url: playable.stream_url,
-                poster_url: row.poster_url || playable.poster_url,
-              };
-              setMusicRows((prev) => prev.map((r) => (r.id === row.id ? patched : r)));
-              deck.playTrack(patched);
-              pushToast(`Воспроизведение: ${row.title}`);
-            } else {
-              pushToast(`Не найден аудиопоток для «${row.title}»`);
-            }
-          })
-          .catch((err) => {
-            pushToast(`Ошибка поиска потока: ${err instanceof Error ? err.message : String(err)}`);
-          });
-        return;
-      }
       deck.playTrack(row);
       pushToast(`Воспроизведение: ${row.title}`);
       return;

@@ -49,6 +49,7 @@ use crate::ui::asrx_icon_engine::render_cached_icon;
 pub struct AppState {
     pub userdata_dir: PathBuf,
     pub portable_mode: bool,
+    pub started_minimized: bool,
     pub boot_progress: AtomicU8,
 }
 
@@ -211,59 +212,23 @@ pub fn run() {
                     None,
                 );
             }
+            let started_minimized = std::env::args()
+                .any(|a| a == "--minimized" || a == "-m" || a == "--tray");
             app.manage(AppState {
                 userdata_dir,
                 portable_mode,
+                started_minimized,
                 boot_progress: AtomicU8::new(10),
             });
             app.manage(backend.clone());
+            if !started_minimized {
+                if let Some(main_win) = app.get_webview_window("main") {
+                    let _ = main_win.show();
+                    let _ = main_win.set_focus();
+                }
+            }
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
-            // Auto-start built-in MatriX (:8090) in background.
-            // rqbit (:3030) is strictly On-Demand (starts only when user adds an offline download or explicitly starts it).
-            let boot_backend = backend.clone();
-            let boot_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let mtx_url = boot_backend.resolve_matrix_url_now();
-                let mtx_local = crate::platform::process_guard::is_local_url(&mtx_url);
-                let mtx_online = crate::backend::matrix::probe_matrix(&boot_backend.http, &mtx_url)
-                    .await
-                    .online;
-                let rqbit_online = crate::backend::rqbit_client::probe_rqbit(&boot_backend.http).await;
-                let worker_backend = boot_backend.clone();
-                let _ = tokio::task::spawn_blocking(move || {
-                    if mtx_local {
-                        if !mtx_online {
-                            let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix");
-                        } else {
-                            worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
-                        }
-                    }
-                    if rqbit_online {
-                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
-                    }
-                    for id in ["aria2c", "tor", "asrx_p2p", "wireproxy", "lyrebird"] {
-                        worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
-                    }
-                })
-                .await;
-                let dl_cfg: torrserver_core::downloads::DownloadSettings =
-                    crate::backend::settings_modules::load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");
-                boot_backend.lan_bridge.set_dlna_enabled(dl_cfg.dlna_server_enabled);
-                if dl_cfg.lan_bridge_enabled {
-                    let _ = boot_backend
-                        .lan_bridge
-                        .start(mtx_url.clone(), boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
-                        .await;
-                }
-                let lg_cfg = crate::backend::libreget_types::load_libreget_config(&boot_backend.userdata_dir);
-                if lg_cfg.bridge_enabled {
-                    let _ = boot_backend
-                        .libreget_bridge
-                        .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
-                        .await;
-                }
-                let _ = boot_handle.emit("asrx://engines-booted", true);
-            });
+            crate::backend::boot::spawn_boot_engines(app.handle().clone(), backend.clone());
             #[cfg(desktop)]
             {
                 if let Err(err) = setup_tray(app) {

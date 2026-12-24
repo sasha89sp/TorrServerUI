@@ -410,7 +410,13 @@ pub async fn resolve_music_stream_url(
 ) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        return Ok(trimmed.to_string());
+        return crate::backend::music_stream_proxy::proxy_verified_http_stream(
+            http,
+            userdata_dir,
+            process_mgr,
+            trimmed,
+        )
+        .await;
     }
     if let Some(vid) = trimmed.strip_prefix("ytm://") {
         if let Ok(resolved) =
@@ -421,26 +427,49 @@ pub async fn resolve_music_stream_url(
         let exe = find_ytdlp_exe(userdata_dir)
             .ok_or_else(|| "Для потоков YouTube Music требуется yt-dlp.exe или доступ к YouTube".to_string())?;
         let page = format!("https://music.youtube.com/watch?v={vid}");
-        return ytdlp_resolve_url(&exe, &page)
+        let direct = ytdlp_resolve_url(&exe, &page)
             .await
-            .ok_or_else(|| "Не удалось получить ссылку на аудиопоток YouTube Music".to_string());
+            .ok_or_else(|| "Не удалось получить ссылку на аудиопоток YouTube Music".to_string())?;
+        return crate::backend::music_stream_proxy::proxy_verified_http_stream(
+            http,
+            userdata_dir,
+            process_mgr,
+            &direct,
+        )
+        .await;
     }
     if let Some(trans_url) = trimmed.strip_prefix("sc-resolve://") {
-        let cid = soundcloud_client_id(http).await.ok_or_else(|| "SoundCloud client_id недоступен".to_string())?;
-        let sep = if trans_url.contains('?') { '&' } else { '?' };
-        let resp = http
-            .get(format!("{trans_url}{sep}client_id={cid}"))
-            .timeout(Duration::from_secs(7))
-            .send()
-            .await
-            .map_err(|e| format!("SoundCloud stream: {e}"))?;
-        let val: Value = resp.json().await.map_err(|e| e.to_string())?;
-        if let Some(u) = val.get("url").and_then(Value::as_str) {
-            if u.starts_with("http") {
-                return Ok(u.to_string());
+        let (clients, _) =
+            crate::backend::hum_ytm::resolve_hum_clients(userdata_dir, process_mgr, http);
+        let mut resolved_sc: Option<String> = None;
+        for (_, client, _) in clients {
+            let Some(cid) = soundcloud_client_id(&client).await else { continue; };
+            let sep = if trans_url.contains('?') { '&' } else { '?' };
+            let Ok(resp) = client
+                .get(format!("{trans_url}{sep}client_id={cid}"))
+                .timeout(Duration::from_secs(7))
+                .send()
+                .await
+            else {
+                continue;
+            };
+            if let Ok(val) = resp.json::<Value>().await {
+                if let Some(u) = val.get("url").and_then(Value::as_str) {
+                    if u.starts_with("http") {
+                        resolved_sc = Some(u.to_string());
+                        break;
+                    }
+                }
             }
         }
-        return Err("SoundCloud: поток не найден".to_string());
+        let direct = resolved_sc.ok_or_else(|| "SoundCloud: поток не найден".to_string())?;
+        return crate::backend::music_stream_proxy::proxy_verified_http_stream(
+            http,
+            userdata_dir,
+            process_mgr,
+            &direct,
+        )
+        .await;
     }
     if let Some(ident) = trimmed.strip_prefix("archive-resolve://") {
         let meta_url = format!("https://archive.org/metadata/{}", percent_encode_basic(ident));
@@ -452,7 +481,14 @@ pub async fn resolve_music_stream_url(
                 let Some(name) = f.get("name").and_then(Value::as_str) else { continue; };
                 if name.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
                     let enc = name.split('/').map(percent_encode_basic).collect::<Vec<_>>().join("/");
-                    return Ok(format!("https://archive.org/download/{}/{enc}", percent_encode_basic(ident)));
+                    let direct = format!("https://archive.org/download/{}/{enc}", percent_encode_basic(ident));
+                    return crate::backend::music_stream_proxy::proxy_verified_http_stream(
+                        http,
+                        userdata_dir,
+                        process_mgr,
+                        &direct,
+                    )
+                    .await;
                 }
             }
         }

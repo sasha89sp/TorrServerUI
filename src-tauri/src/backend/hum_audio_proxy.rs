@@ -81,12 +81,23 @@ pub async fn probe_audio_stream(
         .unwrap_or("audio/mp4")
         .trim()
         .to_string();
-    if ctype.to_ascii_lowercase().contains("text/html") {
+    let ctype_low = ctype.to_ascii_lowercase();
+    if ctype_low.contains("text/html")
+        || ctype_low.contains("mpegurl")
+        || ctype_low.contains("application/json")
+        || ctype_low.contains("text/plain")
+        || ctype_low.contains("xml")
+    {
         return None;
     }
     // Ensure at least one non-empty audio chunk can be read from the socket.
     match resp.chunk().await {
-        Ok(Some(bytes)) if !bytes.is_empty() => Some(ctype),
+        Ok(Some(bytes)) if !bytes.is_empty() => {
+            if bytes.starts_with(b"#EXTM3U") || bytes.starts_with(b"<!DOCTYPE") || bytes.starts_with(b"<html") {
+                return None;
+            }
+            Some(ctype)
+        }
         _ => None,
     }
 }

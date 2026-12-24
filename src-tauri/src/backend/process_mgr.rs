@@ -278,6 +278,14 @@ impl ProcessManager {
                 vec!["-f".to_string(), torrc_path.to_string_lossy().to_string()]
             }
             "asrx_p2p" => vec!["--daemon".to_string()],
+            "wireproxy" => {
+                let conf = userdata_dir.join("vpn").join("active_awg.conf");
+                if conf.is_file() {
+                    vec!["-c".to_string(), conf.to_string_lossy().to_string()]
+                } else {
+                    Vec::new()
+                }
+            }
             _ => Vec::new(),
         }
     }
@@ -329,11 +337,27 @@ impl ProcessManager {
             return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
         };
 
+        let mut awg_socks_port: Option<u16> = None;
+        let args = if id == "wireproxy" {
+            let (conf_path, socks_port, _) =
+                crate::backend::awg_config::prepare_wireproxy_conf(userdata_dir)?;
+            awg_socks_port = Some(socks_port);
+            vec!["-c".to_string(), conf_path.to_string_lossy().to_string()]
+        } else {
+            Self::build_default_args(id, userdata_dir)
+        };
+
+        let (out_stdio, err_stdio) = if id == "wireproxy" {
+            crate::backend::awg_config::open_awg_log_stdio(userdata_dir)
+        } else {
+            (Stdio::null(), Stdio::null())
+        };
+
         let mut cmd = Command::new(&bin_path);
-        cmd.args(Self::build_default_args(id, userdata_dir))
+        cmd.args(args)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stdout(out_stdio)
+            .stderr(err_stdio);
         if id == "matrix" {
             let eng_json = fs::read_to_string(userdata_dir.join("engine_settings.json"))
                 .ok()
@@ -365,10 +389,15 @@ impl ProcessManager {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let child = cmd
+        let mut child = cmd
             .spawn()
             .map_err(|e| format!("Не удалось запустить {label}: {e}"))?;
         crate::platform::process_guard::assign_child(&child, true);
+
+        if let Some(socks_port) = awg_socks_port {
+            crate::backend::awg_config::verify_awg_child(&mut child, userdata_dir, socks_port)?;
+        }
+
         let pid = child.id();
         Self::write_pid_marker(userdata_dir, id, pid);
 

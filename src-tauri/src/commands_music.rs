@@ -14,7 +14,7 @@ use crate::backend::music::{
     fetch_music_charts, save_music_track_offline, search_music_tracks,
 };
 use crate::backend::music_providers::search_configured_providers;
-use crate::backend::music_resolve::resolve_music_stream_url;
+use crate::backend::music_stream_proxy::resolve_music_track_with_fallback;
 use crate::backend::settings_modules::load_section;
 use crate::backend::BackendState;
 
@@ -174,12 +174,16 @@ pub async fn music_build_wave(
 pub async fn music_resolve_stream_url(
     backend: State<'_, Arc<BackendState>>,
     stream_url: String,
+    artist: Option<String>,
+    title: Option<String>,
 ) -> Result<String, String> {
-    resolve_music_stream_url(
+    crate::backend::music_stream_proxy::resolve_music_track_with_fallback(
         &backend.http,
         &backend.userdata_dir,
         &backend.process_mgr,
         &stream_url,
+        artist.as_deref(),
+        title.as_deref(),
     )
     .await
 }
@@ -192,11 +196,13 @@ pub async fn music_save_track_offline(
     artist: String,
     title: String,
 ) -> Result<String, String> {
-    let direct_url = resolve_music_stream_url(
+    let direct_url = resolve_music_track_with_fallback(
         &backend.http,
         &backend.userdata_dir,
         &backend.process_mgr,
         &stream_url,
+        Some(&artist),
+        Some(&title),
     )
     .await?;
     let client = if direct_url.starts_with("http://127.0.0.1:") || direct_url.starts_with("http://localhost:") {

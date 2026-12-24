@@ -257,7 +257,7 @@ pub fn export_browser_extension(userdata_dir: &Path) -> Result<String, String> {
     let manifest = json!({
         "manifest_version": 3,
         "name": "AsrX LibreGet Companion",
-        "version": "1.5.6",
+        "version": "1.5.7",
         "description": "Отправка видео, потоков (.m3u8/.mpd), галерей и cookies в AsrX LibreGet",
         "permissions": ["activeTab", "cookies", "webRequest", "contextMenus", "storage"],
         "host_permissions": ["<all_urls>", format!("http://127.0.0.1:{port}/*")],

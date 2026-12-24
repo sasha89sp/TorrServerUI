@@ -146,34 +146,37 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     [realDurSec, currentTrack?.duration]
   );
 
-  // Lazy-resolve `ytm://`, `sc-resolve://`, `archive-resolve://` URLs via Rust backend.
+  // Resolve and verify all non-loopback Music URLs via Rust proxy (with fallback search by artist/title).
   useEffect(() => {
     const raw = currentTrack?.stream_url?.trim() || '';
-    if (!raw) {
-      lastResolvedRawRef.current = '';
-      setResolvedUrl('');
-      return;
-    }
-    if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      lastResolvedRawRef.current = raw;
+    const trackKey = `${currentTrack?.id || ''}|${raw}`;
+    if (raw.startsWith('http://127.0.0.1:') || raw.startsWith('http://localhost:')) {
+      lastResolvedRawRef.current = trackKey;
       setResolvedUrl(raw);
       return;
     }
-    if (lastResolvedRawRef.current !== raw) {
+    if (lastResolvedRawRef.current !== trackKey) {
       setResolvedUrl('');
     }
-    if (!isPlaying || !tauriBridge.isTauri()) {
+    if (!isPlaying) {
       return;
     }
-    if (lastResolvedRawRef.current === raw) {
+    if (!tauriBridge.isTauri()) {
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        lastResolvedRawRef.current = trackKey;
+        setResolvedUrl(raw);
+      }
+      return;
+    }
+    if (lastResolvedRawRef.current === trackKey) {
       return;
     }
     let alive = true;
     void modulesExtBridge
-      .resolveMusicStreamUrl(raw)
+      .resolveMusicStreamUrl(raw, currentTrack?.artist, currentTrack?.title)
       .then((direct) => {
         if (!alive) return;
-        lastResolvedRawRef.current = raw;
+        lastResolvedRawRef.current = trackKey;
         setResolvedUrl(direct);
       })
       .catch((err) => {
@@ -184,7 +187,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
         onToast(`Поток недоступен: ${err instanceof Error ? err.message : String(err)}`);
       });
     return () => { alive = false; };
-  }, [currentTrack?.stream_url, isPlaying, onToast]);
+  }, [currentTrack?.id, currentTrack?.stream_url, currentTrack?.artist, currentTrack?.title, isPlaying, onToast]);
 
   const playTrack = (row: MediaRow) => {
     if (currentTrackId === row.id) {
@@ -195,11 +198,6 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setCurrentTrackId(row.id);
     setProgressSec(0);
     setRealDurSec(null);
-    if (tauriBridge.isTauri() && !row.stream_url?.trim()) {
-      onToast(`У трека «${row.title}» нет прямой ссылки для воспроизведения`);
-      setIsPlaying(false);
-      return;
-    }
     setIsPlaying(true);
   };
 
@@ -283,6 +281,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       fadeOutTriggeredRef.current = false;
       currentAudioSrcRef.current = url;
       audio.src = url;
+      audio.load();
       audio.currentTime = 0;
       setRealDurSec(null);
     }
@@ -290,6 +289,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
     if (isPlaying) {
       void audio.play().catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setIsPlaying(false);
         onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
       });
@@ -411,10 +411,6 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     playTrack,
     togglePlay: () => {
       if (!currentTrack) return;
-      if (!isPlaying && tauriBridge.isTauri() && !currentTrack.stream_url?.trim()) {
-        onToast(`У трека «${currentTrack.title}» нет прямой ссылки для воспроизведения`);
-        return;
-      }
       setIsPlaying((v) => !v);
     },
     stop: () => {

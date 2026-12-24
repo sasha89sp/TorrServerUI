@@ -1,0 +1,94 @@
+//! Background startup orchestration for desktop/mobile engines (`MatriX`, `AmneziaWG`, `Tor`,
+//! `Lampa LAN Bridge + DLNA`, and `LibreGet` browser bridge).
+
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter};
+use torrserver_core::downloads::DownloadSettings;
+
+use crate::backend::activity::emit_activity;
+use crate::backend::awg_config::{should_autostart_awg, should_autostart_tor};
+use crate::backend::libreget_types::load_libreget_config;
+use crate::backend::matrix::probe_matrix;
+use crate::backend::rqbit_client::probe_rqbit;
+use crate::backend::settings_modules::load_section;
+use crate::backend::BackendState;
+
+pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState>) {
+    tauri::async_runtime::spawn(async move {
+        let mtx_url = boot_backend.resolve_matrix_url_now();
+        let mtx_local = crate::platform::process_guard::is_local_url(&mtx_url);
+        let mtx_online = probe_matrix(&boot_backend.http, &mtx_url).await.online;
+        let rqbit_online = probe_rqbit(&boot_backend.http).await;
+
+        let worker_backend = boot_backend.clone();
+        let worker_app = boot_handle.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            if mtx_local {
+                if !mtx_online {
+                    let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix");
+                } else {
+                    worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
+                }
+            }
+            if rqbit_online {
+                worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
+            }
+            for id in ["aria2c", "tor", "asrx_p2p", "wireproxy", "lyrebird"] {
+                worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
+            }
+            if let Some(awg_port) = should_autostart_awg(&worker_backend.userdata_dir) {
+                if !worker_backend.process_mgr.is_running("wireproxy") {
+                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "wireproxy") {
+                        Ok(info) => emit_activity(
+                            &worker_app,
+                            &worker_backend.userdata_dir,
+                            "VPN",
+                            "ok",
+                            "AmneziaWG запущен при старте",
+                            &format!("SOCKS5h 127.0.0.1:{awg_port} · PID {}", info.pid),
+                            "wireproxy",
+                            0,
+                            None,
+                        ),
+                        Err(err) => emit_activity(
+                            &worker_app,
+                            &worker_backend.userdata_dir,
+                            "VPN",
+                            "warn",
+                            "Автозапуск AmneziaWG не выполнен",
+                            &err,
+                            "wireproxy",
+                            0,
+                            None,
+                        ),
+                    }
+                }
+            }
+            if should_autostart_tor(&worker_backend.userdata_dir)
+                && !worker_backend.process_mgr.is_running("tor")
+            {
+                let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor");
+            }
+        })
+        .await;
+
+        let dl_cfg: DownloadSettings =
+            load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");
+        boot_backend.lan_bridge.set_dlna_enabled(dl_cfg.dlna_server_enabled);
+        if dl_cfg.lan_bridge_enabled {
+            let _ = boot_backend
+                .lan_bridge
+                .start(mtx_url, boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+                .await;
+        }
+        let lg_cfg = load_libreget_config(&boot_backend.userdata_dir);
+        if lg_cfg.bridge_enabled {
+            let _ = boot_backend
+                .libreget_bridge
+                .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
+                .await;
+        }
+        let _ = boot_handle.emit("asrx://engines-booted", true);
+    });
+}

@@ -1,0 +1,161 @@
+//! Verified local HTTP relay wrapper & cross-provider fallback resolver for Music ("Моя волна").
+//! Routes external HTTP/HTTPS CDN links (Hitmotop, Sefon, Drivemusic, SoundCloud, Deezer, iTunes, Audius)
+//! through `hum_audio_proxy` with matched Referer/User-Agent & AWG/Tor support, and falls back
+//! to a playable YouTube Music / provider hit when a chart track has an empty or dead URL.
+
+use std::path::Path;
+
+use reqwest::Client;
+use serde_json::Value;
+use torrserver_core::music::MusicSettings;
+
+use crate::backend::hum_audio_proxy::{probe_audio_stream, register_proxied_audio};
+use crate::backend::hum_ytm::{hum_resolve_stream, hum_search, resolve_hum_clients};
+use crate::backend::music::search_music_tracks;
+use crate::backend::music_providers::search_configured_providers;
+use crate::backend::music_resolve::resolve_music_stream_url;
+use crate::backend::process_mgr::ProcessManager;
+use crate::backend::settings_modules::load_section;
+
+const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn referer_for_url(url: &str) -> Option<&'static str> {
+    let low = url.to_ascii_lowercase();
+    if low.contains("hitmo") {
+        Some("https://rus.hitmotop.com/")
+    } else if low.contains("sefon") {
+        Some("https://sefon.pro/")
+    } else if low.contains("drivemusic") {
+        Some("https://drivemusic.club/")
+    } else if low.contains("sndcdn") || low.contains("soundcloud") {
+        Some("https://soundcloud.com/")
+    } else {
+        None
+    }
+}
+
+fn prefer_direct_first(url: &str) -> bool {
+    let low = url.to_ascii_lowercase();
+    low.contains("hitmo")
+        || low.contains("sefon")
+        || low.contains("drivemusic")
+        || low.contains("mzstatic")
+        || low.contains("itunes.apple")
+}
+
+/// Probes an external `http(s)://` audio stream with matched headers/proxies and registers it on
+/// `127.0.0.1:<ephemeral>/hum/<token>` so WebView2 `<audio>` never fails on Referer, CORS, or proxy routing.
+pub async fn proxy_verified_http_stream(
+    http: &Client,
+    userdata_dir: &Path,
+    process_mgr: &ProcessManager,
+    target_url: &str,
+) -> Result<String, String> {
+    let trimmed = target_url.trim();
+    if trimmed.starts_with("http://127.0.0.1:") || trimmed.starts_with("http://localhost:") {
+        return Ok(trimmed.to_string());
+    }
+    let low = trimmed.to_ascii_lowercase();
+    if low.contains(".m3u8") {
+        return Err("Поток в формате HLS (.m3u8) не поддерживается HTML5-плеером".to_string());
+    }
+
+    let referer = referer_for_url(trimmed);
+    let (mut clients, _) = resolve_hum_clients(userdata_dir, process_mgr, http);
+    if prefer_direct_first(trimmed) {
+        if let Some(pos) = clients.iter().position(|(lbl, _, _)| lbl == "Прямое") {
+            let direct_item = clients.remove(pos);
+            clients.insert(0, direct_item);
+        }
+    }
+
+    for (_label, client, _) in clients {
+        if let Some(ctype) = probe_audio_stream(&client, trimmed, BROWSER_UA, referer).await {
+            return register_proxied_audio(
+                trimmed.to_string(),
+                BROWSER_UA.to_string(),
+                referer.map(ToOwned::to_owned),
+                ctype,
+                client,
+            )
+            .await;
+        }
+    }
+
+    Err("Аудиопоток недоступен или отклонил запрос (403/CORS/таймаут)".to_string())
+}
+
+/// Resolves a Music track's `stream_url` through `hum_audio_proxy` and falls back to searching
+/// a playable stream by `artist` + `title` if the original URL is missing, dead, or blocked.
+pub async fn resolve_music_track_with_fallback(
+    http: &Client,
+    userdata_dir: &Path,
+    process_mgr: &ProcessManager,
+    raw_stream_url: &str,
+    artist: Option<&str>,
+    title: Option<&str>,
+) -> Result<String, String> {
+    let raw = raw_stream_url.trim();
+    let mut first_err: Option<String> = None;
+
+    if !raw.is_empty() {
+        match resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
+            Ok(verified) => return Ok(verified),
+            Err(err) => first_err = Some(err),
+        }
+    }
+
+    let query = format!("{} {}", artist.unwrap_or("").trim(), title.unwrap_or("").trim())
+        .trim()
+        .to_string();
+    if query.is_empty() {
+        return Err(first_err.unwrap_or_else(|| "У трека нет ссылки и названия для поиска".to_string()));
+    }
+
+    let empty_likes = std::collections::HashSet::new();
+    if let Ok(ytm_res) = hum_search(userdata_dir, process_mgr, http, &query, "songs", &empty_likes).await {
+        for track in ytm_res.tracks.into_iter().take(2) {
+            if let Ok(resolved) = hum_resolve_stream(userdata_dir, process_mgr, http, &track.video_id).await {
+                return Ok(resolved.url);
+            }
+        }
+    }
+
+    let cfg: MusicSettings = load_section(userdata_dir, "music_settings.json", "music");
+    let candidates = search_configured_providers(
+        http,
+        userdata_dir,
+        &query,
+        6,
+        cfg.ytdlp_enabled,
+        &cfg.providers,
+    )
+    .await;
+    for row in candidates.into_iter().take(4) {
+        let Some(cand_url) = row.get("stream_url").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        if cand_url.is_empty() || cand_url == raw {
+            continue;
+        }
+        if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
+            return Ok(verified);
+        }
+    }
+
+    if let Ok(itunes_hits) = search_music_tracks(http, &query, 4).await {
+        for row in itunes_hits.into_iter().take(3) {
+            let Some(cand_url) = row.get("stream_url").and_then(Value::as_str).map(str::trim) else {
+                continue;
+            };
+            if cand_url.is_empty() || cand_url == raw {
+                continue;
+            }
+            if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
+                return Ok(verified);
+            }
+        }
+    }
+
+    Err(first_err.unwrap_or_else(|| format!("Не найден рабочий аудиопоток для «{query}»")))
+}

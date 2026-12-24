@@ -358,6 +358,7 @@ export interface RuntimeInfo {
   build_number?: number | null;
   userdata_path: string;
   portable_mode: boolean;
+  started_minimized?: boolean;
   db_in_memory?: boolean;
   db_error?: string | null;
   db_path?: string;
