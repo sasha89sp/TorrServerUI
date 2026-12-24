@@ -50,6 +50,7 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
   const patch = <K extends keyof SearchSettingsConfig>(key: K, val: SearchSettingsConfig[K]) => {
     const next = { ...cfg, [key]: val };
     setCfg(next);
+    window.dispatchEvent(new CustomEvent('asrx:search-settings-changed', { detail: next }));
     void modulesBridge.saveSearch(next);
   };
 
@@ -250,7 +251,7 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
               className="argus-inp mono"
               value={cfg.rutracker_proxy}
               onChange={(e) => patch('rutracker_proxy', e.target.value)}
-              placeholder="socks5://127.0.0.1:9050"
+              placeholder="socks5://127.0.0.1:10809"
               style={{ width: '100%', fontSize: 11 }}
             />
           }
@@ -283,7 +284,13 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
           subtitle="Фоновая проверка выхода новых эпизодов по сохранённым раздачам"
           statusNode={<UiBadge tone="emerald">Авто</UiBadge>}
           controlNode={
-            <UiButton size="xs" onClick={() => onToast('Проверка новых серий выполнена: обновлений нет')}>
+            <UiButton
+              size="xs"
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent('asrx:check-series-updates'));
+                onToast('Запущена проверка новых серий по сохранённым сериалам…');
+              }}
+            >
               Проверить сейчас
             </UiButton>
           }

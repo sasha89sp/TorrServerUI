@@ -9,7 +9,8 @@ next_action: >
   - Разбит `metadata_cascade.rs` (`526` → `458` строк): `sync_poster_to_matrix` и `prune_cache_frames` вынесены в `metadata_cache.rs` (79 строк, соблюдение лимита <= 500 строк `AGENTS.md`).
   - Добиты пробелы «Язык и вид» / сайдбар (`61cc4a0`): поиск параметров (`Ctrl+F` по всем подвкладкам), декораторы `Ambient Poster Tint` и `Active Row Pulse`, кнопка `Win Прокси` и кнопка питания `Lampa`.
   - Добиты пробелы «Анимации» / статус-бар (`a3463e3`): 4 тумблера видимости нижнего статус-бара в `layout.json`, автовызов `applyOsIcon` на пресетах.
-  - Добиты пробелы «Движок MatriX» (`matrix_sync.rs`, `process_mgr.rs`, `mpv_ipc.rs`, `MatrixPlayersPanel.tsx`): реальный LAN IP вместо `192.168.1.82`, живой бейдж версии, `Считать с сервера`, `Проверить обновления` (`YouROK/TorrServer`), `GOGC=50` при старте `matrix` и `render_mode`/`extra_args` в `mpv_ipc.rs`.
+  - Добиты пробелы «Движок MatriX» (`35fb6f2`): реальный LAN IP, живой бейдж версии, `Считать с сервера`, `Проверить обновления`, `GOGC=50` и `render_mode`/`extra_args` в `mpv_ipc.rs`.
+  - Добиты пробелы «Поиск и трекер» (`SearchSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`): `show_search_inspector` в реальном времени, проверка новых серий через `searchTorrents` и порт `10809` в плейсхолдере.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---

@@ -350,5 +350,6 @@
 - **Настройки «Язык и вид» и сайдбар (`SettingsView.tsx`, `RightInspector.tsx`, `UnifiedTableV2.tsx`, `LeftSidebar.tsx`):** живой поиск параметров (`Ctrl+F`), все 6 декораторов (`Ambient Poster Tint`, `Active Row Pulse`, `Cell Sparklines`, `Heatmaps`, `Progress Underline`, `Hide Gears`), системный прокси `Win Прокси` (`setWindowsSystemProxy`) и кнопка питания `Lampa` (`startLanBridge`/`stopLanBridge`).
 - **Настройки «Анимации» и статус-бар (`IconStudioSection.tsx`, `SettingsView.tsx`, `BottomStatusBar.tsx`):** 4 переключателя видимости нижнего статус-бара сохраняются в `layout.json` (`bottom_status_widgets`, `show_lite_in_statusbar`); пресеты иконки автоматически применяют системную иконку/трей через `apply_os_icon`.
 - **Настройки «Движок MatriX» (`matrix_sync.rs`, `process_mgr.rs`, `mpv_ipc.rs`, `MatrixPlayersPanel.tsx`):** реальный LAN IP и версия из `probeMatrix`, чтение `/settings` с сервера, проверка последнего релиза `YouROK/TorrServer`, передача `GOGC=50` при старте `matrix` (`low_memory_mode`) и учёт `render_mode`/`extra_args` при запуске `mpv`.
+- **Настройки «Поиск и трекер» (`SearchSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`):** живой учёт `show_search_inspector` (`forceHidden` на вкладках Поиска), проверка новых серий через `searchTorrents` по сохранённым сериалам и актуальный порт встроенного Tor (`10809`) в плейсхолдере.
 
 

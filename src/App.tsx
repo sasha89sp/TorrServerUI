@@ -113,6 +113,7 @@ export default function App() {
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
+  const [showSearchInspector, setShowSearchInspector] = useState(true);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
@@ -473,6 +474,54 @@ export default function App() {
       window.removeEventListener('asrx:meta-backfill-missing', onBackfill);
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void modulesBridge.loadSearch().then((sc) => {
+      if (alive) setShowSearchInspector(sc.show_search_inspector ?? true);
+    });
+    const onSearchCfg = (e: Event) => {
+      const detail = (e as CustomEvent<{ show_search_inspector?: boolean }>).detail;
+      if (detail && typeof detail.show_search_inspector === 'boolean') {
+        setShowSearchInspector(detail.show_search_inspector);
+      }
+    };
+    window.addEventListener('asrx:search-settings-changed', onSearchCfg);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:search-settings-changed', onSearchCfg);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onCheckSeries = () => {
+      if (!isTauri) {
+        pushToast('Проверка новых серий доступна в Tauri v2');
+        return;
+      }
+      const series = mediaRows.filter((r) => r.type === 'Сериал' && r.title).slice(0, 5);
+      if (series.length === 0) {
+        pushToast('В «Раздачах» пока нет сохранённых сериалов');
+        return;
+      }
+      void Promise.all(
+        series.map(async (s) => {
+          const hits = await tauriBridge.searchTorrents(s.title).catch(() => []);
+          const fresh = hits.filter((h) => h.date_ts > s.date_ts && h.infohash !== s.infohash).length;
+          return { title: s.title, fresh, total: hits.length };
+        })
+      ).then((results) => {
+        const updated = results.filter((r) => r.fresh > 0);
+        if (updated.length > 0) {
+          pushToast(`Найдены свежие раздачи серий: ${updated.map((u) => `${u.title} (+${u.fresh})`).join(', ')}`);
+        } else {
+          pushToast(`Проверено сериалов: ${results.length} — более свежих раздач не найдено`);
+        }
+      });
+    };
+    window.addEventListener('asrx:check-series-updates', onCheckSeries);
+    return () => window.removeEventListener('asrx:check-series-updates', onCheckSeries);
+  }, [isTauri, mediaRows, pushToast]);
 
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch) return;
@@ -1653,6 +1702,7 @@ export default function App() {
               )}
               <RightInspector
                 row={selectedRow}
+                forceHidden={isSearchTab && !showSearchInspector}
                 design={design}
                 layout={layout}
                 overlayMode={inspectorOverlay}

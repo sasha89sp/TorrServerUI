@@ -35,6 +35,7 @@ interface RightInspectorProps {
   onRefreshInfo?: (row: MediaRow) => void;
   onCastToTv?: (row: MediaRow) => void;
   onExportM3u?: (row: MediaRow) => void;
+  forceHidden?: boolean;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -65,6 +66,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onRefreshInfo,
   onCastToTv,
   onExportM3u,
+  forceHidden = false,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -118,7 +120,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     };
   }, [row?.id, row?.title, metaCfg.auto_fetch]);
 
-  if (!layout.zones.inspector.visible) return null;
+  if (forceHidden || !layout.zones.inspector.visible) return null;
   if (overlayMode && !overlayOpen) return null;
 
   const gridMode =
