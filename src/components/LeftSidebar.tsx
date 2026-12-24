@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { parityBridge } from '../api/parityBridge';
+import { tauriBridge } from '../api/tauriBridge';
 import { NAV_ITEMS } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
@@ -24,6 +26,7 @@ interface LeftSidebarProps {
   onSwapSides?: () => void;
   powerModes?: boolean[];
   onTogglePower?: (index: number, label: string) => void;
+  onToast?: (msg: string) => void;
 }
 
 const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
@@ -47,6 +50,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onSwapSides,
   powerModes: powerModesProp,
   onTogglePower,
+  onToast,
 }) => {
   const [powerExpanded, setPowerExpanded] = useState(true);
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
@@ -283,7 +287,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   type="button"
                   className={`argus-btn xs${winProxyOn ? ' primary' : ''}`}
                   style={{ flex: 1, fontSize: 9.8, justifyContent: 'center' }}
-                  onClick={() => setWinProxyOn((v) => !v)}
+                  onClick={async () => {
+                    const next = !winProxyOn;
+                    const port = winProxyTarget === 'Tor' ? 10809 : 10810;
+                    if (tauriBridge.isTauri()) {
+                      try {
+                        await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
+                        setWinProxyOn(next);
+                        onToast?.(
+                          next
+                            ? `Системный прокси Windows включён (${winProxyTarget}: 127.0.0.1:${port})`
+                            : 'Системный прокси Windows выключен'
+                        );
+                      } catch (err) {
+                        onToast?.(`Ошибка Win Прокси: ${err instanceof Error ? err.message : String(err)}`);
+                      }
+                      return;
+                    }
+                    setWinProxyOn(next);
+                    onToast?.(`Win Прокси: ${next ? 'Вкл' : 'Выкл'} (${winProxyTarget})`);
+                  }}
                 >
                   Win Прокси: {winProxyOn ? 'Вкл' : 'Выкл'}
                 </button>

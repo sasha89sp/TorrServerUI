@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
@@ -72,6 +72,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToast,
 }) => {
   const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const [aboveNormal, setAboveNormal] = useState(true);
   const [wakeLock, setWakeLock] = useState(false);
   const [osNotif, setOsNotif] = useState(true);
@@ -89,6 +91,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateDesign({ ...design, decorators: { ...design.decorators, [key]: val } });
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const root = scrollWrapRef.current;
+    if (!root) return;
+    const q = query.trim().toLowerCase();
+    const rows = root.querySelectorAll<HTMLElement>('.set-row, .ui-set-row');
+    rows.forEach((el) => {
+      if (!q) {
+        el.style.display = '';
+      } else {
+        const text = (el.textContent || '').toLowerCase();
+        el.style.display = text.includes(q) ? '' : 'none';
+      }
+    });
+  }, [query, activeSubTab]);
+
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
       <div className="settings-topbar">
@@ -99,6 +128,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input
+              ref={searchInputRef}
               type="text"
               className="argus-inp"
               value={query}
@@ -124,6 +154,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
+      <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
         {activeSubTab === 'appearance' && (
           <>
@@ -440,6 +471,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {activeSubTab === 'music' && <MusicSettingsPanel onToast={onToast} />}
         {activeSubTab === 'p2p' && <P2pSettingsPanel onToast={onToast} />}
       </UiSurface>
+      </div>
     </div>
   );
 };

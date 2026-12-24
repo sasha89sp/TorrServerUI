@@ -478,10 +478,21 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = ({
                   const isSel = row.id === selectedId;
                   const isChk = checkedIds.has(row.id);
                   const showProg = config.showProgressBar && design.decorators.progress_underline && row.progress > 0 && row.progress < 100;
+                  const isActiveRow =
+                    design.decorators.active_row_pulse &&
+                    (row.status === 'Загрузка' ||
+                      row.status === 'Раздача' ||
+                      row.status === 'Раздаётся' ||
+                      row.speed_dl_mb > 0.1);
                   return (
                     <tr
                       key={entry.key}
                       className={[isSel ? 'selected' : '', isChk ? 'checked' : ''].filter(Boolean).join(' ')}
+                      style={
+                        isActiveRow
+                          ? { boxShadow: 'inset 2px 0 0 var(--accent)' }
+                          : undefined
+                      }
                       onClick={() => onSelect(row)}
                       onDoubleClick={() => onRowAction('act_play', row)}
                       onContextMenu={(e) => {

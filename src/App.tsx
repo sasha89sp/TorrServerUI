@@ -112,6 +112,7 @@ export default function App() {
   const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
+  const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
@@ -1545,10 +1546,25 @@ export default function App() {
                   telemetry.offline_count > 0 || runningSidecars.includes('rqbit'),
                   telemetry.tor_on || runningSidecars.includes('tor'),
                   runningSidecars.includes('asrx_p2p'),
-                  telemetry.online,
+                  lanBridgeRunning,
                   telemetry.awg_mode === 'on' || runningSidecars.includes('wireproxy'),
                 ]}
+                onToast={pushToast}
                 onTogglePower={(idx, lbl) => {
+                  if (idx === 4) {
+                    if (!isTauri) {
+                      setLanBridgeRunning((v) => !v);
+                      pushToast(`Lampa LAN-мост: ${!lanBridgeRunning ? 'вкл' : 'выкл'} (preview)`);
+                      return;
+                    }
+                    void (lanBridgeRunning ? parityBridge.stopLanBridge() : parityBridge.startLanBridge())
+                      .then((st) => {
+                        setLanBridgeRunning(st.running);
+                        pushToast(st.running ? `Lampa LAN-мост запущен: ${st.base_url}` : 'Lampa LAN-мост остановлен');
+                      })
+                      .catch((err) => pushToast(`Lampa LAN: ${err instanceof Error ? err.message : String(err)}`));
+                    return;
+                  }
                   const idMap: Record<number, string> = {
                     0: 'matrix',
                     1: 'rqbit',
@@ -1557,10 +1573,7 @@ export default function App() {
                     5: 'wireproxy',
                   };
                   const sid = idMap[idx];
-                  if (!sid) {
-                    pushToast(`${lbl}: работает через встроенный LAN-мост MatriX`);
-                    return;
-                  }
+                  if (!sid) return;
                   const currentlyOn =
                     idx === 0
                       ? telemetry.online || runningSidecars.includes('matrix')

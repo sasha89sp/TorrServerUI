@@ -147,6 +147,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         className={`right-panel${overlayMode ? ' overlay' : ''}${onLeft ? ' on-left' : ''}${dragOver ? ' panel-drag-over' : ''}`}
         gridMode={gridMode}
         editable={editMode}
+        style={
+          design.decorators.ambient_poster_tint && row?.poster_tint
+            ? {
+                backgroundImage: `radial-gradient(circle at 30% 10%, rgba(${row.poster_tint}, 0.16), transparent 55%)`,
+              }
+            : undefined
+        }
         onDragOver={(e) => {
           if (overlayMode || !e.dataTransfer.types.includes('text/asrx-panel')) return;
           e.preventDefault();
