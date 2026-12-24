@@ -51,8 +51,8 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
 
   if (!menu) return null;
 
-  const left = Math.min(menu.x, window.innerWidth - 220);
-  const top = Math.min(menu.y, window.innerHeight - 320);
+  const left = Math.max(8, Math.min(menu.x, window.innerWidth - 220));
+  const top = Math.max(8, Math.min(menu.y, window.innerHeight - 320));
 
   return (
     <div ref={ref} className="vt-ctx-menu" style={{ left, top }}>

@@ -180,7 +180,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
             ))}
           </span>
         )}
-        <span className="tnum mono">{mb.toFixed(1)} MB/s</span>
+        <span className="tnum mono">{mb.toFixed(1)} МБ/с</span>
       </div>
     );
   }

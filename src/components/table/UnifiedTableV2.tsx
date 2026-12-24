@@ -182,9 +182,18 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 
   // Sorted & optionally grouped rows (single source of truth: sortStack, unless manual playlist order is active)
   const entries = useMemo<VirtualEntry[]>(() => {
+    const origIdxMap = new Map<string, number>();
+    rows.forEach((r, i) => origIdxMap.set(r.id, i));
     const sorted = manualSortActive ? rows : sortMediaRows(rows, config.sortStack);
+    const preserveOrigIdx =
+      config.sortStack[0]?.colId === 'position' || config.sortStack[0]?.colId === 'queue_pos';
     if (!config.groupBy) {
-      return sorted.map((row, idx) => ({ kind: 'row', key: row.id, row, idx }));
+      return sorted.map((row, idx) => ({
+        kind: 'row',
+        key: row.id,
+        row,
+        idx: preserveOrigIdx ? (origIdxMap.get(row.id) ?? idx) : idx,
+      }));
     }
     const groups = new Map<string, MediaRow[]>();
     sorted.forEach((row, idx) => {
@@ -199,12 +208,26 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       out.push({ kind: 'group', key: `grp-${label}`, label, count: list.length });
       if (!collapsedGroups.has(label)) {
         for (const row of list) {
-          out.push({ kind: 'row', key: row.id, row, idx: runningIdx++ });
+          out.push({
+            kind: 'row',
+            key: row.id,
+            row,
+            idx: preserveOrigIdx ? (origIdxMap.get(row.id) ?? runningIdx++) : runningIdx++,
+          });
         }
       }
     }
     return out;
   }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups, manualSortActive]);
+
+  // Clamp scrollTop when list shrinks (e.g. switching from a long tab to a shorter one).
+  useEffect(() => {
+    const maxScroll = Math.max(0, entries.length * rowHeight - viewportH);
+    if (scrollTop > maxScroll) {
+      setScrollTop(maxScroll);
+      if (scrollRef.current) scrollRef.current.scrollTop = maxScroll;
+    }
+  }, [entries.length, rowHeight, viewportH, scrollTop]);
 
   // Virtual window computation
   const startIdx = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN);
