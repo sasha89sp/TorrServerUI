@@ -135,6 +135,7 @@ export type TabId =
   | 'queue'
   | 'music_playlists'
   | 'my_wave'
+  | 'hum'
   | 'my_wave_sub'
   | 'my_wave_all_playlists'
   | 'community'

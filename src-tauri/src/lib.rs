@@ -4,6 +4,7 @@
 pub mod backend;
 pub mod commands;
 pub mod commands_extra;
+pub mod commands_hum;
 pub mod commands_media;
 pub mod commands_metadata;
 pub mod commands_modules;
@@ -358,6 +359,21 @@ pub fn run() {
             commands_music::music_build_wave,
             commands_music::music_resolve_stream_url,
             commands_music::music_save_track_offline,
+            commands_hum::hum_proxy_info,
+            commands_hum::hum_home_picks,
+            commands_hum::hum_search,
+            commands_hum::hum_browse,
+            commands_hum::hum_get_radio,
+            commands_hum::hum_resolve_stream,
+            commands_hum::hum_get_lyrics,
+            commands_hum::hum_get_library,
+            commands_hum::hum_toggle_like,
+            commands_hum::hum_record_play,
+            commands_hum::hum_clear_history,
+            commands_hum::hum_save_offline,
+            commands_hum::hum_mpv_play,
+            commands_hum::hum_mpv_command,
+            commands_hum::hum_mpv_status,
             commands_playlists::list_playlists_state,
             commands_playlists::create_playlist,
             commands_playlists::rename_playlist,

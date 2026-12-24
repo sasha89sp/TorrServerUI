@@ -196,6 +196,7 @@ export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string
   { id: 'releases', label: 'Раздачи (Lampa ТВ)', icon: 'bolt', badge: '6' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)', icon: 'download', badge: '3' },
   { id: 'my_wave', label: 'Моя волна', icon: 'music' },
+  { id: 'hum', label: 'Hum', icon: 'radio' },
   { id: 'community', label: 'Сообщество', icon: 'users' },
   { id: 'history', label: 'История и Избранное', icon: 'clock' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },

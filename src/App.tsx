@@ -19,6 +19,9 @@ const SettingsView = lazy(() =>
 const CommunityView = lazy(() =>
   import('./components/CommunityView').then((m) => ({ default: m.CommunityView }))
 );
+const HumView = lazy(() =>
+  import('./components/workspace/HumView').then((m) => ({ default: m.HumView }))
+);
 const DesignDrawer = lazy(() =>
   import('./components/DesignDrawer').then((m) => ({ default: m.DesignDrawer }))
 );
@@ -49,6 +52,7 @@ import {
   type DownloadSettingsConfig,
 } from './types/modules234';
 import { useMusicDeck } from './hooks/useMusicDeck';
+import { useHumPlayer } from './hooks/useHumPlayer';
 import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
@@ -221,7 +225,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.2');
+  const [appVersion, setAppVersion] = useState<string>('1.5.3');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10810, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -245,6 +249,20 @@ export default function App() {
   }, []);
 
   const deck = useMusicDeck(musicRows, pushToast);
+  const humPlayer = useHumPlayer(pushToast);
+
+  const prevDeckPlayRef = useRef(false);
+  const prevHumPlayRef = useRef(false);
+  useEffect(() => {
+    if (humPlayer.isPlaying && !prevHumPlayRef.current && deck.isPlaying) {
+      deck.stop();
+    }
+    if (deck.isPlaying && !prevDeckPlayRef.current && humPlayer.isPlaying) {
+      void humPlayer.stop();
+    }
+    prevDeckPlayRef.current = deck.isPlaying;
+    prevHumPlayRef.current = humPlayer.isPlaying;
+  }, [deck, humPlayer]);
 
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
@@ -281,7 +299,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.2',
+            version: '1.5.3',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2807,7 +2825,10 @@ export default function App() {
           const swapped = Boolean(layout.panels_swapped);
           const telPos: TelemetryBarPosition = layout.telemetry_bar_position ?? 'above_table';
           const isTableScreen =
-            activeTab !== 'settings' && activeTab !== 'constructor' && activeTab !== 'community';
+            activeTab !== 'settings' &&
+            activeTab !== 'constructor' &&
+            activeTab !== 'community' &&
+            activeTab !== 'hum';
           const isLeftRail = leftCollapsed || narrowHideLeft;
           const showLeftPanel =
             layout.zones.left_nav.visible &&
@@ -3150,6 +3171,10 @@ export default function App() {
                       onRescueReset={handleRescueReset}
                       onSetSidebarCollapsed={setLeftCollapsed}
                     />
+                  </Suspense>
+                ) : activeTab === 'hum' ? (
+                  <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка Hum…</div>}>
+                    <HumView player={humPlayer} onToast={pushToast} />
                   </Suspense>
                 ) : activeTab === 'community' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка сообщества…</div>}>

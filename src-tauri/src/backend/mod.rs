@@ -4,10 +4,14 @@
 pub mod activity;
 pub mod aria2_client;
 pub mod db;
+pub mod db_hum;
 pub mod db_playlists;
 pub mod diagnostics;
 pub mod diagnostics_procs;
 pub mod dlna_cast;
+pub mod hum_lyrics;
+pub mod hum_ytm;
+pub mod hum_ytm_parse;
 pub mod lan_bridge;
 pub mod lan_bridge_sort;
 pub mod matrix;
@@ -75,7 +79,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.2 (Tauri v2)")
+            .user_agent("AsrX/1.5.3 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

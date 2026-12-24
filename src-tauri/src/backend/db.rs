@@ -131,6 +131,7 @@ impl AppDb {
         .map_err(|e| format!("SQLite schema init error: {e}"))?;
 
         crate::backend::db_playlists::ensure_playlist_tables(&conn)?;
+        crate::backend::db_hum::ensure_hum_tables(&conn)?;
 
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM asrx_p2p_messages", [], |r| r.get(0))

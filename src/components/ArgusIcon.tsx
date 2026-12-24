@@ -13,6 +13,7 @@ import {
   Clock,
   Copy,
   Database,
+  Disc,
   Download,
   ExternalLink,
   Eye,
@@ -29,6 +30,7 @@ import {
   Layers,
   LayoutPanelLeft,
   Link2,
+  ListMusic,
   ListPlus,
   Lock,
   Mic,
@@ -41,12 +43,15 @@ import {
   Pin,
   Play,
   Plus,
+  Radio,
   RefreshCw,
+  Repeat,
   Search,
   Send,
   Settings,
   Share2,
   Shield,
+  Shuffle,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -56,6 +61,7 @@ import {
   Table2,
   ThumbsDown,
   ThumbsUp,
+  Timer,
   Trash2,
   Tv,
   Unlock,
@@ -140,6 +146,12 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'volume': return <Volume2 {...props} />;
     case 'volume-x': return <VolumeX {...props} />;
     case 'zap': return <Zap {...props} />;
+    case 'radio': return <Radio {...props} />;
+    case 'disc': return <Disc {...props} />;
+    case 'list-music': return <ListMusic {...props} />;
+    case 'repeat': return <Repeat {...props} />;
+    case 'shuffle': return <Shuffle {...props} />;
+    case 'timer': return <Timer {...props} />;
     default: return <Info {...props} />;
   }
 };

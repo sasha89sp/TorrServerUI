@@ -1435,4 +1435,15 @@
   - Текущая версия повышена `1.5.1 → 1.5.2`.
 - **Причина:** Исключает расхождение между версией приложения и тегом релиза на GitHub и делает каждую сборку легко различимой по номеру версии.
 
-
+## ADR-120: Встраивание YouTube Music плеера Hum и переход на лицензию GPL-3.0-or-later (`2026-12-24`)
+- **Контекст:** По предложению и подтверждению пользователя решено встроить функциональность лёгкого плеера **`melihgurlek/hum`** (`GPL-3.0-or-later`) напрямую в **AsrX** отдельной вкладкой **`Hum`** непосредственно под «Моя волна», без тяжёлого Svelte/второго WebView и без сторонних крейтов.
+- **Решение:**
+  - **Лицензия и благодарности (`src-tauri/Cargo.toml`, `updater.rs`, `tauriBridge.ts`):** лицензия `asrx-tauri` переведена с `MIT` на `GPL-3.0-or-later`; в реестр благодарностей `get_about_bundle()` добавлены `Hum (melihgurlek)` (`GPL-3.0-or-later`) и `LRCLIB` (`MIT`) без правки замороженного `crates/`.
+  - **Нативный Rust-бэкенд (`hum_ytm.rs`, `hum_ytm_parse.rs`, `hum_lyrics.rs`, `db_hum.rs`, `mpv_ipc.rs`, `commands_hum.rs`, `db.rs`, `mod.rs`, `lib.rs`):**
+    - InnerTube (`WEB_REMIX`) поиск (*Песни / Альбомы / Артисты / Плейлисты*), подборка дня (`FEmusic_explore`), просмотр альбомов/артистов/плейлистов (`browse`) и бесконечное радио (`next` `RDAMVM*`) маршрутизируются через активный **AWG / Tor** SOCKS5-прокси (`search_smart::resolve_active_proxies`) с прямым откатом.
+    - Резолв аудиопотока сперва пробует быстрый бесключевой InnerTube `/player` (`ANDROID_VR` / `IOS`), а при защите падает на `yt-dlp.exe --proxy <active_proxy>`; `useHumPlayer.ts` выполняет фоновый **prefetch** следующего трека до окончания текущего.
+    - `hum_lyrics.rs` загружает синхронизированные (`.lrc`) и обычные тексты из `lrclib.net` с кешем в `UserData/cache/hum_lyrics/` (30 дн.).
+    - В `mpv_ipc.rs` добавлен изолированный аудиоканал `asrx-hum-mpv` (`--no-video --force-window=no --idle=yes`) с переиспользованием уже встроенного `mpv.exe`.
+    - В `db_hum.rs` добавлены SQLite-таблицы `asrx_hum_likes` и `asrx_hum_history`; команда `hum_save_offline` сохраняет треки в `UserData/Downloads/Music/`.
+  - **Argus UI и транспорт (`argusCatalog.ts`, `argus.ts`, `ArgusIcon.tsx`, `types/hum.ts`, `humBridge.ts`, `useHumPlayer.ts`, `HumView.tsx`, `HumLyricsPanel.tsx`, `App.tsx`):** вкладка `Hum` размещена под `Моя волна`, загружается лениво через `React.lazy`, поддерживает переключение движка (`WebAudio` / `mpv.exe`), `navigator.mediaSession`, ReplayGain, таймер сна с затуханием, клик по строкам синхронизированного текста и взаимоисключение с аудиодекой `Моя волна`. Версия синхронно повышена `1.5.2 → 1.5.3`.
+- **Причина:** Расширяет музыкальные возможности AsrX полнофункциональным YouTube Music клиентом с текстами и бесконечным радио в едином стиле Argus и под совместимой лицензией GPL-3.0-or-later.

@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.2-tauri-preview',
+      version: '1.5.3-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.2 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.3 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.2',
-      latest_version: 'v1.5.2',
+      current_version: '1.5.3',
+      latest_version: 'v1.5.3',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,12 +981,14 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.2',
-      changelog: '## [1.5.2]\n- Автоматическое повышение версии на +0.01 на каждый push (AGENTS.md, CI).\n- Оценки Кинопоиска / IMDb, фикс музыки и прозрачные автообновления.',
+      version: '1.5.3',
+      changelog: '## [1.5.3]\n- Встроен плеер Hum (YouTube Music: поиск/обзор/радио, prefetch, LRCLIB тексты, SQLite-лайки/история, WebAudio и mpv.exe IPC).\n- Лицензия Tauri-оболочки переведена на GPL-3.0-or-later.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
+        { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
+        { name: 'LRCLIB', author: 'tranxuanthang', role: 'Каталог синхронизированных (LRC) и обычных текстов песен', license: 'MIT', url: 'https://lrclib.net' },
         { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },
-        { name: 'mpv / libmpv', author: 'mpv-player', role: 'Видеоплеер с аппаратным ускорением', license: 'GPL-2.0 / LGPL-2.1', url: 'https://mpv.io/' },
+        { name: 'mpv / libmpv', author: 'mpv-player', role: 'Видео- и аудиоплеер с аппаратным ускорением и IPC', license: 'GPL-2.0 / LGPL-2.1', url: 'https://mpv.io/' },
         { name: 'Tauri v2', author: 'Tauri Programme', role: 'Кроссплатформенный desktop-каркас', license: 'MIT / Apache-2.0', url: 'https://tauri.app/' },
         { name: 'AmneziaWG', author: 'AmneziaVPN', role: 'Обфусцированный WireGuard-туннель', license: 'GPL-3.0', url: 'https://github.com/amnezia-vpn/amneziawg-go' },
         { name: 'Tor / lyrebird', author: 'The Tor Project', role: 'Анонимная маршрутизация и obfs4', license: 'BSD-3-Clause', url: 'https://www.torproject.org/' },

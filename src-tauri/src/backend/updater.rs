@@ -130,7 +130,7 @@ fn is_install_supported(name: &str) -> bool {
 }
 
 pub fn get_about_bundle() -> AboutBundlePayload {
-    let credits = OPEN_SOURCE_CREDITS
+    let mut credits: Vec<OpenSourceCreditItem> = OPEN_SOURCE_CREDITS
         .iter()
         .map(|c| OpenSourceCreditItem {
             name: c.name.to_string(),
@@ -140,6 +140,20 @@ pub fn get_about_bundle() -> AboutBundlePayload {
             url: c.url.to_string(),
         })
         .collect();
+    credits.push(OpenSourceCreditItem {
+        name: "Hum (YouTube Music Player)".to_string(),
+        author: "Melih Gürlek (melihgurlek)".to_string(),
+        role: "Архитектура лёгкого музыкального плеера Hum: InnerTube (Поиск/Обзор/Радио), prefetching, оффлайн-очередь и синхронизированные тексты".to_string(),
+        license: "GPL-3.0-or-later".to_string(),
+        url: "https://github.com/melihgurlek/hum".to_string(),
+    });
+    credits.push(OpenSourceCreditItem {
+        name: "LRCLIB".to_string(),
+        author: "tranxuanthang & LRCLIB Contributors".to_string(),
+        role: "Открытый каталог синхронизированных по таймкодам (LRC) и обычных текстов песен".to_string(),
+        license: "MIT".to_string(),
+        url: "https://lrclib.net".to_string(),
+    });
     AboutBundlePayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
         build_number: current_build_number(),
