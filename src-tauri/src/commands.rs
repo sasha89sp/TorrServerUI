@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 use torrserver_core::settings_split::{settings_from_json_compat, settings_to_split_json};
 
+use crate::backend::BackendState;
 use crate::platform::os_icon::apply_window_and_tray_icon;
 use crate::ui::asrx_icon_engine::{parse_icon_style, render_cached_icon};
 use crate::AppState;
@@ -32,6 +34,9 @@ pub struct RuntimeInfo {
     pub version: String,
     pub userdata_path: String,
     pub portable_mode: bool,
+    pub db_in_memory: bool,
+    pub db_error: Option<String>,
+    pub db_path: String,
 }
 
 fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
@@ -66,7 +71,16 @@ fn userdata_file(state: &AppState, name: &str) -> PathBuf {
 }
 
 #[tauri::command]
-pub fn get_runtime_info(state: State<'_, AppState>) -> RuntimeInfo {
+pub fn get_runtime_info(
+    state: State<'_, AppState>,
+    backend: State<'_, Arc<BackendState>>,
+) -> RuntimeInfo {
+    let (db_in_memory, db_error) = backend.db.storage_status();
+    let db_path = backend
+        .userdata_dir
+        .join("app_data.db")
+        .to_string_lossy()
+        .to_string();
     RuntimeInfo {
         is_tauri: true,
         os: std::env::consts::OS.to_string(),
@@ -74,6 +88,9 @@ pub fn get_runtime_info(state: State<'_, AppState>) -> RuntimeInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         userdata_path: state.userdata_dir.to_string_lossy().to_string(),
         portable_mode: state.portable_mode,
+        db_in_memory,
+        db_error,
+        db_path,
     }
 }
 

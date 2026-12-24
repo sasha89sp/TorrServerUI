@@ -58,6 +58,7 @@ import type {
   LayoutConfig,
   LiveTelemetry,
   MediaRow,
+  RuntimeInfo,
   ServiceItem,
   SettingsTabId,
   TabId,
@@ -157,6 +158,11 @@ export default function App() {
     links: {},
     music_playlists: [],
   });
+  const [dbStatus, setDbStatus] = useState<{ inMemory: boolean; error: string | null; path: string }>({
+    inMemory: false,
+    error: null,
+    path: '',
+  });
   const [rqbitRows, setRqbitRows] = useState<MediaRow[]>([]);
   const [aria2Rows, setAria2Rows] = useState<MediaRow[]>([]);
   const [tracePopOpen, setTracePopOpen] = useState(false);
@@ -255,13 +261,16 @@ export default function App() {
           : tauriBridge.getMediaRows();
       try {
         const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState] = await Promise.all([
-          track(tauriBridge.getRuntimeInfo().catch(() => ({
+          track(tauriBridge.getRuntimeInfo().catch((): RuntimeInfo => ({
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
             version: '1.5.1',
             userdata_path: 'UserData/',
             portable_mode: true,
+            db_in_memory: false,
+            db_error: null,
+            db_path: '',
           }))),
           track(tauriBridge.loadDesign()),
           track(tauriBridge.loadLayout()),
@@ -291,6 +300,15 @@ export default function App() {
         const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
         if (info.version) setAppVersion(info.version);
+        if (info.is_tauri) {
+          const inMem = Boolean(info.db_in_memory);
+          const dbErr = info.db_error ?? null;
+          const dbPath = info.db_path || `${info.userdata_path}/app_data.db`;
+          setDbStatus({ inMemory: inMem, error: dbErr, path: dbPath });
+          if (inMem) {
+            pushToast(`ВНИМАНИЕ: SQLite работает в памяти — изменения не сохранятся! ${dbErr || ''}`.trim());
+          }
+        }
         setDesign(d);
         setLayout(l);
         setSettings(s);
@@ -4008,6 +4026,7 @@ export default function App() {
           musicPlaylistsCount={playlistsState.music_playlists.length}
           lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
           onSetLampaPlaylist={handleToggleLampaPlaylist}
+          dbStatus={isTauri ? dbStatus : undefined}
           onCreate={async (name) => {
             try {
               const rec = await tauriBridge.createPlaylist(name);

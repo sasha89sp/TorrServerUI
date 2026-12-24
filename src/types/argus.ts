@@ -355,4 +355,7 @@ export interface RuntimeInfo {
   version: string;
   userdata_path: string;
   portable_mode: boolean;
+  db_in_memory?: boolean;
+  db_error?: string | null;
+  db_path?: string;
 }

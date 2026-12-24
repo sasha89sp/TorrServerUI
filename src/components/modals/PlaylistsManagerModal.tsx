@@ -17,6 +17,7 @@ interface PlaylistsManagerModalProps {
   onClose: () => void;
   lampaPlaylistId?: string;
   onSetLampaPlaylist?: (id: string) => Promise<void> | void;
+  dbStatus?: { inMemory: boolean; error: string | null; path: string };
 }
 
 export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
@@ -34,6 +35,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
   onClose,
   lampaPlaylistId = '',
   onSetLampaPlaylist,
+  dbStatus,
 }) => {
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -103,6 +105,18 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
         </div>
 
         <div className="modal-body">
+          {dbStatus?.inMemory && (
+            <div style={{ fontSize: 11.4, color: 'var(--rose)', background: 'rgba(251, 113, 133, 0.14)', border: '1px solid rgba(251, 113, 133, 0.42)', padding: '8px 10px', borderRadius: 6, lineHeight: 1.4 }}>
+              <strong>SQLite работает в памяти — плейлисты НЕ сохранятся после закрытия!</strong>
+              {dbStatus.error && <div style={{ marginTop: 3, fontSize: 10.6, opacity: 0.9 }}>{dbStatus.error}</div>}
+              {dbStatus.path && <div style={{ marginTop: 2, fontSize: 10.4, opacity: 0.8 }}>Файл БД: {dbStatus.path}</div>}
+            </div>
+          )}
+          {!dbStatus?.inMemory && dbStatus?.path && (
+            <div style={{ fontSize: 10.6, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={dbStatus.path}>
+              БД: {dbStatus.path}
+            </div>
+          )}
           {/* Import / Export bar */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 10px', borderRadius: 6, background: 'var(--bg-input)', border: '1px solid var(--border-soft)' }}>
             <button type="button" className="argus-btn xs primary" onClick={() => void onImportSlintDb()}>

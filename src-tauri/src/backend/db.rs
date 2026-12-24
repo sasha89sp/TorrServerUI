@@ -38,15 +38,31 @@ impl AppDb {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Cannot create DB directory {}: {e}", parent.display()))?;
         }
-        let conn = Connection::open(path)
-            .map_err(|e| format!("SQLite open failed {}: {e}", path.display()))?;
-        let db = Self {
-            conn: Mutex::new(conn),
-            is_in_memory: false,
-            open_error: None,
-        };
-        db.init_schema()?;
-        Ok(db)
+        let mut last_err = String::new();
+        for attempt in 0..4u8 {
+            match Connection::open(path) {
+                Ok(conn) => {
+                    let db = Self {
+                        conn: Mutex::new(conn),
+                        is_in_memory: false,
+                        open_error: None,
+                    };
+                    match db.init_schema() {
+                        Ok(()) => return Ok(db),
+                        Err(err) => {
+                            last_err = err;
+                        }
+                    }
+                }
+                Err(e) => {
+                    last_err = format!("SQLite open failed {}: {e}", path.display());
+                }
+            }
+            if attempt < 3 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+        Err(last_err)
     }
 
     pub fn open_in_memory() -> Result<Self, String> {
@@ -73,9 +89,10 @@ impl AppDb {
 
     fn init_schema(&self) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        // busy_timeout must precede journal_mode = WAL so quick restarts do not fail immediately with SQLITE_BUSY.
         conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA busy_timeout = 5000;
+            "PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;
              CREATE TABLE IF NOT EXISTS kv_meta (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL,

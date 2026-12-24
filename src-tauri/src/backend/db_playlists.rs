@@ -251,18 +251,21 @@ impl AppDb {
                     let count = links.get(&id).map(|v| v.len()).unwrap_or(0);
                     Ok(PlaylistRecord {
                         id,
-                        name: r.get(1)?,
-                        is_system: r.get::<_, i64>(2)? != 0,
-                        revision: r.get(3)?,
-                        updated_at: r.get(4)?,
-                        position: r.get(5)?,
+                        name: r.get::<_, String>(1).unwrap_or_default(),
+                        is_system: r.get::<_, i64>(2).unwrap_or(0) != 0,
+                        revision: r.get::<_, i64>(3).unwrap_or(1),
+                        updated_at: r.get::<_, i64>(4).unwrap_or(0),
+                        position: r.get::<_, i64>(5).unwrap_or(0),
                         sort_mode: r.get::<_, String>(6).unwrap_or_else(|_| "new".to_string()),
                         count,
                     })
                 })
                 .map_err(|e| format!("list playlists query: {e}"))?;
-            for row in iter.flatten() {
-                playlists.push(row);
+            for row in iter {
+                match row {
+                    Ok(rec) => playlists.push(rec),
+                    Err(e) => return Err(format!("list playlists row error: {e}")),
+                }
             }
         }
 
@@ -516,36 +519,42 @@ impl AppDb {
                 if has_pos { "position" } else { "0" },
                 if has_sort { "sort_mode" } else { "'new'" }
             );
-            if let Ok(mut stmt) = src.prepare(&sql) {
-                let rows = stmt.query_map([], |r| {
+            let mut stmt = src
+                .prepare(&sql)
+                .map_err(|e| format!("Ошибка чтения таблицы playlists: {e}"))?;
+            let now = Utc::now().timestamp();
+            let iter = stmt
+                .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, i64>(3)?,
-                        r.get::<_, i64>(4)?,
-                        r.get::<_, i64>(5)?,
-                        r.get::<_, String>(6)?,
+                        r.get::<_, String>(1).unwrap_or_default(),
+                        r.get::<_, i64>(2).unwrap_or(0),
+                        r.get::<_, i64>(3).unwrap_or(1),
+                        r.get::<_, i64>(4).unwrap_or(now),
+                        r.get::<_, i64>(5).unwrap_or(0),
+                        r.get::<_, String>(6).unwrap_or_else(|_| "new".to_string()),
                     ))
-                });
-                if let Ok(iter) = rows {
-                    for (idx, row) in iter.flatten().enumerate() {
-                        let pos = if has_pos { row.5 } else { idx as i64 };
-                        tx.execute(
-                            "INSERT INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
-                             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                             ON CONFLICT(id) DO UPDATE SET
-                               name = excluded.name,
-                               revision = excluded.revision,
-                               updated_at = excluded.updated_at,
-                               position = excluded.position,
-                               sort_mode = excluded.sort_mode",
-                            params![row.0, row.1, row.2, row.3, row.4, pos, row.6],
-                        )
-                        .ok();
-                        playlists_imported += 1;
-                    }
+                })
+                .map_err(|e| format!("Ошибка выборки playlists: {e}"))?;
+            for (idx, row_res) in iter.enumerate() {
+                let row = row_res.map_err(|e| format!("Ошибка строки playlists: {e}"))?;
+                if row.0.trim().is_empty() || row.1.trim().is_empty() {
+                    continue;
                 }
+                let pos = if has_pos { row.5 } else { idx as i64 };
+                tx.execute(
+                    "INSERT INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
+                     VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT(id) DO UPDATE SET
+                       name = excluded.name,
+                       revision = excluded.revision,
+                       updated_at = excluded.updated_at,
+                       position = excluded.position,
+                       sort_mode = excluded.sort_mode",
+                    params![row.0, row.1, row.2, row.3, row.4, pos, row.6],
+                )
+                .map_err(|e| format!("Ошибка сохранения плейлиста «{}»: {e}", row.1))?;
+                playlists_imported += 1;
             }
         }
 
@@ -556,95 +565,109 @@ impl AppDb {
                 if has_pos { "position" } else { "0" },
                 if has_pos { "position ASC, " } else { "" }
             );
-            if let Ok(mut stmt) = src.prepare(&sql) {
-                let rows = stmt.query_map([], |r| {
+            let mut stmt = src
+                .prepare(&sql)
+                .map_err(|e| format!("Ошибка чтения playlist_torrents: {e}"))?;
+            let now = Utc::now().timestamp();
+            let iter = stmt
+                .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(2).unwrap_or(now),
+                        r.get::<_, i64>(3).unwrap_or(0),
                     ))
-                });
-                if let Ok(iter) = rows {
-                    let mut counters: HashMap<String, i64> = HashMap::new();
-                    for row in iter.flatten() {
-                        let pos = if has_pos {
-                            row.3
-                        } else {
-                            let c = counters.entry(row.0.clone()).or_insert(0);
-                            let cur = *c;
-                            *c += 1;
-                            cur
-                        };
-                        tx.execute(
-                            "INSERT OR REPLACE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
-                             VALUES(?1, ?2, ?3, ?4)",
-                            params![row.0, row.1.to_lowercase(), row.2, pos],
-                        )
-                        .ok();
-                        links_imported += 1;
-                    }
+                })
+                .map_err(|e| format!("Ошибка выборки playlist_torrents: {e}"))?;
+            let mut counters: HashMap<String, i64> = HashMap::new();
+            for row_res in iter {
+                let row = row_res.map_err(|e| format!("Ошибка строки playlist_torrents: {e}"))?;
+                let hash = row.1.trim().to_lowercase();
+                if row.0.trim().is_empty() || hash.is_empty() {
+                    continue;
                 }
+                let pos = if has_pos {
+                    row.3
+                } else {
+                    let c = counters.entry(row.0.clone()).or_insert(0);
+                    let cur = *c;
+                    *c += 1;
+                    cur
+                };
+                tx.execute(
+                    "INSERT OR REPLACE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
+                     VALUES(?1, ?2, ?3, ?4)",
+                    params![row.0, hash, row.2, pos],
+                )
+                .map_err(|e| format!("Ошибка сохранения связи плейлиста: {e}"))?;
+                links_imported += 1;
             }
         }
 
         if has_table(&src, "music_custom_playlists") {
-            if let Ok(mut stmt) = src.prepare(
-                "SELECT id, name, source_url, created_at, updated_at FROM music_custom_playlists",
-            ) {
-                if let Ok(iter) = stmt.query_map([], |r| {
+            let mut stmt = src
+                .prepare("SELECT id, name, source_url, created_at, updated_at FROM music_custom_playlists")
+                .map_err(|e| format!("Ошибка чтения music_custom_playlists: {e}"))?;
+            let now = Utc::now().timestamp();
+            let iter = stmt
+                .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, i64>(3)?,
-                        r.get::<_, i64>(4)?,
+                        r.get::<_, String>(1).unwrap_or_default(),
+                        r.get::<_, String>(2).unwrap_or_default(),
+                        r.get::<_, i64>(3).unwrap_or(now),
+                        r.get::<_, i64>(4).unwrap_or(now),
                     ))
-                }) {
-                    for row in iter.flatten() {
-                        tx.execute(
-                            "INSERT INTO music_custom_playlists(id, name, source_url, created_at, updated_at)
-                             VALUES(?1, ?2, ?3, ?4, ?5)
-                             ON CONFLICT(id) DO UPDATE SET
-                               name = excluded.name,
-                               source_url = excluded.source_url,
-                               updated_at = excluded.updated_at",
-                            params![row.0, row.1, row.2, row.3, row.4],
-                        )
-                        .ok();
-                        music_playlists_imported += 1;
-                    }
-                }
+                })
+                .map_err(|e| format!("Ошибка выборки music_custom_playlists: {e}"))?;
+            for row_res in iter {
+                let row = row_res.map_err(|e| format!("Ошибка строки music_custom_playlists: {e}"))?;
+                tx.execute(
+                    "INSERT INTO music_custom_playlists(id, name, source_url, created_at, updated_at)
+                     VALUES(?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(id) DO UPDATE SET
+                       name = excluded.name,
+                       source_url = excluded.source_url,
+                       updated_at = excluded.updated_at",
+                    params![row.0, row.1, row.2, row.3, row.4],
+                )
+                .map_err(|e| format!("Ошибка сохранения муз. плейлиста «{}»: {e}", row.1))?;
+                music_playlists_imported += 1;
             }
         }
 
         if has_table(&src, "music_custom_playlist_tracks") {
-            if let Ok(mut stmt) = src.prepare(
-                "SELECT playlist_id, track_id, position, added_at, track_json FROM music_custom_playlist_tracks",
-            ) {
-                if let Ok(iter) = stmt.query_map([], |r| {
+            let mut stmt = src
+                .prepare("SELECT playlist_id, track_id, position, added_at, track_json FROM music_custom_playlist_tracks")
+                .map_err(|e| format!("Ошибка чтения music_custom_playlist_tracks: {e}"))?;
+            let now = Utc::now().timestamp();
+            let iter = stmt
+                .query_map([], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, i64>(3)?,
-                        r.get::<_, String>(4)?,
+                        r.get::<_, i64>(2).unwrap_or(0),
+                        r.get::<_, i64>(3).unwrap_or(now),
+                        r.get::<_, String>(4).unwrap_or_else(|_| "{}".to_string()),
                     ))
-                }) {
-                    for row in iter.flatten() {
-                        tx.execute(
-                            "INSERT OR REPLACE INTO music_custom_playlist_tracks(playlist_id, track_id, position, added_at, track_json)
-                             VALUES(?1, ?2, ?3, ?4, ?5)",
-                            params![row.0, row.1, row.2, row.3, row.4],
-                        )
-                        .ok();
-                        music_tracks_imported += 1;
-                    }
-                }
+                })
+                .map_err(|e| format!("Ошибка выборки music_custom_playlist_tracks: {e}"))?;
+            for row_res in iter {
+                let row = row_res.map_err(|e| format!("Ошибка строки music_custom_playlist_tracks: {e}"))?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO music_custom_playlist_tracks(playlist_id, track_id, position, added_at, track_json)
+                     VALUES(?1, ?2, ?3, ?4, ?5)",
+                    params![row.0, row.1, row.2, row.3, row.4],
+                )
+                .map_err(|e| format!("Ошибка сохранения трека муз. плейлиста: {e}"))?;
+                music_tracks_imported += 1;
             }
         }
 
         tx.commit().map_err(|e| format!("tx commit error: {e}"))?;
+        // Resolve name duplicates immediately so imported playlists do not disappear/merge unexpectedly on restart.
+        deduplicate_playlists(&conn);
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(FULL);");
         Ok(PlaylistImportReport {
             source_path: src_path.to_string_lossy().to_string(),
             playlists_imported,
@@ -747,7 +770,7 @@ impl AppDb {
                        sort_mode = excluded.sort_mode",
                     params![id, name, is_sys, rev, upd, pos, sort],
                 )
-                .ok();
+                .map_err(|e| format!("Ошибка сохранения плейлиста «{name}»: {e}"))?;
                 playlists_imported += 1;
             }
         }
@@ -755,18 +778,24 @@ impl AppDb {
             for (idx, l) in arr.iter().enumerate() {
                 let Some(pid) = l.get("playlist_id").and_then(|v| v.as_str()) else { continue };
                 let Some(hash) = l.get("torrent_hash").and_then(|v| v.as_str()) else { continue };
+                let hash_low = hash.trim().to_lowercase();
+                if pid.trim().is_empty() || hash_low.is_empty() {
+                    continue;
+                }
                 let added = l.get("added_at").and_then(|v| v.as_i64()).unwrap_or_else(|| Utc::now().timestamp());
                 let pos = l.get("position").and_then(|v| v.as_i64()).unwrap_or(idx as i64);
                 tx.execute(
                     "INSERT OR REPLACE INTO playlist_torrents(playlist_id, torrent_hash, added_at, position)
                      VALUES(?1, ?2, ?3, ?4)",
-                    params![pid, hash.to_lowercase(), added, pos],
+                    params![pid, hash_low, added, pos],
                 )
-                .ok();
+                .map_err(|e| format!("Ошибка сохранения связи плейлиста: {e}"))?;
                 links_imported += 1;
             }
         }
         tx.commit().map_err(|e| e.to_string())?;
+        deduplicate_playlists(&conn);
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(FULL);");
         Ok(PlaylistImportReport {
             source_path: path.to_string_lossy().to_string(),
             playlists_imported,

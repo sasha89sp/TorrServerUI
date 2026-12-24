@@ -385,4 +385,7 @@
 - **Сборка Android APK и дерево процессов Windows (ADR-113):**
   - В `package.json` добавлен скрипт `"tauri"` для вызова `@tauri-apps/cli@^2` из задачи Gradle `:app:rustBuildArm64Release`.
   - На Windows локальные сайдкары проверяются по дереву `ParentProcessId` (`CreateToolhelp32Snapshot`): сиротские экземпляры `matrix` (только для локального URL), `rqbit`, `aria2c`, `tor` и `asrx_p2p`, оставшиеся от прошлых запусков, перезапускаются при старте прямыми дочерними процессами `AsrX.exe` (для вложенности в раскрывающемся списке Диспетчера задач Windows), `wireproxy`/`lyrebird` привязываются к `KILL_JOB`, а пробный запуск `ffmpeg` (`tv_remux.rs`) также попадает под `process_guard::assign_child`.
-
+- **Надёжное сохранение и импорт плейлистов SQLite WAL (ADR-114):**
+  - При открытии `UserData/app_data.db` (`db.rs`) `PRAGMA busy_timeout = 5000` выполняется до `PRAGMA journal_mode = WAL` с 4 попытками открытия при временной блокировке.
+  - `import_from_slint_db` и `import_playlists_json` (`db_playlists.rs`, `commands_playlists.rs`) больше не глушат ошибки записи, корректно читают `NULL`-поля старых баз, запрещают импорт открытой `app_data.db` самой в себя, сразу выполняют дедупликацию и сбрасывают WAL (`PRAGMA wal_checkpoint(FULL)`).
+  - Сброс `checkpoint_truncate()` выполняется при закрытии/сворачивании главного окна, в пункте трея «Выход» и в `RunEvent::Exit` (`lib.rs`); окно «Плейлисты» показывает путь к активной `app_data.db` и предупреждение (с тостом на старте), если SQLite работает в памяти.

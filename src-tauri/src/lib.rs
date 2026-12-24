@@ -113,6 +113,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
             }
             "quit" => {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                 }
                 app.exit(0);
@@ -165,6 +166,9 @@ pub fn run() {
             {
                 if window.label() == "main" {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if let Some(backend) = window.app_handle().try_state::<Arc<BackendState>>() {
+                            let _ = backend.db.checkpoint_truncate();
+                        }
                         let minimize = window
                             .app_handle()
                             .try_state::<AppState>()

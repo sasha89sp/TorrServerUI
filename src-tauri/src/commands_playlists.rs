@@ -139,6 +139,12 @@ pub async fn import_playlists_from_slint_db(
     let Some(path) = chosen else {
         return Ok(None);
     };
+    let active_db = backend.userdata_dir.join("app_data.db");
+    if let (Ok(src_c), Ok(dst_c)) = (std::fs::canonicalize(&path), std::fs::canonicalize(&active_db)) {
+        if src_c == dst_c {
+            return Err("Нельзя импортировать текущую открытую базу app_data.db саму в себя — выберите резервную или старую копию.".to_string());
+        }
+    }
     let report = backend.db.import_from_slint_db(&path)?;
     emit_activity(
         &app,
