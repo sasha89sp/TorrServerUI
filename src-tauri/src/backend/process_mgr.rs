@@ -243,6 +243,16 @@ impl ProcessManager {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        if id == "matrix" {
+            let low_mem = fs::read_to_string(userdata_dir.join("engine_settings.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| v.get("low_memory_mode").and_then(|b| b.as_bool()))
+                .unwrap_or(true);
+            if low_mem {
+                cmd.env("GOGC", "50");
+            }
+        }
         if id == "rqbit" {
             let (rqbit_bt_port, rqbit_upnp, _, _) = read_download_ports(userdata_dir);
             cmd.env("RQBIT_LISTEN_PORT", rqbit_bt_port.to_string())

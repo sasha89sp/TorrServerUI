@@ -299,6 +299,8 @@ pub fn run() {
             commands_modules::save_player_config,
             commands_modules::push_engine_settings_to_matrix,
             commands_modules::drop_matrix_ram_cache,
+            commands_modules::pull_engine_settings_from_matrix,
+            commands_modules::check_matrix_latest_release,
             commands_modules::load_downloads_config,
             commands_modules::save_downloads_config,
             commands_modules_ext::load_vpn_config,

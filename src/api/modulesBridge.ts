@@ -180,6 +180,14 @@ export const modulesBridge = {
     return 'Preview: кеш RAM в MatriX сброшен';
   },
 
+  async pullEngineFromMatrix(): Promise<EngineSettingsConfig> {
+    return invokeTauri<EngineSettingsConfig>('pull_engine_settings_from_matrix');
+  },
+
+  async checkMatrixLatestRelease(): Promise<{ tag_name: string; html_url: string; published_at: string; error: string | null }> {
+    return invokeTauri('check_matrix_latest_release');
+  },
+
   async loadPlayer(): Promise<PlayerSettingsConfig> {
     if (isTauriRuntime()) {
       try {

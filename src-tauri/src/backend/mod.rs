@@ -9,6 +9,7 @@ pub mod diagnostics;
 pub mod dlna_cast;
 pub mod lan_bridge;
 pub mod matrix;
+pub mod matrix_sync;
 pub mod metadata;
 pub mod metadata_cache;
 pub mod metadata_cascade;

@@ -7,6 +7,9 @@ use torrserver_core::downloads::DownloadSettings;
 use torrserver_core::settings::{EngineMode, EngineSettings, PlayerSettings, SearchSettings};
 
 use crate::backend::activity::emit_activity;
+use crate::backend::matrix_sync::{
+    check_matrix_latest_release as check_mtx_release, fetch_matrix_settings, MatrixReleaseInfo,
+};
 use crate::backend::settings_modules::{
     drop_matrix_cache, get_search_secrets_status, load_section, probe_jacred_mirrors,
     push_matrix_settings, save_search_secrets, save_section, JacRedProbeResult,
@@ -178,6 +181,36 @@ pub async fn drop_matrix_ram_cache(
     let msg = drop_matrix_cache(&backend.http, &url).await?;
     emit_activity(&app, &backend.userdata_dir, "MatriX", "ok", "Сброс кеша MatriX", &msg, &url, 25, None);
     Ok(msg)
+}
+
+#[tauri::command]
+pub async fn pull_engine_settings_from_matrix(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<EngineSettings, String> {
+    let url = backend.matrix_url.read().await.clone();
+    let current: EngineSettings = load_section(&backend.userdata_dir, "engine_settings.json", "engine");
+    let fetched = fetch_matrix_settings(&backend.http, &url, current).await?;
+    save_section(&backend.userdata_dir, "engine_settings.json", "engine", &fetched)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "MatriX",
+        "ok",
+        "Настройки считаны с сервера",
+        &format!("Кеш {} МБ · Preload {}% · Соед. {}", fetched.cache_size_mb, fetched.preload_pct, fetched.connections_limit),
+        &url,
+        30,
+        None,
+    );
+    Ok(fetched)
+}
+
+#[tauri::command]
+pub async fn check_matrix_latest_release(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<MatrixReleaseInfo, String> {
+    Ok(check_mtx_release(&backend.http).await)
 }
 
 #[tauri::command]

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { modulesBridge } from '../../api/modulesBridge';
+import { parityBridge } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_ENGINE_SETTINGS,
@@ -22,6 +23,8 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
   const [eng, setEng] = useState<EngineSettingsConfig>(DEFAULT_ENGINE_SETTINGS);
   const [player, setPlayer] = useState<PlayerSettingsConfig>(DEFAULT_PLAYER_SETTINGS);
   const [probe, setProbe] = useState<MatrixProbeResult | null>(null);
+  const [lanIp, setLanIp] = useState('127.0.0.1');
+  const [latestTag, setLatestTag] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
@@ -30,7 +33,18 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
       if (!active) return;
       setEng(e);
       setPlayer(p);
+      const url = e.mode === 'local' ? `http://127.0.0.1:${e.port}` : e.remote_url;
+      if (tauriBridge.isTauri()) {
+        void tauriBridge.probeMatrix(url).then((res) => {
+          if (active) setProbe(res);
+        });
+      }
     });
+    if (tauriBridge.isTauri()) {
+      void parityBridge.getLanBridgeStatus().then((st) => {
+        if (active && st?.lan_ip) setLanIp(st.lan_ip);
+      });
+    }
     return () => {
       active = false;
     };
@@ -94,10 +108,44 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Конфигурация считана с сервера MatriX')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Чтение /settings доступно в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const loaded = await modulesBridge.pullEngineFromMatrix();
+                    setEng(loaded);
+                    onToast(`Считано с MatriX: кеш ${loaded.cache_size_mb} МБ, preload ${loaded.preload_pct}%`);
+                  } catch (err) {
+                    onToast(`Ошибка чтения: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Считать с сервера
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Проверка обновлений YouROK/TorrServer: установлена актуальная версия')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Проверка обновлений MatriX доступна в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const rel = await modulesBridge.checkMatrixLatestRelease();
+                    if (rel.error) {
+                      onToast(`Ошибка проверки MatriX: ${rel.error}`);
+                      return;
+                    }
+                    setLatestTag(rel.tag_name || null);
+                    onToast(`Последний релиз YouROK/TorrServer: ${rel.tag_name || '—'}`);
+                  } catch (err) {
+                    onToast(`Ошибка GitHub: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Проверить обновления
               </UiButton>
             </div>
@@ -108,14 +156,20 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="layers"
           title="Версия бинарника MatriX"
           subtitle="Управление локальным TorrServer.exe (YouROK/TorrServer)"
-          statusNode={<UiBadge tone="emerald">auto · MatriX.152</UiBadge>}
+          statusNode={<UiBadge tone={probe?.online ? 'emerald' : 'default'}>{latestTag ? `${probe?.version || '—'} → ${latestTag}` : probe?.version || 'Не опрошен'}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Скачивание / обновление MatriX запущено')}>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.openExternalUrl('https://github.com/YouROK/TorrServer/releases/latest').then(() => onToast('Открыта страница релизов YouROK/TorrServer'))}
+              >
                 Скачать / Обновить
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Выберите пользовательский TorrServer.exe')}>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Замените TorrServer.exe вручную рядом с AsrX.exe (${m})`))}
+              >
                 Выбрать .exe
               </UiButton>
             </div>
@@ -131,8 +185,8 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               <UiButton size="xs" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(`http://127.0.0.1:${eng.port}`); onToast('Local URL скопирован'); }}>Копир. Local</UiButton>
-              <UiButton size="xs" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(`http://192.168.1.82:${eng.port}`); onToast('LAN URL скопирован'); }}>Копир. LAN</UiButton>
-              <UiButton size="xs" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText('http://192.168.1.82:8091'); onToast('Lampa URL скопирован'); }}>Копир. Lampa</UiButton>
+              <UiButton size="xs" onClick={() => { const u = `http://${lanIp}:${eng.port}`; if (navigator.clipboard) void navigator.clipboard.writeText(u); onToast(`LAN URL скопирован: ${u}`); }}>Копир. LAN</UiButton>
+              <UiButton size="xs" onClick={() => { const u = `http://${lanIp}:8091`; if (navigator.clipboard) void navigator.clipboard.writeText(u); onToast(`Lampa URL скопирован: ${u}`); }}>Копир. Lampa</UiButton>
             </div>
           }
         />

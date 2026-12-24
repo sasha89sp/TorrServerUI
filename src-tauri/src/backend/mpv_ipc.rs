@@ -41,6 +41,26 @@ pub fn launch_mpv_with_ipc(
     cmd.arg(format!("--input-ipc-server={ipc_path}"))
         .arg(format!("--force-media-title={title}"))
         .arg("--keep-open=no");
+    if let Ok(raw) = std::fs::read_to_string(userdata_dir.join("player_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            if let Some(rm) = val.get("render_mode").and_then(Value::as_str) {
+                match rm {
+                    "gpu" => {
+                        cmd.arg("--vo=gpu");
+                    }
+                    "sw" => {
+                        cmd.arg("--hwdec=no");
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(extra) = val.get("extra_args").and_then(Value::as_str) {
+                for tok in extra.split_whitespace() {
+                    cmd.arg(tok);
+                }
+            }
+        }
+    }
     if let Some(ss) = start_secs.filter(|&s| s > 0) {
         cmd.arg(format!("--start={ss}"));
     }
