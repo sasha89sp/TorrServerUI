@@ -94,9 +94,24 @@ export interface AboutBundlePayload {
   credits: OpenSourceCreditItem[];
 }
 
+export interface ProcessMetricItem {
+  pid: number;
+  parent_pid: number;
+  name: string;
+  role: string;
+  cpu_pct: number;
+  ram_mb: number;
+  virtual_mb: number;
+  status: string;
+}
+
 export interface DiagnosticsSnapshot {
   ui_cpu_pct: number;
   ui_ram_mb: number;
+  total_cpu_pct?: number;
+  total_ram_mb?: number;
+  system_ram_used_gb?: number;
+  system_ram_total_gb?: number;
   matrix_online: boolean;
   matrix_ping_ms: number;
   matrix_version: string;
@@ -109,6 +124,7 @@ export interface DiagnosticsSnapshot {
   ul_bps: number;
   free_disk_gb: number;
   running_sidecars_count: number;
+  processes?: ProcessMetricItem[];
   crash_log_exists: boolean;
   crash_log_content: string;
   app_log_lines: string[];

@@ -3,6 +3,7 @@ version: "1.5.0"
 current_stage: 8
 last_updated: "2026-12-24"
 next_action: >
+  Подробная диагностика и Live-профайлер (`diagnostics_procs.rs`, `diagnostics.rs`, `stage3.ts`, `DiagnosticsPanel.tsx`): полный обход дерева процессов `AsrX` (`WebView2` + сайдкары: `PID`, `PPID`, `Роль`, `CPU %`, `RAM МБ`, `Вирт. МБ`), суммарные `total_cpu_pct`/`total_ram_mb` и память ОС, сортировка `RAM`/`CPU`/`PID`, сохранение 40 замеров и пиков CPU/RAM в `localStorage`, спарклайны и экспорт таблицы процессов в Markdown/JSON/AI-снимок.
   Выполнены оптимизация CPU, исправление сортировки таблиц, диагностика SQLite-плейлистов и правки аудита сайдбара/статус-бара (коммит `6cc56c5` + текущий):
   - `6cc56c5`: добавлен `src-tauri/src/backend/telemetry.rs` (адаптивный опрос 5 с, кэш `rqbit` 15/5 с, кэш ревизий плейлистов 15 с), ограничен N+1 опрос `rqbit_client.rs` до 20 раздач, увеличены интервалы в `App.tsx`/`CommunityView.tsx` (`refreshRunningSidecars` 15 с, буфер 4 с, `offline_downloads` 8 с, постеры батч 8 / 900 мс); сохранение `tableStore` при переключении плейлистов (`saveTableTabs`), защита от перезаписи `sort_mode` на `'new'` при выходе из `manual` через неподдерживаемый столбец, `finished_at = 0` для незавершённых, порядок `onExitManualSort` в `UnifiedTableV2.tsx`; `PRAGMA wal_checkpoint(PASSIVE)` в `reorder_playlists`/`set_playlist_sort_mode`/`reorder_playlist_torrents` и явный вывод пути `app_data.db` при fallback SQLite в память (`lib.rs`).
   - Правки Android APK, дерева процессов Windows и таблиц (`eeba450` → `249adaf`):

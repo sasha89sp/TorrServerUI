@@ -6,6 +6,7 @@ pub mod aria2_client;
 pub mod db;
 pub mod db_playlists;
 pub mod diagnostics;
+pub mod diagnostics_procs;
 pub mod dlna_cast;
 pub mod lan_bridge;
 pub mod lan_bridge_sort;

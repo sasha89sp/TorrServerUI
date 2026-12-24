@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::backend::activity::{emit_activity, read_app_log_tail, read_crash_log};
+use crate::backend::diagnostics_procs::{measure_process_tree, ProcessMetricItem};
 use crate::backend::matrix::{probe_matrix, sample_telemetry_bundle};
 use crate::backend::rqbit_client::probe_rqbit;
 use crate::backend::sidecars::find_binary_on_disk;
@@ -18,6 +19,10 @@ use crate::backend::BackendState;
 pub struct DiagnosticsSnapshot {
     pub ui_cpu_pct: f32,
     pub ui_ram_mb: u64,
+    pub total_cpu_pct: f32,
+    pub total_ram_mb: f64,
+    pub system_ram_used_gb: f64,
+    pub system_ram_total_gb: f64,
     pub matrix_online: bool,
     pub matrix_ping_ms: u64,
     pub matrix_version: String,
@@ -30,6 +35,7 @@ pub struct DiagnosticsSnapshot {
     pub ul_bps: u64,
     pub free_disk_gb: f64,
     pub running_sidecars_count: usize,
+    pub processes: Vec<ProcessMetricItem>,
     pub crash_log_exists: bool,
     pub crash_log_content: String,
     pub app_log_lines: Vec<String>,
@@ -43,60 +49,32 @@ pub struct SelfCheckItem {
     pub detail: String,
 }
 
-fn measure_sidecar_rams(backend: &BackendState) -> (u64, u64, usize) {
-    let running = backend.process_mgr.list_running(&backend.userdata_dir);
-    let count = running.len();
-    let mtx_pid = running
-        .iter()
-        .find(|s| s.id == "matrix")
-        .map(|s| sysinfo::Pid::from_u32(s.pid));
-    let rq_pid = running
-        .iter()
-        .find(|s| s.id == "rqbit")
-        .map(|s| sysinfo::Pid::from_u32(s.pid));
-
-    let pids: Vec<sysinfo::Pid> = [mtx_pid, rq_pid].into_iter().flatten().collect();
-    if pids.is_empty() {
-        return (0, 0, count);
-    }
-
-    if let Ok(mut sys) = backend.sys.lock() {
-        sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&pids), true);
-        let mtx_mb = mtx_pid
-            .and_then(|pid| sys.process(pid))
-            .map(|p| p.memory() / (1024 * 1024))
-            .unwrap_or(0);
-        let rq_mb = rq_pid
-            .and_then(|pid| sys.process(pid))
-            .map(|p| p.memory() / (1024 * 1024))
-            .unwrap_or(0);
-        (mtx_mb, rq_mb, count)
-    } else {
-        (0, 0, count)
-    }
-}
-
 pub async fn collect_diagnostics_snapshot(backend: &BackendState) -> DiagnosticsSnapshot {
     let (telemetry, probe, rqbit_online) = sample_telemetry_bundle(backend).await;
-    let (matrix_ram_mb, rqbit_ram_mb, running_sidecars_count) = measure_sidecar_rams(backend);
+    let tree = measure_process_tree(backend);
     let (crash_log_exists, crash_log_content) = read_crash_log(&backend.userdata_dir);
     let app_log_lines = read_app_log_tail(&backend.userdata_dir, 140);
 
     DiagnosticsSnapshot {
         ui_cpu_pct: telemetry.cpu_pct,
         ui_ram_mb: telemetry.ram_mb,
+        total_cpu_pct: tree.total_cpu_pct,
+        total_ram_mb: tree.total_ram_mb,
+        system_ram_used_gb: tree.system_ram_used_gb,
+        system_ram_total_gb: tree.system_ram_total_gb,
         matrix_online: probe.online,
         matrix_ping_ms: telemetry.ping_ms,
         matrix_version: probe.version,
-        matrix_ram_mb,
+        matrix_ram_mb: tree.matrix_ram_mb,
         matrix_cache_mb: ((telemetry.cache_bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0,
         rqbit_online,
-        rqbit_ram_mb,
+        rqbit_ram_mb: tree.rqbit_ram_mb,
         rqbit_count: telemetry.offline_count,
         dl_bps: telemetry.dl_bps,
         ul_bps: telemetry.ul_bps,
         free_disk_gb: telemetry.free_disk_gb,
-        running_sidecars_count,
+        running_sidecars_count: tree.running_sidecars_count,
+        processes: tree.processes,
         crash_log_exists,
         crash_log_content,
         app_log_lines,
@@ -338,7 +316,22 @@ pub async fn export_diagnostics_file(
     md.push_str(&format!("# Отчёт диагностики AsrX v{}\n\n", env!("CARGO_PKG_VERSION")));
     md.push_str(&format!("- Дата: {}\n", Local::now().format("%Y-%m-%d %H:%M:%S")));
     md.push_str(&format!("- ОС: {} / {}\n", std::env::consts::OS, std::env::consts::ARCH));
-    md.push_str(&format!("- CPU: {:.1}% · UI RAM: {} МБ\n", snap.ui_cpu_pct, snap.ui_ram_mb));
+    md.push_str(&format!(
+        "- Всего группа AsrX: CPU {:.1}% · RAM {:.1} МБ (ОС: {:.1} / {:.1} ГБ)\n",
+        snap.total_cpu_pct, snap.total_ram_mb, snap.system_ram_used_gb, snap.system_ram_total_gb
+    ));
+    md.push_str(&format!("- UI: CPU {:.1}% · RAM {} МБ\n", snap.ui_cpu_pct, snap.ui_ram_mb));
+    if !snap.processes.is_empty() {
+        md.push_str("\n## Процессы и память (дерево AsrX)\n\n");
+        md.push_str("| PID | PPID | Процесс | Роль | CPU % | RAM МБ | Вирт. МБ |\n");
+        md.push_str("|---:|---:|---|---|---:|---:|---:|\n");
+        for p in &snap.processes {
+            md.push_str(&format!(
+                "| {} | {} | {} | {} | {:.1}% | {:.1} | {:.1} |\n",
+                p.pid, p.parent_pid, p.name, p.role, p.cpu_pct, p.ram_mb, p.virtual_mb
+            ));
+        }
+    }
     md.push_str(&format!(
         "- MatriX: {} ({} мс, RAM {} МБ, кэш {:.1} МБ)\n",
         if snap.matrix_online { "Online" } else { "Offline" },

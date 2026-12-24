@@ -1,9 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
-import type { DiagnosticsSnapshot, SelfCheckItem } from '../../types/stage3';
+import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
+
+interface HistoryPoint {
+  ts: number;
+  totalCpu: number;
+  totalRam: number;
+  uiCpu: number;
+  uiRam: number;
+  mtxRam: number;
+  rqRam: number;
+}
+
+const DIAG_HISTORY_KEY = 'asrx_diag_history_v1';
+const MAX_HISTORY_POINTS = 40;
+
+function loadDiagHistory(): HistoryPoint[] {
+  try {
+    const raw = window.localStorage.getItem(DIAG_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-MAX_HISTORY_POINTS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDiagHistory(points: HistoryPoint[]): void {
+  try {
+    window.localStorage.setItem(DIAG_HISTORY_KEY, JSON.stringify(points.slice(-MAX_HISTORY_POINTS)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 interface DiagnosticsPanelProps {
   events: ActivityEvent[];
@@ -32,6 +64,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [showLogViewer, setShowLogViewer] = useState(false);
 
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
+  const [history, setHistory] = useState<HistoryPoint[]>(() => loadDiagHistory());
+  const [procSort, setProcSort] = useState<'ram' | 'cpu' | 'pid'>('ram');
   const [selfChecks, setSelfChecks] = useState<SelfCheckItem[]>([]);
   const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState(false);
@@ -43,6 +77,28 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     try {
       const snap = await tauriBridge.getDiagnosticsSnapshot();
       setSnapshot(snap);
+      const totalRam =
+        typeof snap.total_ram_mb === 'number' && snap.total_ram_mb > 0
+          ? snap.total_ram_mb
+          : snap.ui_ram_mb + snap.matrix_ram_mb + snap.rqbit_ram_mb;
+      const totalCpu =
+        typeof snap.total_cpu_pct === 'number' ? snap.total_cpu_pct : snap.ui_cpu_pct;
+      setHistory((prev) => {
+        const next: HistoryPoint[] = [
+          ...prev,
+          {
+            ts: Date.now(),
+            totalCpu,
+            totalRam,
+            uiCpu: snap.ui_cpu_pct,
+            uiRam: snap.ui_ram_mb,
+            mtxRam: snap.matrix_ram_mb,
+            rqRam: snap.rqbit_ram_mb,
+          },
+        ].slice(-MAX_HISTORY_POINTS);
+        saveDiagHistory(next);
+        return next;
+      });
     } catch {
       // Ignore transient poll errors
     }
@@ -76,7 +132,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       if (!paused && !document.hidden) {
         void refreshSnapshot();
       }
-    }, 4000);
+    }, 2500);
     return () => window.clearInterval(id);
   }, [paused, refreshSnapshot, runSelfCheck]);
 
@@ -190,6 +246,33 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     }
   };
 
+  const totalRamMb =
+    snapshot && typeof snapshot.total_ram_mb === 'number' && snapshot.total_ram_mb > 0
+      ? snapshot.total_ram_mb
+      : snapshot
+        ? snapshot.ui_ram_mb + snapshot.matrix_ram_mb + snapshot.rqbit_ram_mb
+        : 0;
+  const totalCpuPct =
+    snapshot && typeof snapshot.total_cpu_pct === 'number'
+      ? snapshot.total_cpu_pct
+      : snapshot
+        ? snapshot.ui_cpu_pct
+        : 0;
+  const peakCpu = history.reduce((m, p) => Math.max(m, p.totalCpu), totalCpuPct);
+  const peakRam = history.reduce((m, p) => Math.max(m, p.totalRam), totalRamMb);
+
+  const sortedProcesses = useMemo<ProcessMetricItem[]>(() => {
+    const list = [...(snapshot?.processes ?? [])];
+    list.sort((a, b) => {
+      if (procSort === 'cpu') return b.cpu_pct - a.cpu_pct || b.ram_mb - a.ram_mb;
+      if (procSort === 'pid') return a.pid - b.pid;
+      return b.ram_mb - a.ram_mb || b.cpu_pct - a.cpu_pct;
+    });
+    return list;
+  }, [snapshot?.processes, procSort]);
+
+  const maxProcRam = Math.max(1, ...sortedProcesses.map((p) => p.ram_mb));
+
   return (
     <>
       <section className="set-group">
@@ -206,6 +289,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                   JSON.stringify(
                     {
                       snapshot,
+                      history_peaks: { peak_cpu_pct: peakCpu, peak_ram_mb: peakRam, samples: history.length },
                       selfChecks,
                       errors: errorCount,
                       warns: warnCount,
@@ -229,33 +313,37 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, padding: 12 }}>
           {[
             {
-              label: 'CPU',
-              val: snapshot ? `${snapshot.ui_cpu_pct.toFixed(1)}%` : '—',
-              sub: 'Процесс UI',
+              label: 'CPU (группа AsrX)',
+              val: snapshot ? `${totalCpuPct.toFixed(1)}%` : '—',
+              sub: snapshot ? `UI: ${snapshot.ui_cpu_pct.toFixed(1)}% · пик: ${peakCpu.toFixed(1)}%` : 'Процессы дерева',
             },
             {
-              label: 'Память UI',
-              val: snapshot ? `${snapshot.ui_ram_mb.toFixed(1)} MB` : '—',
+              label: 'RAM (группа AsrX)',
+              val: snapshot ? `${totalRamMb.toFixed(1)} MB` : '—',
               sub: snapshot
-                ? `MatriX: ${snapshot.matrix_ram_mb.toFixed(0)} MB · rqbit: ${snapshot.rqbit_ram_mb.toFixed(0)} MB`
+                ? `Пик: ${peakRam.toFixed(0)} MB · UI: ${snapshot.ui_ram_mb.toFixed(0)} MB`
                 : 'Ожидание метрик…',
             },
             {
-              label: 'Кэш / Диск',
+              label: 'MatriX / rqbit RAM',
+              val: snapshot ? `${(snapshot.matrix_ram_mb + snapshot.rqbit_ram_mb).toFixed(0)} MB` : '—',
+              sub: snapshot
+                ? `MatriX: ${snapshot.matrix_ram_mb.toFixed(0)} MB · rqbit: ${snapshot.rqbit_ram_mb.toFixed(0)} MB`
+                : 'Сайдкары',
+            },
+            {
+              label: 'Кэш / Диск / ОС RAM',
               val: snapshot ? `${snapshot.matrix_cache_mb.toFixed(0)} MB` : '—',
-              sub: snapshot ? `Свободно на диске: ${snapshot.free_disk_gb.toFixed(1)} ГБ` : 'Кэш MatriX',
+              sub: snapshot
+                ? `Диск: ${snapshot.free_disk_gb.toFixed(1)} ГБ · ОС: ${snapshot.system_ram_used_gb?.toFixed(1) ?? '—'}/${snapshot.system_ram_total_gb?.toFixed(1) ?? '—'} ГБ`
+                : 'Кэш MatriX',
             },
             {
-              label: 'Сеть',
+              label: 'Сеть / MatriX ping',
               val: snapshot ? fmtBps(snapshot.dl_bps) : '0 Б/с',
-              sub: snapshot ? `↓ ${fmtBps(snapshot.dl_bps)} · ↑ ${fmtBps(snapshot.ul_bps)}` : '↓ 0 Б/с ↑ 0 Б/с',
-            },
-            {
-              label: 'MatriX ping',
-              val: snapshot ? (snapshot.matrix_online ? `${snapshot.matrix_ping_ms} мс` : 'Выкл') : '—',
-              sub: snapshot?.matrix_online
-                ? snapshot.matrix_version || 'Движок активен'
-                : 'Движок не отвечает',
+              sub: snapshot
+                ? `↓ ${fmtBps(snapshot.dl_bps)} · ↑ ${fmtBps(snapshot.ul_bps)} · ${snapshot.matrix_online ? `пинг ${snapshot.matrix_ping_ms} мс` : 'Выкл'}`
+                : '↓ 0 Б/с ↑ 0 Б/с',
             },
           ].map((kpi) => (
             <div
@@ -277,7 +365,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Live-профайлер системы (обновление 4 с)</span>
+          <span>Live-профайлер системы (обновление 2.5 с · 0% в фоне)</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <UiButton
               size="xs"
@@ -287,6 +375,16 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               }}
             >
               Обновить
+            </UiButton>
+            <UiButton
+              size="xs"
+              onClick={() => {
+                setHistory([]);
+                saveDiagHistory([]);
+                onToast('История пиков CPU/RAM сброшена');
+              }}
+            >
+              Сбросить пики
             </UiButton>
             <UiButton size="xs" onClick={() => void tauriBridge.openExternalUrl('http://127.0.0.1:8090')}>
               Веб-панель MatriX
@@ -298,13 +396,13 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: 8, padding: 12 }}>
           {[
-            ['CPU UI', snapshot ? `${snapshot.ui_cpu_pct.toFixed(1)}%` : '—'],
-            ['UI RAM', snapshot ? `${snapshot.ui_ram_mb.toFixed(1)} MB` : '—'],
+            ['CPU группа', snapshot ? `${totalCpuPct.toFixed(1)}%` : '—'],
+            ['RAM группа', snapshot ? `${totalRamMb.toFixed(1)} MB` : '—'],
+            ['UI RAM / CPU', snapshot ? `${snapshot.ui_ram_mb.toFixed(0)} MB · ${snapshot.ui_cpu_pct.toFixed(1)}%` : '—'],
             ['MatriX RAM', snapshot ? `${snapshot.matrix_ram_mb.toFixed(1)} MB` : '—'],
             ['rqbit RAM', snapshot ? `${snapshot.rqbit_ram_mb.toFixed(1)} MB` : '—'],
             ['Кэш MatriX', snapshot ? `${snapshot.matrix_cache_mb.toFixed(1)} MB` : '—'],
-            ['Раздач rqbit', snapshot ? `${snapshot.rqbit_count} (${snapshot.rqbit_online ? 'онлайн' : 'выкл'})` : '—'],
-            ['Сайдкары', snapshot ? `${snapshot.running_sidecars_count} актив.` : '—'],
+            ['Процессов', snapshot ? `${sortedProcesses.length} шт. (${snapshot.running_sidecars_count} сайдк.)` : '—'],
             ['Ошибки / Предупр.', `${errorCount} / ${warnCount}`],
           ].map(([lbl, val]) => (
             <div key={lbl} style={{ padding: '7px 10px', border: '1px solid var(--border-soft)', borderRadius: 4, background: 'var(--bg-surface)' }}>
@@ -312,6 +410,145 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               <div className="mono tnum" style={{ fontSize: 12.6, fontWeight: 600, marginTop: 2 }}>{val}</div>
             </div>
           ))}
+        </div>
+        {history.length > 1 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, padding: '0 12px 12px' }}>
+            <div style={{ border: '1px solid var(--border-soft)', borderRadius: 4, padding: '6px 10px', background: 'var(--bg-input)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.2, color: 'var(--text-dim)', marginBottom: 4 }}>
+                <span>История CPU (последние {history.length})</span>
+                <span className="mono tnum">пик {peakCpu.toFixed(1)}%</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28 }}>
+                {history.slice(-32).map((pt, i) => {
+                  const maxC = Math.max(10, peakCpu);
+                  const h = Math.max(10, Math.round((pt.totalCpu / maxC) * 100));
+                  const color = pt.totalCpu >= 20 ? 'var(--rose)' : pt.totalCpu >= 8 ? 'var(--amber)' : 'var(--accent)';
+                  return (
+                    <div
+                      key={`${pt.ts}-${i}`}
+                      title={`${new Date(pt.ts).toLocaleTimeString('ru-RU')} · CPU ${pt.totalCpu.toFixed(1)}%`}
+                      style={{ flex: 1, height: `${h}%`, background: color, borderRadius: 1, opacity: 0.85 }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ border: '1px solid var(--border-soft)', borderRadius: 4, padding: '6px 10px', background: 'var(--bg-input)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.2, color: 'var(--text-dim)', marginBottom: 4 }}>
+                <span>История RAM (последние {history.length})</span>
+                <span className="mono tnum">пик {peakRam.toFixed(0)} MB</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 28 }}>
+                {history.slice(-32).map((pt, i) => {
+                  const maxR = Math.max(50, peakRam);
+                  const h = Math.max(10, Math.round((pt.totalRam / maxR) * 100));
+                  return (
+                    <div
+                      key={`${pt.ts}-${i}`}
+                      title={`${new Date(pt.ts).toLocaleTimeString('ru-RU')} · RAM ${pt.totalRam.toFixed(1)} MB (UI ${pt.uiRam}, MatriX ${pt.mtxRam}, rqbit ${pt.rqRam})`}
+                      style={{ flex: 1, height: `${h}%`, background: 'var(--emerald)', borderRadius: 1, opacity: 0.82 }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span>Активные процессы и память (дерево AsrX · {sortedProcesses.length})</span>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            {([
+              ['ram', 'По RAM'],
+              ['cpu', 'По CPU'],
+              ['pid', 'По PID'],
+            ] as const).map(([id, label]) => (
+              <UiButton key={id} size="xs" variant={procSort === id ? 'accent' : 'default'} onClick={() => setProcSort(id)}>
+                {label}
+              </UiButton>
+            ))}
+            <UiButton
+              size="xs"
+              onClick={() =>
+                copyText(
+                  sortedProcesses
+                    .map((p) => `PID ${p.pid} (PPID ${p.parent_pid}) [${p.role}] ${p.name} — CPU ${p.cpu_pct.toFixed(1)}% · RAM ${p.ram_mb.toFixed(1)} MB · Virt ${p.virtual_mb.toFixed(1)} MB`)
+                    .join('\n'),
+                  'Таблица процессов скопирована'
+                )
+              }
+            >
+              Копировать
+            </UiButton>
+          </div>
+        </div>
+        <div style={{ overflow: 'auto', maxHeight: 260 }}>
+          {sortedProcesses.length === 0 ? (
+            <div style={{ padding: 14, fontSize: 11.4, color: 'var(--text-muted)', textAlign: 'center' }}>
+              Список процессов появится после обновления в Tauri v2 (в предпросмотре недоступно).
+            </div>
+          ) : (
+            <table className="argus-table" style={{ fontSize: 11.2 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 68 }}><div className="th-in r">PID</div></th>
+                  <th style={{ width: 68 }}><div className="th-in r">PPID</div></th>
+                  <th><div className="th-in">Процесс</div></th>
+                  <th style={{ width: 92 }}><div className="th-in c">Роль</div></th>
+                  <th style={{ width: 78 }}><div className="th-in r">CPU %</div></th>
+                  <th style={{ width: 150 }}><div className="th-in r">RAM (МБ)</div></th>
+                  <th style={{ width: 88 }}><div className="th-in r">Вирт. МБ</div></th>
+                  <th style={{ width: 76 }}><div className="th-in c">Статус</div></th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedProcesses.map((p) => {
+                  const pct = Math.max(4, Math.round((p.ram_mb / maxProcRam) * 100));
+                  return (
+                    <tr key={p.pid}>
+                      <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-dim)' }}>{p.pid}</td>
+                      <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-dim)' }}>{p.parent_pid}</td>
+                      <td className="mono" style={{ fontSize: 10.8 }}>{p.name}</td>
+                      <td style={{ textAlign: 'center' }}>
+                        <UiBadge
+                          tone={
+                            p.role === 'UI' || p.role === 'MatriX'
+                              ? 'accent'
+                              : p.role === 'WebView2'
+                                ? 'amber'
+                                : 'emerald'
+                          }
+                        >
+                          {p.role}
+                        </UiBadge>
+                      </td>
+                      <td
+                        className="mono tnum"
+                        style={{
+                          textAlign: 'right',
+                          color: p.cpu_pct >= 10 ? 'var(--rose)' : p.cpu_pct >= 3 ? 'var(--amber)' : 'var(--text)',
+                        }}
+                      >
+                        {p.cpu_pct.toFixed(1)}%
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--emerald)' }} />
+                          </div>
+                          <span className="mono tnum" style={{ width: 50, textAlign: 'right' }}>{p.ram_mb.toFixed(1)}</span>
+                        </div>
+                      </td>
+                      <td className="mono tnum" style={{ textAlign: 'right', color: 'var(--text-muted)' }}>{p.virtual_mb.toFixed(0)}</td>
+                      <td style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: 10.4 }}>{p.status}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </section>
 
