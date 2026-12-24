@@ -230,7 +230,9 @@ pub fn resolve_active_proxies(
 ) -> (Option<String>, Option<String>) {
     let mut awg_port = 10808u16;
     let mut tor_port = 10809u16;
-    if let Ok(raw) = std::fs::read_to_string(userdata_dir.join("vpn_settings.json")) {
+    let amz_raw = std::fs::read_to_string(userdata_dir.join("amnezia_settings.json"))
+        .or_else(|_| std::fs::read_to_string(userdata_dir.join("vpn_settings.json")));
+    if let Ok(raw) = amz_raw {
         if let Ok(v) = serde_json::from_str::<Value>(&raw) {
             if let Some(p) = v.get("local_socks_port").and_then(|x| x.as_u64()) {
                 if (1024..=65535).contains(&p) {
@@ -238,7 +240,8 @@ pub fn resolve_active_proxies(
                 }
             }
             if let Some(p) = v
-                .get("tor_cfg")
+                .get("tor")
+                .or_else(|| v.get("tor_cfg"))
                 .and_then(|t| t.get("local_socks_port"))
                 .and_then(|x| x.as_u64())
             {

@@ -307,8 +307,18 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               >
                 WARP IP
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Переустановка awg-proxy запущена')}>Переустановить</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Выберите исполняемый файл awg-proxy.exe')}>Выбрать файл</UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.openExternalUrl('https://github.com/whyvl/wireproxy/releases/latest').then(() => onToast('Открыта страница релизов wireproxy'))}
+              >
+                Переустановить
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Поместите wireproxy.exe / awg-proxy.exe рядом с AsrX.exe (${m})`))}
+              >
+                Выбрать файл
+              </UiButton>
             </div>
           }
         />
@@ -365,7 +375,22 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 placeholder="Название профиля (опционально)"
                 style={{ flex: 1, minWidth: 140, fontSize: 11 }}
               />
-              <UiButton size="xs" onClick={() => onToast('Конфиг прочитан из буфера обмена')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const txt = await tauriBridge.readClipboardText();
+                    if (!txt.trim()) {
+                      onToast('Буфер обмена пуст');
+                      return;
+                    }
+                    setImportText(txt);
+                    onToast('Конфиг вставлен из буфера обмена — нажмите «Импорт»');
+                  } catch (err) {
+                    onToast(`Буфер: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Из буфера
               </UiButton>
               <UiButton variant="primary" size="xs" onClick={handleImport}>
@@ -469,9 +494,44 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Мосты вставлены из буфера и проверены')}>Вставить и проверить</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const txt = await tauriBridge.readClipboardText();
+                    if (!txt.trim()) {
+                      onToast('Буфер обмена пуст');
+                      return;
+                    }
+                    setBridgesDraft(txt.trim());
+                    patchTor('bridges_text', txt.trim());
+                    onToast('Мосты вставлены из буфера и сохранены');
+                  } catch (err) {
+                    onToast(`Буфер: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Вставить и проверить
+              </UiButton>
               <UiButton size="xs" onClick={() => onToast('Запрошена новая цепочка Tor (NEWNYM)')}>Новая цепочка</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Tor проверен: соединение активно')}>Проверить Tor</UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Проверка Tor доступна в Tauri v2');
+                    return;
+                  }
+                  const port = Number(torPortText) || cfg.tor.local_socks_port;
+                  const res = await parityBridge.vpnCheckExternalIp(port);
+                  onToast(
+                    res.reachable
+                      ? `Tor доступен (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
+                      : `Tor недоступен: ${res.error || 'запустите Tor в панели Питание'}`
+                  );
+                }}
+              >
+                Проверить Tor
+              </UiButton>
               <UiButton
                 size="xs"
                 variant="primary"

@@ -352,5 +352,6 @@
 - **Настройки «Движок MatriX» (`matrix_sync.rs`, `process_mgr.rs`, `mpv_ipc.rs`, `MatrixPlayersPanel.tsx`):** реальный LAN IP и версия из `probeMatrix`, чтение `/settings` с сервера, проверка последнего релиза `YouROK/TorrServer`, передача `GOGC=50` при старте `matrix` (`low_memory_mode`) и учёт `render_mode`/`extra_args` при запуске `mpv`.
 - **Настройки «Поиск и трекер» (`SearchSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`):** живой учёт `show_search_inspector` (`forceHidden` на вкладках Поиска), проверка новых серий через `searchTorrents` по сохранённым сериалам и актуальный порт встроенного Tor (`10809`) в плейсхолдере.
 - **Настройки «Загрузки и Lampa» (`lan_bridge.rs`, `DownloadsLampaPanel.tsx`):** добавлен `/offline.m3u`, живой LAN IP в памятке Lampa, немедленная отправка `speed_limit_mbps` в `aria2c` (`aria2SetSpeedLimit`) и реальные действия для `Скачать aria2c` / `Указать`.
+- **Настройки «VPN / Tor» (`search_smart.rs`, `process_mgr.rs`, `VpnTorSettingsPanel.tsx`):** исправлено чтение портов из `amnezia_settings.json` / `tor`, автогенерация `UserData/tor/torrc` с мостами и `lyrebird` при старте `tor`, кнопки `Из буфера`, `Вставить и проверить`, `Проверить Tor` и ссылки/папка `wireproxy`.
 
 
