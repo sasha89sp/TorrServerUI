@@ -12,7 +12,9 @@ import type {
   LayoutConfig,
   SettingsTabId,
   ThemeId,
+  ZoneId,
 } from '../types/argus';
+import type { ProfileSnapshotMeta } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { IconStudioSection } from './IconStudioSection';
 import { UiBadge } from './primitives/UiBadge';
@@ -22,6 +24,7 @@ import { UiSurface } from './primitives/UiSurface';
 import { AboutUpdatesPanel } from './settings/AboutUpdatesPanel';
 import { DiagnosticsPanel } from './settings/DiagnosticsPanel';
 import { DownloadsLampaPanel } from './settings/DownloadsLampaPanel';
+import { LayoutConstructorPanel } from './settings/LayoutConstructorPanel';
 import { MatrixPlayersPanel } from './settings/MatrixPlayersPanel';
 import { MetadataSettingsPanel } from './settings/MetadataSettingsPanel';
 import { MusicSettingsPanel } from './settings/MusicSettingsPanel';
@@ -47,6 +50,16 @@ interface SettingsViewProps {
   onSelectProfile?: (profile: DeviceProfileId) => void;
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
+  snapshotsMeta?: ProfileSnapshotMeta[];
+  onOpenZoneModal?: (zone: ZoneId) => void;
+  onSaveSnapshot?: () => Promise<void> | void;
+  onRestoreSnapshotById?: (id: string, label: string) => Promise<void> | void;
+  onDeleteSnapshotById?: (id: string, label: string) => Promise<void> | void;
+  onRefreshSnapshots?: () => Promise<void> | void;
+  onExportZip?: () => Promise<void> | void;
+  onRevealUserData?: () => Promise<void> | void;
+  onRescueReset?: () => void;
+  onSetSidebarCollapsed?: (collapsed: boolean) => void;
 }
 
 const ICON_PRESETS = [
@@ -72,6 +85,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectProfile,
   onReplaySplash,
   onToast,
+  snapshotsMeta = [],
+  onOpenZoneModal,
+  onSaveSnapshot,
+  onRestoreSnapshotById,
+  onDeleteSnapshotById,
+  onRefreshSnapshots,
+  onExportZip,
+  onRevealUserData,
+  onRescueReset,
+  onSetSidebarCollapsed,
 }) => {
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -498,6 +521,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow icon="bolt" title="Режим Эко" subtitle="Снижение фоновой активности CPU и сети" statusNode={<UiBadge tone={settings.portable.eco_mode ? 'amber' : 'default'}>{settings.portable.eco_mode ? 'Эко' : 'Стандарт'}</UiBadge>} controlNode={<UiSwitch checked={settings.portable.eco_mode} onChange={(v) => patchPortable('eco_mode', v)} label="Эко" />} />
             </section>
           </>
+        )}
+
+        {activeSubTab === 'layout' && (
+          <LayoutConstructorPanel
+            design={design}
+            layout={layout}
+            snapshotsMeta={snapshotsMeta}
+            onUpdateLayout={onUpdateLayout}
+            onOpenZoneModal={onOpenZoneModal ?? (() => undefined)}
+            onOpenSettingsSubTab={onSelectSubTab}
+            onSaveSnapshot={onSaveSnapshot ?? (() => undefined)}
+            onRestoreSnapshotById={onRestoreSnapshotById ?? (() => undefined)}
+            onDeleteSnapshotById={onDeleteSnapshotById ?? (() => undefined)}
+            onRefreshSnapshots={onRefreshSnapshots ?? (() => undefined)}
+            onExportZip={onExportZip ?? (() => undefined)}
+            onRevealUserData={onRevealUserData ?? (() => undefined)}
+            onRescueReset={onRescueReset ?? (() => undefined)}
+            onSetSidebarCollapsed={onSetSidebarCollapsed}
+            onToast={onToast}
+          />
         )}
 
         {activeSubTab === 'matrix' && (

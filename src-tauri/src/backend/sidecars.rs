@@ -47,6 +47,13 @@ pub struct ProfileArchiveResult {
     pub size_bytes: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserModuleInfo {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+}
+
 const MAX_SNAPSHOTS: usize = 5;
 
 pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static str])> {
@@ -311,6 +318,60 @@ pub fn load_snapshot_payload(userdata_dir: &Path, id: &str) -> Result<Value, Str
     let path = snapshots_dir(userdata_dir).join(format!("{safe_id}.json"));
     let raw = fs::read_to_string(&path).map_err(|e| format!("Снимок не найден: {e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("Некорректный JSON снимка: {e}"))
+}
+
+pub fn delete_snapshot(userdata_dir: &Path, id: &str) -> Result<Vec<ProfileSnapshotMeta>, String> {
+    let safe_id: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let path = snapshots_dir(userdata_dir).join(format!("{safe_id}.json"));
+    if path.is_file() {
+        fs::remove_file(&path).map_err(|e| format!("Не удалось удалить снимок: {e}"))?;
+    }
+    Ok(list_snapshots(userdata_dir))
+}
+
+pub fn scan_user_modules(userdata_dir: &Path) -> Vec<UserModuleInfo> {
+    let dir = userdata_dir.join("modules");
+    let Ok(rd) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_string();
+        if name.is_empty() || name.starts_with('.') {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        #[cfg(target_os = "windows")]
+        let include = ext == "exe";
+        #[cfg(not(target_os = "windows"))]
+        let include = matches!(ext.as_str(), "" | "bin" | "sh" | "appimage" | "exe");
+        if !include {
+            continue;
+        }
+        let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        out.push(UserModuleInfo {
+            name,
+            path: path.to_string_lossy().to_string(),
+            size_bytes,
+        });
+    }
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
 }
 
 pub fn export_profile_zip(userdata_dir: &Path) -> Result<ProfileArchiveResult, String> {

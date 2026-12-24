@@ -4,7 +4,6 @@ import { ActivityTracePopover, ZoneGearModal } from './components/ActivityTraceP
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import { CommunityView } from './components/CommunityView';
-import { ConstructorView } from './components/ConstructorView';
 import { DesignDrawer } from './components/DesignDrawer';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -38,9 +37,9 @@ import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
   DEFAULT_SETTINGS,
-  NAV_ITEMS,
   ZONE_LABELS,
   isMusicTab,
+  resolveOrderedNavItems,
 } from './data/argusCatalog';
 import { buildHeaderPreset, normalizeHeaderConfig } from './data/headerRegistry';
 import {
@@ -57,7 +56,6 @@ import type {
   LayoutConfig,
   LiveTelemetry,
   MediaRow,
-  ProfileSnapshot,
   ServiceItem,
   SettingsTabId,
   TabId,
@@ -71,7 +69,7 @@ import type {
   TableUndoAction,
   TableV2Config,
 } from './types/tableV2';
-import type { PlaylistsStatePayload } from './types/stage3';
+import type { PlaylistsStatePayload, ProfileSnapshotMeta } from './types/stage3';
 import { applyDesignToDocument } from './utils/applyDesignVars';
 import { mergePlaylistRowsWithMissing } from './utils/releaseHelpers';
 import { generateStressRows } from './utils/tableCellValue';
@@ -127,7 +125,7 @@ export default function App() {
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
-  const [snapshots, setSnapshots] = useState<ProfileSnapshot[]>([]);
+  const [snapshotsMeta, setSnapshotsMeta] = useState<ProfileSnapshotMeta[]>([]);
 
   const [simWidth, setSimWidth] = useState<'100%' | '1280px' | '960px' | '720px' | '480px'>('100%');
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -328,7 +326,12 @@ export default function App() {
         if (hCfg && typeof hCfg === 'object') {
           setHeaderConfig(normalizeHeaderConfig(hCfg));
         }
-        setSnapshots(tauriBridge.loadSnapshots());
+        void tauriBridge
+          .listProfileSnapshotsMeta()
+          .then((list) => {
+            if (alive) setSnapshotsMeta(list);
+          })
+          .catch(() => undefined);
         void modulesBridge.loadDownloads().then((dlCfg) => {
           if (alive) setDownloadCfg(dlCfg);
         }).catch(() => undefined);
@@ -1168,6 +1171,11 @@ export default function App() {
   );
 
   const handleSelectTab = (tab: TabId) => {
+    if (tab === 'constructor') {
+      setActiveTab('settings');
+      setSettingsSubTab('layout');
+      return;
+    }
     setActiveTab(tab);
     setQualityFilter('Все');
     const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
@@ -1966,6 +1974,71 @@ export default function App() {
     }
   };
 
+  const refreshSnapshotsMeta = useCallback(async () => {
+    try {
+      const list = await tauriBridge.listProfileSnapshotsMeta();
+      setSnapshotsMeta(list);
+    } catch (err) {
+      pushToast(`Ошибка списка снимков: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushToast]);
+
+  const handleSaveSnapshot = useCallback(async () => {
+    try {
+      const label = `Снимок пользователя · ${new Date().toLocaleTimeString('ru-RU')}`;
+      const list = await tauriBridge.saveProfileSnapshotMeta(label, design, layout);
+      setSnapshotsMeta(list);
+      pushToast('Снимок профиля сохранён');
+    } catch (err) {
+      pushToast(`Ошибка сохранения снимка: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [design, layout, pushToast]);
+
+  const handleRestoreSnapshotById = useCallback(
+    async (id: string, label: string) => {
+      try {
+        const snap = await tauriBridge.loadProfileSnapshotPayload(id);
+        if (snap.design) updateDesign(snap.design);
+        if (snap.layout) updateLayout(snap.layout);
+        pushToast(`Откат к «${label}»`);
+      } catch (err) {
+        pushToast(`Ошибка отката снимка: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [pushToast, updateDesign, updateLayout]
+  );
+
+  const handleDeleteSnapshotById = useCallback(
+    async (id: string, label: string) => {
+      try {
+        const list = await tauriBridge.deleteProfileSnapshotMeta(id);
+        setSnapshotsMeta(list);
+        pushToast(`Снимок «${label}» удалён`);
+      } catch (err) {
+        pushToast(`Ошибка удаления снимка: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [pushToast]
+  );
+
+  const handleExportProfileZip = useCallback(async () => {
+    try {
+      const res = await tauriBridge.exportProfileArchiveZip();
+      pushToast(`Архив сохранён: ${res.files_count} файл(ов), ${Math.round(res.size_bytes / 1024)} КБ`);
+    } catch (err) {
+      pushToast(`Ошибка экспорта архива: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushToast]);
+
+  const handleRevealUserData = useCallback(async () => {
+    try {
+      const msg = await tauriBridge.revealUserDataFolder();
+      pushToast(msg);
+    } catch (err) {
+      pushToast(`Ошибка открытия UserData: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushToast]);
+
   const handleSwapPanels = useCallback(() => {
     const nextSwapped = !layout.panels_swapped;
     updateLayout({ ...layout, panels_swapped: nextSwapped });
@@ -2129,7 +2202,7 @@ export default function App() {
 
         {(layout.nav_position === 'top' || layout.active_device_profile === 'android' || numericWidth < 640) && (
           <nav className="top-nav-bar">
-            {NAV_ITEMS.map((item) => (
+            {resolveOrderedNavItems(layout.nav_order).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -2429,11 +2502,12 @@ export default function App() {
               {swapped ? rightNode : leftNode}
 
               <div className="center-workspace">
-                {activeTab === 'settings' ? (
+                {activeTab === 'settings' || activeTab === 'constructor' ? (
                   <SettingsView
                     isTauri={isTauri}
-                    activeSubTab={settingsSubTab}
+                    activeSubTab={activeTab === 'constructor' ? 'layout' : settingsSubTab}
                     onSelectSubTab={(id) => {
+                      if (activeTab === 'constructor') setActiveTab('settings');
                       setSettingsSubTab(id);
                       if (id !== 'diagnostics') setHighlightTraceId(undefined);
                     }}
@@ -2451,32 +2525,16 @@ export default function App() {
                       setShowSplash(true);
                     }}
                     onToast={pushToast}
-                  />
-                ) : activeTab === 'constructor' ? (
-                  <ConstructorView
-                    design={design}
-                    layout={layout}
-                    snapshots={snapshots}
+                    snapshotsMeta={snapshotsMeta}
                     onOpenZoneModal={setZoneModalId}
-                    onSaveSnapshot={() => {
-                      const next = tauriBridge.createSnapshot('Снимок пользователя', design, layout);
-                      setSnapshots(next);
-                      pushToast('Снимок профиля сохранён');
-                    }}
-                    onRestoreSnapshot={(snap) => {
-                      updateDesign(snap.design);
-                      updateLayout(snap.layout);
-                      pushToast(`Откат к «${snap.label}»`);
-                    }}
-                    onExportZip={() => {
-                      void tauriBridge.exportProfileArchiveZip().then((res) => {
-                        pushToast(`Архив сохранён: ${res.files_count} файл(ов), ${Math.round(res.size_bytes / 1024)} КБ`);
-                      });
-                    }}
-                    onRevealUserData={() => {
-                      void tauriBridge.revealUserDataFolder().then((msg) => pushToast(msg));
-                    }}
+                    onSaveSnapshot={handleSaveSnapshot}
+                    onRestoreSnapshotById={handleRestoreSnapshotById}
+                    onDeleteSnapshotById={handleDeleteSnapshotById}
+                    onRefreshSnapshots={refreshSnapshotsMeta}
+                    onExportZip={handleExportProfileZip}
+                    onRevealUserData={handleRevealUserData}
                     onRescueReset={handleRescueReset}
+                    onSetSidebarCollapsed={setLeftCollapsed}
                   />
                 ) : activeTab === 'community' ? (
                   <CommunityView
@@ -3315,9 +3373,7 @@ export default function App() {
             onUpdateDesign={updateDesign}
             onUpdateLayout={updateLayout}
             onSaveSnapshot={() => {
-              const next = tauriBridge.createSnapshot('Из студии дизайна', design, layout);
-              setSnapshots(next);
-              pushToast('Снимок сохранён');
+              void handleSaveSnapshot();
             }}
             onRescueReset={handleRescueReset}
             onClose={() => setDrawerOpen(false)}

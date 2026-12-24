@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
-import { NAV_ITEMS } from '../data/argusCatalog';
+import { resolveOrderedNavItems } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
@@ -170,7 +170,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
 
       <div className="z1-list">
-        {NAV_ITEMS.map((item) => {
+        {resolveOrderedNavItems(layout.nav_order).map((item) => {
           const active =
             activeTab === item.id ||
             (item.id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||

@@ -9,6 +9,9 @@ use tauri::{AppHandle, State};
 use crate::backend::activity::emit_activity;
 use crate::backend::os_utils::{set_windows_autostart, set_windows_system_proxy};
 use crate::backend::p2p_client::{probe_p2p_daemon, send_p2p_daemon_message, P2pDaemonStatus};
+use crate::backend::sidecars::{
+    delete_snapshot, scan_user_modules as scan_modules_dir, ProfileSnapshotMeta, UserModuleInfo,
+};
 use crate::backend::storage_mgr::{
     clean_storage_category, create_db_backup_snapshot, scan_storage_categories, StorageCategoryItem,
 };
@@ -86,4 +89,17 @@ pub fn os_set_system_proxy(enable: bool, host_port: String) -> Result<(), String
 #[tauri::command]
 pub fn os_set_autostart(mode: String) -> Result<(), String> {
     set_windows_autostart(&mode)
+}
+
+#[tauri::command]
+pub fn scan_user_modules(backend: State<'_, Arc<BackendState>>) -> Vec<UserModuleInfo> {
+    scan_modules_dir(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn delete_profile_snapshot(
+    backend: State<'_, Arc<BackendState>>,
+    id: String,
+) -> Result<Vec<ProfileSnapshotMeta>, String> {
+    delete_snapshot(&backend.userdata_dir, &id)
 }

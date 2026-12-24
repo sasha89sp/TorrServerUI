@@ -765,6 +765,58 @@ export const tauriBridge = {
     }));
   },
 
+  async saveProfileSnapshotMeta(
+    label: string,
+    design: DesignConfig,
+    layout: LayoutConfig
+  ): Promise<ProfileSnapshotMeta[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<ProfileSnapshotMeta[]>('save_profile_snapshot', { label, design, layout });
+    }
+    return createMockSnapshot(label, design, layout).map((s) => ({
+      id: s.id,
+      label: s.label,
+      created_at: s.created_at,
+      size_bytes: 2048,
+    }));
+  },
+
+  async loadProfileSnapshotPayload(
+    id: string
+  ): Promise<{ id: string; label: string; created_at: number; design?: DesignConfig; layout?: LayoutConfig }> {
+    if (isTauriRuntime()) {
+      return invokeTauri('load_profile_snapshot', { id });
+    }
+    const found = loadMockSnapshots().find((s) => s.id === id);
+    if (!found) throw new Error('Снимок не найден');
+    return found;
+  },
+
+  async deleteProfileSnapshotMeta(id: string): Promise<ProfileSnapshotMeta[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<ProfileSnapshotMeta[]>('delete_profile_snapshot', { id });
+    }
+    try {
+      const next = loadMockSnapshots().filter((s) => s.id !== id);
+      localStorage.setItem('asrx_argus_snapshots_v2', JSON.stringify(next));
+      return next.map((s) => ({
+        id: s.id,
+        label: s.label,
+        created_at: s.created_at,
+        size_bytes: 2048,
+      }));
+    } catch {
+      return [];
+    }
+  },
+
+  async scanUserModules(): Promise<{ name: string; path: string; size_bytes: number }[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri('scan_user_modules');
+    }
+    return [];
+  },
+
   async exportProfileArchiveZip(): Promise<ProfileArchiveResult> {
     if (isTauriRuntime()) {
       return invokeTauri<ProfileArchiveResult>('export_profile_archive_zip');

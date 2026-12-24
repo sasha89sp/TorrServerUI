@@ -143,6 +143,7 @@ export type TabId =
 
 export type SettingsTabId =
   | 'appearance'
+  | 'layout'
   | 'system'
   | 'animations'
   | 'matrix'
@@ -172,6 +173,19 @@ export type TelemetryWidgetId = 'spark' | 'dl' | 'ul' | 'cache' | 'ping';
 
 export type TelemetryBarPosition = 'above_table' | 'above_bottom' | 'hidden';
 
+export interface WorkspacePreset {
+  id: string;
+  label: string;
+  zones: Record<ZoneId, boolean>;
+  header_rows?: 1 | 2 | 3;
+  nav_collapsed?: boolean;
+}
+
+export interface NavModuleItemConfig {
+  id: TabId;
+  visible: boolean;
+}
+
 export interface LayoutConfig {
   schema_version: 2;
   active_device_profile: DeviceProfileId;
@@ -188,6 +202,9 @@ export interface LayoutConfig {
   show_lite_in_statusbar?: boolean;
   telemetry_bar_position?: TelemetryBarPosition;
   telemetry_bar_widgets?: TelemetryWidgetId[];
+  nav_order?: NavModuleItemConfig[];
+  workspace_presets?: WorkspacePreset[];
+  active_workspace_preset_id?: string;
   tab_overrides: Record<
     string,
     {

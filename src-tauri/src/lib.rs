@@ -350,6 +350,8 @@ pub fn run() {
             commands_extra::p2p_daemon_send_message,
             commands_extra::os_set_system_proxy,
             commands_extra::os_set_autostart,
+            commands_extra::scan_user_modules,
+            commands_extra::delete_profile_snapshot,
             commands_rest::aria2_probe,
             commands_rest::aria2_add_uri,
             commands_rest::aria2_list_active,

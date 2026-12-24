@@ -4,10 +4,12 @@ import type {
   DeviceProfileId,
   LayoutConfig,
   MediaRow,
+  NavModuleItemConfig,
   ServiceItem,
   SettingsTabId,
   TabId,
   ThemeId,
+  WorkspacePreset,
 } from '../types/argus';
 
 export interface ThemeSpec {
@@ -196,12 +198,79 @@ export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string
   { id: 'my_wave', label: 'Моя волна', icon: 'music' },
   { id: 'community', label: 'Сообщество', icon: 'users' },
   { id: 'history', label: 'История и Избранное', icon: 'clock' },
-  { id: 'constructor', label: 'Конструктор', icon: 'layout' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
 ];
 
+export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
+  {
+    id: 'focus',
+    label: '1/3 Focus',
+    header_rows: 1,
+    nav_collapsed: true,
+    zones: {
+      left_nav: true,
+      quick_settings: false,
+      header: true,
+      header_status: false,
+      table: true,
+      inspector: false,
+      bottom_status: true,
+    },
+  },
+  {
+    id: 'split',
+    label: '2/3 Split',
+    header_rows: 2,
+    nav_collapsed: false,
+    zones: {
+      left_nav: true,
+      quick_settings: true,
+      header: true,
+      header_status: true,
+      table: true,
+      inspector: true,
+      bottom_status: true,
+    },
+  },
+  {
+    id: 'studio',
+    label: '3/3 Full Studio',
+    header_rows: 3,
+    nav_collapsed: false,
+    zones: {
+      left_nav: true,
+      quick_settings: true,
+      header: true,
+      header_status: true,
+      table: true,
+      inspector: true,
+      bottom_status: true,
+    },
+  },
+];
+
+export function resolveOrderedNavItems(navOrder?: NavModuleItemConfig[]) {
+  if (!navOrder || navOrder.length === 0) {
+    return NAV_ITEMS;
+  }
+  const byId = new Map(NAV_ITEMS.map((item) => [item.id, item]));
+  const seen = new Set<TabId>();
+  const out: typeof NAV_ITEMS = [];
+  for (const cfg of navOrder) {
+    const item = byId.get(cfg.id);
+    if (!item || seen.has(cfg.id)) continue;
+    seen.add(cfg.id);
+    if (cfg.visible || cfg.id === 'settings') out.push(item);
+  }
+  for (const item of NAV_ITEMS) {
+    if (!seen.has(item.id)) out.push(item);
+  }
+  return out;
+}
+
 export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[] = [
   { id: 'appearance', label: 'Язык и вид', icon: 'globe' },
+  { id: 'layout', label: 'Раскладка', icon: 'layout' },
   { id: 'system', label: 'Система', icon: 'monitor' },
   { id: 'animations', label: 'Анимации', icon: 'sparkles' },
   { id: 'matrix', label: 'Движок MatriX', icon: 'bolt' },
