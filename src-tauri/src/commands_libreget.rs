@@ -279,3 +279,19 @@ pub fn libreget_import_cookies(
     };
     Ok(p.to_string_lossy().to_string())
 }
+
+#[tauri::command]
+pub async fn libreget_search_media(
+    backend: State<'_, Arc<BackendState>>,
+    query: String,
+    provider: Option<String>,
+    limit: Option<usize>,
+) -> Result<Vec<crate::backend::libreget_search::LibreGetSearchResult>, String> {
+    crate::backend::libreget_search::search_media_via_ytdlp(
+        &backend,
+        &query,
+        provider.as_deref(),
+        limit.unwrap_or(20),
+    )
+    .await
+}

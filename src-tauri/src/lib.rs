@@ -430,6 +430,7 @@ pub fn run() {
             commands_libreget::libreget_toggle_bridge,
             commands_libreget::libreget_export_extension,
             commands_libreget::libreget_import_cookies,
+            commands_libreget::libreget_search_media,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

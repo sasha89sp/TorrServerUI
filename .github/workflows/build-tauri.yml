@@ -222,13 +222,22 @@ jobs:
           # 10. gallery-dl.exe (1800+ galleries & social media extractor for LibreGet)
           $gdl = Join-Path $sdir "gallery-dl.exe"
           if (-not ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000)) {
-            try {
-              Invoke-WebRequest -Uri "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" -Headers $headers -OutFile $gdl -TimeoutSec 120
-              if ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000) {
-                Write-Host "Bundled gallery-dl.exe ($((Get-Item $gdl).Length) bytes)"
+            $gdlOk = $false
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" -Headers $headers -OutFile $gdl -TimeoutSec 120
+                if ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000) {
+                  Write-Host "Bundled gallery-dl.exe ($((Get-Item $gdl).Length) bytes)"
+                  $gdlOk = $true
+                  break
+                }
+              } catch {
+                Write-Warning "gallery-dl download attempt $attempt failed: $($_.Exception.Message)"
+                Start-Sleep -Seconds 3
               }
-            } catch {
-              Write-Warning "gallery-dl bundling skipped: $($_.Exception.Message)"
+            }
+            if (-not $gdlOk) {
+              Write-Warning "gallery-dl bundling failed after 3 attempts"
             }
           }
 
@@ -242,7 +251,7 @@ jobs:
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stageLite/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
-          $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "amnezia-box.exe")
+          $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "amnezia-box.exe", "gallery-dl.exe", "yt-dlp.exe", "ffmpeg.exe")
           foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
@@ -621,7 +630,7 @@ jobs:
           path: src-tauri/sidecars
           key: tauri-amneziabox-macos-universal-v1
 
-      - name: Build & attach universal amnezia-box sidecar
+      - name: Build & attach universal amnezia-box, gallery-dl & yt-dlp sidecars
         shell: bash
         run: |
           set -euo pipefail
@@ -629,11 +638,25 @@ jobs:
           if [ ! -f src-tauri/sidecars/amnezia-box ]; then
             bash .github/scripts/build_amnezia_box.sh darwin-universal src-tauri/sidecars/amnezia-box
           fi
+          if [ ! -f src-tauri/sidecars/gallery-dl ]; then
+            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin" -o src-tauri/sidecars/gallery-dl 2>/dev/null || \
+            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl" -o src-tauri/sidecars/gallery-dl || true
+            [ -f src-tauri/sidecars/gallery-dl ] && chmod +x src-tauri/sidecars/gallery-dl || true
+          fi
+          if [ ! -f src-tauri/sidecars/yt-dlp ]; then
+            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos" -o src-tauri/sidecars/yt-dlp 2>/dev/null || \
+            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o src-tauri/sidecars/yt-dlp || true
+            [ -f src-tauri/sidecars/yt-dlp ] && chmod +x src-tauri/sidecars/yt-dlp || true
+          fi
           python3 - <<'PY'
           import json, pathlib
           p = pathlib.Path("src-tauri/tauri.conf.json")
           d = json.loads(p.read_text(encoding="utf-8"))
-          d.setdefault("bundle", {})["resources"] = {"sidecars/amnezia-box": "sidecars/amnezia-box"}
+          res = d.setdefault("bundle", {}).setdefault("resources", {})
+          res["sidecars/amnezia-box"] = "sidecars/amnezia-box"
+          for name in ["gallery-dl", "yt-dlp"]:
+              if pathlib.Path(f"src-tauri/sidecars/{name}").is_file():
+                  res[f"sidecars/{name}"] = f"sidecars/{name}"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
 
@@ -712,7 +735,7 @@ jobs:
           path: src-tauri/sidecars
           key: tauri-amneziabox-linux-amd64-v1
 
-      - name: Build & attach Linux amnezia-box sidecar
+      - name: Build & attach Linux amnezia-box, gallery-dl & yt-dlp sidecars
         shell: bash
         run: |
           set -euo pipefail
@@ -720,11 +743,24 @@ jobs:
           if [ ! -f src-tauri/sidecars/amnezia-box ]; then
             bash .github/scripts/build_amnezia_box.sh linux-amd64 src-tauri/sidecars/amnezia-box
           fi
+          if [ ! -f src-tauri/sidecars/gallery-dl ]; then
+            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin" -o src-tauri/sidecars/gallery-dl 2>/dev/null || \
+            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl" -o src-tauri/sidecars/gallery-dl || true
+            [ -f src-tauri/sidecars/gallery-dl ] && chmod +x src-tauri/sidecars/gallery-dl || true
+          fi
+          if [ ! -f src-tauri/sidecars/yt-dlp ]; then
+            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o src-tauri/sidecars/yt-dlp 2>/dev/null || true
+            [ -f src-tauri/sidecars/yt-dlp ] && chmod +x src-tauri/sidecars/yt-dlp || true
+          fi
           python3 - <<'PY'
           import json, pathlib
           p = pathlib.Path("src-tauri/tauri.conf.json")
           d = json.loads(p.read_text(encoding="utf-8"))
-          d.setdefault("bundle", {})["resources"] = {"sidecars/amnezia-box": "sidecars/amnezia-box"}
+          res = d.setdefault("bundle", {}).setdefault("resources", {})
+          res["sidecars/amnezia-box"] = "sidecars/amnezia-box"
+          for name in ["gallery-dl", "yt-dlp"]:
+              if pathlib.Path(f"src-tauri/sidecars/{name}").is_file():
+                  res[f"sidecars/{name}"] = f"sidecars/{name}"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
 

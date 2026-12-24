@@ -116,3 +116,15 @@ export interface LibreGetBridgeEvent {
   title?: string;
   domain?: string;
 }
+
+export interface LibreGetSearchResult {
+  id: string;
+  title: string;
+  uploader: string;
+  url: string;
+  duration_sec: number;
+  duration_str: string;
+  thumbnail: string;
+  view_count: number;
+  provider: string;
+}

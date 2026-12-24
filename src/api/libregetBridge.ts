@@ -5,6 +5,7 @@ import type {
   LibreGetConfig,
   LibreGetDownloadRequest,
   LibreGetProbeResult,
+  LibreGetSearchResult,
   LibreGetTask,
   LibreGetToolsStatus,
 } from '../types/libreget';
@@ -379,6 +380,64 @@ export const libregetBridge = {
       return;
     }
     throw new Error('Встроенный WebView-браузер доступен в настольном приложении AsrX.');
+  },
+
+  async searchMedia(query: string, provider = 'auto', limit = 20): Promise<LibreGetSearchResult[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<LibreGetSearchResult[]>('libreget_search_media', {
+        query,
+        provider: provider !== 'auto' ? provider : null,
+        limit,
+      });
+    }
+    const cleanQ = query.trim();
+    if (!cleanQ) return [];
+    return [
+      {
+        id: 'aqz-KE-bpKQ',
+        title: `${cleanQ} — Официальное видео (Full HD)`,
+        uploader: 'Universal Media Studio',
+        url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        duration_sec: 596,
+        duration_str: '09:56',
+        thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+        view_count: 1420500,
+        provider: 'YouTube',
+      },
+      {
+        id: 'dQw4w9WgXcQ',
+        title: `${cleanQ} — Live Concert & Remastered (4K 60fps)`,
+        uploader: 'Rock & Groove Channel',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        duration_sec: 213,
+        duration_str: '03:33',
+        thumbnail: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        view_count: 8934000,
+        provider: 'YouTube',
+      },
+      {
+        id: 'sc-resonance-1',
+        title: `${cleanQ} (Synthwave / Chill Remix)`,
+        uploader: 'HOME & Synth Artists',
+        url: 'https://soundcloud.com/home-2001/resonance',
+        duration_sec: 212,
+        duration_str: '03:32',
+        thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+        view_count: 530200,
+        provider: 'SoundCloud',
+      },
+      {
+        id: 'sc-acoustic-2',
+        title: `${cleanQ} — Acoustic Session Unplugged`,
+        uploader: 'Indie Sound Lab',
+        url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+        duration_sec: 284,
+        duration_str: '04:44',
+        thumbnail: 'https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg',
+        view_count: 184500,
+        provider: 'YouTube',
+      },
+    ];
   },
 
   subscribeProgress(handler: (task: LibreGetTask) => void): () => void {

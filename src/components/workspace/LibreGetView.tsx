@@ -6,6 +6,7 @@ import type {
   LibreGetConfig,
   LibreGetProbeResult,
   LibreGetQualityPreset,
+  LibreGetSearchResult,
   LibreGetTask,
   LibreGetToolChoice,
   LibreGetToolsStatus,
@@ -29,7 +30,7 @@ const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
   { id: 'gallery', label: 'Галерея (gallery-dl)' },
 ];
 
-type QueueFilter = 'all' | 'active' | 'done' | 'error';
+type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search';
 
 function formatBytesMb(bytes: number): string {
   if (!bytes || bytes <= 0) return '—';
@@ -66,6 +67,11 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
   const [tasks, setTasks] = useState<LibreGetTask[]>([]);
   const [filter, setFilter] = useState<QueueFilter>('all');
   const [taskSearch, setTaskSearch] = useState('');
+
+  const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>('auto');
+  const [lastSearchQuery, setLastSearchQuery] = useState('');
 
   const [cfg, setCfg] = useState<LibreGetConfig | null>(null);
   const [tools, setTools] = useState<LibreGetToolsStatus | null>(null);
@@ -136,10 +142,95 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     }
   };
 
+  const handleSearch = async (queryOverride?: string) => {
+    const raw = (queryOverride ?? urlInput).trim();
+    if (!raw) {
+      onToast('Введите название для поиска (например, «Ленинград 90 60 90» или «Resonance»)');
+      return;
+    }
+    setIsSearching(true);
+    setFilter('search');
+    setLastSearchQuery(raw);
+    try {
+      const res = await libregetBridge.searchMedia(raw, searchProvider, 25);
+      setSearchResults(res);
+      if (res.length === 0) {
+        onToast(`По запросу «${raw}» ничего не найдено`);
+      } else {
+        onToast(`Найдено ${res.length} результатов`);
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleDownloadSearchResult = async (item: LibreGetSearchResult) => {
+    try {
+      const task = await libregetBridge.startDownload({
+        url: item.url,
+        title: item.title,
+        tool: 'ytdlp',
+        quality,
+        thumb_url: item.thumbnail,
+        extractor: item.provider,
+      });
+      setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
+      setFilter('all');
+      onToast(`Загрузка добавлена в очередь: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleProbeSearchResult = async (item: LibreGetSearchResult) => {
+    setUrlInput(item.url);
+    setProbing(true);
+    setProbe(null);
+    setSelectedFormatId('');
+    try {
+      const res = await libregetBridge.probeUrl(item.url, 'ytdlp');
+      setProbe(res);
+      if (res.formats.length > 0) {
+        const bestCombined =
+          res.formats.find((f) => f.has_video && f.has_audio) || res.formats[0];
+        if (bestCombined) setSelectedFormatId(bestCombined.format_id);
+      }
+      onToast(`Форматы загружены: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handlePlaySearchResult = async (item: LibreGetSearchResult) => {
+    try {
+      await libregetBridge.playFile(item.url);
+      onToast(`Запуск воспроизведения в плеере: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleCastSearchResult = async (item: LibreGetSearchResult) => {
+    try {
+      await onCastUrlToTv(item.url, item.title, item.thumbnail);
+      onToast(`Трансляция на ТВ: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleProbe = async () => {
     const raw = urlInput.trim();
     if (!raw) {
-      onToast('Вставьте ссылку на видео, аудио или галерею');
+      onToast('Вставьте ссылку на видео, аудио или введите поисковый запрос');
+      return;
+    }
+    if (!/^https?:\/\//i.test(raw)) {
+      void handleSearch(raw);
       return;
     }
     setProbing(true);
@@ -429,15 +520,32 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void handleProbe();
+            if (e.key === 'Enter') {
+              const trimmed = urlInput.trim();
+              if (/^https?:\/\//i.test(trimmed)) {
+                void handleProbe();
+              } else {
+                void handleSearch();
+              }
+            }
           }}
-          placeholder="Вставьте URL видео, плейлиста, аудио или галереи (YouTube, VK, RuTube, Twitch, Pixiv, Reddit…)"
+          placeholder="Вставьте URL видео/галереи или введите название для поиска (напр. «Ленинград» или «Resonance»)…"
         />
+        <select
+          className="argus-select"
+          value={searchProvider}
+          onChange={(e) => setSearchProvider(e.target.value as 'auto' | 'youtube' | 'soundcloud')}
+          title="Источник встроенного поиска"
+        >
+          <option value="auto">Поиск: Все</option>
+          <option value="youtube">YouTube</option>
+          <option value="soundcloud">SoundCloud</option>
+        </select>
         <select
           className="argus-select"
           value={toolChoice}
           onChange={(e) => setToolChoice(e.target.value as LibreGetToolChoice)}
-          title="Движок загрузки"
+          title="Движок загрузки ссылки"
         >
           <option value="auto">Авто (yt-dlp / gallery-dl)</option>
           <option value="ytdlp">yt-dlp (Видео/Аудио)</option>
@@ -455,11 +563,21 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             </option>
           ))}
         </select>
-        <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing}>
+        <button
+          type="button"
+          className={`argus-btn ${filter === 'search' ? 'accent' : ''}`}
+          onClick={() => void handleSearch()}
+          disabled={isSearching}
+          title="Поиск видео и музыки по названию"
+        >
           <ArgusIcon name="search" size={13} />
+          {isSearching ? 'Поиск…' : 'Найти'}
+        </button>
+        <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing} title="Анализ ссылки">
+          <ArgusIcon name="info" size={13} />
           {probing ? 'Анализ…' : 'Проверить'}
         </button>
-        <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload()}>
+        <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload()} title="Скачать в очередь">
           <ArgusIcon name="libreget" size={13} />
           Скачать
         </button>
@@ -746,6 +864,17 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
               {flabel}
             </button>
           ))}
+          {(searchResults.length > 0 || isSearching || filter === 'search') && (
+            <button
+              type="button"
+              className={`argus-btn xs ${filter === 'search' ? 'accent' : ''}`}
+              onClick={() => setFilter('search')}
+              style={{ color: 'var(--accent)', borderColor: filter === 'search' ? 'var(--accent)' : 'rgba(var(--accent-rgb),0.35)' }}
+            >
+              <ArgusIcon name="search" size={11} />
+              {isSearching ? 'Поиск…' : `Результаты (${searchResults.length})`}
+            </button>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -781,9 +910,251 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
         </div>
       </div>
 
-      {/* Tasks List */}
+      {/* Tasks List / Search Results */}
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {visibleTasks.length === 0 ? (
+        {filter === 'search' ? (
+          isSearching ? (
+            <div
+              style={{
+                margin: '36px auto',
+                maxWidth: 480,
+                padding: 24,
+                textAlign: 'center',
+                borderRadius: 'var(--radius)',
+                border: '1px dashed rgba(var(--accent-rgb), 0.4)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  color: 'var(--accent)',
+                  marginBottom: 8,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
+              >
+                <span className="dot pulse accent" />
+                Поиск «{lastSearchQuery}»…
+              </div>
+              <div style={{ fontSize: 11.5 }}>
+                Запрос отправлен в {searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'} через yt-dlp. Получение списка и метаданных…
+              </div>
+            </div>
+          ) : searchResults.length === 0 ? (
+            <div
+              style={{
+                margin: '36px auto',
+                maxWidth: 480,
+                padding: 24,
+                textAlign: 'center',
+                borderRadius: 'var(--radius)',
+                border: '1px dashed var(--border)',
+                background: 'var(--bg-surface)',
+                color: 'var(--text-muted)',
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
+                Ничего не найдено
+              </div>
+              По запросу «{lastSearchQuery}» результатов нет. Попробуйте уточнить формулировку или сменить источник (YouTube / SoundCloud).
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0 4px',
+                  fontSize: 11.5,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <span>
+                  Найдено <strong>{searchResults.length}</strong> результатов по запросу «
+                  <span style={{ color: 'var(--text)' }}>{lastSearchQuery}</span>»:
+                </span>
+                <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                  Качество: {QUALITY_OPTIONS.find((q) => q.id === quality)?.label}
+                </span>
+              </div>
+              {searchResults.map((item) => (
+                <div
+                  key={item.id || item.url}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius)',
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div
+                    style={{
+                      position: 'relative',
+                      width: 96,
+                      height: 56,
+                      flexShrink: 0,
+                      borderRadius: 4,
+                      overflow: 'hidden',
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {item.thumbnail ? (
+                      <img
+                        src={item.thumbnail}
+                        alt=""
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 10,
+                          color: 'var(--text-dim)',
+                        }}
+                      >
+                        {item.provider}
+                      </div>
+                    )}
+                    {item.duration_str && item.duration_str !== '—' && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          right: 3,
+                          bottom: 3,
+                          padding: '1px 4px',
+                          borderRadius: 3,
+                          background: 'rgba(0,0,0,0.82)',
+                          color: '#fff',
+                          fontSize: 9.8,
+                          fontWeight: 600,
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {item.duration_str}
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        position: 'absolute',
+                        left: 3,
+                        top: 3,
+                        padding: '1px 4px',
+                        borderRadius: 3,
+                        background:
+                          item.provider === 'SoundCloud'
+                            ? 'rgba(245,158,11,0.9)'
+                            : 'rgba(239,68,68,0.9)',
+                        color: '#fff',
+                        fontSize: 8.8,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {item.provider}
+                    </span>
+                  </div>
+
+                  <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <div
+                      style={{
+                        fontWeight: 600,
+                        fontSize: 12.8,
+                        color: 'var(--text)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={item.title}
+                    >
+                      {item.title}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, color: 'var(--text-muted)' }}>
+                      <span>{item.uploader}</span>
+                      {item.view_count > 0 && (
+                        <span>
+                          ·{' '}
+                          {item.view_count >= 1_000_000
+                            ? `${(item.view_count / 1_000_000).toFixed(1)}M`
+                            : item.view_count >= 1_000
+                            ? `${(item.view_count / 1_000).toFixed(0)}K`
+                            : item.view_count}{' '}
+                          просмотров
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', marginLeft: 'auto' }}>
+                    <button
+                      type="button"
+                      className="argus-btn primary xs"
+                      onClick={() => void handleDownloadSearchResult(item)}
+                      title="Скачать в очередь в выбранном качестве"
+                    >
+                      <ArgusIcon name="libreget" size={11} />
+                      Скачать
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
+                      onClick={() => void handleProbeSearchResult(item)}
+                      title="Выбрать разрешение или битрейт (проверить форматы)"
+                    >
+                      <ArgusIcon name="info" size={11} />
+                      Форматы
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
+                      onClick={() => void handlePlaySearchResult(item)}
+                      title="Воспроизвести в плеере"
+                    >
+                      <ArgusIcon name="play" size={11} />
+                      В плеер
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
+                      onClick={() => void handleCastSearchResult(item)}
+                      title="Транслировать на Smart TV"
+                    >
+                      <ArgusIcon name="cast" size={11} />
+                      На ТВ
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
+                      onClick={() => {
+                        if (navigator.clipboard) void navigator.clipboard.writeText(item.url);
+                        onToast('Ссылка скопирована');
+                      }}
+                      title="Скопировать ссылку"
+                    >
+                      <ArgusIcon name="copy" size={11} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : visibleTasks.length === 0 ? (
           <div
             style={{
               margin: '32px auto',

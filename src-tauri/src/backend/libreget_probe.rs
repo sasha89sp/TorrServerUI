@@ -414,7 +414,7 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
             if cfg!(target_os = "windows") {
                 ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe", "gallery-dl.exe", 2_000_000)
             } else {
-                return Err("На macOS/Linux установите gallery-dl командой: brew install gallery-dl или pip3 install gallery-dl".to_string());
+                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin", "gallery-dl", 2_000_000)
             }
         }
         _ => return Err(format!("Неизвестный инструмент: {tool_id}")),
