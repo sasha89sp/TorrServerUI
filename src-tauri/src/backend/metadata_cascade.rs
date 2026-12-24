@@ -457,3 +457,70 @@ pub async fn resolve_media_metadata(
     }
     None
 }
+
+/// Best-effort push of a resolved poster URL back into TorrServer MatriX so Lampa/Smart TV see it.
+pub async fn sync_poster_to_matrix(
+    http: &Client,
+    matrix_url: &str,
+    infohash: &str,
+    poster_url: &str,
+    title: &str,
+) {
+    let hash = infohash.trim();
+    let poster = poster_url.trim();
+    if hash.len() < 32 || !poster.starts_with("http") {
+        return;
+    }
+    let endpoint = format!("{}/torrents", matrix_url.trim_end_matches('/'));
+    let _ = http
+        .post(&endpoint)
+        .json(&serde_json::json!({
+            "action": "set",
+            "hash": hash,
+            "title": title.trim(),
+            "poster": poster,
+        }))
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await;
+}
+
+/// Removes expired cache entries and any standalone frame/image dumps inside `UserData/cache/posters`.
+pub fn prune_cache_frames(userdata_dir: &Path) -> Result<(usize, u64), String> {
+    let dir = userdata_dir.join("cache").join("posters");
+    if !dir.exists() {
+        return Ok((0, 0));
+    }
+    let now = Utc::now().timestamp();
+    let mut removed = 0usize;
+    let mut freed = 0u64;
+    let rd = fs::read_dir(&dir).map_err(|e| format!("Read cache dir failed: {e}"))?;
+    for entry in rd.flatten() {
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let should_remove = if ext == "json" {
+            fs::read_to_string(&p)
+                .ok()
+                .and_then(|s| serde_json::from_str::<ResolvedMetadata>(&s).ok())
+                .map(|m| now - m.fetched_at > CACHE_TTL_SECS)
+                .unwrap_or(true)
+        } else {
+            matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "tmp")
+        };
+        if should_remove {
+            let sz = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if fs::remove_file(&p).is_ok() {
+                removed += 1;
+                freed = freed.saturating_add(sz);
+            }
+        }
+    }
+    Ok((removed, freed))
+}

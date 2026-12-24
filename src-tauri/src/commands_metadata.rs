@@ -10,7 +10,10 @@ use crate::backend::metadata::{
     clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
     save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
 };
-use crate::backend::metadata_cascade::{resolve_media_metadata as resolve_cascade, ResolvedMetadata};
+use crate::backend::metadata_cascade::{
+    prune_cache_frames, resolve_media_metadata as resolve_cascade, sync_poster_to_matrix,
+    ResolvedMetadata,
+};
 use crate::backend::BackendState;
 
 #[tauri::command]
@@ -127,8 +130,9 @@ pub async fn resolve_media_metadata(
     year_hint: Option<u16>,
     is_series: Option<bool>,
     force_refresh: Option<bool>,
+    infohash: Option<String>,
 ) -> Result<Option<ResolvedMetadata>, String> {
-    Ok(resolve_cascade(
+    let res = resolve_cascade(
         &backend.http,
         &backend.userdata_dir,
         &title,
@@ -136,5 +140,35 @@ pub async fn resolve_media_metadata(
         is_series.unwrap_or(false),
         force_refresh.unwrap_or(false),
     )
-    .await)
+    .await;
+    if let (Some(meta), Some(hash)) = (&res, infohash.as_deref()) {
+        let cfg = load_metadata_settings(&backend.userdata_dir);
+        if cfg.sync_posters_to_matrix {
+            if let Some(poster) = meta.poster_url.as_deref() {
+                let mtx_url = backend.matrix_url.read().await.clone();
+                sync_poster_to_matrix(&backend.http, &mtx_url, hash, poster, &meta.title).await;
+            }
+        }
+    }
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn prune_metadata_cache_frames(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<MetadataCacheStats, String> {
+    let (removed, freed) = prune_cache_frames(&backend.userdata_dir)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        "ok",
+        "Сжатие кеша постеров",
+        &format!("Удалено устаревших файлов/кадров: {removed} ({} КБ)", freed / 1024),
+        "UserData/cache/posters",
+        8,
+        None,
+    );
+    Ok(get_cache_stats(&backend.userdata_dir))
 }

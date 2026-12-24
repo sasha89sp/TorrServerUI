@@ -287,6 +287,7 @@ pub fn run() {
             commands_metadata::save_metadata_keys,
             commands_metadata::test_metadata_lookup,
             commands_metadata::resolve_media_metadata,
+            commands_metadata::prune_metadata_cache_frames,
             commands_modules::load_search_config,
             commands_modules::save_search_config,
             commands_modules::get_search_secrets_info,

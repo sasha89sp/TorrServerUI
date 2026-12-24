@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { metadataBridge } from '../api/metadataBridge';
 import type { DesignConfig, LayoutConfig, MediaRow, TabId, ZoneId } from '../types/argus';
-import type { ResolvedMetadata } from '../types/metadata';
+import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig, type ResolvedMetadata } from '../types/metadata';
 import type { PlaylistRecord } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
@@ -73,6 +73,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const [dragOver, setDragOver] = useState(false);
   const [resolvedMeta, setResolvedMeta] = useState<ResolvedMetadata | null>(null);
   const [posterErr, setPosterErr] = useState(false);
+  const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
+
+  useEffect(() => {
+    let alive = true;
+    void metadataBridge.loadConfig().then((c) => {
+      if (alive) setMetaCfg(c);
+    });
+    const onChange = (e: Event) => {
+      const detail = (e as CustomEvent<MetadataSettingsConfig>).detail;
+      if (detail) setMetaCfg(detail);
+    };
+    window.addEventListener('asrx:meta-settings-changed', onChange);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:meta-settings-changed', onChange);
+    };
+  }, []);
 
   useEffect(() => {
     setPosterErr(false);
@@ -83,17 +100,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     }
     setSelectedFiles(new Set(row.files.slice(0, 1)));
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
-    if (isMusic || row.not_in_matrix) return;
+    if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch) return;
     let alive = true;
     void metadataBridge
-      .resolveMediaMetadata(row.title, row.year > 1900 ? row.year : null, row.type === 'Сериал', false)
+      .resolveMediaMetadata(
+        row.title,
+        row.year > 1900 ? row.year : null,
+        row.type === 'Сериал',
+        false,
+        row.infohash
+      )
       .then((res) => {
         if (alive && res) setResolvedMeta(res);
       });
     return () => {
       alive = false;
     };
-  }, [row?.id, row?.title]);
+  }, [row?.id, row?.title, metaCfg.auto_fetch]);
 
   if (!layout.zones.inspector.visible) return null;
   if (overlayMode && !overlayOpen) return null;
@@ -260,10 +283,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         : `${resolvedMeta?.year || row.year || '—'} · ${row.type} · ${row.tracker}`}
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
-                      {(row.kp || resolvedMeta?.kp_rating) && (
+                      {metaCfg.show_ratings_overview && (row.kp || resolvedMeta?.kp_rating) && (
                         <UiBadge tone="amber">КП {(row.kp || resolvedMeta?.kp_rating)!.toFixed(1)}</UiBadge>
                       )}
-                      {(row.imdb || resolvedMeta?.imdb_rating) && (
+                      {metaCfg.show_ratings_overview && (row.imdb || resolvedMeta?.imdb_rating) && (
                         <UiBadge tone="accent">IMDb {(row.imdb || resolvedMeta?.imdb_rating)!.toFixed(1)}</UiBadge>
                       )}
                       {resolvedMeta?.source && <UiBadge tone="muted">{resolvedMeta.source}</UiBadge>}
@@ -298,16 +321,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <>
                   {!isMusicRow && (
                     <div className="z6-block" style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                      <UiButton
-                        size="xs"
-                        onClick={() =>
-                          onOpenTrailer
-                            ? onOpenTrailer(row)
-                            : onToast(`Открытие трейлера: ${row.title}`)
-                        }
-                      >
-                        Трейлер
-                      </UiButton>
+                      {metaCfg.show_trailer_button && (
+                        <UiButton
+                          size="xs"
+                          onClick={() =>
+                            onOpenTrailer
+                              ? onOpenTrailer(row)
+                              : onToast(`Открытие трейлера: ${row.title}`)
+                          }
+                        >
+                          Трейлер
+                        </UiButton>
+                      )}
                       <UiButton
                         size="xs"
                         onClick={() =>

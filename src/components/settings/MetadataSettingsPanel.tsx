@@ -74,6 +74,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
   const patch = <K extends keyof MetadataSettingsConfig>(key: K, value: MetadataSettingsConfig[K]) => {
     const next = { ...cfg, [key]: value };
     setCfg(next);
+    window.dispatchEvent(new CustomEvent('asrx:meta-settings-changed', { detail: next }));
     void metadataBridge.saveConfig(next).then(() => {
       setStatusNote('Настройки метаданных сохранены');
     });
@@ -341,10 +342,27 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
               <UiButton size="xs" onClick={() => void handleClearCache()}>
                 Очистить кеш постеров
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Догрузка отсутствующих постеров и описаний запущена')}>
+              <UiButton
+                size="xs"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent('asrx:meta-backfill-missing'));
+                  onToast('Догрузка отсутствующих постеров и описаний запущена');
+                }}
+              >
                 Догрузить отсутствующие
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Кеш кадров сжат — освобождено место')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const st = await metadataBridge.pruneCacheFrames();
+                    setCacheStats(st);
+                    onToast(`Кеш сжат — актуально: ${st.size_text}`);
+                  } catch (err) {
+                    onToast(`Ошибка сжатия: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
                 Сжать кеш (убрать кадры)
               </UiButton>
             </div>

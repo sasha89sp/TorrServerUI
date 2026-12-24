@@ -194,7 +194,8 @@ export const metadataBridge = {
     title: string,
     yearHint?: number | null,
     isSeries = false,
-    forceRefresh = false
+    forceRefresh = false,
+    infohash?: string | null
   ): Promise<ResolvedMetadata | null> {
     if (!isTauriRuntime()) return null;
     try {
@@ -203,9 +204,17 @@ export const metadataBridge = {
         yearHint: yearHint ?? null,
         isSeries,
         forceRefresh,
+        infohash: infohash ?? null,
       });
     } catch {
       return null;
     }
+  },
+
+  async pruneCacheFrames(): Promise<MetadataCacheStats> {
+    if (isTauriRuntime()) {
+      return invokeTauri<MetadataCacheStats>('prune_metadata_cache_frames');
+    }
+    return readMockCacheStats();
   },
 };

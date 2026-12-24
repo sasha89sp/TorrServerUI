@@ -24,6 +24,7 @@ import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { metadataBridge } from './api/metadataBridge';
+import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
 import { parityBridge } from './api/parityBridge';
@@ -112,6 +113,8 @@ export default function App() {
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
   const posterAttemptedRef = useRef<Set<string>>(new Set());
+  const [posterBackfillTick, setPosterBackfillTick] = useState(0);
+  const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -449,11 +452,35 @@ export default function App() {
 
   // Background poster & rating loader for Releases and Search table rows (uses 14-day disk cache).
   useEffect(() => {
-    if (!isTauri) return;
+    let alive = true;
+    void metadataBridge.loadConfig().then((c) => {
+      if (alive) setMetaCfg(c);
+    });
+    const onCfg = (e: Event) => {
+      const detail = (e as CustomEvent<MetadataSettingsConfig>).detail;
+      if (detail) setMetaCfg(detail);
+    };
+    const onBackfill = () => {
+      posterAttemptedRef.current.clear();
+      setPosterBackfillTick((t) => t + 1);
+    };
+    window.addEventListener('asrx:meta-settings-changed', onCfg);
+    window.addEventListener('asrx:meta-backfill-missing', onBackfill);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:meta-settings-changed', onCfg);
+      window.removeEventListener('asrx:meta-backfill-missing', onBackfill);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri || !metaCfg.auto_fetch) return;
     const isRel = activeTab === 'releases';
     const isSrch = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
     if (!isRel && !isSrch) return;
+    if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
     const list = isRel ? mediaRows : searchRows;
+    const batchSize = posterBackfillTick > 0 ? 18 : 6;
     const pending = list
       .filter(
         (r) =>
@@ -462,7 +489,7 @@ export default function App() {
           r.title &&
           !posterAttemptedRef.current.has(r.title.toLowerCase())
       )
-      .slice(0, 6);
+      .slice(0, batchSize);
     if (pending.length === 0) return;
     let alive = true;
     for (const r of pending) posterAttemptedRef.current.add(r.title.toLowerCase());
@@ -472,7 +499,8 @@ export default function App() {
           r.title,
           r.year > 1900 ? r.year : null,
           r.type === 'Сериал',
-          false
+          false,
+          r.infohash
         );
         return { key: r.title.toLowerCase(), res };
       })
@@ -501,7 +529,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [isTauri, activeTab, mediaRows.length, searchRows.length]);
+  }, [isTauri, activeTab, mediaRows.length, searchRows.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick]);
 
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {
