@@ -2348,7 +2348,13 @@ export default function App() {
                     onRescueReset={handleRescueReset}
                   />
                 ) : activeTab === 'community' ? (
-                  <CommunityView onToast={pushToast} />
+                  <CommunityView
+                    onToast={pushToast}
+                    onOpenP2pSettings={() => {
+                      setActiveTab('settings');
+                      setSettingsSubTab('p2p');
+                    }}
+                  />
                 ) : (
                   <>
                     {isMusic && (

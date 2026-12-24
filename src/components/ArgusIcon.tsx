@@ -31,6 +31,7 @@ import {
   Link2,
   ListPlus,
   Lock,
+  Mic,
   Minus,
   Monitor,
   MoreVertical,
@@ -42,6 +43,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Settings,
   Share2,
   Shield,
@@ -125,9 +127,11 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'hash': return <Hash {...props} />;
     case 'layers': return <Layers {...props} />;
     case 'list-plus': return <ListPlus {...props} />;
+    case 'mic': return <Mic {...props} />;
     case 'minus': return <Minus {...props} />;
     case 'pin': return <Pin {...props} />;
     case 'plus': return <Plus {...props} />;
+    case 'send': return <Send {...props} />;
     case 'share': return <Share2 {...props} />;
     case 'thumbs-down': return <ThumbsDown {...props} />;
     case 'thumbs-up': return <ThumbsUp {...props} />;
