@@ -672,6 +672,28 @@ export const tauriBridge = {
     return getMockMediaRows().slice(0, limit);
   },
 
+  async clearHistoryRows(): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('clear_history_rows');
+    }
+  },
+
+  async recordHistoryPlay(row: MediaRow): Promise<void> {
+    if (isTauriRuntime() && row.infohash) {
+      await invokeTauri('record_history_play', {
+        infohash: row.infohash,
+        title: row.title,
+        payload: row,
+      });
+    }
+  },
+
+  async removeHistoryRow(infohash: string): Promise<void> {
+    if (isTauriRuntime() && infohash) {
+      await invokeTauri('remove_history_row', { infohash });
+    }
+  },
+
   async getP2pMessages(room?: string): Promise<P2pMessageRecord[]> {
     if (isTauriRuntime()) {
       try {

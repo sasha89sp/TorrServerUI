@@ -411,15 +411,18 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     Избранное ★ ({favoritesCount})
                   </button>
                 </div>
-                <UiButton
-                  size="xs"
-                  onClick={() => {
-                    if (onClearHistory) onClearHistory();
-                    else onToast('История просмотров очищена (доступна отмена)');
-                  }}
-                >
-                  Очистить историю
-                </UiButton>
+                {activeTab === 'history' && (
+                  <UiButton
+                    size="xs"
+                    disabled={historyCount === 0}
+                    onClick={() => {
+                      if (onClearHistory) onClearHistory();
+                      else onToast('История просмотров очищена');
+                    }}
+                  >
+                    Очистить историю
+                  </UiButton>
+                )}
               </div>
             )}
 
@@ -489,7 +492,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                       ? 'Фильтр загрузок или magnet: / infohash…'
                       : activeTab === 'releases'
                         ? 'Поиск или вставьте magnet: / infohash…'
-                        : 'Поиск фильмов, музыки, трекера…'
+                        : activeTab === 'history' || activeTab === 'favorites'
+                          ? 'Фильтр по истории и избранному…'
+                          : 'Поиск фильмов, музыки, трекера…'
                 }
               />
               {searchQuery ? (
@@ -562,7 +567,30 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   <>
                     <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Качество: Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'Офлайн', label: 'Офлайн' }]} />
                     <UiSelect compact value={searchTracker} onChange={setSearchTracker} options={[{ value: 'all', label: 'Трекер: Все' }, { value: 'rutor', label: 'RuTor' }, { value: 'rutracker', label: 'RuTracker' }, { value: 'jacred', label: 'JacRed' }]} />
-                    <UiSelect compact value={searchSort} onChange={setSearchSort} options={[{ value: 'seeds', label: 'Сорт.: Сиды' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'kp', label: 'Рейтинг КП' }]} />
+                    <UiSelect
+                      compact
+                      value={
+                        (activeTab === 'history' || activeTab === 'favorites') && searchSort === 'seeds'
+                          ? 'date'
+                          : searchSort
+                      }
+                      onChange={setSearchSort}
+                      options={
+                        activeTab === 'history' || activeTab === 'favorites'
+                          ? [
+                              { value: 'date', label: 'Сорт.: Дата' },
+                              { value: 'size', label: 'Размер' },
+                              { value: 'kp', label: 'Рейтинг КП' },
+                              { value: 'name', label: 'По названию' },
+                            ]
+                          : [
+                              { value: 'seeds', label: 'Сорт.: Сиды' },
+                              { value: 'date', label: 'Новые' },
+                              { value: 'size', label: 'Размер' },
+                              { value: 'kp', label: 'Рейтинг КП' },
+                            ]
+                      }
+                    />
                     <div ref={filtersRef} style={{ position: 'relative' }}>
                       {(() => {
                         const activeExtra =
@@ -638,7 +666,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 ))}
             </div>
             <div className="z3-slot z3-speed-slot">
-              {!hideSpeedInRow2 && (
+              {!hideSpeedInRow2 && activeTab !== 'history' && activeTab !== 'favorites' && (
                 <span className="tnum mono" style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                   ↓ {fmtSpeed(telemetry.dl_bps)} · ↑ {fmtSpeed(telemetry.ul_bps)} · {telemetry.ping_ms} мс
                 </span>

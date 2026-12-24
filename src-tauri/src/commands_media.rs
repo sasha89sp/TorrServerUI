@@ -336,6 +336,52 @@ pub fn list_history_rows(
 }
 
 #[tauri::command]
+pub fn clear_history_rows(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<(), String> {
+    backend.db.clear_history()?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "История",
+        "ok",
+        "Очистка истории просмотров",
+        "Таблица asrx_history очищена, счётчики запусков сброшены",
+        "SQLite WAL",
+        3,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn record_history_play(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    title: String,
+    payload: Value,
+) -> Result<(), String> {
+    let h = infohash.trim();
+    if h.is_empty() {
+        return Ok(());
+    }
+    backend.db.record_history(h, title.trim(), &payload)
+}
+
+#[tauri::command]
+pub fn remove_history_row(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+) -> Result<(), String> {
+    let h = infohash.trim();
+    if h.is_empty() {
+        return Ok(());
+    }
+    backend.db.remove_history_item(h)
+}
+
+#[tauri::command]
 pub fn get_p2p_messages(
     backend: State<'_, Arc<BackendState>>,
     room: Option<String>,

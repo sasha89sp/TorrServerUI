@@ -174,16 +174,19 @@ impl AppDb {
     pub fn record_history(&self, infohash: &str, title: &str, payload: &Value) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         let now = Utc::now().timestamp();
+        let hash = infohash.to_lowercase();
         let encoded = serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_string());
+        conn.execute("DELETE FROM asrx_history WHERE infohash = ?1", params![hash])
+            .ok();
         conn.execute(
             "INSERT INTO asrx_history(infohash, title, payload_json, opened_at) VALUES(?1, ?2, ?3, ?4)",
-            params![infohash.to_lowercase(), title, encoded, now],
+            params![hash, title, encoded, now],
         )
         .map_err(|e| format!("record_history error: {e}"))?;
         conn.execute(
             "INSERT INTO asrx_media_state(infohash, opens, updated_at) VALUES(?1, 1, ?2)
              ON CONFLICT(infohash) DO UPDATE SET opens = opens + 1, updated_at = excluded.updated_at",
-            params![infohash.to_lowercase(), now],
+            params![hash, now],
         )
         .ok();
         Ok(())
@@ -211,6 +214,25 @@ impl AppDb {
             }
         }
         Ok(out)
+    }
+
+    pub fn clear_history(&self) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute("DELETE FROM asrx_history", [])
+            .map_err(|e| format!("clear_history error: {e}"))?;
+        conn.execute("UPDATE asrx_media_state SET opens = 0", [])
+            .map_err(|e| format!("reset_opens error: {e}"))?;
+        Ok(())
+    }
+
+    pub fn remove_history_item(&self, infohash: &str) -> Result<(), String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        conn.execute(
+            "DELETE FROM asrx_history WHERE infohash = ?1",
+            params![infohash.to_lowercase()],
+        )
+        .map_err(|e| format!("remove_history_item error: {e}"))?;
+        Ok(())
     }
 
     pub fn list_p2p_messages(&self, room: Option<&str>) -> Result<Vec<P2pMessageRecord>, String> {
