@@ -43,6 +43,11 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     const next = { ...cfg, [key]: val };
     setCfg(next);
     void modulesBridge.saveDownloads(next);
+    if (key === 'speed_limit_mbps' && tauriBridge.isTauri()) {
+      void parityBridge
+        .aria2SetSpeedLimit(Number(val), cfg.aria2_rpc_port)
+        .catch(() => undefined);
+    }
     if (key === 'lan_bridge_enabled' && tauriBridge.isTauri()) {
       void (val ? parityBridge.startLanBridge() : parityBridge.stopLanBridge())
         .then((st) => {
@@ -290,8 +295,18 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              <UiButton size="xs" onClick={() => onToast('Скачивание aria2c запущено')}>Скачать aria2c</UiButton>
-              <UiButton size="xs" onClick={() => onToast('Укажите путь к aria2c.exe')}>Указать</UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.openExternalUrl('https://github.com/aria2/aria2/releases/latest').then(() => onToast('Открыта страница релизов aria2c'))}
+              >
+                Скачать aria2c
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Поместите aria2c.exe рядом с AsrX.exe (${m})`))}
+              >
+                Указать
+              </UiButton>
               <UiButton
                 size="xs"
                 onClick={async () => {
@@ -407,8 +422,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         />
         <div style={{ padding: '10px 16px', fontSize: 11.2, color: 'var(--text-muted)', lineHeight: 1.5, background: 'var(--bg-input)' }}>
           <strong style={{ color: 'var(--text)' }}>Синхронизация Smart TV Lampa — 2 варианта:</strong><br />
-          1) <b>Без плагина</b>: укажите адрес <span className="mono">:8091</span> прямо в настройках TorrServer внутри Lampa.<br />
-          2) <b>С плагином синхронизации</b>: добавьте расширение <span className="mono">http://192.168.1.82:8091/lampa-sync.js</span> для двусторонней отметки просмотренных серий.
+          1) <b>Без плагина</b>: укажите адрес <span className="mono">{lanStatus?.base_url || 'http://127.0.0.1:8091'}</span> прямо в настройках TorrServer внутри Lampa.<br />
+          2) <b>С плагином синхронизации</b>: добавьте расширение <span className="mono">{lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'}</span> для двусторонней отметки просмотренных серий.
         </div>
       </section>
     </>

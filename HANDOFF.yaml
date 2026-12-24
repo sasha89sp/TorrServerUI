@@ -10,7 +10,8 @@ next_action: >
   - Добиты пробелы «Язык и вид» / сайдбар (`61cc4a0`): поиск параметров (`Ctrl+F` по всем подвкладкам), декораторы `Ambient Poster Tint` и `Active Row Pulse`, кнопка `Win Прокси` и кнопка питания `Lampa`.
   - Добиты пробелы «Анимации» / статус-бар (`a3463e3`): 4 тумблера видимости нижнего статус-бара в `layout.json`, автовызов `applyOsIcon` на пресетах.
   - Добиты пробелы «Движок MatriX» (`35fb6f2`): реальный LAN IP, живой бейдж версии, `Считать с сервера`, `Проверить обновления`, `GOGC=50` и `render_mode`/`extra_args` в `mpv_ipc.rs`.
-  - Добиты пробелы «Поиск и трекер» (`SearchSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`): `show_search_inspector` в реальном времени, проверка новых серий через `searchTorrents` и порт `10809` в плейсхолдере.
+  - Добиты пробелы «Поиск и трекер» (`9239a98`): `show_search_inspector`, проверка новых серий и порт `10809`.
+  - Добиты пробелы «Загрузки и Lampa» (`lan_bridge.rs`, `DownloadsLampaPanel.tsx`): `/offline.m3u`, живой IP в памятке, `aria2SetSpeedLimit` и реальные ссылки/папка для `aria2c`.
   - Обновлены `CHANGELOG.md`, `ATLAS.md`, `SPEC.md` (раздел 36) и `HANDOFF.yaml`. Примечание: `about_guide_tab.slint` и `qa_checklist.rs` относятся к резервной Slint-ветке (не меняется до завершения миграции по ADR-104).
   - Следующий шаг: проверить зелёную сборку `build-tauri.yml` в GitHub Actions и прогнать чек-лист на Windows x64.
   ---

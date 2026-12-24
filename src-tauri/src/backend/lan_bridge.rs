@@ -13,6 +13,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
+use crate::backend::process_mgr::resolve_downloads_dir;
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::tv_remux::build_legacy_tv_remux_args;
 
@@ -270,6 +271,25 @@ async fn handle_conn(
                     if !hash.is_empty() {
                         m3u.push_str(&format!("#EXTINF:-1,{title}\n{}/stream/?link={hash}&index=1&play\n", matrix_url.trim_end_matches('/')));
                     }
+                }
+            }
+        }
+        return write_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes()).await;
+    }
+
+    if path == "/offline.m3u" {
+        let mut m3u = String::from("#EXTM3U\n");
+        let dl_dir = resolve_downloads_dir(userdata_dir);
+        if let Ok(rd) = std::fs::read_dir(&dl_dir) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                if matches!(ext.as_str(), "mkv" | "mp4" | "avi" | "mov" | "ts" | "mp3" | "flac" | "m4a" | "ogg") {
+                    let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+                    m3u.push_str(&format!("#EXTINF:-1,{fname}\nfile://{}\n", p.to_string_lossy()));
                 }
             }
         }
