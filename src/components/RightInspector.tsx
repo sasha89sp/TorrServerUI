@@ -35,7 +35,7 @@ interface RightInspectorProps {
   onToggleTorrentPlaylist?: (playlistId: string, infohash: string, assigned: boolean) => void;
   onOpenPlaylistsManager?: () => void;
   onRefreshInfo?: (row: MediaRow) => void;
-  onCastToTv?: (row: MediaRow) => void;
+  onCastToTv?: (row: MediaRow, controlUrl?: string) => void;
   onExportM3u?: (row: MediaRow) => void;
   forceHidden?: boolean;
   downloadCfg?: DownloadSettingsConfig;
@@ -533,8 +533,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {row.files.length === 0 && (
-                      <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '10px 8px', borderRadius: 4, border: '1px dashed var(--border-soft)', lineHeight: 1.45 }}>
-                        Список файлов пока пуст. Для раздачи из «Поиска» нажмите «Смотреть» или добавьте её в MatriX — список файлов подтянется автоматически.
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, color: 'var(--text-dim)', padding: '10px 8px', borderRadius: 4, border: '1px dashed var(--border-soft)', lineHeight: 1.45 }}>
+                        <span>Список файлов пока пуст. Добавьте раздачу в MatriX, чтобы подтянуть список файлов.</span>
+                        {!isMusicRow && (
+                          <UiButton size="xs" variant="primary" onClick={() => onRowAction('act_add_matrix', row)}>
+                            <ArgusIcon name="plus" size={11} /> Загрузить файлы (в MatriX)
+                          </UiButton>
+                        )}
                       </div>
                     )}
                     {row.files

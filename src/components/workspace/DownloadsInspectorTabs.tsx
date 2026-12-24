@@ -24,7 +24,7 @@ interface DownloadsInspectorTabsProps {
   onToggleFile: (f: string) => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onPlayFile?: (row: MediaRow, fileIndex: number) => void;
-  onCastToTv?: (row: MediaRow) => void;
+  onCastToTv?: (row: MediaRow, controlUrl?: string) => void;
   downloadCfg?: DownloadSettingsConfig;
   onUpdateDownloadCfg?: (next: DownloadSettingsConfig) => void;
   lanInfo?: { lanIp: string; port: number };
@@ -252,7 +252,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
         <UiButton
           size="xs"
           onClick={() => {
-            if (onCastToTv) onCastToTv(row);
+            if (onCastToTv) onCastToTv(row, tvControlUrl || undefined);
             else onToast('Трансляция на ТВ недоступна');
           }}
         >

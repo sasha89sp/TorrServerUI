@@ -31,9 +31,9 @@ export const SUMMARY_METRICS: SummaryMetricSpec[] = [
 ];
 
 export function formatGb(gb: number): string {
-  if (gb >= 1000) return `${(gb / 1000).toFixed(2)} TB`;
-  if (gb >= 1) return `${gb.toFixed(1)} GB`;
-  return `${Math.round(gb * 1024)} MB`;
+  if (gb >= 1000) return `${(gb / 1000).toFixed(2)} ТБ`;
+  if (gb >= 1) return `${gb.toFixed(1)} ГБ`;
+  return `${Math.round(gb * 1024)} МБ`;
 }
 
 function parseDurSecs(dur?: string): number {
@@ -141,7 +141,7 @@ export function computeSummaryChips(
         semantic = maxSeeds > 0 ? 3 : 0;
         break;
       case 'speed_dl_ul':
-        value = `↓ ${sumDlMb.toFixed(1)} / ↑ ${sumUlMb.toFixed(1)} MB/s`;
+        value = `↓ ${sumDlMb.toFixed(1)} / ↑ ${sumUlMb.toFixed(1)} МБ/с`;
         semantic = sumDlMb > 0 || sumUlMb > 0 ? 1 : 0;
         break;
       case 'selected':
@@ -188,7 +188,7 @@ export function computeSummaryChips(
         value = (rows.length ? sumSeeds / rows.length : 0).toFixed(1);
         break;
       case 'ram_cache_sum':
-        value = `${Math.round(ramCacheMb)} MB`;
+        value = `${Math.round(ramCacheMb)} МБ`;
         break;
       case 'active_tasks':
         value = String(active);

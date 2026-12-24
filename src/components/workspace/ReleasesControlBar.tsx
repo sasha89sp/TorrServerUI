@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { LiveTelemetry } from '../../types/argus';
 import type { PlaylistRecord } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
@@ -73,13 +73,39 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onPickTorrentFile,
   onPasteFromClipboard,
 }) => {
-  const [magnetDraft, setMagnetDraft] = React.useState('');
-  const [activePlLocal, setActivePlLocal] = React.useState('Все');
-  const [sortModeLocal, setSortModeLocal] = React.useState('new');
+  const [magnetOpen, setMagnetOpen] = useState(false);
+  const [magnetDraft, setMagnetDraft] = useState('');
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [activePlLocal, setActivePlLocal] = useState('Все');
+  const [sortModeLocal, setSortModeLocal] = useState('new');
+  const addRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
   const activePl = playlistFilter ?? activePlLocal;
   const setActivePl = onPlaylistFilterChange ?? setActivePlLocal;
   const sortMode = sortModeProp ?? sortModeLocal;
   const setSortMode = onSortModeChange ?? setSortModeLocal;
+
+  useEffect(() => {
+    if (!addMenuOpen && !moreMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (addMenuOpen && addRef.current && !addRef.current.contains(e.target as Node)) setAddMenuOpen(false);
+      if (moreMenuOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAddMenuOpen(false);
+        setMoreMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [addMenuOpen, moreMenuOpen]);
 
   const submitQuickMagnet = () => {
     const trimmed = magnetDraft.trim();
@@ -90,135 +116,54 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
     if (onQuickAddMagnet) {
       onQuickAddMagnet(trimmed);
       setMagnetDraft('');
+      setMagnetOpen(false);
     } else {
       onOpenAddTorrent();
     }
   };
+
+  const playlistItems =
+    playlists && playlists.length > 0
+      ? playlists.map((pl) => ({
+          id: pl.id,
+          name: pl.name,
+          cnt: playlistLinks?.[pl.id]?.length ?? pl.count,
+        }))
+      : [
+          { id: 'mine', name: 'Мой', cnt: counts.fav },
+          { id: 'shared', name: 'Общее', cnt: Math.max(0, counts.all - counts.fav) },
+        ];
 
   return (
     <div
       style={{
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border)',
-        padding: '7px 12px',
+        padding: '6px 12px',
         display: 'flex',
         flexDirection: 'column',
-        gap: 7,
+        gap: 6,
         flexShrink: 0,
       }}
     >
-      {/* Row 1: Inline Magnet Quick-Add Bar + Clipboard Monitor + Sort/Import */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <input
-          type="text"
-          className="argus-inp mono"
-          value={magnetDraft}
-          onChange={(e) => setMagnetDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              submitQuickMagnet();
-            }
-          }}
-          placeholder="magnet:?xt=urn:btih:… или infohash"
-          style={{ flex: 1, minWidth: 200, height: 24, fontSize: 11 }}
-        />
-        <UiButton variant="primary" size="xs" onClick={submitQuickMagnet}>
-          <ArgusIcon name="plus" size={12} /> Добавить
-        </UiButton>
-        <UiButton
-          size="xs"
-          onClick={() => {
-            if (onPasteFromClipboard) {
-              onPasteFromClipboard();
-              return;
-            }
-            if (!navigator.clipboard?.readText) {
-              onOpenAddTorrent();
-              return;
-            }
-            navigator.clipboard
-              .readText()
-              .then((text) => {
-                const clean = text.trim();
-                if (/^magnet:\?|^[0-9a-f]{32,40}$/i.test(clean) && onQuickAddMagnet) {
-                  onQuickAddMagnet(clean);
-                } else if (clean) {
-                  setMagnetDraft(clean);
-                } else {
-                  onOpenAddTorrent();
-                }
-              })
-              .catch(() => onOpenAddTorrent());
-          }}
-        >
-          Из буфера
-        </UiButton>
-        <UiButton size="xs" onClick={onPickTorrentFile ?? onOpenAddTorrent}>.torrent</UiButton>
-        <button
-          type="button"
-          className={`argus-btn xs${clipboardMonitor ? ' active' : ''}`}
-          onClick={onToggleClipboard}
-          title="Отслеживать magnet-ссылки в буфере обмена"
-        >
-          <ArgusIcon name="copy" size={11} />
-          <span>Буфер 1.2с: {clipboardMonitor ? 'Вкл' : 'Выкл'}</span>
-        </button>
-        <select
-          className="argus-inp"
-          value={sortMode}
-          onChange={(e) => setSortMode(e.target.value)}
-          style={{ height: 24, fontSize: 11, padding: '0 6px' }}
-        >
-          <option value="new">Сорт.: Новые</option>
-          <option value="manual">Ручной порядок</option>
-          <option value="name">По названию</option>
-          <option value="seeds">По сидам</option>
-          <option value="size">По размеру</option>
-        </select>
-        <UiButton size="xs" onClick={onOpenPlaylistsManager ?? onExportJson}>Импорт / JSON</UiButton>
-        <UiButton size="xs" onClick={onExportM3uAll}>M3U всех</UiButton>
-        <UiButton size="xs" onClick={onDropRamCache}><ArgusIcon name="refresh" size={11} /> Сброс кэша</UiButton>
-      </div>
-
-      {/* Row 2: Smart playlist tabs */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+      {/* Compact single control row */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`argus-btn xs${activePl === 'Все' ? ' active' : ''}`}
-            onClick={() => setActivePl('Все')}
+          <select
+            className="argus-inp"
+            value={activePl}
+            onChange={(e) => setActivePl(e.target.value)}
+            style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+            title="Фильтр по плейлисту"
           >
-            Все ({counts.all})
-          </button>
-          {(playlists && playlists.length > 0
-            ? playlists.map((pl) => ({
-                id: pl.id,
-                name: pl.name,
-                cnt: playlistLinks?.[pl.id]?.length ?? pl.count,
-              }))
-            : [
-                { id: 'mine', name: 'Мой', cnt: counts.fav },
-                { id: 'shared', name: 'Общее', cnt: Math.max(0, counts.all - counts.fav) },
-              ]
-          ).map((pl) => (
-            <button
-              key={pl.id}
-              type="button"
-              className={`argus-btn xs${activePl === pl.name ? ' active' : ''}`}
-              onClick={() => setActivePl(pl.name)}
-            >
-              {pl.name} ({pl.cnt})
-            </button>
-          ))}
-          <UiButton size="xs" onClick={onOpenPlaylistsManager ?? onOpenAddTorrent}>+ Новый</UiButton>
-          <UiButton size="xs" onClick={onExportM3uAll}>Плейлист ↓</UiButton>
-        </div>
-      </div>
+            <option value="Все">Все плейлисты ({counts.all})</option>
+            {playlistItems.map((pl) => (
+              <option key={pl.id} value={pl.name}>
+                {pl.name} ({pl.cnt})
+              </option>
+            ))}
+          </select>
 
-      {/* Row 3: Filter chips + Bulk actions when selected */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           {RELEASE_CHIPS.map((c) => {
             const active = activeFilter === c.key;
             return (
@@ -237,7 +182,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           })}
         </div>
 
-        {selectedCount > 0 && (
+        {selectedCount > 0 ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             <UiBadge tone="accent">Выбрано: {selectedCount}</UiBadge>
             <UiButton size="xs" onClick={onBulkPlay}><ArgusIcon name="play" size={11} /> Смотреть</UiButton>
@@ -246,8 +191,167 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             <UiButton size="xs" onClick={onBulkDelete}><ArgusIcon name="trash" size={11} /> Удалить</UiButton>
             <UiButton size="xs" onClick={onClearSelection}>Снять</UiButton>
           </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+            <select
+              className="argus-inp"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value)}
+              style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+              title="Сортировка раздач"
+            >
+              <option value="new">Сорт.: Новые</option>
+              <option value="manual">Ручной порядок</option>
+              <option value="name">По названию</option>
+              <option value="seeds">По сидам</option>
+              <option value="size">По размеру</option>
+            </select>
+
+            <div ref={addRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`argus-btn xs primary`}
+                onClick={() => setAddMenuOpen((v) => !v)}
+              >
+                <ArgusIcon name="plus" size={11} />
+                <span>Добавить</span>
+                <ArgusIcon name="chevron-down" size={11} />
+              </button>
+              {addMenuOpen && (
+                <div className="vt-ctx-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 210, zIndex: 60 }}>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setMagnetOpen((v) => !v);
+                      setAddMenuOpen(false);
+                    }}
+                  >
+                    <ArgusIcon name="link" size={13} /> Вставить magnet / hash
+                  </button>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      if (onPasteFromClipboard) {
+                        onPasteFromClipboard();
+                      } else {
+                        onOpenAddTorrent();
+                      }
+                    }}
+                  >
+                    <ArgusIcon name="copy" size={13} /> Добавить из буфера
+                  </button>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      (onPickTorrentFile ?? onOpenAddTorrent)();
+                    }}
+                  >
+                    <ArgusIcon name="folder" size={13} /> Выбрать .torrent файл
+                  </button>
+                  <div className="vt-ctx-sep" />
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      onToggleClipboard();
+                      setAddMenuOpen(false);
+                    }}
+                  >
+                    <ArgusIcon name={clipboardMonitor ? 'check-square' : 'square'} size={13} />
+                    <span>Следить за буфером (1.2с)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div ref={moreRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`argus-btn xs${moreMenuOpen ? ' accent' : ''}`}
+                onClick={() => setMoreMenuOpen((v) => !v)}
+              >
+                <span>Ещё</span>
+                <ArgusIcon name="chevron-down" size={11} />
+              </button>
+              {moreMenuOpen && (
+                <div className="vt-ctx-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 210, zIndex: 60 }}>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      (onOpenPlaylistsManager ?? onOpenAddTorrent)();
+                    }}
+                  >
+                    <ArgusIcon name="list-plus" size={13} /> Управление плейлистами
+                  </button>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onExportJson();
+                    }}
+                  >
+                    <ArgusIcon name="download" size={13} /> Экспорт JSON плейлистов
+                  </button>
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onExportM3uAll();
+                    }}
+                  >
+                    <ArgusIcon name="file-text" size={13} /> Экспорт M3U всех
+                  </button>
+                  <div className="vt-ctx-sep" />
+                  <button
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      onDropRamCache();
+                    }}
+                  >
+                    <ArgusIcon name="refresh" size={13} /> Сбросить кэш RAM
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
+
+      {/* Expandable inline quick-magnet input bar */}
+      {magnetOpen && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            type="text"
+            className="argus-inp mono"
+            autoFocus
+            value={magnetDraft}
+            onChange={(e) => setMagnetDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                submitQuickMagnet();
+              } else if (e.key === 'Escape') {
+                setMagnetOpen(false);
+              }
+            }}
+            placeholder="magnet:?xt=urn:btih:… или 40-символьный infohash"
+            style={{ flex: 1, minWidth: 200, height: 24, fontSize: 11 }}
+          />
+          <UiButton variant="primary" size="xs" onClick={submitQuickMagnet}>Добавить</UiButton>
+          <UiButton size="xs" onClick={() => setMagnetOpen(false)}>Закрыть</UiButton>
+        </div>
+      )}
     </div>
   );
 };

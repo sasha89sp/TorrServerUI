@@ -132,9 +132,11 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
   const musicActRef = useRef<HTMLDivElement | null>(null);
+  const filtersRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
   const [musicActOpen, setMusicActOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchPeriodLocal, setSearchPeriodLocal] = useState('all');
   const [searchTypeLocal, setSearchTypeLocal] = useState('all');
   const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
@@ -168,14 +170,15 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!moreOpen && !musicActOpen) return;
+    if (!moreOpen && !musicActOpen && !filtersOpen) return;
     const onDown = (e: MouseEvent) => {
       if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
       if (musicActOpen && musicActRef.current && !musicActRef.current.contains(e.target as Node)) setMusicActOpen(false);
+      if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [moreOpen, musicActOpen]);
+  }, [moreOpen, musicActOpen, filtersOpen]);
 
   const { shown: rightShown, more: moreIds } = useMemo(
     () => splitRow1RightOverflow(headerConfig, activeTab, headerW),
@@ -197,6 +200,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
   const showRow2 =
     !isMusic &&
+    activeTab !== 'releases' &&
+    activeTab !== 'offline_downloads' &&
     layout.header_rows >= 2 &&
     (isVisibleAt('filters_chips', 'row2_left') ||
       isVisibleAt('period_select', 'row2_right') ||
@@ -555,20 +560,80 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   </>
                 ) : (
                   <>
-                    <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'all', label: 'Период: Все' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]} />
-                    <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'Офлайн', label: 'Офлайн' }]} />
-                    <UiSelect compact value={searchType} onChange={setSearchType} options={[{ value: 'all', label: 'Все типы' }, { value: 'movie', label: 'Фильмы' }, { value: 'series', label: 'Сериалы' }, { value: 'anime', label: 'Аниме' }]} />
-                    <UiSelect compact value={searchTracker} onChange={setSearchTracker} options={[{ value: 'all', label: 'Все трекеры' }, { value: 'rutor', label: 'RuTor' }, { value: 'rutracker', label: 'RuTracker' }, { value: 'jacred', label: 'JacRed' }]} />
-                    <UiSelect compact value={searchGenre} onChange={setSearchGenre} options={[{ value: 'all', label: 'Все жанры' }, { value: 'action', label: 'Боевик' }, { value: 'scifi', label: 'Фантастика' }, { value: 'drama', label: 'Драма' }]} />
-                    <UiSelect compact value={searchSort} onChange={setSearchSort} options={[{ value: 'seeds', label: 'Сортировка: Сиды' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'kp', label: 'Рейтинг КП' }]} />
-                    <button
-                      type="button"
-                      className={`argus-btn xs${onlyMine ? ' accent' : ''}`}
-                      onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
-                      title="Показать только записи из списка «Мой»"
-                    >
-                      <UiBadge tone="accent">Мой</UiBadge>
-                    </button>
+                    <UiSelect compact value={qualityFilter} onChange={onQualityFilterChange} options={[{ value: 'Все', label: 'Качество: Все' }, { value: '2160p', label: '2160p (4K)' }, { value: '1080p', label: '1080p' }, { value: 'Офлайн', label: 'Офлайн' }]} />
+                    <UiSelect compact value={searchTracker} onChange={setSearchTracker} options={[{ value: 'all', label: 'Трекер: Все' }, { value: 'rutor', label: 'RuTor' }, { value: 'rutracker', label: 'RuTracker' }, { value: 'jacred', label: 'JacRed' }]} />
+                    <UiSelect compact value={searchSort} onChange={setSearchSort} options={[{ value: 'seeds', label: 'Сорт.: Сиды' }, { value: 'date', label: 'Новые' }, { value: 'size', label: 'Размер' }, { value: 'kp', label: 'Рейтинг КП' }]} />
+                    <div ref={filtersRef} style={{ position: 'relative' }}>
+                      {(() => {
+                        const activeExtra =
+                          (searchPeriod !== 'all' ? 1 : 0) +
+                          (searchType !== 'all' ? 1 : 0) +
+                          (searchGenre !== 'all' ? 1 : 0) +
+                          (onlyMine ? 1 : 0);
+                        return (
+                          <button
+                            type="button"
+                            className={`argus-btn xs${filtersOpen || activeExtra > 0 ? ' accent' : ''}`}
+                            onClick={() => setFiltersOpen((v) => !v)}
+                          >
+                            <ArgusIcon name="filter" size={11} />
+                            <span>Фильтры{activeExtra > 0 ? ` (${activeExtra})` : ''}</span>
+                            <ArgusIcon name="chevron-down" size={11} />
+                          </button>
+                        );
+                      })()}
+                      {filtersOpen && (
+                        <div
+                          className="vt-ctx-menu"
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            top: 'calc(100% + 4px)',
+                            minWidth: 224,
+                            padding: 9,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 7,
+                            zIndex: 60,
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Период</span>
+                            <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'all', label: 'Все' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]} />
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Тип</span>
+                            <UiSelect compact value={searchType} onChange={setSearchType} options={[{ value: 'all', label: 'Все типы' }, { value: 'movie', label: 'Фильмы' }, { value: 'series', label: 'Сериалы' }, { value: 'anime', label: 'Аниме' }]} />
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Жанр (по словам)</span>
+                            <UiSelect compact value={searchGenre} onChange={setSearchGenre} options={[{ value: 'all', label: 'Все жанры' }, { value: 'action', label: 'Боевик' }, { value: 'scifi', label: 'Фантастика' }, { value: 'drama', label: 'Драма' }]} />
+                          </div>
+                          <button
+                            type="button"
+                            className="vt-ctx-item"
+                            onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
+                          >
+                            <ArgusIcon name={onlyMine ? 'check-square' : 'square'} size={13} />
+                            <span>Только из «Мой»</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="vt-ctx-item"
+                            onClick={() => {
+                              setSearchPeriod('all');
+                              setSearchType('all');
+                              setSearchGenre('all');
+                              if (onlyMine && onToggleOnlyMine) onToggleOnlyMine();
+                              setFiltersOpen(false);
+                            }}
+                          >
+                            <ArgusIcon name="x" size={13} />
+                            <span>Сбросить доп. фильтры</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </>
                 ))}
             </div>
