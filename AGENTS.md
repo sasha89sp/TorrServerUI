@@ -42,3 +42,12 @@
 - Главный UI-поток Slint **никогда** не выполняет дисковый I/O, SQLite-запросы или сетевые вызовы.
 - Все тяжёлые операции выполняются в фоновом рантайме `tokio` с явными таймаутами; обновления UI передаются только через `slint::invoke_from_event_loop`.
 - Пользователю показывается понятное локализованное сообщение об ошибке; техническая трассировка записывается в `UserData/Logs/torrserver-ui.log`.
+
+## Последние зафиксированные изменения (2026-12-24, `6cc56c5` → `249adaf`)
+> Подробный журнал всегда синхронизируется в `HANDOFF.yaml`, `CHANGELOG.md` и `ATLAS.md` при каждом значимом коммите.
+- **`6cc56c5` (CPU / сортировка / SQLite):** добавлен `src-tauri/src/backend/telemetry.rs` (опрос 5 с, кэш `rqbit` 15/5 с, кэш ревизий 15 с), ограничен N+1 опрос `rqbit` до 20, увеличены интервалы в `App.tsx`/`CommunityView.tsx`; `handleChangeReleasePlaylist` сохраняет `tableStore` (`saveTableTabs`), убрана ложная перезапись `sort_mode` на `'new'`, `finished_at = 0` для незавершённых; `wal_checkpoint(PASSIVE)` в `db_playlists.rs` и явный путь `app_data.db` при fallback SQLite в память (`lib.rs`).
+- **`59aaa7c` (Зона 2 / статус-бар):** в `LeftSidebar.tsx` аккордеон `Питание / ОЗУ` свёрнут по умолчанию, выровнен правый слот иконок (`38 px`), добавлен `<select>` цели `Win Прокси` (`AWG :10810` / `Tor :10809`) и индикатор `copy → check`; в `BottomStatusBar.tsx` живой `appVersion` и подпись `пинг <N> мс`; в `App.tsx` переименован `MatriX Web`, честные `amber`-статусы loopback и `WebDAV` (`лок. rev. N`, `muted`).
+- **`1214e8a` (Музыка «Моя волна»):** `fetch_charts_with_fallback` в `commands_music.rs` (автооткат с Deezer/Apple RSS на 9 провайдеров + iTunes RU), браузерный `User-Agent` для `Hitmotop`/`Sefon`/`Drivemusic`, честная проброска ошибок в `tauriBridge.getMusicRows()` и автозагрузка с тостом в `App.tsx`.
+- **`eeba450` (Android APK):** в `build-tauri.yml` заменён устаревший `android:extractNativeLibs="true"` на `packaging { jniLibs { useLegacyPackaging = true } }` в `build.gradle.kts` (AGP 9 / Gradle 9.9).
+- **`2a0a3ea` (Windows Диспетчер задач):** включён `restart_orphan = true` для `wireproxy` и `lyrebird` в `src-tauri/src/lib.rs` (все 7 фоновых сайдкаров под `> AsrX`).
+- **`249adaf` (UnifiedTableV2):** сохранён исходный индекс `origIdx` при сортировке по `#`, добавлен clamp `scrollTop` при смене списка, `Math.max(8, ...)` в `TableContextMenu.tsx` и единицы `МБ/с` в `TableCellRenderer.tsx`.
