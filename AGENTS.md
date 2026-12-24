@@ -51,3 +51,4 @@
 - **`eeba450` (Android APK):** в `build-tauri.yml` заменён устаревший `android:extractNativeLibs="true"` на `packaging { jniLibs { useLegacyPackaging = true } }` в `build.gradle.kts` (AGP 9 / Gradle 9.9).
 - **`2a0a3ea` (Windows Диспетчер задач):** включён `restart_orphan = true` для `wireproxy` и `lyrebird` в `src-tauri/src/lib.rs` (все 7 фоновых сайдкаров под `> AsrX`).
 - **`249adaf` (UnifiedTableV2):** сохранён исходный индекс `origIdx` при сортировке по `#`, добавлен clamp `scrollTop` при смене списка, `Math.max(8, ...)` в `TableContextMenu.tsx` и единицы `МБ/с` в `TableCellRenderer.tsx`.
+- **Фикс ширины столбцов при сортировке (`UnifiedTableV2.tsx`, `argus-table.css`):** убран `width: max-content`, добавлен гибкий spacer `<col className="vt-spacer-col" />` перед `⚙` (`max-width: 34px`), inline `minWidth` и `minWidth: 0` на тексте заголовка — при клике по сортировке ширины столбцов строго зафиксированы.

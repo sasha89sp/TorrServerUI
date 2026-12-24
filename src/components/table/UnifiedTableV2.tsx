@@ -165,6 +165,11 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     [config, viewportW]
   );
 
+  const totalTableMinWidth = useMemo(
+    () => visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34,
+    [visibleCols]
+  );
+
   // Sticky left offsets for pinned-left columns (always title + select_cb)
   const stickyOffsets = useMemo(() => {
     const offsets = new Map<string, number>();
@@ -639,7 +644,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
           onKeyDown={handleKeyDown}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
-          <table className="vt-table">
+          <table className="vt-table" style={{ minWidth: totalTableMinWidth }}>
             <colgroup>
               {visibleCols.map((c) => (
                 <col
@@ -651,6 +656,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                   style={{ width: c.widthPx }}
                 />
               ))}
+              <col className="vt-spacer-col" />
               <col style={{ width: 34 }} />
             </colgroup>
             <thead>
@@ -717,7 +723,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                           <ArgusIcon name={spec.actionGlyph || 'more'} size={12} />
                         ) : (
                           <>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{spec.label}</span>
+                            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{spec.label}</span>
                             {sortEntry && (
                               <span className="vt-sort-badge">
                                 <ArgusIcon name={sortEntry.desc ? 'arrow-down' : 'arrow-up'} size={10} />
@@ -741,6 +747,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                     </th>
                   );
                 })}
+                <th className="vt-spacer-th" aria-hidden />
                 <th className="vt-gear-th" title="Настройка таблицы (138 столбцов)">
                   <button
                     type="button"
@@ -756,7 +763,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
             <tbody>
               {topPad > 0 && (
                 <tr style={{ height: topPad }}>
-                  <td colSpan={visibleCols.length + 1} style={{ padding: 0, border: 'none' }} />
+                  <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none' }} />
                 </tr>
               )}
               {skeletonMode ? (
@@ -767,12 +774,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                         <div className="skel-bar" style={{ width: c.id === 'title' ? '72%' : '54%' }} />
                       </td>
                     ))}
+                    <td className="vt-spacer-td" />
                     <td />
                   </tr>
                 ))
               ) : windowEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={visibleCols.length + 1} style={{ textAlign: 'center', padding: 36, color: 'var(--text-dim)' }}>
+                  <td colSpan={visibleCols.length + 2} style={{ textAlign: 'center', padding: 36, color: 'var(--text-dim)' }}>
                     Ничего не найдено. Измените запрос или сбросьте фильтры.
                   </td>
                 </tr>
@@ -793,7 +801,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                           })
                         }
                       >
-                        <td colSpan={visibleCols.length + 1}>
+                        <td colSpan={visibleCols.length + 2}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                             <ArgusIcon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={13} />
                             <span>{entry.label}</span>
@@ -897,6 +905,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                           </td>
                         );
                       })}
+                      <td className="vt-spacer-td" />
                       <td style={{ padding: 0 }} />
                     </tr>
                   );
@@ -904,7 +913,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
               )}
               {bottomPad > 0 && (
                 <tr style={{ height: bottomPad }}>
-                  <td colSpan={visibleCols.length + 1} style={{ padding: 0, border: 'none' }} />
+                  <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none' }} />
                 </tr>
               )}
             </tbody>
