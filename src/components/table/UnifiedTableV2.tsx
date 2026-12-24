@@ -83,6 +83,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
   const colRefs = useRef<Map<string, HTMLTableColElement>>(new Map());
   const headerRefs = useRef<Map<string, HTMLTableCellElement>>(new Map());
   const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
@@ -130,6 +131,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     colId: string;
     startX: number;
     startW: number;
+    startTotalW: number;
     minW: number;
     finalW: number;
   } | null>(null);
@@ -486,6 +488,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       colId: colState.id,
       startX: e.clientX,
       startW: renderedW,
+      startTotalW: totalTableMinWidth,
       minW: spec.minWidth,
       finalW: renderedW,
     };
@@ -504,6 +507,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       const colEl = colRefs.current.get(st.colId);
       if (colEl) {
         colEl.style.width = `${nextW}px`;
+      }
+      if (tableRef.current) {
+        tableRef.current.style.minWidth = `${st.startTotalW + (nextW - st.startW)}px`;
       }
       const sr = shellRef.current?.getBoundingClientRect();
       const curTh = headerRefs.current.get(st.colId);
@@ -536,7 +542,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
-  }, []);
+  }, [totalTableMinWidth]);
 
   const handleAutoFitCol = useCallback(
     (colId: string) => {
@@ -644,7 +650,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
           onKeyDown={handleKeyDown}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
-          <table className="vt-table" style={{ minWidth: totalTableMinWidth }}>
+          <table ref={tableRef} className="vt-table" style={{ minWidth: totalTableMinWidth }}>
             <colgroup>
               {visibleCols.map((c) => (
                 <col
