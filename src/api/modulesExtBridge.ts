@@ -83,6 +83,16 @@ export const modulesExtBridge = {
     return next;
   },
 
+  async startVpn(): Promise<string> {
+    const res = await invokeTauri<string>('vpn_start_amnezia_box');
+    return res ?? 'amnezia-box запущен (режим preview)';
+  },
+
+  async stopVpn(): Promise<string> {
+    const res = await invokeTauri<string>('vpn_stop_amnezia_box');
+    return res ?? 'amnezia-box остановлен';
+  },
+
   async importVpnProfile(rawInput: string, suggestedName?: string): Promise<VpnImportResult> {
     const res = await invokeTauri<VpnImportResult>('import_vpn_profile_text', {
       rawInput,

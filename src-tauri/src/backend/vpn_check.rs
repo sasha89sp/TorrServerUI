@@ -31,7 +31,7 @@ pub async fn check_proxy_external_ip(socks_port: Option<u16>) -> ProxyProbeResul
                 host_port,
                 external_ip: String::new(),
                 latency_ms: 0,
-                error: Some(format!("Локальный порт 127.0.0.1:{p} не слушается")),
+                error: Some(format!("Локальный порт 127.0.0.1:{p} не слушается (amnezia-box не запущен или нет активного профиля)")),
             };
         }
     }

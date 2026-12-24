@@ -100,7 +100,9 @@ pub async fn save_vpn_config(
             if route_mode != VpnRouteMode::SystemProxy {
                 crate::backend::os_utils::clear_owned_system_proxy(&ud);
             }
-            if pm.is_running("amnezia_box") && needs_vpn_restart {
+            if !pm.is_running("amnezia_box") {
+                let _ = pm.start(&ud, "amnezia_box");
+            } else if needs_vpn_restart {
                 let _ = pm.stop(&ud, "amnezia_box");
                 let _ = pm.start(&ud, "amnezia_box");
             }
@@ -113,6 +115,37 @@ pub async fn save_vpn_config(
     })
     .await;
     Ok(normalized)
+}
+
+#[tauri::command]
+pub async fn vpn_start_amnezia_box(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<String, String> {
+    let ud = backend.userdata_dir.clone();
+    let pm = backend.process_mgr.clone();
+    tokio::task::spawn_blocking(move || {
+        if pm.is_running("amnezia_box") {
+            let _ = pm.stop(&ud, "amnezia_box");
+        }
+        pm.start(&ud, "amnezia_box")
+            .map(|info| format!("amnezia-box запущен (PID {})", info.pid))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn vpn_stop_amnezia_box(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<String, String> {
+    let ud = backend.userdata_dir.clone();
+    let pm = backend.process_mgr.clone();
+    tokio::task::spawn_blocking(move || {
+        let _ = pm.stop(&ud, "amnezia_box");
+        "amnezia-box остановлен".to_string()
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -137,6 +170,13 @@ pub async fn import_vpn_profile_text(
     }
     let normalized = normalize_vpn_config(cfg);
     save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
+
+    if normalized.mode != torrserver_core::vpn::AmneziaMode::Off && !backend.process_mgr.is_running("amnezia_box") {
+        let ud = backend.userdata_dir.clone();
+        let pm = backend.process_mgr.clone();
+        let _ = tokio::task::spawn_blocking(move || pm.start(&ud, "amnezia_box")).await;
+    }
+
     Ok(VpnImportResult {
         config: normalized,
         added: meta,

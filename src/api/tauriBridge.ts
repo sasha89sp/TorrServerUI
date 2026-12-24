@@ -243,7 +243,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.11-tauri-preview',
+      version: '1.5.12-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -929,13 +929,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.11 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.12 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.11',
-      latest_version: 'v1.5.11',
+      current_version: '1.5.12',
+      latest_version: 'v1.5.12',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +981,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.11',
-      changelog: '## [1.5.11]\n- Полноценная облачная синхронизация WebDAV между платформами (Windows x64 / Android / Linux / macOS): транзакционное слияние плейлистов, связей, треков, лайков и заметок в SQLite WAL (`playlists_sync.json`), изоляция путей загрузки (`downloads_dir` и `device_local`), монотонные ревизии (`sync_manifest.json`) и фоновый авто-синк воркер по расписанию.\n\n## [1.5.10]\n- Исправлена доступность `std::process::Command` в `commands_libreget.rs` на десктопных платформах (Windows, macOS, Linux) при открытии локальных папок.',
+      version: '1.5.12',
+      changelog: '## [1.5.12]\n- Исправлен автозапуск amnezia-box при смене режима («Авто»/«Всегда») и добавлена кнопка «Запустить / Перезапустить» с информативной диагностикой туннеля.\n\n## [1.5.11]\n- Полноценная облачная синхронизация WebDAV между платформами (Windows x64 / Android / Linux / macOS): транзакционное слияние плейлистов, связей, треков, лайков и заметок в SQLite WAL (`playlists_sync.json`), изоляция путей загрузки (`downloads_dir` и `device_local`), монотонные ревизии (`sync_manifest.json`) и фоновый авто-синк воркер по расписанию.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

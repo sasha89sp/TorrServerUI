@@ -214,6 +214,14 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                     onToast('Проверка VPN-туннеля доступна в Tauri v2');
                     return;
                   }
+                  if (cfg.configs_meta.length === 0) {
+                    onToast('VPN не запущен: добавьте профиль (.conf, vpn://, vless://) в блоке ниже');
+                    return;
+                  }
+                  if (cfg.mode === 'off') {
+                    onToast('amnezia-box выключен: переключите режим работы с «Выкл» на «Авто» или «Всегда»');
+                    return;
+                  }
                   const port = Number(awgPortText) || cfg.local_socks_port;
                   const res = await parityBridge.vpnCheckExternalIp(port);
                   onToast(
@@ -224,6 +232,28 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 }}
               >
                 Проверить IP
+              </UiButton>
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Запуск туннеля доступен в Tauri v2');
+                    return;
+                  }
+                  if (cfg.configs_meta.length === 0) {
+                    onToast('Нет добавленных VPN-профилей. Добавьте конфиг в блоке «Импорт профиля» ниже.');
+                    return;
+                  }
+                  try {
+                    const msg = await modulesExtBridge.startVpn();
+                    onToast(msg);
+                  } catch (err) {
+                    onToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Запустить / Перезапустить
               </UiButton>
               <UiButton
                 size="xs"

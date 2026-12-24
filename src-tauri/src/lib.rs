@@ -331,6 +331,8 @@ pub fn run() {
             commands_modules::save_downloads_config,
             commands_modules_ext::load_vpn_config,
             commands_modules_ext::save_vpn_config,
+            commands_modules_ext::vpn_start_amnezia_box,
+            commands_modules_ext::vpn_stop_amnezia_box,
             commands_modules_ext::import_vpn_profile_text,
             commands_modules_ext::remove_vpn_profile,
             commands_modules_ext::reset_vpn_traffic_stats,
