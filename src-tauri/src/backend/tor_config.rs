@@ -40,11 +40,44 @@ pub fn read_tor_settings(userdata_dir: &Path) -> (u16, String) {
     (tor_port, bridges)
 }
 
-/// Formats a filesystem path for `torrc` using forward slashes and quotes so Windows paths
-/// containing spaces or backslashes are parsed safely by Tor.
+#[cfg(target_os = "windows")]
+fn windows_short_path(path: &Path) -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetShortPathNameW(lpsz_long_path: *const u16, lpsz_short_path: *mut u16, cch_buffer: u32) -> u32;
+    }
+    let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(std::iter::once(0)).collect();
+    let needed = unsafe { GetShortPathNameW(wide.as_ptr(), std::ptr::null_mut(), 0) };
+    if needed == 0 {
+        return None;
+    }
+    let mut buf = vec![0u16; needed as usize];
+    let written = unsafe { GetShortPathNameW(wide.as_ptr(), buf.as_mut_ptr(), needed) };
+    if written == 0 || written >= needed {
+        return None;
+    }
+    let short = std::ffi::OsString::from_wide(&buf[..written as usize]);
+    let s = short.to_string_lossy().to_string();
+    if s.is_ascii() { Some(s) } else { None }
+}
+
+/// Formats a filesystem path for `torrc`. On Windows, converts non-ASCII (e.g. Cyrillic) paths
+/// to ASCII 8.3 short paths so Tor's ANSI `fopen` never fails with exit code 1.
 fn format_torrc_path(path: &Path) -> String {
-    let s = path.to_string_lossy().replace('\\', "/").replace('"', "\\\"");
-    format!("\"{s}\"")
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(short) = windows_short_path(path) {
+            return format!("\"{}\"", short.replace('"', "\\\""));
+        }
+        return format!("\"{}\"", path.to_string_lossy().replace('"', "\\\""));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let s = path.to_string_lossy().replace('\\', "/").replace('"', "\\\"");
+        format!("\"{s}\"")
+    }
 }
 
 pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {

@@ -72,33 +72,45 @@ async fn fetch_charts_with_fallback(
     backend: &BackendState,
     limit: usize,
 ) -> Result<Vec<Value>, String> {
-    match fetch_music_charts(&backend.http, limit).await {
-        Ok(rows) if rows.iter().any(|r| {
-            r.get("stream_url")
-                .and_then(Value::as_str)
-                .map(|s| !s.trim().is_empty())
-                .unwrap_or(false)
-        }) => Ok(rows),
-        chart_res => {
-            // In regions where Deezer is blocked (or Apple RSS returned unplayable chart items without stream_url),
-            // fall back to playable tracks from the 9 configured providers and iTunes RU.
-            if let Ok(fallback) = search_all_music_sources(backend, "хиты", limit).await {
-                if !fallback.is_empty() {
-                    return Ok(fallback);
-                }
-            }
-            if let Ok(itunes) = search_music_tracks(&backend.http, "top hits", limit).await {
-                if !itunes.is_empty() {
-                    return Ok(itunes);
-                }
-            }
-            match chart_res {
-                Ok(rows) if !rows.is_empty() => Ok(rows),
-                Err(e) => Err(e),
-                Ok(_) => Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string()),
-            }
+    // Always fetch Russian tracks from configured providers (Hitmotop/Sefon/Drivemusic/etc.)
+    // in parallel with global charts so "Моя волна" is never stuck on a single 128 kbps Deezer feed.
+    let (ru_res, chart_res) = tokio::join!(
+        search_all_music_sources(backend, "русские хиты", limit),
+        fetch_music_charts(&backend.http, limit)
+    );
+    let ru_rows: Vec<Value> = ru_res.unwrap_or_default();
+    let chart_rows: Vec<Value> = match chart_res {
+        Ok(rows) => rows
+            .into_iter()
+            .filter(|r| {
+                r.get("stream_url")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false)
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    let mut mixed = Vec::with_capacity(limit);
+    let max_len = ru_rows.len().max(chart_rows.len());
+    for i in 0..max_len {
+        if i < ru_rows.len() {
+            mixed.push(ru_rows[i].clone());
+        }
+        if i < chart_rows.len() {
+            mixed.push(chart_rows[i].clone());
         }
     }
+    let merged = merge_unique_tracks(Vec::new(), mixed, limit);
+    if !merged.is_empty() {
+        return Ok(merged);
+    }
+    if let Ok(fallback) = search_all_music_sources(backend, "хиты", limit).await {
+        if !fallback.is_empty() {
+            return Ok(fallback);
+        }
+    }
+    Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string())
 }
 
 #[tauri::command]

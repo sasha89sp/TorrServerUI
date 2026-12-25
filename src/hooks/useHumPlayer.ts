@@ -622,6 +622,7 @@ export function useHumPlayer(
 
   const playTrack = useCallback(
     async (track: HumTrack, nextQueue?: HumTrack[]) => {
+      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
       if (nextQueue && nextQueue.length > 0) {
         const idx = nextQueue.findIndex((t) => t.video_id === track.video_id);
         setQueue(nextQueue);
@@ -788,6 +789,17 @@ export function useHumPlayer(
     },
     [onToast]
   );
+
+  useEffect(() => {
+    const onExclusive = (ev: Event) => {
+      const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner && owner !== 'hum') {
+        void stop();
+      }
+    };
+    window.addEventListener('asrx:audio-exclusive', onExclusive);
+    return () => window.removeEventListener('asrx:audio-exclusive', onExclusive);
+  }, [stop]);
 
   const playNext = useCallback(
     (track: HumTrack) => {

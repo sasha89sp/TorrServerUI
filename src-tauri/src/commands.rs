@@ -189,26 +189,35 @@ pub fn apply_os_icon(
 }
 
 #[tauri::command]
-pub async fn open_rutracker_auth_window(app: AppHandle) -> Result<(), String> {
+pub async fn open_rutracker_auth_window(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<(), String> {
     #[cfg(not(desktop))]
     {
-        let _ = app;
+        let _ = (app, backend);
         return Err("На Android откройте rutracker.org во внешнем браузере (с AmneziaWG/Tor)".to_string());
     }
     #[cfg(desktop)]
     {
+        let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
+        let net = crate::commands_playback::detect_browser_network_status(&backend.userdata_dir);
+        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, &net.mode, &net.label);
         if let Some(existing) = app.get_webview_window(RUTRACKER_AUTH_LABEL) {
             let _ = existing.show();
+            let _ = existing.unminimize();
             let _ = existing.set_focus();
+            let _ = existing.eval(&script);
             return Ok(());
         }
         let url = Url::parse(RUTRACKER_LOGIN_URL)
             .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
         WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
-            .title("RuTracker — Авторизация (AsrX)")
-            .inner_size(1024.0, 740.0)
+            .title("Браузер AsrX (AWG/Tor)")
+            .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
+            .initialization_script(&script)
             .build()
             .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
         Ok(())

@@ -75,10 +75,19 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       if (typeof detail.replay_gain_enabled === 'boolean') setReplayGain(detail.replay_gain_enabled);
       if (typeof detail.crossfade_enabled === 'boolean') setCrossfade(detail.crossfade_enabled);
     };
+    const onExclusive = (ev: Event) => {
+      const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner && owner !== 'music') {
+        setIsPlaying(false);
+        audioRef.current?.pause();
+      }
+    };
     window.addEventListener('asrx:music-settings-changed', onMusicCfgChanged);
+    window.addEventListener('asrx:audio-exclusive', onExclusive);
     return () => {
       active = false;
       window.removeEventListener('asrx:music-settings-changed', onMusicCfgChanged);
+      window.removeEventListener('asrx:audio-exclusive', onExclusive);
     };
   }, []);
 
@@ -264,6 +273,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   };
 
   const playTrack = (row: MediaRow) => {
+    window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     ensureAudioUnlocked();
     setActiveTrack(row);
     if (currentTrackId === row.id) {

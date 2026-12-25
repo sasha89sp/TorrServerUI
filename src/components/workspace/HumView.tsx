@@ -575,6 +575,18 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </button>
             <button
               type="button"
+              className="argus-btn"
+              title="Подобрать свежие русские треки через YouTube Music / yt-dlp"
+              onClick={() => {
+                setQuery('русские хиты новинки');
+                void runSearch('русские хиты новинки', 'songs');
+              }}
+            >
+              <ArgusIcon name="music" size={13} />
+              <span>Русская</span>
+            </button>
+            <button
+              type="button"
               className={`argus-btn ${subView === 'search' ? 'active' : ''}`}
               onClick={() => setSubView('search')}
             >

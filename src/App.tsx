@@ -313,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.52');
+  const [appVersion, setAppVersion] = useState<string>('1.5.53');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.52',
+            version: '1.5.53',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2468,7 +2468,8 @@ export default function App() {
               : activeTab === 'offline_downloads'
                 ? dlCombinedPool
                 : mediaRows;
-    return pool.find((r) => r.id === selectedId) || visibleRows[0] || null;
+    if (pool.length === 0) return null;
+    return pool.find((r) => r.id === selectedId) || visibleRows.find((r) => pool.some((p) => p.id === r.id)) || null;
   }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
 
   useEffect(() => {
@@ -3072,8 +3073,21 @@ export default function App() {
     [isTauri, pushToast]
   );
 
+  useEffect(() => {
+    const onExclusive = (ev: Event) => {
+      const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner && owner !== 'libreget') {
+        libreAudioRef.current?.pause();
+        setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
+      }
+    };
+    window.addEventListener('asrx:audio-exclusive', onExclusive);
+    return () => window.removeEventListener('asrx:audio-exclusive', onExclusive);
+  }, []);
+
   const handlePlayLibreGetAudio = useCallback(
     async (url: string, title: string, subtitle?: string) => {
+      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'libreget' } }));
       deck.stop();
       setLibreAudio({
         title,
