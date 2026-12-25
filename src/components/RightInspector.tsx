@@ -125,13 +125,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
     if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch) return;
     let alive = true;
+    const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     void metadataBridge
       .resolveMediaMetadata(
-        row.title,
+        row.raw_name || row.title,
         row.year > 1900 ? row.year : null,
         row.type === 'Сериал',
         false,
-        row.infohash
+        row.infohash,
+        topicMatch ? topicMatch[0] : null
       )
       .then((res) => {
         if (alive && res) {
@@ -497,10 +499,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
                   <div className="z6-block">
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 5 }}>
-                      Описание{resolvedMeta?.source ? ` (${resolvedMeta.source})` : ''}
+                      Описание
+                      {resolvedMeta?.description?.trim()
+                        ? ` (${resolvedMeta.source})`
+                        : row.tracker
+                          ? ` (${row.tracker})`
+                          : ''}
                     </div>
                     <div style={{ fontSize: 11.6, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                      {resolvedMeta?.description || row.description}
+                      {resolvedMeta?.description?.trim() || row.description}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 10, marginBottom: 4 }}>
                       Личная заметка (SQLite)

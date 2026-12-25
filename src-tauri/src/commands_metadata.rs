@@ -114,6 +114,7 @@ pub async fn test_metadata_lookup(
         false,
         true,
         None,
+        None,
     )
     .await
     {
@@ -158,6 +159,7 @@ pub async fn resolve_media_metadata(
     is_series: Option<bool>,
     force_refresh: Option<bool>,
     infohash: Option<String>,
+    topic_url: Option<String>,
 ) -> Result<Option<ResolvedMetadata>, String> {
     let series = is_series.unwrap_or(false);
     let force = force_refresh.unwrap_or(false);
@@ -177,6 +179,7 @@ pub async fn resolve_media_metadata(
         year_hint.or_else(|| base.as_ref().and_then(|m| m.year)),
         series,
         force,
+        topic_url.as_deref(),
         base,
     )
     .await;

@@ -34,6 +34,21 @@ fn remember_mirror(base: &str) {
     }
 }
 
+fn is_technical_group_tag(raw: &str) -> bool {
+    let low = raw.trim().to_ascii_lowercase();
+    if low.len() < 2 {
+        return true;
+    }
+    const BAD: &[&str] = &[
+        "sdr", "hdr", "hdr10", "hdr10+", "dv", "dolby vision", "hevc", "avc", "x264", "x265",
+        "h264", "h265", "h.264", "h.265", "av1", "vp9", "1080p", "2160p", "720p", "480p", "4k",
+        "uhd", "web-dl", "webdl", "webrip", "bdrip", "bdremux", "remux", "bluray", "hdtv",
+        "hdrip", "dvdrip", "d", "l", "a", "p", "mvo", "dvo", "vo", "dub", "sub", "subs", "rus",
+        "eng", "ukr", "clean", "line", "proxies", "proxy", "imax", "openmatte",
+    ];
+    BAD.contains(&low.as_str())
+}
+
 pub fn extract_release_group(title_raw: &str) -> String {
     let from_ot = title_raw
         .split_once(" от ")
@@ -47,14 +62,14 @@ pub fn extract_release_group(title_raw: &str) -> String {
             tail[..end].trim()
         });
     if let Some(grp) = from_ot {
-        if !grp.is_empty() {
+        if !grp.is_empty() && !is_technical_group_tag(grp) {
             return grp.chars().take(36).collect();
         }
     }
-    if let Some((_, tail)) = title_raw.rsplit_once(" | ") {
-        let grp = tail.trim();
+    for part in title_raw.split(" | ").skip(1).rev() {
+        let grp = part.trim();
         let len = grp.chars().count();
-        if (3..=36).contains(&len) {
+        if (3..=36).contains(&len) && !is_technical_group_tag(grp) {
             return grp.to_string();
         }
     }

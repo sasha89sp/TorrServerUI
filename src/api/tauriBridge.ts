@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.21-tauri-preview',
+      version: '1.5.22-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.21 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.22 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.21',
-      latest_version: 'v1.5.21',
+      current_version: '1.5.22',
+      latest_version: 'v1.5.22',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.21',
-      changelog: '## [1.5.21]\n- Музыка («Моя волна» и Hum): добавлена директива `media-src` в CSP (`tauri.conf.json`, `tauri.android.conf.json`) для устранения `HTML5 Audio error code=4`; защищён опрос `mpv` в `useHumPlayer.ts` от гонки переключения треков.\n- VPN (`amnezia-box`): поддержка нативного поля `preshared_key` в `endpoint:awg` с автооткатом на `pre_shared_key`, очистка ANSI-кодов в `amnezia-box-check.log`.\n- Реальный монитор: пакетная гидратация `get_activity_log`, маркер старта `=== Старт AsrX ===`, переключатель «Текущая сессия» / «Вся история», шаг `+500` / «Показать все» и полная дата + `details` при копировании.\n- Таблица и плейлисты: запоминание выбранного плейлиста между запусками, скрытие отсутствующих в MatriX записей SQLite по умолчанию (Вариант А), кэширование метаданных для них (Вариант Б) и кнопка «Очистить».\n\n## [1.5.20]\n- Исправлена ошибка `HTTP 404` при скачивании и обновлении `gallery-dl` (миграция на Codeberg).\n\n## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` и 3 предупреждения `unused_imports`.',
+      version: '1.5.22',
+      changelog: '## [1.5.22]\n- Оценки КП/IMDb и постеры: вынесен `metadata_match.rs` (разбиение `RU / EN`, строгий скоринг по названию и году, фильтр брендированных карточек IMDb), добавлен прямой парсинг `kp_id`/`imdb_id`/оценок со страницы RuTor, обновлён ключ кэша до `v2|`, в запросы передаётся исходный `raw_name`.\n- Таблица и инспектор: отфильтрованы `SDR`/`HDR`/`Proxies` из студии, исправлена подпись источника описания в правом инспекторе, уточнена подсказка кнопки-закладки.\n\n## [1.5.21]\n- Музыка CSP/Hum, VPN `preshared_key`, пакетная гидратация и сессия в «Реальном мониторе», запоминание плейлиста, скрытие отсутствующих записей SQLite по умолчанию и кэш метаданных.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

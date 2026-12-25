@@ -195,7 +195,8 @@ export const metadataBridge = {
     yearHint?: number | null,
     isSeries = false,
     forceRefresh = false,
-    infohash?: string | null
+    infohash?: string | null,
+    topicUrl?: string | null
   ): Promise<ResolvedMetadata | null> {
     if (!isTauriRuntime()) return null;
     try {
@@ -205,6 +206,7 @@ export const metadataBridge = {
         isSeries,
         forceRefresh,
         infohash: infohash ?? null,
+        topicUrl: topicUrl ?? null,
       });
     } catch {
       return null;

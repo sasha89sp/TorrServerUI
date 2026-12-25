@@ -101,7 +101,13 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
           e.stopPropagation();
           onRowAction(spec.id, row, e);
         }}
-        title={isInPl ? `${spec.label} (уже добавлено)` : spec.label}
+        title={
+          isInPl
+            ? `${spec.label} (в плейлисте · не «Библ.»)`
+            : spec.id === 'act_add_playlist'
+              ? 'Добавить в плейлист'
+              : spec.label
+        }
       >
         <ArgusIcon name={spec.actionGlyph || 'more'} size={13} />
       </button>

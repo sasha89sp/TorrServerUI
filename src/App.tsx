@@ -245,7 +245,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.21');
+  const [appVersion, setAppVersion] = useState<string>('1.5.22');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -356,7 +356,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.21',
+            version: '1.5.22',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -898,12 +898,14 @@ export default function App() {
     for (const r of pending) posterAttemptedRef.current.add(r.title.toLowerCase());
     void Promise.all(
       pending.map(async (r) => {
+        const topicMatch = r.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
         const res = await metadataBridge.resolveMediaMetadata(
-          r.title,
+          r.raw_name || r.title,
           r.year > 1900 ? r.year : null,
           r.type === 'Сериал',
           false,
-          r.infohash
+          r.infohash,
+          topicMatch ? topicMatch[0] : null
         );
         return { key: r.title.toLowerCase(), res };
       })

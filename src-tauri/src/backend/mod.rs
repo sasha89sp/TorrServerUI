@@ -35,6 +35,7 @@ pub mod matrix_sync;
 pub mod metadata;
 pub mod metadata_cache;
 pub mod metadata_cascade;
+pub mod metadata_match;
 pub mod metadata_ratings;
 pub mod mpv_ipc;
 pub mod music;
@@ -108,7 +109,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.21 (Tauri v2)")
+            .user_agent("AsrX/1.5.22 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

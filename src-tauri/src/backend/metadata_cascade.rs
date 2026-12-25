@@ -14,6 +14,9 @@ use torrserver_core::metadata_settings::MetadataSettings;
 
 use crate::backend::metadata::{load_metadata_settings, read_local_keys};
 use crate::backend::metadata_cache::CACHE_TTL_SECS;
+use crate::backend::metadata_match::{
+    extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResolvedMetadata {
@@ -60,10 +63,6 @@ fn write_cached(userdata_dir: &Path, key: &str, meta: &ResolvedMetadata) {
     if let Ok(bytes) = serde_json::to_vec(meta) {
         let _ = fs::write(path, bytes);
     }
-}
-
-fn has_cyrillic(s: &str) -> bool {
-    s.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c))
 }
 
 fn strip_html(raw: &str) -> String {
@@ -244,7 +243,7 @@ async fn try_itunes_ru(http: &Client, term: &str) -> Option<ResolvedMetadata> {
     })
 }
 
-async fn try_imdb_suggest(http: &Client, term: &str) -> Option<ResolvedMetadata> {
+async fn try_imdb_suggest(http: &Client, term: &str, year_hint: Option<u16>) -> Option<ResolvedMetadata> {
     let clean_q: String = term
         .to_lowercase()
         .chars()
@@ -254,78 +253,66 @@ async fn try_imdb_suggest(http: &Client, term: &str) -> Option<ResolvedMetadata>
     if trimmed.is_empty() {
         return None;
     }
-    let first_ch = trimmed.chars().next()?;
-    // IMDb suggestion v3 does not match purely Cyrillic titles reliably; avoid bogus foreign hits.
     let latin_query: String = trimmed
         .split_whitespace()
         .filter(|w| w.chars().all(|c| c.is_ascii_alphanumeric()))
         .collect::<Vec<_>>()
         .join(" ");
-    let latin_alpha_count = latin_query.chars().filter(|c| c.is_ascii_alphabetic()).count();
-    let q_use = if first_ch.is_ascii_alphanumeric() && trimmed.is_ascii() {
-        trimmed.to_string()
-    } else if latin_alpha_count >= 3 {
-        latin_query
-    } else {
+    if latin_query.chars().filter(|c| c.is_ascii_alphabetic()).count() < 3 {
         return None;
-    };
-    let q_first = q_use.chars().next()?;
-    let mut encoded = String::new();
-    for b in q_use.as_bytes() {
-        if b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'_' | b'.') {
-            encoded.push(*b as char);
-        } else if *b == b' ' {
-            encoded.push('_');
-        } else {
-            encoded.push_str(&format!("%{b:02X}"));
-        }
     }
+    let q_first = latin_query.chars().next()?;
+    let encoded = latin_query.replace(' ', "_");
     let url_str = format!("https://v3.sg.media-imdb.com/suggestion/{q_first}/{encoded}.json");
     let resp = http.get(&url_str).timeout(Duration::from_secs(6)).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
     let val: Value = resp.json().await.ok()?;
-    let item = val
-        .get("d")?
-        .as_array()?
-        .iter()
-        .find(|cand| {
-            let id = cand.get("id").and_then(Value::as_str).unwrap_or("");
-            let qid = cand.get("qid").and_then(Value::as_str).unwrap_or("");
-            id.starts_with("tt")
-                && (qid.is_empty()
-                    || matches!(
-                        qid,
-                        "movie" | "tvSeries" | "tvMiniSeries" | "tvMovie" | "video" | "short"
-                    ))
-        })?;
-    let title = item.get("l").and_then(Value::as_str)?.trim().to_string();
-    let year = item.get("y").and_then(Value::as_u64).map(|y| y as u16);
-    let poster_url = item
-        .get("i")
-        .and_then(|i| i.get("imageUrl"))
-        .and_then(Value::as_str)
-        .filter(|u| {
-            let low = u.to_ascii_lowercase();
-            !low.contains("imdb_logo")
-                && !low.contains("nopicture")
-                && !low.contains("imdb-share")
-                && !low.contains("default-image")
-        })
-        .map(|s| s.replace("_V1_.", "_V1_UX360_."));
-    Some(ResolvedMetadata {
-        title,
-        year,
-        poster_url,
-        description: String::new(),
-        kp_rating: None,
-        imdb_rating: None,
-        source: "IMDb".to_string(),
-        cached: false,
-        latency_ms: 0,
-        fetched_at: Utc::now().timestamp(),
-    })
+    let mut best: Option<(i32, ResolvedMetadata)> = None;
+    for cand in val.get("d")?.as_array()? {
+        let id = cand.get("id").and_then(Value::as_str).unwrap_or("");
+        let qid = cand.get("qid").and_then(Value::as_str).unwrap_or("");
+        if !id.starts_with("tt")
+            || (!qid.is_empty()
+                && !matches!(qid, "movie" | "tvSeries" | "tvMiniSeries" | "tvMovie" | "video" | "short"))
+        {
+            continue;
+        }
+        let title = cand.get("l").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let year = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
+        let sim = title_match_score(&latin_query, &title);
+        if sim < 48 || !year_matches(year, year_hint, 1) {
+            continue;
+        }
+        let poster_url = cand
+            .get("i")
+            .and_then(|i| i.get("imageUrl"))
+            .and_then(Value::as_str)
+            .filter(|u| !is_bogus_poster_url(u))
+            .map(|s| s.replace("_V1_.", "_V1_UX360_."));
+        let score = sim
+            + if poster_url.is_some() { 15 } else { 0 }
+            + if year == year_hint && year_hint.is_some() { 20 } else { 0 };
+        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+            best = Some((
+                score,
+                ResolvedMetadata {
+                    title,
+                    year,
+                    poster_url,
+                    description: String::new(),
+                    kp_rating: None,
+                    imdb_rating: None,
+                    source: "IMDb".to_string(),
+                    cached: false,
+                    latency_ms: 0,
+                    fetched_at: Utc::now().timestamp(),
+                },
+            ));
+        }
+    }
+    best.map(|(_, m)| m)
 }
 
 async fn try_tvmaze(http: &Client, term: &str) -> Option<ResolvedMetadata> {
@@ -445,16 +432,13 @@ pub async fn resolve_media_metadata(
     if !force_refresh && !cfg.auto_fetch {
         return None;
     }
-    let (clean, parsed_year) = torrserver_core::clean_media_title(raw_title.trim());
-    let term = if clean.is_empty() {
-        raw_title.trim().to_string()
-    } else {
-        clean
-    };
-    if term.is_empty() || term.len() < 2 {
+    let (variants, parsed_year) = extract_clean_variants(raw_title);
+    let primary = variants.first().cloned().unwrap_or_else(|| raw_title.trim().to_string());
+    if primary.len() < 2 {
         return None;
     }
-    let cache_key = format!("{}|{}|{}", term, year_hint.or(parsed_year).unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let y_hint = year_hint.or(parsed_year);
+    let cache_key = format!("v2|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -463,22 +447,45 @@ pub async fn resolve_media_metadata(
 
     let t0 = Instant::now();
     let (kp_key, tmdb_key) = read_local_keys(userdata_dir);
-    let cyr = has_cyrillic(&term);
+    let ru_term = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
+    let en_term = variants.iter().find(|v| !has_cyrillic(v)).map(String::as_str);
+    let best_ru = ru_term.unwrap_or(primary.as_str());
+    let best_en = en_term.unwrap_or(primary.as_str());
 
     let mut result: Option<ResolvedMetadata> = None;
 
-    if cfg.enable_kp_api && !kp_key.is_empty() { result = try_kinopoisk(http, &kp_key, &term).await; }
-    if result.is_none() && cfg.enable_tmdb_api && !tmdb_key.is_empty() { result = try_tmdb(http, &tmdb_key, &term, is_series).await; }
-    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes { result = try_itunes_ru(http, &term).await; }
-    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki { result = try_ruwiki(http, &term).await; }
-    if result.is_none() && is_series && cfg.enable_tvmaze { result = try_tvmaze(http, &term).await; }
-    if result.is_none() && cfg.enable_imdb { result = try_imdb_suggest(http, &term).await; }
-    if result.is_none() && cfg.enable_itunes && !(cyr && cfg.prefer_ru_for_cyrillic) { result = try_itunes_ru(http, &term).await; }
-    if result.is_none() && cfg.enable_tvmaze && !is_series { result = try_tvmaze(http, &term).await; }
-    if result.is_none() && cfg.enable_ruwiki && !(cyr && cfg.prefer_ru_for_cyrillic) { result = try_ruwiki(http, &term).await; }
+    if cfg.enable_kp_api && !kp_key.is_empty() { result = try_kinopoisk(http, &kp_key, best_ru).await; }
+    if result.is_none() && cfg.enable_tmdb_api && !tmdb_key.is_empty() {
+        result = try_tmdb(http, &tmdb_key, best_ru, is_series).await;
+        if result.is_none() && best_en != best_ru { result = try_tmdb(http, &tmdb_key, best_en, is_series).await; }
+    }
+    if result.is_none() && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
+        result = try_itunes_ru(http, best_ru).await;
+    }
+    if result.is_none() && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
+        result = try_ruwiki(http, best_ru).await;
+    }
+    if result.is_none() && is_series && cfg.enable_tvmaze {
+        result = try_tvmaze(http, best_en).await;
+    }
+    if result.is_none() && cfg.enable_imdb && en_term.is_some() {
+        result = try_imdb_suggest(http, best_en, y_hint).await;
+    }
+    if result.is_none() && cfg.enable_itunes && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
+        result = try_itunes_ru(http, best_en).await;
+    }
+    if result.is_none() && cfg.enable_tvmaze && !is_series {
+        result = try_tvmaze(http, best_en).await;
+    }
+    if result.is_none() && cfg.enable_ruwiki && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
+        result = try_ruwiki(http, best_ru).await;
+    }
 
     if let Some(mut meta) = result {
-        if meta.year.is_none() { meta.year = year_hint.or(parsed_year); }
+        if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(false) {
+            meta.poster_url = None;
+        }
+        if meta.year.is_none() { meta.year = y_hint; }
         meta.latency_ms = t0.elapsed().as_millis() as u64;
         write_cached(userdata_dir, &cache_key, &meta);
         return Some(meta);

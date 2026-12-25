@@ -2,6 +2,17 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.22] - 2026-12-25
+- **Оценки КП / IMDb и постеры (`metadata_match.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `commands_metadata.rs`, `metadataBridge.ts`, `App.tsx`, `RightInspector.tsx`):**
+  - Вынесен новый модуль `metadata_match.rs`: разбиение двуязычных названий (`RU / EN`) через `split_media_title_variants` с удалением мусорных хвостов (`Proxies`, `SDR`, `HDR`, кодеки), строгий скоринг совпадений (`title_match_score` + `year_matches ±1`), усиленный фильтр фейковых постеров/брендированных карточек IMDb (`m.media-amazon.com/images/G/01/imdb/`).
+  - В `metadata_ratings.rs` добавлен **прямой fallback со страницы топика RuTor** (извлечение `kp_id`, `imdb_id`, оценок КП/IMDb и постера прямо из HTML раздачи), многовариантный поиск в Wikidata (`ru` и `en`), проверенный IMDb Suggest и Cinemeta; ключ кэша поднят до `v2|` (мгновенно переспрашивает старые `null` и неверные постеры).
+  - `App.tsx` и `RightInspector.tsx` теперь передают в `resolve_media_metadata` исходный `raw_name` и URL топика RuTor вместо обрезанного `title`.
+- **Исправления таблицы и инспектора (`search_rutor.rs`, `RightInspector.tsx`, `TableCellRenderer.tsx`):**
+  - В `extract_release_group` добавлен фильтр технических тегов (`SDR`, `HDR`, `DV`, `HEVC`, `1080p`, `2160p`, `Proxies` и др.), чтобы `SDR` не попадал в «Релиз / Студия».
+  - В правом инспекторе заголовок `Описание (...)` теперь указывает реальный источник текста (если описание от провайдера пустое — показывается трекер, например `(RuTor)`, а не `(IMDb)`).
+  - Уточнена подсказка кнопки-закладки в таблице (`в плейлисте · не «Библ.»`).
+- **Версия (`1.5.21 → 1.5.22`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.21] - 2026-12-25
 - **Музыка («Моя волна» и Hum) — устранение `HTML5 Audio error code=4` и гонки треков (`tauri.conf.json`, `tauri.android.conf.json`, `useHumPlayer.ts`):**
   - В `security.csp` добавлена директива `media-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https: http:;` — WebView2 и Android WebView ранее блокировали локальный аудиопрокси и прямые потоки.
