@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.43"
+version: "1.5.44"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.44 (подключены Умные плейлисты, SecretStore secrets.enc и автосохранение WebDAV):
+  (1) `smart_prefs.rs` + `commands_playback.rs` + `lib.rs`: сохранение `smart_playlists_prefs.json` и реальное шифрование `UserData/secrets.enc` (локальный ключ ОС / мастер-пароль SHA-256, без новых крейтов).
+  (2) `lan_bridge.rs` + `lan_bridge_playback.rs`: `publish_lampa` и `publish_tv_sync` реально включают/выключают соответствующие эндпоинты `:8091` (`403`).
+  (3) `WebDavSyncPanel.tsx` + `parityBridge.ts`: автосохранение WebDAV в Rust, бейдж `15 мин`, убран дубль `Мой`/`Мой`, выравнивание 5 кнопок по правому краю.
+  (4) Версия синхронно повышена `1.5.43 → 1.5.44` и отправлена в GitHub (`v1.5.44: ...`).
   Выполнена задача v1.5.43 (подключены все 6 флагов настроек метаданных):
   (1) `metadata_ratings.rs`: `enable_tracker_html`, `enable_ruwiki`, `enable_kp_xml_rating`, `enable_imdb` с логами `skipped(disabled)` и маской флагов в ключе кеша.
   (2) `metadata_cache.rs` + `commands_metadata.rs`: `skip_frames` (автоочистка кадров в кеше с логом) и `compact_posters_only` (`compact_poster_url` для Kinopoisk/iTunes/IMDb).

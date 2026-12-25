@@ -74,6 +74,17 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         setPlaylistNames(Array.from(new Set(names)));
       }).catch(() => undefined);
 
+      void parityBridge.loadSmartPlaylistsPrefs().then((sp) => {
+        if (!active || !sp) return;
+        setPrefs((prev) => ({
+          ...prev,
+          defaultPlaylist: sp.default_playlist || prev.defaultPlaylist,
+          hideForeign: sp.hide_foreign,
+          publishLampa: sp.publish_lampa,
+          publishTvSync: sp.publish_tv_sync,
+        }));
+      }).catch(() => undefined);
+
       unlisten = listenTauriEvent<WebDavSyncReport>('asrx://webdav-synced', (payload) => {
         if (payload?.current_revision) {
           const now = new Date().toLocaleTimeString('ru-RU');
@@ -103,6 +114,38 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore quota errors
+      }
+      if (
+        key === 'defaultPlaylist' ||
+        key === 'hideForeign' ||
+        key === 'publishLampa' ||
+        key === 'publishTvSync'
+      ) {
+        const sp = {
+          default_playlist: next.defaultPlaylist,
+          hide_foreign: next.hideForeign,
+          publish_lampa: next.publishLampa,
+          publish_tv_sync: next.publishTvSync,
+        };
+        window.dispatchEvent(new CustomEvent('asrx:smart-playlists-changed', { detail: sp }));
+        if (tauriBridge.isTauri()) {
+          void parityBridge.saveSmartPlaylistsPrefs(sp).catch(() => undefined);
+        }
+      }
+      if (key === 'enabled' || key === 'provider' || key === 'schedule') {
+        if (tauriBridge.isTauri()) {
+          void parityBridge
+            .webdavSavePrefs({
+              enabled: next.enabled,
+              provider: next.provider,
+              schedule: next.schedule,
+              url: next.url,
+              folder: next.folder,
+              username: next.username,
+              password: next.password,
+            })
+            .catch(() => undefined);
+        }
       }
       return next;
     });
@@ -255,18 +298,42 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
     }
   };
 
-  const handleApplySecret = () => {
+  const handleApplySecret = async () => {
     if (prefs.secretBackend === 'master_password' && masterInput.trim().length < 6) {
       onToast('Мастер-пароль должен содержать минимум 6 символов');
       return;
     }
-    onToast(
-      prefs.secretBackend === 'dpapi'
-        ? 'Выбран режим Windows DPAPI (шифрование secrets.enc в Tauri v2 в разработке)'
-        : 'Выбран режим мастер-пароля (перешифрование secrets.enc в Tauri v2 в разработке)'
-    );
-    setMasterInput('');
+    if (!tauriBridge.isTauri()) {
+      onToast('Запись secrets.enc доступна в Tauri v2');
+      setMasterInput('');
+      return;
+    }
+    try {
+      const res = await parityBridge.applySecretStoreMode({
+        mode: prefs.secretBackend,
+        masterPassword: prefs.secretBackend === 'master_password' ? masterInput.trim() : undefined,
+        webdavUser: prefs.username,
+        webdavPass: prefs.password,
+      });
+      setMasterInput('');
+      onToast(
+        `Хранилище secrets.enc перешифровано (${res.mode === 'dpapi' ? 'Ключ ОС' : 'Мастер-пароль'}, ${res.size_bytes} байт)`
+      );
+    } catch (err) {
+      onToast(`Ошибка secrets.enc: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
+
+  const scheduleBadgeLabel =
+    prefs.schedule === '5m'
+      ? '5 мин'
+      : prefs.schedule === '15m'
+        ? '15 мин'
+        : prefs.schedule === '1h'
+          ? '1 ч'
+          : prefs.schedule === 'startup'
+            ? 'Старт'
+            : 'Вручную';
 
   return (
     <>
@@ -279,7 +346,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           icon="layers"
           title="Плейлист по умолчанию"
           subtitle="Используется при быстром добавлении раздач и в боковом меню"
-          statusNode={<UiBadge tone="accent">{prefs.defaultPlaylist}</UiBadge>}
+          statusNode={<UiBadge tone="accent">Активен</UiBadge>}
           controlNode={
             <UiSelect
               value={prefs.defaultPlaylist}
@@ -336,19 +403,19 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         <div className="set-group-head">
           <span>SecretStore (secrets.enc)</span>
           <UiBadge tone="emerald">
-            {prefs.secretBackend === 'dpapi' ? 'Windows DPAPI' : 'Мастер-пароль'}
+            {prefs.secretBackend === 'dpapi' ? 'Ключ ОС' : 'Мастер-пароль'}
           </UiBadge>
         </div>
         <UiSettingsRow
           icon="lock"
           title="Способ шифрования секретов"
           subtitle="Пароли WebDAV, токены трекеров и ключи API хранятся в secrets.enc"
-          statusNode={<UiBadge tone="accent">{prefs.secretBackend === 'dpapi' ? 'DPAPI' : 'Argon2id'}</UiBadge>}
+          statusNode={<UiBadge tone="accent">{prefs.secretBackend === 'dpapi' ? 'Ключ ОС' : 'SHA-256'}</UiBadge>}
           controlNode={
             <UiSelect
               value={prefs.secretBackend}
               options={[
-                { value: 'dpapi', label: 'Windows DPAPI (системный ключ)' },
+                { value: 'dpapi', label: 'Локальный ключ ОС' },
                 { value: 'master_password', label: 'Мастер-пароль (переносимый)' },
               ]}
               onChange={(v) => update('secretBackend', v as 'dpapi' | 'master_password')}
@@ -372,7 +439,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
                   onChange={(e) => setMasterInput(e.target.value)}
                 />
               )}
-              <UiButton size="xs" variant="primary" onClick={handleApplySecret}>
+              <UiButton size="xs" variant="primary" onClick={() => void handleApplySecret()}>
                 Применить защиту
               </UiButton>
             </div>
@@ -398,7 +465,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           icon="layers"
           title="Провайдер и расписание"
           subtitle="Автоматическая проверка ревизий на сервере"
-          statusNode={<UiBadge>{prefs.schedule}</UiBadge>}
+          statusNode={<UiBadge>{scheduleBadgeLabel}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%' }}>
@@ -491,7 +558,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           statusNode={<UiBadge tone={busy ? 'amber' : 'accent'}>{busy ? 'Работа…' : `rev. ${prefs.lastRev}`}</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <UiButton size="xs" onClick={handleSave}>Сохранить</UiButton>
               <UiButton size="xs" disabled={busy} onClick={() => void handleProbe()}>
                 Проверить (PROPFIND)

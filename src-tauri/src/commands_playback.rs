@@ -193,3 +193,67 @@ pub fn set_engine_restore_mode(
     );
     Ok(saved)
 }
+
+#[tauri::command]
+pub fn load_smart_playlists_prefs(
+    backend: State<'_, Arc<BackendState>>,
+) -> crate::backend::smart_prefs::SmartPlaylistsPrefs {
+    crate::backend::smart_prefs::load_smart_prefs(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn save_smart_playlists_prefs(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    prefs: crate::backend::smart_prefs::SmartPlaylistsPrefs,
+) -> Result<crate::backend::smart_prefs::SmartPlaylistsPrefs, String> {
+    let saved = crate::backend::smart_prefs::save_smart_prefs(&backend.userdata_dir, &prefs)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плейлисты",
+        "ok",
+        "Сохранены настройки умных плейлистов",
+        &format!(
+            "по умолчанию={}, скрывать чужие={}, Lampa={}, Smart TV={}",
+            saved.default_playlist,
+            if saved.hide_foreign { "да" } else { "нет" },
+            if saved.publish_lampa { "вкл" } else { "выкл" },
+            if saved.publish_tv_sync { "вкл" } else { "выкл" },
+        ),
+        "smart_playlists_prefs.json",
+        0,
+        None,
+    );
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn apply_secret_store_mode(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    mode: String,
+    master_password: Option<String>,
+    webdav_user: Option<String>,
+    webdav_pass: Option<String>,
+) -> Result<crate::backend::smart_prefs::SecretStoreApplyResult, String> {
+    let res = crate::backend::smart_prefs::apply_secret_store(
+        &backend.userdata_dir,
+        &mode,
+        master_password.as_deref(),
+        webdav_user.as_deref().unwrap_or(""),
+        webdav_pass.as_deref().unwrap_or(""),
+    )?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Безопасность",
+        "ok",
+        "Хранилище secrets.enc перешифровано",
+        &format!("Режим: {} · {} байт", res.mode, res.size_bytes),
+        "secrets.enc",
+        0,
+        None,
+    );
+    Ok(res)
+}

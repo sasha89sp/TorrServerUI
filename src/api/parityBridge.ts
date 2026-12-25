@@ -436,4 +436,35 @@ export const parityBridge = {
     const v = await invokeTauri<string>('set_engine_restore_mode', { mode });
     return v === 'defaults' ? 'defaults' : 'restore_last';
   },
+  async loadSmartPlaylistsPrefs(): Promise<{
+    default_playlist: string;
+    hide_foreign: boolean;
+    publish_lampa: boolean;
+    publish_tv_sync: boolean;
+  } | null> {
+    if (!isTauriRuntime()) return null;
+    return invokeTauri('load_smart_playlists_prefs');
+  },
+  async saveSmartPlaylistsPrefs(prefs: {
+    default_playlist: string;
+    hide_foreign: boolean;
+    publish_lampa: boolean;
+    publish_tv_sync: boolean;
+  }): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invokeTauri('save_smart_playlists_prefs', { prefs });
+  },
+  async applySecretStoreMode(opts: {
+    mode: 'dpapi' | 'master_password';
+    masterPassword?: string;
+    webdavUser?: string;
+    webdavPass?: string;
+  }): Promise<{ mode: string; file_path: string; size_bytes: number; updated_at: number }> {
+    return invokeTauri('apply_secret_store_mode', {
+      mode: opts.mode,
+      masterPassword: opts.masterPassword ?? null,
+      webdavUser: opts.webdavUser ?? '',
+      webdavPass: opts.webdavPass ?? '',
+    });
+  },
 };

@@ -289,8 +289,19 @@ async fn handle_conn(
         return Ok(());
     }
 
+    let smart_prefs = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
     let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
     if req.path == "/lampa-sync.js" {
+        if !smart_prefs.publish_lampa {
+            return write_simple_response(
+                &mut stream,
+                "403 Forbidden",
+                "text/plain; charset=utf-8",
+                "Публикация плейлистов в Lampa отключена в настройках".as_bytes(),
+                head_only,
+            )
+            .await;
+        }
         let meta = serde_json::json!({
             "base": base,
             "playlistId": sort_ctx.playlist_id,
@@ -301,6 +312,9 @@ async fn handle_conn(
         return write_simple_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes(), head_only).await;
     }
     if req.path == "/torrents" && req.method == "POST" {
+        if !smart_prefs.publish_lampa {
+            return write_simple_response(&mut stream, "403 Forbidden", "application/json; charset=utf-8", b"[]", head_only).await;
+        }
         let req_body = std::str::from_utf8(&req.body).unwrap_or("{\"action\":\"list\"}");
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         let parsed_body: serde_json::Value = serde_json::from_str(req_body).unwrap_or_else(|_| serde_json::json!({ "action": "list" }));

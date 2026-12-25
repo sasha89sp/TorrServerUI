@@ -121,6 +121,17 @@ pub async fn handle_playback_position_route(
         write_cors_json(stream, "405 Method Not Allowed", br#"{"ok":false}"#, head_only).await?;
         return Ok(true);
     }
+    let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
+    if !smart.publish_tv_sync {
+        write_cors_json(
+            stream,
+            "403 Forbidden",
+            br#"{"ok":false,"error":"tv_sync_disabled"}"#,
+            head_only,
+        )
+        .await?;
+        return Ok(true);
+    }
     let parsed: Result<SaveMediaPositionInput, _> = serde_json::from_slice(&req.body);
     let Ok(input) = parsed else {
         write_cors_json(stream, "400 Bad Request", br#"{"ok":false,"error":"invalid_json"}"#, head_only).await?;

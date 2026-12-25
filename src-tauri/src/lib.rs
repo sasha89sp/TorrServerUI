@@ -482,8 +482,8 @@ pub fn run() {
             commands_playback::add_browser_bookmark,
             commands_playback::remove_browser_bookmark,
             commands_playback::get_browser_network_status,
-            commands_playback::get_engine_restore_mode,
-            commands_playback::set_engine_restore_mode,
+            commands_playback::get_engine_restore_mode, commands_playback::set_engine_restore_mode,
+            commands_playback::load_smart_playlists_prefs, commands_playback::save_smart_playlists_prefs, commands_playback::apply_secret_store_mode,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

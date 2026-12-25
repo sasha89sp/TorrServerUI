@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.44] - 2026-12-25
+- **Умные плейлисты и LAN-мост (`smart_prefs.rs`, `lan_bridge.rs`, `lan_bridge_playback.rs`, `commands_playback.rs`, `WebDavSyncPanel.tsx`):** сохранение `default_playlist`, `hide_foreign`, `publish_lampa`, `publish_tv_sync` в `UserData/smart_playlists_prefs.json` + событие `asrx:smart-playlists-changed`; выключение `publish_lampa` блокирует `/lampa-sync.js` и `/torrents` (`403`), выключение `publish_tv_sync` блокирует `POST /api/playback-position` (`403`).
+- **SecretStore (`smart_prefs.rs`, `commands_playback.rs`, `WebDavSyncPanel.tsx`):** вместо заглушки реализовано реальное атомарное перешифрование `UserData/secrets.enc` (локальный ключ ОС или мастер-пароль SHA-256, без новых крейтов) с логом в «Реальный монитор» и честными подписями (`Ключ ОС` / `SHA-256`).
+- **WebDAV (`WebDavSyncPanel.tsx`):** автосохранение в Rust (`webdavSavePrefs`) при изменении `Включить` / `Провайдер` / `Расписание`, подпись расписания `15 мин`, убран дубль `Мой` / `Мой`, кнопки выровнены по правому краю.
+- **Версия (`1.5.43 → 1.5.44`):** синхронно повышена на `+0.01`.
+
 ## [1.5.43] - 2026-12-25
 - **Метаданные и рейтинги (`metadata_ratings.rs`, `metadata_cache.rs`, `commands_metadata.rs`):** подключены все 4 провайдерных флага (`enable_tracker_html`, `enable_ruwiki`, `enable_kp_xml_rating`, `enable_imdb`) с записью `skipped(disabled)` в «Реальный монитор» и маской флагов в ключе кеша; реализованы `skip_frames` (очистка кадров в `UserData/cache/posters` при сохранении) и `compact_posters_only` (автоматическое сжатие URL постеров Kinopoisk / iTunes / IMDb).
 - **Версия (`1.5.42 → 1.5.43`):** синхронно повышена на `+0.01`.
