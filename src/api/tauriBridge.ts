@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.44-tauri-preview',
+      version: '1.5.45-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.44 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.45 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.44',
-      latest_version: 'v1.5.44',
+      current_version: '1.5.45',
+      latest_version: 'v1.5.45',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.44',
-      changelog: '## [1.5.44]\n- Подключены «Умные плейлисты» (сохранение в smart_playlists_prefs.json, реальная фильтрация publishLampa и publishTvSync в LAN-мосте :8091).\n- Реализована запись и перешифрование UserData/secrets.enc (локальный ключ ОС или мастер-пароль SHA-256 без новых крейтов).\n- Автосохранение WebDAV при смене тумблера/провайдера/расписания, русификация бейджа «15 мин» и выравнивание кнопок.',
+      version: '1.5.45',
+      changelog: '## [1.5.45]\n- Полная портативность на Windows: профиль WebView2 и localStorage хранятся рядом с AsrX.exe (UserData/WebView2), безопасный fallback загрузок на UserData/Downloads при отсутствии внешнего диска.\n- Хранилище и бэкапы: реальный экспорт/импорт JSON-профиля, честное восстановление из JSON, русские подписи расписания («Ежедневно» / «Раз в неделю» / «При закрытии»).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

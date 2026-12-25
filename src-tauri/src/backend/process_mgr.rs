@@ -47,8 +47,7 @@ pub fn resolve_downloads_dir(userdata_dir: &Path) -> PathBuf {
                 .filter(|s| !s.is_empty())
             {
                 let p = PathBuf::from(dir);
-                if p.is_absolute() || fs::create_dir_all(&p).is_ok() {
-                    let _ = fs::create_dir_all(&p);
+                if fs::create_dir_all(&p).is_ok() {
                     return p;
                 }
             }
@@ -64,8 +63,7 @@ pub fn resolve_downloads_dir(userdata_dir: &Path) -> PathBuf {
                 .filter(|s| !s.is_empty())
             {
                 let p = PathBuf::from(dir);
-                if p.is_absolute() || fs::create_dir_all(&p).is_ok() {
-                    let _ = fs::create_dir_all(&p);
+                if fs::create_dir_all(&p).is_ok() {
                     return p;
                 }
             }

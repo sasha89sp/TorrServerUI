@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { metadataBridge } from '../../api/metadataBridge';
 import { parityBridge } from '../../api/parityBridge';
 import { invokeTauri, tauriBridge } from '../../api/tauriBridge';
@@ -53,6 +53,84 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
     return true;
   });
   const [snapshots, setSnapshots] = useState<Array<{ id: string; label: string; sizeKb: number }>>([]);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportJson = async () => {
+    try {
+      const [design, layout, settings, tableTabs, headerCfg] = await Promise.all([
+        invokeTauri<unknown>('load_design_config').catch(() => null),
+        invokeTauri<unknown>('load_layout_config').catch(() => null),
+        invokeTauri<unknown>('load_settings_split').catch(() => null),
+        invokeTauri<unknown>('load_table_tabs').catch(() => null),
+        invokeTauri<unknown>('load_header_config').catch(() => null),
+      ]);
+      const bundle = {
+        format: 'asrx-profile-bundle-v1',
+        exported_at: new Date().toISOString(),
+        design,
+        layout,
+        settings,
+        table_v2_tabs: tableTabs,
+        header_config: headerCfg,
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `asrx_profile_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast('JSON-профиль сохранён (asrx_profile_*.json)');
+    } catch (err) {
+      onToast(`Ошибка экспорта JSON: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+      let restored = 0;
+      if (parsed.design && typeof parsed.design === 'object') {
+        await invokeTauri('save_design_config', { config: parsed.design });
+        restored++;
+      }
+      if (parsed.layout && typeof parsed.layout === 'object') {
+        await invokeTauri('save_layout_config', { config: parsed.layout });
+        restored++;
+      }
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        await invokeTauri('save_settings_split', { settings: parsed.settings });
+        restored++;
+      }
+      if (parsed.table_v2_tabs && typeof parsed.table_v2_tabs === 'object') {
+        await invokeTauri('save_table_tabs', { store: parsed.table_v2_tabs });
+        restored++;
+      }
+      if (parsed.header_config && typeof parsed.header_config === 'object') {
+        await invokeTauri('save_header_config', { config: parsed.header_config });
+        restored++;
+      }
+      onToast(
+        restored > 0
+          ? `Импортировано секций: ${restored} — перезапустите AsrX для применения`
+          : 'Файл не содержит знакомых секций профиля AsrX'
+      );
+    } catch (err) {
+      onToast(`Ошибка импорта: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const scheduleLabel =
+    backupSchedule === 'weekly'
+      ? 'Раз в неделю'
+      : backupSchedule === 'exit'
+        ? 'При закрытии'
+        : backupSchedule === 'off'
+          ? 'Выкл'
+          : 'Ежедневно';
 
   useEffect(() => {
     try {
@@ -274,7 +352,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Профиль Argus и автобэкапы ({snapshots.length}/5)</span>
+          <span>Профиль AsrX и автобэкапы ({snapshots.length}/5)</span>
           <UiButton size="xs" variant="primary" onClick={handleCreateSnapshot}>
             Создать снимок
           </UiButton>
@@ -286,14 +364,21 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           statusNode={<UiBadge tone="accent">ZIP / JSON</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".json,application/json"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleImportFile(e)}
+              />
               <UiButton size="xs" variant="primary" onClick={() => void handleExportZip()}>
                 Экспорт .zip
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('JSON Bundle экспортирован в UserData/Backups')}>
+              <UiButton size="xs" onClick={() => void handleExportJson()}>
                 Экспорт JSON
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Выберите файл профиля (.json / .zip) для импорта')}>
+              <UiButton size="xs" onClick={() => importInputRef.current?.click()}>
                 Импорт
               </UiButton>
             </div>
@@ -343,7 +428,7 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
           icon="database"
           title="Расписание автобэкапа"
           subtitle="Включает app_data.db, историю, избранное и конфиги"
-          statusNode={<UiBadge>{backupSchedule}</UiBadge>}
+          statusNode={<UiBadge>{scheduleLabel}</UiBadge>}
           controlNode={
             <UiSelect
               value={backupSchedule}
@@ -394,12 +479,18 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
               </UiButton>
               <UiButton
                 size="xs"
-                onClick={async () => onToast(`Выберите архив/снимок БД для восстановления (${await tauriBridge.revealUserDataFolder()})`)}
+                onClick={() => importInputRef.current?.click()}
               >
-                Восстановить из бэкапа
+                Восстановить из JSON
               </UiButton>
-              <UiButton size="xs" onClick={async () => onToast(await tauriBridge.revealUserDataFolder())}>
-                Открыть папку бэкапов
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const p = await tauriBridge.revealUserDataFolder();
+                  onToast(`Бэкапы находятся в подпапке Backups: ${p}`);
+                }}
+              >
+                Открыть папку
               </UiButton>
             </div>
           }

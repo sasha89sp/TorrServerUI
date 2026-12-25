@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.45] - 2026-12-25
+- **Полная портативность Windows (`src-tauri/src/main.rs`, `process_mgr.rs`):** при запуске задаётся `WEBVIEW2_USER_DATA_FOLDER = <exe_dir>\UserData\WebView2` (если папка доступна на запись) — теперь `localStorage`, cookies и кеш WebView2 переносятся вместе с папкой программы; в `resolve_downloads_dir` убран слепой возврат несуществующего абсолютного пути (безопасный откат на `UserData/Downloads`).
+- **Хранилище и бэкапы (`StorageBackupPanel.tsx`):** вместо заглушек реализованы настоящий «Экспорт JSON» (`asrx_profile_*.json`) и «Импорт» / «Восстановить из JSON» через выбор файла (`save_design_config` / `save_layout_config` / `save_settings_split` / `save_table_tabs` / `save_header_config`); переведены подписи (`Ежедневно`, `Раз в неделю`, `При закрытии`, «Профиль AsrX»).
+- **Версия (`1.5.44 → 1.5.45`):** синхронно повышена на `+0.01`.
+
 ## [1.5.44] - 2026-12-25
 - **Умные плейлисты и LAN-мост (`smart_prefs.rs`, `lan_bridge.rs`, `lan_bridge_playback.rs`, `commands_playback.rs`, `WebDavSyncPanel.tsx`):** сохранение `default_playlist`, `hide_foreign`, `publish_lampa`, `publish_tv_sync` в `UserData/smart_playlists_prefs.json` + событие `asrx:smart-playlists-changed`; выключение `publish_lampa` блокирует `/lampa-sync.js` и `/torrents` (`403`), выключение `publish_tv_sync` блокирует `POST /api/playback-position` (`403`).
 - **SecretStore (`smart_prefs.rs`, `commands_playback.rs`, `WebDavSyncPanel.tsx`):** вместо заглушки реализовано реальное атомарное перешифрование `UserData/secrets.enc` (локальный ключ ОС или мастер-пароль SHA-256, без новых крейтов) с логом в «Реальный монитор» и честными подписями (`Ключ ОС` / `SHA-256`).

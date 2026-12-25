@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.44"
+version: "1.5.45"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.45 (100% портативность Windows WebView2 + реальный экспорт/импорт JSON в StorageBackupPanel):
+  (1) `main.rs`: `WEBVIEW2_USER_DATA_FOLDER = <exe_dir>\UserData\WebView2` (с проверкой записи); `process_mgr.rs`: безопасный откат `resolve_downloads_dir` на `UserData/Downloads`.
+  (2) `StorageBackupPanel.tsx`: рабочий «Экспорт JSON», «Импорт» / «Восстановить из JSON», русские подписи (`Ежедневно`, «Профиль AsrX»).
+  (3) Версия синхронно повышена `1.5.44 → 1.5.45` и отправлена в GitHub (`v1.5.45: ...`).
   Выполнена задача v1.5.44 (подключены Умные плейлисты, SecretStore secrets.enc и автосохранение WebDAV):
   (1) `smart_prefs.rs` + `commands_playback.rs` + `lib.rs`: сохранение `smart_playlists_prefs.json` и реальное шифрование `UserData/secrets.enc` (локальный ключ ОС / мастер-пароль SHA-256, без новых крейтов).
   (2) `lan_bridge.rs` + `lan_bridge_playback.rs`: `publish_lampa` и `publish_tv_sync` реально включают/выключают соответствующие эндпоинты `:8091` (`403`).
