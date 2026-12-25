@@ -409,7 +409,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         <UiSettingsRow
           icon="lock"
           title="Способ шифрования секретов"
-          subtitle="Пароли WebDAV, токены трекеров и ключи API хранятся в secrets.enc"
+          subtitle="«Ключ ОС» работает при переносе папки на том же ПК. Для переноса на другой ПК обязательно используйте «Мастер-пароль»."
           statusNode={<UiBadge tone="accent">{prefs.secretBackend === 'dpapi' ? 'Ключ ОС' : 'SHA-256'}</UiBadge>}
           controlNode={
             <UiSelect

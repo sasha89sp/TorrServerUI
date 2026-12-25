@@ -17,6 +17,21 @@ use crate::backend::BackendState;
 pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
         let mtx_url = boot_backend.resolve_matrix_url_now();
+        if let Ok(rebased) = boot_backend.db.rebase_libreget_portable_paths(&boot_backend.userdata_dir) {
+            if rebased > 0 {
+                emit_activity(
+                    &boot_handle,
+                    &boot_backend.userdata_dir,
+                    "Система",
+                    "ok",
+                    "Перепривязаны пути LibreGet (Portable)",
+                    &format!("Обновлено записей после переноса папки: {rebased}"),
+                    "Boot",
+                    0,
+                    None,
+                );
+            }
+        }
         let mtx_local = crate::platform::process_guard::is_local_url(&mtx_url);
         let mtx_online = probe_matrix(&boot_backend.http, &mtx_url).await.online;
         let rqbit_online = probe_rqbit(&boot_backend.http).await;

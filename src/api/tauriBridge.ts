@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.45-tauri-preview',
+      version: '1.5.46-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.45 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.46 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.45',
-      latest_version: 'v1.5.45',
+      current_version: '1.5.46',
+      latest_version: 'v1.5.46',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.45',
-      changelog: '## [1.5.45]\n- Полная портативность на Windows: профиль WebView2 и localStorage хранятся рядом с AsrX.exe (UserData/WebView2), безопасный fallback загрузок на UserData/Downloads при отсутствии внешнего диска.\n- Хранилище и бэкапы: реальный экспорт/импорт JSON-профиля, честное восстановление из JSON, русские подписи расписания («Ежедневно» / «Раз в неделю» / «При закрытии»).',
+      version: '1.5.46',
+      changelog: '## [1.5.46]\n- Убран путь userdata_dir из локального ключа SecretStore (перенос папки на том же ПК не ломает secrets.enc).\n- Явная подсказка о необходимости «Мастер-пароля» для переноса secrets.enc на другой ПК.\n- Автоматическая перепривязка старых абсолютных путей .../UserData/Downloads/... в таблицах LibreGet при старте после переноса папки.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

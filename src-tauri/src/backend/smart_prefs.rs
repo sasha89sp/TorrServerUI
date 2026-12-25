@@ -80,7 +80,7 @@ fn keystream_xor(data: &[u8], key: &[u8], salt: &[u8]) -> Vec<u8> {
     out
 }
 
-fn local_machine_key(userdata_dir: &Path) -> Vec<u8> {
+fn local_machine_key() -> Vec<u8> {
     let host = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "asrx-local".to_string());
@@ -91,8 +91,6 @@ fn local_machine_key(userdata_dir: &Path) -> Vec<u8> {
     h.update(host.as_bytes());
     h.update(b"|");
     h.update(user.as_bytes());
-    h.update(b"|");
-    h.update(userdata_dir.to_string_lossy().as_bytes());
     h.finalize().to_vec()
 }
 
@@ -137,7 +135,7 @@ pub fn apply_secret_store(
     let key = if normalized == "master_password" {
         master_password_key(master_password.unwrap_or("").trim(), &salt)
     } else {
-        local_machine_key(userdata_dir)
+        local_machine_key()
     };
     let payload = serde_json::json!({
         "webdav_user": webdav_user,

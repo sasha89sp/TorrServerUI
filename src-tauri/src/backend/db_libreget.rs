@@ -65,7 +65,81 @@ fn map_task_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<LibreGetTask> {
     })
 }
 
+fn rebase_portable_path(raw: &str, current_downloads: &std::path::Path) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let old = std::path::Path::new(trimmed);
+    if old.exists() {
+        return None;
+    }
+    let norm = trimmed.replace('\\', "/");
+    let low = norm.to_ascii_lowercase();
+    let marker = "/userdata/downloads";
+    let pos = low.rfind(marker)?;
+    let tail = norm[pos + marker.len()..].trim_start_matches('/');
+    let candidate = if tail.is_empty() {
+        current_downloads.to_path_buf()
+    } else {
+        current_downloads.join(tail.replace('/', std::path::MAIN_SEPARATOR_STR))
+    };
+    if candidate.exists() {
+        Some(candidate.to_string_lossy().to_string())
+    } else {
+        None
+    }
+}
+
 impl AppDb {
+    /// Rewrites stale absolute `.../UserData/Downloads/...` paths in LibreGet tables after moving the app folder.
+    pub fn rebase_libreget_portable_paths(&self, userdata_dir: &std::path::Path) -> Result<usize, String> {
+        let cur_dl = userdata_dir.join("Downloads");
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut updated = 0usize;
+
+        let task_rows: Vec<(String, String, String)> = {
+            let mut stmt = conn
+                .prepare("SELECT id, file_path, output_dir FROM asrx_libreget_tasks")
+                .map_err(|e| format!("prepare rebase tasks: {e}"))?;
+            let it = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .map_err(|e| format!("query rebase tasks: {e}"))?;
+            it.flatten().collect()
+        };
+        for (id, fp, od) in task_rows {
+            let new_fp = rebase_portable_path(&fp, &cur_dl);
+            let new_od = rebase_portable_path(&od, &cur_dl);
+            if new_fp.is_some() || new_od.is_some() {
+                let _ = conn.execute(
+                    "UPDATE asrx_libreget_tasks SET file_path = ?1, output_dir = ?2 WHERE id = ?3",
+                    params![new_fp.unwrap_or(fp), new_od.unwrap_or(od), id],
+                );
+                updated += 1;
+            }
+        }
+
+        let arch_rows: Vec<(String, String)> = {
+            let mut stmt = conn
+                .prepare("SELECT canonical_url, file_path FROM asrx_libreget_archive")
+                .map_err(|e| format!("prepare rebase archive: {e}"))?;
+            let it = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|e| format!("query rebase archive: {e}"))?;
+            it.flatten().collect()
+        };
+        for (url, fp) in arch_rows {
+            if let Some(new_fp) = rebase_portable_path(&fp, &cur_dl) {
+                let _ = conn.execute(
+                    "UPDATE asrx_libreget_archive SET file_path = ?1 WHERE canonical_url = ?2",
+                    params![new_fp, url],
+                );
+                updated += 1;
+            }
+        }
+        Ok(updated)
+    }
+
     pub fn libreget_upsert_task(&self, t: &LibreGetTask) -> Result<(), String> {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         conn.execute(

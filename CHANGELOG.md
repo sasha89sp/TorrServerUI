@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.46] - 2026-12-25
+- **Portable SecretStore (`smart_prefs.rs`, `WebDavSyncPanel.tsx`):** убран `userdata_dir` из `local_machine_key` (перенос папки на том же ПК больше не ломает `secrets.enc`); добавлена явная подсказка, что для переноса **на другой ПК** нужен «Мастер-пароль».
+- **Portable пути LibreGet (`db_libreget.rs`, `boot.rs`):** при старте автоматически перепривязываются устаревшие абсолютные пути `.../UserData/Downloads/...` в `asrx_libreget_tasks` и `asrx_libreget_archive` на актуальный `UserData/Downloads` (с логом в «Реальный монитор»).
+- **Версия (`1.5.45 → 1.5.46`):** синхронно повышена на `+0.01`.
+
 ## [1.5.45] - 2026-12-25
 - **Полная портативность Windows (`src-tauri/src/main.rs`, `process_mgr.rs`):** при запуске задаётся `WEBVIEW2_USER_DATA_FOLDER = <exe_dir>\UserData\WebView2` (если папка доступна на запись) — теперь `localStorage`, cookies и кеш WebView2 переносятся вместе с папкой программы; в `resolve_downloads_dir` убран слепой возврат несуществующего абсолютного пути (безопасный откат на `UserData/Downloads`).
 - **Хранилище и бэкапы (`StorageBackupPanel.tsx`):** вместо заглушек реализованы настоящий «Экспорт JSON» (`asrx_profile_*.json`) и «Импорт» / «Восстановить из JSON» через выбор файла (`save_design_config` / `save_layout_config` / `save_settings_split` / `save_table_tabs` / `save_header_config`); переведены подписи (`Ежедневно`, `Раз в неделю`, `При закрытии`, «Профиль AsrX»).
