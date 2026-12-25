@@ -1,4 +1,5 @@
-//! Metadata settings, poster cache maintenance, local API-key status, and live keyless cascade probe.
+//! Metadata settings, poster cache maintenance, and live open/keyless cascade probe.
+//! All API-key metadata providers have been removed in favor of open sources only.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,20 +37,8 @@ pub struct MetadataProbeResult {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct LocalMetadataKeys {
-    #[serde(default)]
-    kinopoisk_api_key: String,
-    #[serde(default)]
-    tmdb_api_key: String,
-}
-
 fn metadata_settings_path(userdata_dir: &Path) -> PathBuf {
     userdata_dir.join("metadata_settings.json")
-}
-
-fn metadata_keys_path(userdata_dir: &Path) -> PathBuf {
-    userdata_dir.join("metadata_keys.local.json")
 }
 
 fn poster_cache_dir(userdata_dir: &Path) -> PathBuf {
@@ -75,7 +64,6 @@ pub fn load_metadata_settings(userdata_dir: &Path) -> MetadataSettings {
             return cfg;
         }
     }
-    // Compatibility fallback from unified `settings.json`
     if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
         if let Ok(val) = serde_json::from_str::<Value>(&raw) {
             if let Some(meta_val) = val.get("metadata").or_else(|| val.get("portable").and_then(|p| p.get("metadata"))) {
@@ -92,7 +80,6 @@ pub fn save_metadata_settings(userdata_dir: &Path, cfg: &MetadataSettings) -> Re
     let encoded = serde_json::to_vec_pretty(cfg).map_err(|e| format!("Serialize error: {e}"))?;
     atomic_write_bytes(&metadata_settings_path(userdata_dir), &encoded)?;
 
-    // Keep portable `settings.json` copy synchronized if file exists
     let settings_path = userdata_dir.join("settings.json");
     if let Ok(raw) = fs::read_to_string(&settings_path) {
         if let Ok(mut root) = serde_json::from_str::<Value>(&raw) {
@@ -156,63 +143,29 @@ pub fn clear_cache(userdata_dir: &Path) -> Result<MetadataCacheStats, String> {
         fs::remove_dir_all(&dir).map_err(|e| format!("Не удалось очистить кеш постеров: {e}"))?;
     }
     let _ = fs::create_dir_all(&dir);
+    let r_dir = userdata_dir.join("cache").join("ratings");
+    if r_dir.exists() {
+        let _ = fs::remove_dir_all(&r_dir);
+    }
+    let _ = fs::create_dir_all(&r_dir);
     Ok(get_cache_stats(userdata_dir))
 }
 
-fn mask_secret(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let chars: Vec<char> = trimmed.chars().collect();
-    if chars.len() <= 6 {
-        return "••••••".to_string();
-    }
-    let tail: String = chars[chars.len() - 4..].iter().collect();
-    format!("••••{tail}")
-}
-
-pub fn read_local_keys(userdata_dir: &Path) -> (String, String) {
-    let path = metadata_keys_path(userdata_dir);
-    let keys: LocalMetadataKeys = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    (keys.kinopoisk_api_key.trim().to_string(), keys.tmdb_api_key.trim().to_string())
-}
-
-pub fn get_keys_status(userdata_dir: &Path) -> MetadataKeysStatus {
-    let path = metadata_keys_path(userdata_dir);
-    let keys: LocalMetadataKeys = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+/// API-key metadata providers are removed; always reports open keyless mode.
+pub fn get_keys_status(_userdata_dir: &Path) -> MetadataKeysStatus {
     MetadataKeysStatus {
-        has_kp_key: !keys.kinopoisk_api_key.trim().is_empty(),
-        has_tmdb_key: !keys.tmdb_api_key.trim().is_empty(),
-        kp_masked: mask_secret(&keys.kinopoisk_api_key),
-        tmdb_masked: mask_secret(&keys.tmdb_api_key),
+        has_kp_key: false,
+        has_tmdb_key: false,
+        kp_masked: String::new(),
+        tmdb_masked: String::new(),
     }
 }
 
 pub fn save_keys(
     userdata_dir: &Path,
-    kinopoisk_api_key: Option<String>,
-    tmdb_api_key: Option<String>,
+    _kinopoisk_api_key: Option<String>,
+    _tmdb_api_key: Option<String>,
 ) -> Result<MetadataKeysStatus, String> {
-    let path = metadata_keys_path(userdata_dir);
-    let mut keys: LocalMetadataKeys = fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    if let Some(kp) = kinopoisk_api_key {
-        keys.kinopoisk_api_key = kp.trim().to_string();
-    }
-    if let Some(tmdb) = tmdb_api_key {
-        keys.tmdb_api_key = tmdb.trim().to_string();
-    }
-    let bytes = serde_json::to_vec_pretty(&keys).map_err(|e| e.to_string())?;
-    atomic_write_bytes(&path, &bytes)?;
     Ok(get_keys_status(userdata_dir))
 }
 
@@ -232,7 +185,6 @@ pub async fn probe_metadata_cascade(http: &Client, query: &str) -> MetadataProbe
     }
 
     let t0 = Instant::now();
-    // 1. Keyless Apple iTunes RU probe
     if let Ok(mut u) = url::Url::parse("https://itunes.apple.com/search") {
         u.query_pairs_mut()
             .append_pair("term", &term)
@@ -273,7 +225,6 @@ pub async fn probe_metadata_cascade(http: &Client, query: &str) -> MetadataProbe
         }
     }
 
-    // 2. Fallback: keyless TVMaze probe (great for series)
     if let Ok(mut u) = url::Url::parse("https://api.tvmaze.com/singlesearch/shows") {
         u.query_pairs_mut().append_pair("q", &term);
         if let Ok(resp) = http.get(u).timeout(Duration::from_secs(6)).send().await {

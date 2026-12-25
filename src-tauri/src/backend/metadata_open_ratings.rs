@@ -1,0 +1,346 @@
+//! Open/keyless rating & ID fetchers: Kinopoisk XML, IMDb suggest, IMDb JSON-LD HTML, and Cinemeta.
+//! Every function returns a compact diagnostic string so Real-Time Monitor shows why a rating hit or missed.
+
+use std::time::Duration;
+
+use reqwest::Client;
+use serde_json::Value;
+use torrserver_core::percent_encode_basic;
+
+use crate::backend::metadata_match::{
+    is_bogus_poster_url, title_match_score, year_matches, BROWSER_UA,
+};
+
+fn round_one(val: f64) -> f64 {
+    (val * 10.0).round() / 10.0
+}
+
+fn extract_xml_tag_f64(xml: &str, tag: &str) -> Option<f64> {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let rest = &xml[xml.find(&open)? + open.len()..];
+    let body = &rest[rest.find('>')? + 1..];
+    body[..body.find(&close)?]
+        .trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|&v| v > 0.0 && v <= 10.0)
+        .map(round_one)
+}
+
+pub async fn fetch_kp_xml_ratings(
+    http: &Client,
+    kp_id: u64,
+) -> (Option<f64>, Option<f64>, String) {
+    let url = format!("https://rating.kinopoisk.ru/{kp_id}.xml");
+    let resp = match http
+        .get(&url)
+        .header("User-Agent", BROWSER_UA)
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return (None, None, format!("kp_xml({kp_id}):err({e})")),
+    };
+    let code = resp.status().as_u16();
+    if !resp.status().is_success() {
+        return (None, None, format!("kp_xml({kp_id}):HTTP {code}"));
+    }
+    let xml = match resp.text().await {
+        Ok(t) => t,
+        Err(e) => return (None, None, format!("kp_xml({kp_id}):body({e})")),
+    };
+    let kp_r = extract_xml_tag_f64(&xml, "kp_rating");
+    let imdb_r = extract_xml_tag_f64(&xml, "imdb_rating");
+    let kp_s = kp_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+    let im_s = imdb_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+    (kp_r, imdb_r, format!("kp_xml({kp_id},{code}):{kp_s}/{im_s}"))
+}
+
+fn parse_ld_json_rating(html: &str) -> (Option<f64>, Option<String>) {
+    let low = html.to_ascii_lowercase();
+    let mut rating: Option<f64> = None;
+    let mut image: Option<String> = None;
+    let mut cursor = 0usize;
+
+    while let Some(rel) = low[cursor..].find("ld+json") {
+        let pos = cursor + rel;
+        let Some(gt_rel) = html[pos..].find('>') else { break; };
+        let body_start = pos + gt_rel + 1;
+        let Some(end_rel) = low[body_start..].find("</script>") else { break; };
+        let raw_json = html[body_start..body_start + end_rel].trim();
+        cursor = body_start + end_rel + 9;
+
+        if let Ok(val) = serde_json::from_str::<Value>(raw_json) {
+            if rating.is_none() {
+                rating = val
+                    .pointer("/aggregateRating/ratingValue")
+                    .and_then(|v| {
+                        v.as_f64()
+                            .or_else(|| v.as_str().and_then(|s| s.trim().replace(',', ".").parse::<f64>().ok()))
+                    })
+                    .filter(|&r| (1.0..=10.0).contains(&r))
+                    .map(round_one);
+            }
+            if image.is_none() {
+                image = val
+                    .get("image")
+                    .and_then(Value::as_str)
+                    .filter(|u| !is_bogus_poster_url(u))
+                    .map(|s| s.replace("_V1_.", "_V1_UX360_."));
+            }
+            if rating.is_some() && image.is_some() {
+                break;
+            }
+        }
+    }
+    (rating, image)
+}
+
+/// Fetches open IMDb title HTML (`https://www.imdb.com/title/{tt}/`) and extracts JSON-LD rating/poster.
+pub async fn fetch_imdb_page_rating(
+    clients: &[(String, Client)],
+    imdb_id: &str,
+) -> (Option<f64>, Option<String>, String) {
+    let url = format!("https://www.imdb.com/title/{imdb_id}/");
+    let mut notes: Vec<String> = Vec::new();
+    for (label, client) in clients {
+        let resp = match client
+            .get(&url)
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept", "text/html,application/xhtml+xml")
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .timeout(Duration::from_secs(7))
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                notes.push(format!("{label}:err({e})"));
+                continue;
+            }
+        };
+        let code = resp.status().as_u16();
+        if !resp.status().is_success() {
+            notes.push(format!("{label}:HTTP {code}"));
+            continue;
+        }
+        let html = match resp.text().await {
+            Ok(t) => t,
+            Err(e) => {
+                notes.push(format!("{label}:body({e})"));
+                continue;
+            }
+        };
+        let (rating, poster) = parse_ld_json_rating(&html);
+        let len_kb = html.len() / 1024;
+        if let Some(r) = rating {
+            return (Some(r), poster, format!("imdb_pg({label},{imdb_id},{code},{len_kb}KB):{r:.1}"));
+        }
+        notes.push(format!("{label}:{code},{len_kb}KB,no_ld_rating"));
+    }
+    (None, None, format!("imdb_pg({imdb_id}):fail({})", notes.join("|")))
+}
+
+pub async fn lookup_imdb_id_suggest(
+    http: &Client,
+    term: &str,
+    year_hint: Option<u16>,
+) -> (Option<String>, String) {
+    let clean: String = term
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace())
+        .collect();
+    let trimmed = clean.trim();
+    if trimmed.chars().filter(|c| c.is_ascii_alphabetic()).count() < 2 {
+        return (None, "imdb_sg:skip_short".into());
+    }
+    let Some(first) = trimmed.chars().next() else {
+        return (None, "imdb_sg:empty".into());
+    };
+    let encoded = trimmed.replace(' ', "_");
+    let url = format!("https://v3.sg.media-imdb.com/suggestion/{first}/{encoded}.json");
+    let resp = match http
+        .get(&url)
+        .header("User-Agent", BROWSER_UA)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => return (None, format!("imdb_sg:err({e})")),
+    };
+    let code = resp.status().as_u16();
+    if !resp.status().is_success() {
+        return (None, format!("imdb_sg:HTTP {code}"));
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return (None, format!("imdb_sg:{code}:json_err"));
+    };
+    let mut best: Option<(i32, String)> = None;
+    let total = val.get("d").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+    if let Some(arr) = val.get("d").and_then(Value::as_array) {
+        for cand in arr {
+            let id = cand.get("id").and_then(Value::as_str).unwrap_or("");
+            let qid = cand.get("qid").and_then(Value::as_str).unwrap_or("");
+            if !id.starts_with("tt") || id.len() < 6 {
+                continue;
+            }
+            if !qid.is_empty()
+                && !matches!(qid, "movie" | "tvSeries" | "tvMiniSeries" | "tvMovie" | "video" | "short")
+            {
+                continue;
+            }
+            let label = cand.get("l").and_then(Value::as_str).unwrap_or("");
+            let cy = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
+            let sim = title_match_score(term, label);
+            if sim < 48 || !year_matches(cy, year_hint, 1) {
+                continue;
+            }
+            let score = sim + if cy == year_hint && year_hint.is_some() { 20 } else { 0 };
+            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, id.to_string()));
+            }
+        }
+    }
+    match best.map(|(_, id)| id) {
+        Some(id) => (Some(id.clone()), format!("imdb_sg:{id}")),
+        None => (None, format!("imdb_sg:no_match({total})")),
+    }
+}
+
+fn parse_cinemeta_rating(obj: &Value) -> Option<f64> {
+    obj.get("imdbRating")
+        .and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok())))
+        .filter(|&r| r > 0.0 && r <= 10.0)
+        .map(round_one)
+}
+
+pub async fn fetch_cinemeta_by_id(
+    http: &Client,
+    imdb_id: &str,
+    is_series: bool,
+) -> (Option<f64>, Option<String>, String) {
+    let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
+    let mut notes = Vec::new();
+    for kind in kinds {
+        let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json");
+        let resp = match http
+            .get(&url)
+            .header("User-Agent", BROWSER_UA)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                notes.push(format!("{kind}:err({e})"));
+                continue;
+            }
+        };
+        let code = resp.status().as_u16();
+        if !resp.status().is_success() {
+            notes.push(format!("{kind}:HTTP {code}"));
+            continue;
+        }
+        let Ok(val) = resp.json::<Value>().await else {
+            notes.push(format!("{kind}:json_err"));
+            continue;
+        };
+        let Some(obj) = val.get("meta") else {
+            notes.push(format!("{kind}:empty"));
+            continue;
+        };
+        let rating = parse_cinemeta_rating(obj);
+        let poster = obj
+            .get("poster")
+            .and_then(Value::as_str)
+            .filter(|s| !is_bogus_poster_url(s))
+            .map(ToString::to_string);
+        if let Some(r) = rating {
+            return (Some(r), poster, format!("cin({kind},{imdb_id}):{r:.1}"));
+        }
+        notes.push(format!("{kind}:no_rating"));
+    }
+    (None, None, format!("cin({imdb_id}):{}", notes.join("|")))
+}
+
+pub async fn search_cinemeta_rating(
+    http: &Client,
+    term: &str,
+    year_hint: Option<u16>,
+    is_series: bool,
+) -> (Option<f64>, Option<String>, Option<String>, String) {
+    let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
+    let mut best: Option<(i32, Option<f64>, Option<String>, Option<String>)> = None;
+    for kind in kinds {
+        let url = format!(
+            "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={}.json",
+            percent_encode_basic(term)
+        );
+        let Ok(resp) = http
+            .get(&url)
+            .header("User-Agent", BROWSER_UA)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(val) = resp.json::<Value>().await else { continue; };
+        let Some(arr) = val.get("metas").and_then(Value::as_array) else { continue; };
+        for item in arr.iter().take(6) {
+            let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+            let sim = title_match_score(term, name);
+            let iy = item
+                .get("releaseInfo")
+                .or_else(|| item.get("year"))
+                .and_then(|v| {
+                    v.as_u64()
+                        .map(|n| n as u16)
+                        .or_else(|| v.as_str().and_then(|s| s.get(0..4)?.parse::<u16>().ok()))
+                });
+            if sim < 48 || !year_matches(iy, year_hint, 1) {
+                continue;
+            }
+            let tt = item
+                .get("imdb_id")
+                .or_else(|| item.get("id"))
+                .and_then(Value::as_str)
+                .filter(|s| s.starts_with("tt"))
+                .map(ToString::to_string);
+            let rating = parse_cinemeta_rating(item);
+            let poster = item
+                .get("poster")
+                .and_then(Value::as_str)
+                .filter(|s| !is_bogus_poster_url(s))
+                .map(ToString::to_string);
+            if rating.is_none() && tt.is_none() {
+                continue;
+            }
+            let score = sim
+                + if rating.is_some() { 15 } else { 0 }
+                + if iy == year_hint && year_hint.is_some() { 20 } else { 0 };
+            if best.as_ref().map(|(s, _, _, _)| score > *s).unwrap_or(true) {
+                best = Some((score, rating, tt, poster));
+            }
+        }
+    }
+    match best {
+        Some((_, r, tt, p)) => {
+            let diag = format!(
+                "cin_srch({}):{}",
+                tt.as_deref().unwrap_or("-"),
+                r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into())
+            );
+            (r, tt, p, diag)
+        }
+        None => (None, None, None, "cin_srch:none".into()),
+    }
+}

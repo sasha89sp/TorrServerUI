@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.5.26"
+version: "1.5.27"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.27 (открытые оценки КП/IMDb без API-ключей, фикс RuTor HTML, IMDb JSON-LD и полная трассировка в Монитор):
+  (1) `search_rutor.rs`/`src/types/argus.ts`/`App.tsx`/`RightInspector.tsx`: `topic_url` пробрасывается явным полем на каждой строке RuTor; `posterAttemptedRef` учитывает `title|topic_url`.
+  (2) `metadata_match.rs`: переписан парсер RuTor HTML — удаляет `<script>`/`<style>`/теги (`to_ascii_lowercase` для безопасности UTF-8), извлекает `kp_id` (`film`/`series`/`level/1/film`/`rating.kinopoisk.ru`/`kp.ru`) и `imdb_id`, читает оценки из видимого текста (`кинопоиск`, `кп`, `imdb`) и `<img alt=...>`, использует зеркала `rutor.info`/`rutor.is` и прокси AWG/Tor с подробным `diag`.
+  (3) `metadata_open_ratings.rs` (новый модуль) + `metadata_ratings.rs`: вынесены бесключевые `fetch_kp_xml_ratings`, `lookup_imdb_id_suggest`, `fetch_cinemeta_by_id`, `search_cinemeta_rating` и добавлен прямой парсер JSON-LD со страниц IMDb (`https://www.imdb.com/title/{tt}/`) для свежих релизов; кэш поднят до `v4|`, `clear_cache` чистит и `cache/ratings`.
+  (4) `metadata_cascade.rs`/`metadata.rs`/`MetadataSettingsPanel.tsx`: удалены API-провайдеры (Кинопоиск Unofficial API, TMDB API) и поля ввода API-ключей; проброшен `imdb_id` и `diag` из каскада в рейтинги.
+  (5) `commands_metadata.rs`: подключён `emit_activity_detailed` с пошаговым `details` (`topic`, `rutor`, `wd`, `kp_xml`, `imdb_sg`, `cin`, `imdb_pg`) — первые 40 промахов, 15 попаданий и все ручные проверки.
+  Следующий шаг: выполнить push для сборки v1.5.27 и при необходимости прислать строки раздела «Рейтинги» из Монитора.
   Выполнена задача v1.5.26 (правила AGENTS.md, фикс DNS amnezia-box, диагностика Tor, импорт VPN из файла, фикс и логирование Hum/Музыки):
   (1) `AGENTS.md`: правило 9 (всегда +0.01 на любой коммит/push) и правило 10 (саморасширяющееся логирование по логам пользователя).
   (2) `amnezia_box_builder.rs`/`amnezia_box_config.rs`/`commands_rest.rs`/`boot.rs`: pre-dial `action: "resolve"` (`ipv4_only`) + `dns-bootstrap` для устранения `cannot marshal DNS message` на `outbound/awg`, откат на `resolve(server)`/`no-resolve-rule`, валидация всех outbound, приоритет `check:` перед компактным хвостом `amnezia-box.log`, прикрепление `tor.log` при сбое старта Tor.

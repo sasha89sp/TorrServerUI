@@ -3,7 +3,6 @@ import { metadataBridge } from '../../api/metadataBridge';
 import {
   DEFAULT_METADATA_SETTINGS,
   type MetadataCacheStats,
-  type MetadataKeysStatus,
   type MetadataProbeResult,
   type MetadataSettingsConfig,
   type SearchPreviewScope,
@@ -28,27 +27,17 @@ type BoolKey = {
 }[keyof MetadataSettingsConfig];
 
 const PROVIDER_ITEMS: { key: BoolKey; title: string; subtitle: string; icon: string }[] = [
-  { key: 'enable_tracker_html', title: 'HTML раздачи (RuTracker / RuTor)', subtitle: 'Парсинг страницы раздачи и ссылки на КП', icon: 'globe' },
-  { key: 'enable_kp_api', title: 'Кинопоиск Unofficial API', subtitle: 'Постер, описание, оценка КП и трейлер', icon: 'database' },
-  { key: 'enable_tmdb_api', title: 'TMDB API v3/v4', subtitle: 'RU описание, HD-постеры, страны и трейлер', icon: 'database' },
-  { key: 'enable_kp_xml_rating', title: 'Кинопоиск XML без ключа', subtitle: 'Оценки КП и IMDb по идентификатору', icon: 'activity' },
-  { key: 'enable_ruwiki', title: 'RuWikipedia / Wikidata', subtitle: 'Русские фильмы/сериалы и поиск ID КП', icon: 'search' },
-  { key: 'enable_itunes', title: 'Apple / iTunes RU', subtitle: 'Официальные русские постеры и синопсис', icon: 'sparkles' },
-  { key: 'enable_imdb', title: 'IMDb', subtitle: 'Оценка IMDb, кадры, трейлер и метаданные', icon: 'star' },
-  { key: 'enable_tvmaze', title: 'TVMaze', subtitle: 'Сериалы: постеры, синопсис и рейтинги', icon: 'tv' },
+  { key: 'enable_tracker_html', title: 'HTML раздачи (RuTor / RuTracker)', subtitle: 'Парсинг страницы раздачи, оценок и ID КП/IMDb (через AWG/Tor при блокировке)', icon: 'globe' },
+  { key: 'enable_kp_xml_rating', title: 'Кинопоиск XML без ключа', subtitle: 'Открытые оценки КП и IMDb по kp_id (rating.kinopoisk.ru)', icon: 'activity' },
+  { key: 'enable_imdb', title: 'IMDb (Suggest + открытый JSON-LD)', subtitle: 'Поиск tt-ID, оценка IMDb со страницы фильма и Stremio Cinemeta', icon: 'star' },
+  { key: 'enable_ruwiki', title: 'RuWikipedia / Wikidata', subtitle: 'Поиск ID КП/IMDb (P2603/P345) и описания русских фильмов/сериалов', icon: 'search' },
+  { key: 'enable_itunes', title: 'Apple / iTunes RU', subtitle: 'Открытые русские постеры и синопсис', icon: 'sparkles' },
+  { key: 'enable_tvmaze', title: 'TVMaze', subtitle: 'Открытый каталог сериалов: постеры, синопсис и рейтинги', icon: 'tv' },
 ];
 
 export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ onToast }) => {
   const [cfg, setCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [cacheStats, setCacheStats] = useState<MetadataCacheStats | null>(null);
-  const [keysStatus, setKeysStatus] = useState<MetadataKeysStatus>({
-    has_kp_key: false,
-    has_tmdb_key: false,
-    kp_masked: '',
-    tmdb_masked: '',
-  });
-  const [kpInput, setKpInput] = useState('');
-  const [tmdbInput, setTmdbInput] = useState('');
   const [probeQuery, setProbeQuery] = useState('Дюна');
   const [probeResult, setProbeResult] = useState<MetadataProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
@@ -59,12 +48,10 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
     void Promise.all([
       metadataBridge.loadConfig(),
       metadataBridge.getCacheStats(),
-      metadataBridge.getKeysStatus(),
-    ]).then(([loadedCfg, loadedCache, loadedKeys]) => {
+    ]).then(([loadedCfg, loadedCache]) => {
       if (!active) return;
       setCfg(loadedCfg);
       setCacheStats(loadedCache);
-      setKeysStatus(loadedKeys);
     });
     return () => {
       active = false;
@@ -80,25 +67,12 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
     });
   };
 
-  const handleSaveKeys = async () => {
-    try {
-      const next = await metadataBridge.saveKeys(kpInput, tmdbInput);
-      setKeysStatus(next);
-      setKpInput('');
-      setTmdbInput('');
-      setStatusNote('Ключи сохранены локально (не попадают в ZIP-архив профиля)');
-      onToast('API-ключи метаданных сохранены');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : String(err));
-    }
-  };
-
   const handleClearCache = async () => {
     try {
       const next = await metadataBridge.clearCache();
       setCacheStats(next);
-      setStatusNote('Локальный кеш постеров очищен');
-      onToast('Кеш постеров очищен');
+      setStatusNote('Локальные кеши постеров и оценок очищены');
+      onToast('Кеш постеров и оценок очищен');
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
@@ -127,15 +101,15 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         <div className="set-group-head">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="database" size={14} />
-            Метаданные, постеры, оценки и трейлеры
+            Метаданные, постеры, оценки и трейлеры (открытые источники)
           </span>
           <UiBadge tone="accent">{enabledProviders}/{PROVIDER_ITEMS.length} источников</UiBadge>
         </div>
         <div style={{ padding: '12px 16px', fontSize: 11.4, lineHeight: 1.5, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 4 }}>
-            Порядок каскада получения инфо (кешируется локально на 14 дней, промахи — на 2 ч):
+            Только открытые источники без API-ключей (кеш 14 дн., промахи 20 мин):
           </strong>
-          1) Lampa / TorrServer → 2) Страница трекера (RuTracker/RuTor) → 3) Кинопоиск API / TMDB API (если заданы) → 4) Бесключевые: Кинопоиск Direct, Wikidata RU, Stremio Cinemeta, RuWiki, Apple iTunes RU, IMDb, TVMaze, JacRed → 5) Рейтинги КП XML
+          1) Страница RuTor (оценки + ID КП/IMDb с прокси AWG/Tor) → 2) Wikidata (P2603 / P345) → 3) Кинопоиск XML → 4) IMDb Suggest → 5) Stremio Cinemeta → 6) Открытый HTML IMDb (JSON-LD) → 7) Apple iTunes RU / RuWikipedia / TVMaze. Ход поиска и причины промахов пишутся в «Реальный монитор» (раздел «Рейтинги»).
         </div>
 
         <UiSettingsRow
@@ -190,7 +164,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Активные источники постеров, описаний, оценок и трейлеров</span>
+          <span>Открытые источники постеров, описаний и оценок</span>
           <span className="tnum" style={{ fontSize: 11, color: 'var(--text-dim)' }}>{enabledProviders} актив.</span>
         </div>
         {PROVIDER_ITEMS.map((item) => (
@@ -232,60 +206,15 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>API-ключи провайдеров (опционально)</span>
-          <UiBadge tone="default">metadata_keys.local.json</UiBadge>
-        </div>
-        <UiSettingsRow
-          icon="lock"
-          title="Кинопоиск API (X-API-KEY)"
-          subtitle="kinopoiskapiunofficial.tech (не включается в архив .zip)"
-          statusNode={<UiBadge tone={keysStatus.has_kp_key ? 'emerald' : 'default'}>{keysStatus.has_kp_key ? keysStatus.kp_masked : 'Не задан'}</UiBadge>}
-          controlNode={
-            <input
-              type="password"
-              className="argus-inp mono"
-              value={kpInput}
-              onChange={(e) => setKpInput(e.target.value)}
-              placeholder="Введите новый X-API-KEY…"
-              style={{ width: '100%', fontSize: 11 }}
-            />
-          }
-        />
-        <UiSettingsRow
-          icon="lock"
-          title="TMDB API (v3 Key или v4 Bearer)"
-          subtitle="Опциональный ключ для HD-постеров и RU синопсиса"
-          statusNode={<UiBadge tone={keysStatus.has_tmdb_key ? 'emerald' : 'default'}>{keysStatus.has_tmdb_key ? keysStatus.tmdb_masked : 'Не задан'}</UiBadge>}
-          wide
-          controlNode={
-            <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-              <input
-                type="password"
-                className="argus-inp mono"
-                value={tmdbInput}
-                onChange={(e) => setTmdbInput(e.target.value)}
-                placeholder="Введите TMDB v3 / v4 ключ…"
-                style={{ flex: 1, fontSize: 11 }}
-              />
-              <UiButton variant="primary" size="xs" onClick={() => void handleSaveKeys()}>
-                Сохранить
-              </UiButton>
-            </div>
-          }
-        />
-      </section>
-
-      <section className="set-group">
-        <div className="set-group-head">
-          <span>Проверка каскада и локальный кеш постеров</span>
+          <span>Проверка открытого каскада и локальный кеш</span>
           <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             {cacheStats?.size_text || '…'}
           </span>
         </div>
         <UiSettingsRow
           icon="search"
-          title="Живой тест бесключевого поиска (iTunes RU / TVMaze)"
-          subtitle="Проверка ответа каскада прямо из настроек"
+          title="Живой тест открытого поиска (RuTor / KP XML / IMDb / iTunes RU / TVMaze)"
+          subtitle="Проверка ответа и оценок прямо в Монитор"
           statusNode={
             <UiBadge tone={probeResult?.error ? 'amber' : probeResult ? 'emerald' : 'default'}>
               {probeResult ? (probeResult.error ? 'Нет' : `${probeResult.latency_ms} мс`) : '—'}
@@ -315,7 +244,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
             ) : (
               <>
                 <strong style={{ color: 'var(--text)' }}>{probeResult.title}</strong>
-                {probeResult.year ? ` (${probeResult.year})` : ''} · {probeResult.source} · рейтинг: {probeResult.rating}
+                {probeResult.year ? ` (${probeResult.year})` : ''} · {probeResult.source} · оценки: {probeResult.rating}
                 {probeResult.description && <div style={{ marginTop: 4, color: 'var(--text-dim)' }}>{probeResult.description}</div>}
               </>
             )}
@@ -323,8 +252,8 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         )}
         <UiSettingsRow
           icon="trash"
-          title="Обслуживание кеша постеров"
-          subtitle={cacheStats?.path || 'UserData/cache/posters'}
+          title="Обслуживание кеша постеров и оценок"
+          subtitle={cacheStats?.path || 'UserData/cache/posters + ratings'}
           statusNode={<UiBadge>{cacheStats ? `${cacheStats.files_count} файл.` : '—'}</UiBadge>}
           wide
           controlNode={
@@ -340,13 +269,13 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
                 Обновить
               </UiButton>
               <UiButton size="xs" onClick={() => void handleClearCache()}>
-                Очистить кеш постеров
+                Очистить кеш и оценки
               </UiButton>
               <UiButton
                 size="xs"
                 onClick={() => {
                   window.dispatchEvent(new CustomEvent('asrx:meta-backfill-missing'));
-                  onToast('Догрузка отсутствующих постеров и описаний запущена');
+                  onToast('Догрузка отсутствующих постеров и оценок запущена');
                 }}
               >
                 Догрузить отсутствующие

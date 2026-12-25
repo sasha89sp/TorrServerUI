@@ -245,7 +245,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.26');
+  const [appVersion, setAppVersion] = useState<string>('1.5.27');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -356,7 +356,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.26',
+            version: '1.5.27',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -902,26 +902,28 @@ export default function App() {
     if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
     const list = isRel ? mediaRows : isSrch ? searchRows : isDl ? rqbitRows : isHist ? historyRows : favoritesPool;
     const batchSize = posterBackfillTick > 0 ? 8 : 5;
+    const attemptKey = (r: MediaRow) => `${r.title.toLowerCase()}|${r.topic_url || ''}`;
     const needsMeta = (r: MediaRow) =>
       (!r.poster_url || r.kp == null || r.imdb == null) &&
       !r.not_in_matrix &&
       Boolean(r.title) &&
-      !posterAttemptedRef.current.has(r.title.toLowerCase());
+      !posterAttemptedRef.current.has(attemptKey(r));
     const pending = list.filter(needsMeta).slice(0, batchSize);
     if (pending.length === 0) return;
     let alive = true;
     let nextTimer: number | null = null;
-    for (const r of pending) posterAttemptedRef.current.add(r.title.toLowerCase());
+    for (const r of pending) posterAttemptedRef.current.add(attemptKey(r));
     void Promise.all(
       pending.map(async (r) => {
         const topicMatch = r.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+        const topicUrl = r.topic_url || (topicMatch ? topicMatch[0] : null);
         const res = await metadataBridge.resolveMediaMetadata(
           r.raw_name || r.title,
           r.year > 1900 ? r.year : null,
           r.type === 'Сериал',
           false,
           r.infohash,
-          topicMatch ? topicMatch[0] : null
+          topicUrl
         );
         return { key: r.title.toLowerCase(), res };
       })

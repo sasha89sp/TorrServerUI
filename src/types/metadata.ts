@@ -81,4 +81,5 @@ export interface ResolvedMetadata {
   cached: boolean;
   latency_ms: number;
   fetched_at: number;
+  diag?: string | null;
 }

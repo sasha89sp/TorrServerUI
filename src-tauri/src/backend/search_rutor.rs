@@ -161,6 +161,7 @@ pub fn rutor_row_to_media_row(
         "poster_code": if poster_code.is_empty() { "RT".to_string() } else { poster_code },
         "infohash": infohash,
         "magnet": magnet,
+        "topic_url": topic_url,
         "note": "",
         "files": [],
         "description": if topic_url.is_empty() {

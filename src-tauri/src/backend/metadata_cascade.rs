@@ -1,5 +1,6 @@
-//! Real metadata & poster cascade for Tauri v2 (honors all `MetadataSettings` toggles).
-//! Results are cached as JSON in `UserData/cache/posters/` (14-day TTL) so repeat views are instant.
+//! Open keyless metadata & poster cascade for Tauri v2 (no API keys).
+//! Sources: Apple iTunes RU, RuWikipedia, TVMaze, and IMDb Suggest.
+//! Results are cached in `UserData/cache/posters/` (14-day TTL).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use torrserver_core::metadata_settings::MetadataSettings;
 
-use crate::backend::metadata::{load_metadata_settings, read_local_keys};
+use crate::backend::metadata::load_metadata_settings;
 use crate::backend::metadata_cache::CACHE_TTL_SECS;
 use crate::backend::metadata_match::{
     extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
@@ -31,6 +32,10 @@ pub struct ResolvedMetadata {
     pub cached: bool,
     pub latency_ms: u64,
     pub fetched_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imdb_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diag: Option<String>,
 }
 
 fn cache_file_path(userdata_dir: &Path, key: &str) -> PathBuf {
@@ -84,121 +89,6 @@ fn round_one(val: f64) -> f64 {
     (val * 10.0).round() / 10.0
 }
 
-async fn try_kinopoisk(http: &Client, api_key: &str, term: &str) -> Option<ResolvedMetadata> {
-    let mut u = url::Url::parse("https://kinopoiskapiunofficial.tech/api/v2.1/films/search-by-keyword").ok()?;
-    u.query_pairs_mut().append_pair("keyword", term);
-    let resp = http
-        .get(u)
-        .header("X-API-KEY", api_key)
-        .timeout(Duration::from_secs(7))
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let val: Value = resp.json().await.ok()?;
-    let film = val.get("films")?.as_array()?.first()?;
-    let title = film
-        .get("nameRu")
-        .or_else(|| film.get("nameEn"))
-        .and_then(Value::as_str)?
-        .trim()
-        .to_string();
-    let year = film
-        .get("year")
-        .and_then(Value::as_str)
-        .and_then(|s| s.get(0..4))
-        .and_then(|y| y.parse::<u16>().ok());
-    let poster_url = film
-        .get("posterUrlPreview")
-        .or_else(|| film.get("posterUrl"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| s.starts_with("http"))
-        .map(ToString::to_string);
-    let description = film
-        .get("description")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .chars()
-        .take(360)
-        .collect::<String>();
-    let kp_rating = film
-        .get("rating")
-        .and_then(Value::as_str)
-        .and_then(|s| s.parse::<f64>().ok())
-        .filter(|&r| r > 0.0)
-        .map(round_one);
-    Some(ResolvedMetadata {
-        title,
-        year,
-        poster_url,
-        description,
-        kp_rating,
-        imdb_rating: None,
-        source: "Kinopoisk API".to_string(),
-        cached: false,
-        latency_ms: 0,
-        fetched_at: Utc::now().timestamp(),
-    })
-}
-
-async fn try_tmdb(http: &Client, api_key: &str, term: &str, is_series: bool) -> Option<ResolvedMetadata> {
-    let ep = if is_series { "tv" } else { "multi" };
-    let mut u = url::Url::parse(&format!("https://api.themoviedb.org/3/search/{ep}")).ok()?;
-    u.query_pairs_mut()
-        .append_pair("api_key", api_key)
-        .append_pair("language", "ru-RU")
-        .append_pair("query", term);
-    let resp = http.get(u).timeout(Duration::from_secs(7)).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let val: Value = resp.json().await.ok()?;
-    let item = val.get("results")?.as_array()?.first()?;
-    let title = item
-        .get("title")
-        .or_else(|| item.get("name"))
-        .and_then(Value::as_str)?
-        .trim()
-        .to_string();
-    let poster_url = item
-        .get("poster_path")
-        .and_then(Value::as_str)
-        .map(|p| format!("https://image.tmdb.org/t/p/w342{p}"));
-    let year = item
-        .get("release_date")
-        .or_else(|| item.get("first_air_date"))
-        .and_then(Value::as_str)
-        .and_then(|s| s.get(0..4))
-        .and_then(|y| y.parse::<u16>().ok());
-    let description = item
-        .get("overview")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .chars()
-        .take(360)
-        .collect::<String>();
-    let imdb_rating = item
-        .get("vote_average")
-        .and_then(Value::as_f64)
-        .filter(|&r| r > 0.0)
-        .map(round_one);
-    Some(ResolvedMetadata {
-        title,
-        year,
-        poster_url,
-        description,
-        kp_rating: None,
-        imdb_rating,
-        source: "TMDB API".to_string(),
-        cached: false,
-        latency_ms: 0,
-        fetched_at: Utc::now().timestamp(),
-    })
-}
-
 async fn try_itunes_ru(http: &Client, term: &str) -> Option<ResolvedMetadata> {
     let mut u = url::Url::parse("https://itunes.apple.com/search").ok()?;
     u.query_pairs_mut()
@@ -241,6 +131,8 @@ async fn try_itunes_ru(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         cached: false,
         latency_ms: 0,
         fetched_at: Utc::now().timestamp(),
+        imdb_id: None,
+        diag: None,
     })
 }
 
@@ -309,6 +201,8 @@ async fn try_imdb_suggest(http: &Client, term: &str, year_hint: Option<u16>) -> 
                     cached: false,
                     latency_ms: 0,
                     fetched_at: Utc::now().timestamp(),
+                    imdb_id: Some(id.to_string()),
+                    diag: None,
                 },
             ));
         }
@@ -341,6 +235,11 @@ async fn try_tvmaze(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         .and_then(Value::as_f64)
         .filter(|&r| r > 0.0)
         .map(round_one);
+    let imdb_id = item
+        .pointer("/externals/imdb")
+        .and_then(Value::as_str)
+        .filter(|s| s.starts_with("tt"))
+        .map(ToString::to_string);
     let description = item
         .get("summary")
         .and_then(Value::as_str)
@@ -360,6 +259,8 @@ async fn try_tvmaze(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         cached: false,
         latency_ms: 0,
         fetched_at: Utc::now().timestamp(),
+        imdb_id,
+        diag: None,
     })
 }
 
@@ -377,19 +278,13 @@ async fn try_ruwiki(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         return None;
     }
     let item: Value = resp.json().await.ok()?;
-    let page_type = item.get("type").and_then(Value::as_str).unwrap_or("");
-    if page_type == "disambiguation" {
+    if item.get("type").and_then(Value::as_str).unwrap_or("") == "disambiguation" {
         return None;
     }
     let title = item.get("title").and_then(Value::as_str)?.trim().to_string();
-    let short_desc = item
-        .get("description")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_lowercase();
+    let short_desc = item.get("description").and_then(Value::as_str).unwrap_or("").to_lowercase();
     let full_extract = item.get("extract").and_then(Value::as_str).unwrap_or("");
-    let extract_low = full_extract.to_lowercase();
-    let hay = format!("{short_desc} {extract_low}");
+    let hay = format!("{short_desc} {}", full_extract.to_lowercase());
     let media_keywords = [
         "фильм", "сериал", "телесериал", "мультфильм", "анимацион", "аниме",
         "кинолент", "кинофильм", "режиссёр", "режиссер", "комедий", "драматич",
@@ -419,6 +314,8 @@ async fn try_ruwiki(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         cached: false,
         latency_ms: 0,
         fetched_at: Utc::now().timestamp(),
+        imdb_id: None,
+        diag: None,
     })
 }
 
@@ -440,7 +337,7 @@ pub async fn resolve_media_metadata(
         return None;
     }
     let y_hint = year_hint.or(parsed_year);
-    let cache_key = format!("v3|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let cache_key = format!("v4|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -448,7 +345,6 @@ pub async fn resolve_media_metadata(
     }
 
     let t0 = Instant::now();
-    let (kp_key, tmdb_key) = read_local_keys(userdata_dir);
     let ru_term = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
     let en_term = variants.iter().find(|v| !has_cyrillic(v)).map(String::as_str);
     let best_ru = ru_term.unwrap_or(primary.as_str());
@@ -456,12 +352,7 @@ pub async fn resolve_media_metadata(
 
     let mut result: Option<ResolvedMetadata> = None;
 
-    if cfg.enable_kp_api && !kp_key.is_empty() { result = try_kinopoisk(http, &kp_key, best_ru).await; }
-    if result.is_none() && cfg.enable_tmdb_api && !tmdb_key.is_empty() {
-        result = try_tmdb(http, &tmdb_key, best_ru, is_series).await;
-        if result.is_none() && best_en != best_ru { result = try_tmdb(http, &tmdb_key, best_en, is_series).await; }
-    }
-    if result.is_none() && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
+    if ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
         result = try_itunes_ru(http, best_ru).await;
     }
     if result.is_none() && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {

@@ -1,4 +1,4 @@
-//! IPC commands for Module 1: Metadata settings, poster cache maintenance, key status, and live probe.
+//! IPC commands for Module 1: Open/keyless metadata settings, cache maintenance, live probe, and rating diagnostics.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -6,9 +6,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 use torrserver_core::metadata_settings::MetadataSettings;
 
-use crate::backend::activity::emit_activity;
-
-static META_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
+use crate::backend::activity::{emit_activity, emit_activity_detailed};
 use crate::backend::metadata::{
     clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
     save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
@@ -19,6 +17,9 @@ use crate::backend::metadata_cascade::{
 };
 use crate::backend::metadata_ratings::enrich_metadata_with_ratings;
 use crate::backend::BackendState;
+
+static META_MISS_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
+static META_HIT_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 
 #[tauri::command]
 pub fn load_metadata_config(backend: State<'_, Arc<BackendState>>) -> MetadataSettings {
@@ -38,7 +39,7 @@ pub fn save_metadata_config(
         "Метаданные",
         "ok",
         "Сохранены настройки метаданных",
-        "Обновлены параметры каскада и провайдеров",
+        "Обновлены параметры открытых источников",
         "metadata_settings.json",
         6,
         None,
@@ -62,9 +63,9 @@ pub fn clear_metadata_cache(
         &backend.userdata_dir,
         "Метаданные",
         "ok",
-        "Очистка кеша постеров",
-        "Локальный кеш постеров очищен",
-        "UserData/cache/posters",
+        "Очистка кеша постеров и оценок",
+        "Локальные кеши постеров и рейтингов очищены",
+        "UserData/cache/posters+ratings",
         12,
         None,
     );
@@ -89,14 +90,10 @@ pub fn save_metadata_keys(
         &backend.userdata_dir,
         "Метаданные",
         "ok",
-        "Ключи метаданных сохранены",
-        &format!(
-            "КП: {} · TMDB: {}",
-            if status.has_kp_key { "задан" } else { "нет" },
-            if status.has_tmdb_key { "задан" } else { "нет" }
-        ),
-        "metadata_keys.local.json",
-        5,
+        "Режим открытых источников",
+        "API-ключи отключены — используются только открытые источники (RuTor, KP XML, IMDb, Wikidata, Cinemeta)",
+        "OpenMetadata",
+        1,
         None,
     );
     Ok(status)
@@ -109,9 +106,11 @@ pub async fn test_metadata_lookup(
     query: String,
 ) -> Result<MetadataProbeResult, String> {
     let mut res = probe_metadata_cascade(&backend.http, &query).await;
+    let mut diag: Option<String> = None;
     if let Some(enriched) = enrich_metadata_with_ratings(
         &backend.http,
         &backend.userdata_dir,
+        Some(&backend.process_mgr),
         &query,
         res.year,
         false,
@@ -121,6 +120,7 @@ pub async fn test_metadata_lookup(
     )
     .await
     {
+        diag = enriched.diag.clone();
         let mut parts = Vec::new();
         if let Some(kp) = enriched.kp_rating {
             parts.push(format!("КП {kp:.1}"));
@@ -136,19 +136,21 @@ pub async fn test_metadata_lookup(
             }
         }
     }
-    emit_activity(
+    emit_activity_detailed(
         &app,
         &backend.userdata_dir,
         "Метаданные",
         if res.error.is_some() { "warn" } else { "ok" },
-        "Проверка каскада метаданных",
+        "Проверка открытого каскада метаданных",
         &if let Some(err) = &res.error {
             err.clone()
         } else {
-            format!("{} ({}) — {}", res.title, res.source, res.latency_ms)
+            format!("{} ({}) · оценки: {} · {} мс", res.title, res.source, res.rating, res.latency_ms)
         },
         &res.source,
         res.latency_ms,
+        None,
+        diag,
         None,
     );
     Ok(res)
@@ -180,6 +182,7 @@ pub async fn resolve_media_metadata(
     let res = enrich_metadata_with_ratings(
         &backend.http,
         &backend.userdata_dir,
+        Some(&backend.process_mgr),
         &title,
         year_hint.or_else(|| base.as_ref().and_then(|m| m.year)),
         series,
@@ -192,10 +195,17 @@ pub async fn resolve_media_metadata(
         .as_ref()
         .map(|m| m.kp_rating.is_some() || m.imdb_rating.is_some())
         .unwrap_or(false);
-    let should_log = force || (!has_rating && META_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15);
+    let should_log = force
+        || (!has_rating && META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40)
+        || (has_rating && META_HIT_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15);
     if should_log {
         let short_t: String = title.chars().take(52).collect();
-        let (status, msg, src) = match &res {
+        let topic_info = topic_url
+            .as_deref()
+            .filter(|u| !u.is_empty())
+            .map(|u| format!("topic={u}"))
+            .unwrap_or_else(|| "topic=нет".to_string());
+        let (status, msg, src, details) = match &res {
             Some(m) if has_rating => (
                 "ok",
                 format!(
@@ -204,19 +214,26 @@ pub async fn resolve_media_metadata(
                     m.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into())
                 ),
                 m.source.clone(),
+                Some(format!("{topic_info} | {}", m.diag.as_deref().unwrap_or("ok"))),
             ),
             Some(m) => (
                 "warn",
-                format!("«{short_t}» → без оценок (постер: {}, год: {:?})", if m.poster_url.is_some() { "да" } else { "нет" }, m.year),
+                format!(
+                    "«{short_t}» → без оценок (постер: {}, год: {:?})",
+                    if m.poster_url.is_some() { "да" } else { "нет" },
+                    m.year
+                ),
                 m.source.clone(),
+                Some(format!("{topic_info} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
             ),
             None => (
                 "warn",
-                format!("«{short_t}» → не найдено (topic={})", if topic_url.is_some() { "да" } else { "нет" }),
-                "RatingsCascade".to_string(),
+                format!("«{short_t}» → не найдено ({})", if topic_url.is_some() { "topic=да" } else { "topic=нет" }),
+                "OpenRatings".to_string(),
+                Some(topic_info),
             ),
         };
-        emit_activity(
+        emit_activity_detailed(
             &app,
             &backend.userdata_dir,
             "Рейтинги",
@@ -225,6 +242,8 @@ pub async fn resolve_media_metadata(
             &msg,
             &src,
             t0.elapsed().as_millis() as u64,
+            None,
+            details,
             None,
         );
     }

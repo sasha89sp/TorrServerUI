@@ -126,6 +126,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch) return;
     let alive = true;
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+    const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
     void metadataBridge
       .resolveMediaMetadata(
         row.raw_name || row.title,
@@ -133,7 +134,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         row.type === 'Сериал',
         false,
         row.infohash,
-        topicMatch ? topicMatch[0] : null
+        topicUrl
       )
       .then((res) => {
         if (alive && res) {

@@ -37,6 +37,7 @@ pub mod metadata;
 pub mod metadata_cache;
 pub mod metadata_cascade;
 pub mod metadata_match;
+pub mod metadata_open_ratings;
 pub mod metadata_ratings;
 pub mod mpv_ipc;
 pub mod music;
@@ -110,7 +111,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.26 (Tauri v2)")
+            .user_agent("AsrX/1.5.27 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 
