@@ -385,24 +385,30 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD if tt returned without rating.
+    // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD only for a NEW tt ID.
     if out.imdb_rating.is_none() {
+        let already_tried_tt = out.imdb_id.clone();
         for q in &latin_candidates {
             let (r, tt, poster, cs_diag) =
                 search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
             diag.push(cs_diag);
             if r.is_some() || tt.is_some() {
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                let is_new_tt = match (&tt, &already_tried_tt) {
+                    (Some(found), Some(prev)) => !found.eq_ignore_ascii_case(prev),
+                    (Some(_), None) => true,
+                    (None, _) => false,
+                };
                 if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
                 if out.poster_url.is_none() { out.poster_url = poster; }
-                if out.imdb_rating.is_none() {
+                if out.imdb_rating.is_none() && is_new_tt {
                     if let Some(ref found_tt) = tt {
                         let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
                         diag.push(td);
                         if tr.is_some() { out.imdb_rating = tr; }
                     }
                 }
-                if out.imdb_rating.is_none() {
+                if out.imdb_rating.is_none() && is_new_tt {
                     if let Some(ref found_tt) = tt {
                         let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
                         diag.push(pd);

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.36"
+version: "1.5.37"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.37 (фикс TS CI в parityBridge, фильтр не-видео/аудио в рейтингах, очистка WEBRip/BDRip, дедуп IMDb и сброс ложного года 2025):
+  (1) `src/api/parityBridge.ts`: добавлено опциональное поле `subtitles` в тип `tvProbeAudioTracks` (фикс `TS2339`/`TS7006` в `DlnaRemoteBar.tsx`).
+  (2) `src-tauri/src/commands_metadata.rs`: пропуск музыкальных/не-видео раздач перед каскадом КП/IMDb с логом `skipped=non_video` в «Реальный монитор»; сброс синтетического `year_hint = Some(2025)` при отсутствии года в названии.
+  (3) `src-tauri/src/backend/metadata_match.rs`: расширен `NOISE_TAIL_WORDS` (`webrip`, `rip`, `bd`, `dvd`, `hdtv`, `mkv`, `avi`, `mp4` и др.).
+  (4) `src-tauri/src/backend/metadata_ratings.rs`: шаг 6 больше не дублирует `imdb_tsv`/`imdb_pg` для уже проверенного `tt...` ID.
+  (5) Версия синхронно повышена `1.5.36 → 1.5.37`. Следующий шаг: выполнить push с тегом `v1.5.37: ...` в заголовке коммита и проверить зелёный CI + свежий лог Tor на `v1.5.37`.
   Выполнена задача v1.5.36 (LibreGet «Аудио» + общие мини-плееры, DLNA-пульт с ТВ, минималистичный Поиск и Правило 12 в AGENTS.md):
   (1) `AGENTS.md`: добавлено Правило 12 (минималистичный, интуитивно понятный дизайн и табличная структура UI).
   (2) `commands_libreget.rs` + `libregetBridge.ts` + `LibreGetView.tsx` + `UnifiedMiniAudioBar.tsx` + `LeftSidebar.tsx` + `App.tsx`: кнопка «Аудио» в LibreGet (через `libreget_resolve_audio`), нижний общий мини-плеер с перемоткой/стопом и минимальный мини-плеер в левой панели.

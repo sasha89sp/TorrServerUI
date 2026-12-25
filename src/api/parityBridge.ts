@@ -275,7 +275,13 @@ export const parityBridge = {
   async aria2SetSpeedLimit(maxDlMbps: number, port = 16800): Promise<unknown> {
     return invokeTauri('aria2_set_speed_limit', { maxDlMbps, port });
   },
-  async tvProbeAudioTracks(mediaUrl: string): Promise<{ ffmpeg_found: boolean; ffmpeg_path: string; tracks: Array<{ index: number; lang: string; codec: string; summary: string }>; raw_summary: string }> {
+  async tvProbeAudioTracks(mediaUrl: string): Promise<{
+    ffmpeg_found: boolean;
+    ffmpeg_path: string;
+    tracks: Array<{ index: number; lang: string; codec: string; summary: string }>;
+    subtitles?: Array<{ index: number; lang: string; codec: string; summary: string }>;
+    raw_summary: string;
+  }> {
     return invokeTauri('tv_remux_probe_tracks', { mediaUrl });
   },
   async webdavSyncUpload(baseUrl: string, user: string, pass: string): Promise<import('../types/stage3').WebDavSyncReport> {

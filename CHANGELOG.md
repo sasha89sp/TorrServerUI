@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.37] - 2026-12-25
+- **TypeScript CI (`src/api/parityBridge.ts`):** добавлено опциональное поле `subtitles` в возвращаемый тип `tvProbeAudioTracks` (устранены ошибки `TS2339` и `TS7006` в `DlnaRemoteBar.tsx`).
+- **Каскад рейтингов КП/IMDb (`commands_metadata.rs`):** пропуск музыкальных и не-видео раздач (`is_likely_non_video_release` + аудио-маркеры `FLAC`/`MP3`/`VA-`/`альбом`/сборники) до обращения к Wikidata/IMDb/Cinemeta с компактным логированием в «Реальный монитор» (`skipped=non_video`).
+- **Защита от ложного года `2025` (`commands_metadata.rs`):** синтетический fallback `year_hint = Some(2025)` сбрасывается в `None`, если в исходном названии раздачи нет года.
+- **Очистка названий (`metadata_match.rs`):** в `NOISE_TAIL_WORDS` добавлены `web-dl`, `web-dlrip`, `webdlrip`, `webrip`, `rip`, `bd`, `brrip`, `dvd`, `hdtv`, `hdtvrip`, `camrip`, `mkv`, `avi`, `mp4`, `ac3`, `aac`, `dts`, `ts`.
+- **Дедупликация `imdb_tsv`/`imdb_pg` (`metadata_ratings.rs`):** повторная проверка локального TSV и страницы IMDb после `cin_srch` выполняется только для нового `tt...` ID.
+- **Версия (`1.5.36 → 1.5.37`):** синхронно повышена на `+0.01`.
+
 ## [1.5.36] - 2026-12-25
 - **LibreGet: прослушивание «только аудио» + единые мини-плееры (`commands_libreget.rs`, `libregetBridge.ts`, `LibreGetView.tsx`, `UnifiedMiniAudioBar.tsx`, `LeftSidebar.tsx`, `App.tsx`):**
   - Добавлена IPC-команда `libreget_resolve_audio` (извлечение прямой аудиоссылки через `yt-dlp -g` с прокси AWG/Tor и логированием в «Реальный монитор»).

@@ -172,13 +172,46 @@ pub async fn resolve_media_metadata(
 ) -> Result<Option<ResolvedMetadata>, String> {
     let series = is_series.unwrap_or(false);
     let force = force_refresh.unwrap_or(false);
+    let low_title = title.to_lowercase();
+    let is_audio_or_non_video = torrserver_core::genres::is_likely_non_video_release(&title)
+        || [
+            "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
+            "soundtrack", "va -", "va-", "hits (", "хитов ", "альбом", "album",
+        ]
+        .iter()
+        .any(|k| low_title.contains(k));
+    if !force && is_audio_or_non_video {
+        if META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40 {
+            let short_t: String = title.chars().take(52).collect();
+            emit_activity_detailed(
+                &app,
+                &backend.userdata_dir,
+                "Рейтинги",
+                "ok",
+                "Пропуск не-видео релиза",
+                &format!("«{short_t}» пропущен (музыка/софт/не-видео)"),
+                "OpenRatings",
+                0,
+                None,
+                Some("skipped=non_video".to_string()),
+                None,
+            );
+        }
+        return Ok(None);
+    }
+    let parsed_title_year = torrserver_core::title_clean::extract_release_year(&title);
+    // Avoid passing the synthetic `2025` fallback used by table rows when the title has no year.
+    let safe_year_hint = match year_hint {
+        Some(2025) if parsed_title_year.is_none() => None,
+        other => other,
+    };
     let t0 = std::time::Instant::now();
     let base = resolve_cascade(
         &backend.http,
         &backend.userdata_dir,
         Some(&backend.process_mgr),
         &title,
-        year_hint,
+        safe_year_hint,
         series,
         force,
     )
@@ -188,7 +221,7 @@ pub async fn resolve_media_metadata(
         &backend.userdata_dir,
         Some(&backend.process_mgr),
         &title,
-        year_hint.or_else(|| base.as_ref().and_then(|m| m.year)),
+        safe_year_hint.or_else(|| base.as_ref().and_then(|m| m.year)),
         series,
         force,
         topic_url.as_deref(),
