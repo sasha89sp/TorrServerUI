@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.5.16"
+version: "1.5.17"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.17 (вариант A — внешний хот-апдейт CLI-движков и строгие проверки CI):
+  (1) `sidecars_update.rs` + `commands_libreget.rs` + `libregetBridge.ts` + `LibreGetView.tsx`: проверка `--version` vs GitHub Releases и атомарное обновление `yt-dlp`/`gallery-dl` в `UserData/Bin/` в один клик с логированием в «Реальный монитор».
+  (2) `libreget_probe.rs`: исправлена загрузка Linux `gallery-dl.bin` на macOS (pure-Python zipapp), запись через `.tmp` + `chmod 0o755` + `rename`.
+  (3) `hum_ytm.rs`: автооткат `hum_search` на обновляемый `yt-dlp` при сбое InnerTube.
+  (4) `build-tauri.yml` + `bundle_sidecars_linux.sh`: строгая проверка всех 7 базовых бинарников на Windows, `amnezia-box`/`gallery-dl`/`yt-dlp` на macOS и Linux, заметка по Android CLI.
+  (5) `TableCellRenderer.tsx` + `RightInspector.tsx`: `—` вместо непроверенных `0/0` пиров и аккуратная подпись вкладки `Файлы` до загрузки списка из MatriX.
+  Следующий шаг: выполнить push для сборки v1.5.17 в GitHub Actions и проверить зелёный статус обязательных сайдкаров и кнопку обновления `yt-dlp`/`gallery-dl`.
   Выполнен комплексный фикс v1.5.16 по итогам аудита скриншота, сборки и «Моей волны»:
   (1) «Моя волна»: `isResolving` («Загрузка…») в `useMusicDeck.ts`/`MusicDeckBar.tsx`, синхронный unlock HTML5 `<audio>` в клике пользователя, автозапуск подбора при пустой очереди, логирование `togglePlay`/`stop` и расширение `prefer_direct_first` в `music_stream_proxy.rs`.
   (2) Таблица/метаданные: обогащение `playlist` на живых строках MatriX, кнопка-переключатель `Только SQLite (N)` в `ReleasesControlBar.tsx`, чистый подзаголовок `Нет в MatriX · SQLite`, `ГБ`/`МБ` в `RightInspector.tsx`, убрана подпись `Ряд 3` в `UnifiedHeader.tsx`, строгие фильтры RuWikipedia и IMDb Suggest в `metadata_cascade.rs`.

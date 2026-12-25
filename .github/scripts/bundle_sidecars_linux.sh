@@ -134,5 +134,7 @@ MISSING=0
   done
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-[ -f "${SDIR}/amnezia-box" ] || { echo "::error::Missing required amnezia-box"; exit 1; }
+for req in amnezia-box gallery-dl yt-dlp; do
+  [ -f "${SDIR}/${req}" ] || { echo "::error::Missing required Linux sidecar: ${req}"; exit 1; }
+done
 echo "Linux sidecars bundled (missing optional: ${MISSING})"

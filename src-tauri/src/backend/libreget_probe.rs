@@ -407,20 +407,24 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
             } else if cfg!(target_os = "macos") {
                 ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos", "yt-dlp", 2_000_000)
             } else {
-                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp", "yt-dlp", 2_000_000)
+                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux", "yt-dlp", 2_000_000)
             }
         }
         "gallerydl" => {
             if cfg!(target_os = "windows") {
                 ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe", "gallery-dl.exe", 2_000_000)
+            } else if cfg!(target_os = "macos") {
+                // macOS cannot execute Linux PyInstaller `gallery-dl.bin`; use pure-Python zipapp.
+                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl", "gallery-dl", 200_000)
             } else {
-                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin", "gallery-dl", 2_000_000)
+                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin", "gallery-dl", 1_500_000)
             }
         }
         _ => return Err(format!("Неизвестный инструмент: {tool_id}")),
     };
 
     let dest = bin_dir.join(fname);
+    let tmp_dest = bin_dir.join(format!("{fname}.tmp"));
     let resp = backend
         .http
         .get(url)
@@ -435,11 +439,18 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
     if bytes.len() < min_bytes {
         return Err(format!("Скачанный файл {fname} слишком мал ({} байт)", bytes.len()));
     }
-    fs::write(&dest, &bytes).map_err(|e| format!("Ошибка записи {fname}: {e}"))?;
+    fs::write(&tmp_dest, &bytes).map_err(|e| format!("Ошибка записи временного {fname}: {e}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&dest, fs::Permissions::from_mode(0o755));
+        let _ = fs::set_permissions(&tmp_dest, fs::Permissions::from_mode(0o755));
     }
+    if dest.exists() {
+        let _ = fs::remove_file(&dest);
+    }
+    fs::rename(&tmp_dest, &dest).map_err(|e| {
+        let _ = fs::remove_file(&tmp_dest);
+        format!("Ошибка установки {fname} в UserData/Bin: {e}")
+    })?;
     Ok(dest.to_string_lossy().to_string())
 }

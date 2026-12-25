@@ -245,7 +245,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.16-tauri-preview',
+      version: '1.5.17-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -988,13 +988,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.16 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.17 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.16',
-      latest_version: 'v1.5.16',
+      current_version: '1.5.17',
+      latest_version: 'v1.5.17',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1040,8 +1040,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.16',
-      changelog: '## [1.5.16]\n- Исправлена «Моя волна»: индикатор «Загрузка…» на Play, автоподбор при пустой очереди, логирование `togglePlay`, разблокировка `<audio>` в клике пользователя и прямой приоритет для CDN без задержек на нерабочем AWG.\n- Исправлена таблица «Раздачи»: живые строки показывают реальный плейлист вместо `—`, добавлен переключатель `Только SQLite (N)`, убран `0 · —` у заглушек и подпись `Ряд 3`, `GB/MB` заменены на `ГБ/МБ`, ужесточены фильтры RuWikipedia (только фильмы/сериалы) и IMDb (без логотипов).\n- Усилена кроссплатформенная сборка сайдкаров: исправлен Linux `gallery-dl.bin` на macOS, подключён `bundle_sidecars_macos.py` (macOS) и добавлен `bundle_sidecars_linux.sh` (Linux), добавлены сводки `[OK]/[MISSING]` для всех 4 платформ и строгая проверка критичных бинарников.\n\n## [1.5.15]\n- Единый «Реальный монитор» до 10 000 событий с сохранением на диск (`activity-ring.jsonl`), вкладки лог-источников и выгрузка «Единый лог (.txt)».',
+      version: '1.5.17',
+      changelog: '## [1.5.17]\n- Хот-апдейт CLI-движков `yt-dlp` и `gallery-dl` (вариант A): проверка локальной версии (`--version`) vs GitHub Releases и атомарное обновление в `UserData/Bin/` прямо из панели LibreGet.\n- Исправлен баг скачивания Linux `gallery-dl.bin` на macOS внутри `libreget_probe.rs` (заменён на pure-Python zipapp), запись идёт через `.tmp` + `rename`.\n- Усилена отказоустойчивость Hum: автоматический откат поиска `hum_search` на обновляемый `yt-dlp`, если InnerTube недоступен.\n- Строгая проверка сайдкаров в CI (`build-tauri.yml`, `bundle_sidecars_linux.sh`): Windows требует все 7 базовых бинарников (`TorrServer`, `mpv`, `rqbit`, `amnezia-box`, `gallery-dl`, `yt-dlp`, `ffmpeg`), macOS/Linux — `amnezia-box`, `gallery-dl`, `yt-dlp`.\n- Дополированы таблица и инспектор: `—` вместо непроверенных `0/0` пиров и аккуратная подпись вкладки `Файлы` до загрузки списка из MatriX.\n\n## [1.5.16]\n- Исправлена «Моя волна», таблица «Раздачи» и кроссплатформенная сборка сайдкаров.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

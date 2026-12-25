@@ -157,6 +157,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     ? Math.max(5, Math.min(100, Math.round((row.seeds / Math.max(1, row.seeds + row.leechers)) * 100)))
     : 0;
   const progressPct = row ? Math.max(0, Math.min(100, Math.round(row.progress))) : 0;
+  const peersUnchecked = Boolean(
+    row &&
+      row.seeds === 0 &&
+      row.leechers === 0 &&
+      !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at
+  );
 
   const toggleFile = (file: string) => {
     setSelectedFiles((prev) => {
@@ -225,7 +231,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     ? ([['overview', 'Обзор']] as [InspectorTab, string][])
                     : ([
                         ['overview', 'Обзор'],
-                        ['files', `Файлы${row ? ` (${row.files.length})` : ''}`],
+                        ['files', row && (row.files.length > 0 || row.size_gb <= 0) ? `Файлы (${row.files.length})` : 'Файлы'],
                         ['peers', 'Пиры'],
                         ['frames', 'Кадры'],
                       ] as [InspectorTab, string][])
@@ -483,7 +489,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           <>
                             <tr><td>Качество</td><td>{row.quality} {row.hdr !== '—' ? row.hdr : ''}</td></tr>
                             <tr><td>Размер</td><td className="mono">{row.size_gb >= 1 ? `${row.size_gb.toFixed(1)} ГБ` : `${Math.round(row.size_gb * 1024)} МБ`}</td></tr>
-                            <tr><td>Сиды / Личи</td><td className="mono">{row.seeds} / {row.leechers}</td></tr>
+                            <tr><td>Сиды / Личи</td><td className="mono">{peersUnchecked ? '— / —' : `${row.seeds} / ${row.leechers}`}</td></tr>
                             <tr><td>Статус</td><td>{row.status}</td></tr>
                             <tr><td>Infohash</td><td className="mono">{row.infohash.slice(0, 16)}…</td></tr>
                           </>
@@ -634,9 +640,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <table className="z6-kv tnum">
                     <tbody>
                       <tr><td>Трекер</td><td>{row.tracker}</td></tr>
-                      <tr><td>Сиды</td><td className="mono" style={{ color: 'var(--emerald)' }}>{row.seeds}</td></tr>
-                      <tr><td>Личи</td><td className="mono" style={{ color: 'var(--amber)' }}>{row.leechers}</td></tr>
-                      <tr><td>Пиры (всего)</td><td className="mono">{row.peers}</td></tr>
+                      <tr><td>Сиды</td><td className="mono" style={{ color: 'var(--emerald)' }}>{peersUnchecked ? '—' : row.seeds}</td></tr>
+                      <tr><td>Личи</td><td className="mono" style={{ color: 'var(--amber)' }}>{peersUnchecked ? '—' : row.leechers}</td></tr>
+                      <tr><td>Пиры (всего)</td><td className="mono">{peersUnchecked ? '—' : row.peers}</td></tr>
                       <tr><td>Скорость ↓ / ↑</td><td className="mono">{row.speed_dl_mb.toFixed(1)} / {row.speed_ul_mb.toFixed(1)} МБ/с</td></tr>
                       <tr><td>Рейтинг (Ratio)</td><td className="mono">{row.ratio.toFixed(2)}</td></tr>
                       <tr><td>ETA</td><td className="mono">{row.eta || '—'}</td></tr>

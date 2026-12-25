@@ -68,6 +68,22 @@ pub fn libreget_tools_status(backend: State<'_, Arc<BackendState>>) -> LibreGetT
 }
 
 #[tauri::command]
+pub async fn libreget_check_tool_update(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    tool_id: String,
+) -> Result<crate::backend::sidecars_update::ToolUpdateInfo, String> {
+    let t0 = Instant::now();
+    let res = crate::backend::sidecars_update::check_tool_update(&backend, &tool_id).await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(info) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Проверка обновления инструмента", &format!("{tool_id}: {}", info.note), "SidecarUpdater", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка проверки инструмента", &format!("{tool_id}: {err}"), "SidecarUpdater", dur, None),
+    }
+    res
+}
+
+#[tauri::command]
 pub async fn libreget_install_tool(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
@@ -77,7 +93,7 @@ pub async fn libreget_install_tool(
     let res = install_libreget_tool(&backend, &tool_id).await;
     let dur = t0.elapsed().as_millis() as u64;
     match &res {
-        Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Установка инструмента", &format!("{tool_id}: {msg}"), "Installer", dur, None),
+        Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Установка/обновление инструмента", &format!("{tool_id}: {msg}"), "Installer", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка установки инструмента", &format!("{tool_id}: {err}"), "Installer", dur, None),
     }
     res

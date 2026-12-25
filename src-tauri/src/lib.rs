@@ -422,6 +422,7 @@ pub fn run() {
             commands_libreget::libreget_get_config,
             commands_libreget::libreget_save_config,
             commands_libreget::libreget_tools_status,
+            commands_libreget::libreget_check_tool_update,
             commands_libreget::libreget_install_tool,
             commands_libreget::libreget_probe_url,
             commands_libreget::libreget_start_download,

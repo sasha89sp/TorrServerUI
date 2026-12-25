@@ -53,6 +53,7 @@ pub mod search_rutracker;
 pub mod search_smart;
 pub mod settings_modules;
 pub mod sidecars;
+pub mod sidecars_update;
 pub mod storage_mgr;
 pub mod telemetry;
 pub mod tor_config;
@@ -107,7 +108,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.16 (Tauri v2)")
+            .user_agent("AsrX/1.5.17 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

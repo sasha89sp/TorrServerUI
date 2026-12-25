@@ -10,6 +10,7 @@ import type {
   LibreGetTask,
   LibreGetToolChoice,
   LibreGetToolsStatus,
+  LibreGetToolUpdateInfo,
 } from '../../types/libreget';
 import { ArgusIcon } from '../ArgusIcon';
 
@@ -77,6 +78,8 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
   const [tools, setTools] = useState<LibreGetToolsStatus | null>(null);
   const [bridge, setBridge] = useState<LibreGetBridgeStatus | null>(null);
   const [installingTool, setInstallingTool] = useState<string | null>(null);
+  const [checkingTool, setCheckingTool] = useState<string | null>(null);
+  const [toolUpdates, setToolUpdates] = useState<Partial<Record<'ytdlp' | 'gallerydl', LibreGetToolUpdateInfo>>>({});
 
   const [showSettings, setShowSettings] = useState(false);
   const [showExtModal, setShowExtModal] = useState(false);
@@ -287,10 +290,28 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
       onToast(msg);
       const nextTools = await libregetBridge.toolsStatus();
       setTools(nextTools);
+      setToolUpdates((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     } finally {
       setInstallingTool(null);
+    }
+  };
+
+  const handleCheckToolUpdate = async (id: 'ytdlp' | 'gallerydl') => {
+    setCheckingTool(id);
+    try {
+      const info = await libregetBridge.checkToolUpdate(id);
+      setToolUpdates((prev) => ({ ...prev, [id]: info }));
+      onToast(`${id === 'ytdlp' ? 'yt-dlp' : 'gallery-dl'}: ${info.note}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCheckingTool(null);
     }
   };
 
@@ -417,32 +438,46 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
           </span>
           {tools && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <button
-                type="button"
-                className="argus-btn xs"
-                onClick={() => !tools.ytdlp_found && void handleInstallTool('ytdlp')}
-                disabled={installingTool === 'ytdlp'}
-                title={tools.ytdlp_found ? tools.ytdlp_path : 'Нажмите, чтобы скачать yt-dlp'}
-                style={{
-                  color: tools.ytdlp_found ? 'var(--emerald)' : 'var(--amber)',
-                  borderColor: tools.ytdlp_found ? 'rgba(52,211,153,0.3)' : 'rgba(245,158,11,0.4)',
-                }}
-              >
-                {installingTool === 'ytdlp' ? 'Установка…' : tools.ytdlp_found ? 'yt-dlp ✓' : 'Установить yt-dlp'}
-              </button>
-              <button
-                type="button"
-                className="argus-btn xs"
-                onClick={() => !tools.gallerydl_found && void handleInstallTool('gallerydl')}
-                disabled={installingTool === 'gallerydl'}
-                title={tools.gallerydl_found ? tools.gallerydl_path : 'Нажмите, чтобы скачать gallery-dl'}
-                style={{
-                  color: tools.gallerydl_found ? 'var(--emerald)' : 'var(--amber)',
-                  borderColor: tools.gallerydl_found ? 'rgba(52,211,153,0.3)' : 'rgba(245,158,11,0.4)',
-                }}
-              >
-                {installingTool === 'gallerydl' ? 'Установка…' : tools.gallerydl_found ? 'gallery-dl ✓' : 'Установить gallery-dl'}
-              </button>
+              {(['ytdlp', 'gallerydl'] as const).map((tid) => {
+                const found = tid === 'ytdlp' ? tools.ytdlp_found : tools.gallerydl_found;
+                const path = tid === 'ytdlp' ? tools.ytdlp_path : tools.gallerydl_path;
+                const label = tid === 'ytdlp' ? 'yt-dlp' : 'gallery-dl';
+                const upd = toolUpdates[tid];
+                const isBusy = installingTool === tid || checkingTool === tid;
+                const canUpdate = Boolean(upd?.update_available);
+                const tip = !found
+                  ? `Нажмите, чтобы установить ${label} в UserData/Bin/`
+                  : upd
+                    ? `${upd.note}${upd.source ? ` · ${upd.source}` : ''}\n${path}`
+                    : `${path}\nНажмите, чтобы проверить обновление ${label}`;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    className="argus-btn xs"
+                    onClick={() => {
+                      if (!found || canUpdate) void handleInstallTool(tid);
+                      else void handleCheckToolUpdate(tid);
+                    }}
+                    disabled={isBusy}
+                    title={tip}
+                    style={{
+                      color: !found || canUpdate ? 'var(--amber)' : 'var(--emerald)',
+                      borderColor: !found || canUpdate ? 'rgba(245,158,11,0.4)' : 'rgba(52,211,153,0.3)',
+                    }}
+                  >
+                    {installingTool === tid
+                      ? 'Обновление…'
+                      : checkingTool === tid
+                        ? 'Проверка…'
+                        : !found
+                          ? `Установить ${label}`
+                          : canUpdate
+                            ? `${label} ↑ ${upd?.latest_version}`
+                            : `${label}${upd?.local_version ? ` ${upd.local_version}` : ' ✓'}`}
+                  </button>
+                );
+              })}
               <span
                 className="badge-pill"
                 style={{

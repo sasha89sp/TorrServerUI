@@ -270,9 +270,9 @@ jobs:
             }
           }
           $reportLines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          foreach ($reqBin in @("amnezia-box.exe", "TorrServer-windows-amd64.exe")) {
+          foreach ($reqBin in $coreBins) {
             if (-not (Test-Path "$stage/$reqBin")) {
-              throw "Required Windows sidecar missing: $reqBin"
+              throw "Required Windows core sidecar missing: $reqBin"
             }
           }
           if (Test-Path "CHANGELOG.md") {
@@ -423,7 +423,10 @@ jobs:
                 echo "| \`${so}\` | MISSING | — |"
               fi
             done
+            echo ""
+            echo "> Note: \`yt-dlp\` and \`gallery-dl\` require a Python runtime on Android and remain desktop-only CLI tools."
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          echo "::notice::Android APK bundles native .so sidecars; yt-dlp/gallery-dl require a Python runtime and remain desktop-only."
           ls -lh "${JNI_DIR}"
 
       - name: Patch AndroidManifest.xml, build.gradle.kts and MainActivity.kt (cleartext, useLegacyPackaging, nativeLibraryDir)
@@ -691,7 +694,9 @@ jobs:
                   res[f"sidecars/{f.name}"] = f"sidecars/{f.name}"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
-          [ -f src-tauri/sidecars/amnezia-box ] || { echo "::error::Missing required amnezia-box"; exit 1; }
+          for req in amnezia-box gallery-dl yt-dlp; do
+            [ -f "src-tauri/sidecars/${req}" ] || { echo "::error::Missing required macOS sidecar: ${req}"; exit 1; }
+          done
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund

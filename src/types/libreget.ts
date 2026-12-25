@@ -111,6 +111,17 @@ export interface LibreGetToolsStatus {
   save_dir: string;
 }
 
+export interface LibreGetToolUpdateInfo {
+  tool_id: string;
+  found: boolean;
+  path: string;
+  source: string;
+  local_version: string;
+  latest_version: string;
+  update_available: boolean;
+  note: string;
+}
+
 export interface LibreGetBridgeEvent {
   url: string;
   title?: string;

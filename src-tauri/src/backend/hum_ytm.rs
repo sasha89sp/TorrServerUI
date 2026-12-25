@@ -141,8 +141,42 @@ pub async fn hum_search(
             obj.insert("params".to_string(), json!(p));
         }
     }
-    let (val, proxy_used) = post_ytm_json(&clients, "search", body).await?;
-    Ok(parse_search_payload(&val, q, filter, proxy_used, liked_ids))
+    match post_ytm_json(&clients, "search", body).await {
+        Ok((val, proxy_used)) => Ok(parse_search_payload(&val, q, filter, proxy_used, liked_ids)),
+        Err(ytm_err) => {
+            if let Some(ytdlp) = crate::backend::music_resolve::find_ytdlp_exe(userdata_dir) {
+                let rows = crate::backend::music_resolve::ytdlp_search(&ytdlp, q, 18).await;
+                let tracks: Vec<HumTrack> = rows
+                    .into_iter()
+                    .filter_map(|v| {
+                        let id = v.get("id").and_then(Value::as_str)?;
+                        let vid = id.strip_prefix("ytm-").unwrap_or(id).to_string();
+                        let title = v.get("title").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                        if vid.is_empty() || title.is_empty() {
+                            return None;
+                        }
+                        let artist = v.get("artist").and_then(Value::as_str).unwrap_or("YouTube").to_string();
+                        let cover = v.get("poster_url").and_then(Value::as_str).unwrap_or("").to_string();
+                        let dur_str = v.get("duration").and_then(Value::as_str).unwrap_or("");
+                        let liked = liked_ids.contains(&vid);
+                        Some(HumTrack::minimal(vid, title, artist, String::new(), parse_duration_sec(dur_str), cover, "yt-dlp (резерв)".to_string(), liked))
+                    })
+                    .collect();
+                if !tracks.is_empty() {
+                    return Ok(HumSearchResult {
+                        query: q.to_string(),
+                        filter: filter.to_string(),
+                        proxy_used: "yt-dlp (резерв)".to_string(),
+                        tracks,
+                        albums: Vec::new(),
+                        artists: Vec::new(),
+                        playlists: Vec::new(),
+                    });
+                }
+            }
+            Err(ytm_err)
+        }
+    }
 }
 
 pub async fn hum_home_picks(

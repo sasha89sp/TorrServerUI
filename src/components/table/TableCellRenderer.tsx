@@ -230,5 +230,11 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   const str = String(raw);
+  const peersUnchecked =
+    spec.id === 'peers' &&
+    row.seeds === 0 &&
+    row.leechers === 0 &&
+    !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at;
+  if (peersUnchecked) return <span style={{ color: 'var(--text-dim)' }}>—</span>;
   return <span className={spec.mono ? 'mono tnum' : ''}>{str || '—'}</span>;
 };

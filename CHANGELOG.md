@@ -2,6 +2,19 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.17] - 2026-12-25
+- **Хот-апдейт CLI-движков `yt-dlp` и `gallery-dl` (вариант A — `sidecars_update.rs`, `commands_libreget.rs`, `libregetBridge.ts`, `LibreGetView.tsx`):**
+  - Добавлена проверка локальной версии (`--version`) против последнего релиза GitHub (`libreget_check_tool_update`) и атомарное обновление бинарников в `UserData/Bin/` (временный файл `.tmp` → `chmod +x` → `rename`) прямо из верхней панели LibreGet.
+  - В `libreget_probe.rs` исправлена загрузка Linux `gallery-dl.bin` на macOS (теперь скачивается pure-Python zipapp `gallery-dl`), а для Linux выбран автономный `yt-dlp_linux`.
+- **Отказоустойчивый Hum (`hum_ytm.rs`):**
+  - При ошибке поиска через InnerTube `hum_search` автоматически переключается на обновляемый бинарник `yt-dlp` (`proxy_used: "yt-dlp (резерв)"`).
+- **Строгие проверки сайдкаров в CI (`build-tauri.yml`, `.github/scripts/bundle_sidecars_linux.sh`):**
+  - Windows Full/Lite теперь гарантированно падают, если отсутствует любой из 7 базовых бинарников (`TorrServer-windows-amd64.exe`, `mpv.exe`, `rqbit.exe`, `amnezia-box.exe`, `gallery-dl.exe`, `yt-dlp.exe`, `ffmpeg.exe`).
+  - macOS и Linux требуют обязательного наличия `amnezia-box`, `gallery-dl` и `yt-dlp`; для Android добавлено явное уведомление о том, что `yt-dlp`/`gallery-dl` требуют Python-рантайм.
+- **Полировка таблицы и инспектора (`TableCellRenderer.tsx`, `RightInspector.tsx`):**
+  - Непроверенные `0/0` пиры отображаются как `—` (единообразно с `Сиды`); вкладка `Файлы` не показывает ложные `(0)` для раздач, чей список файлов ещё не подгружен из MatriX.
+- **Версия (`1.5.16 → 1.5.17`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.16] - 2026-12-25
 - **«Моя волна» — индикация загрузки, autoplay и быстрый резолв (`useMusicDeck.ts`, `MusicDeckBar.tsx`, `music_stream_proxy.rs`, `App.tsx`):**
   - Добавлен статус `isResolving` («Загрузка…» и индикатор на кнопке Play), синхронная разблокировка HTML5 `<audio>` внутри клика пользователя (устраняет блокировку `NotAllowedError` в WebView2/WKWebView/Android), явное логирование `togglePlay`/`stop` и автозапуск подбора волны при нажатии Play на пустом списке.

@@ -8,6 +8,7 @@ import type {
   LibreGetSearchResult,
   LibreGetTask,
   LibreGetToolsStatus,
+  LibreGetToolUpdateInfo,
 } from '../types/libreget';
 
 const PREVIEW_CFG_KEY = 'asrx.libreget_preview_cfg.v1';
@@ -151,6 +152,23 @@ export const libregetBridge = {
       return invokeTauri<string>('libreget_install_tool', { toolId });
     }
     return `Preview: ${toolId} установлен в UserData/Bin/`;
+  },
+
+  async checkToolUpdate(toolId: 'ytdlp' | 'gallerydl'): Promise<LibreGetToolUpdateInfo> {
+    if (isTauriRuntime()) {
+      return invokeTauri<LibreGetToolUpdateInfo>('libreget_check_tool_update', { toolId });
+    }
+    const ver = toolId === 'ytdlp' ? '2026.12.01' : '1.30.0';
+    return {
+      tool_id: toolId,
+      found: true,
+      path: `./${toolId === 'ytdlp' ? 'yt-dlp.exe' : 'gallery-dl.exe'}`,
+      source: 'bundled',
+      local_version: ver,
+      latest_version: ver,
+      update_available: false,
+      note: `Актуальная версия (${ver})`,
+    };
   },
 
   async probeUrl(url: string, preferredTool?: string): Promise<LibreGetProbeResult> {
