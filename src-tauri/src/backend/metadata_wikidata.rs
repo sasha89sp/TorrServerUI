@@ -1,12 +1,27 @@
 //! Proxy-aware Wikidata (P2603 / P345) and RuWikipedia EN-langlink lookup for keyless ratings.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use chrono::Utc;
 use reqwest::Client;
 use serde_json::Value;
 use torrserver_core::percent_encode_basic;
 
 use crate::backend::metadata_match::{title_match_score, year_matches, WIKIDATA_UA};
+
+static WIKIDATA_429_UNTIL_TS: AtomicU64 = AtomicU64::new(0);
+
+pub fn is_wikidata_cooling_down() -> bool {
+    let now = Utc::now().timestamp_millis() as u64;
+    let until = WIKIDATA_429_UNTIL_TS.load(Ordering::Relaxed);
+    now < until
+}
+
+pub fn record_wikidata_429() {
+    let until = (Utc::now().timestamp_millis() as u64).saturating_add(60_000);
+    WIKIDATA_429_UNTIL_TS.store(until, Ordering::Relaxed);
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct WikidataHit {
@@ -55,6 +70,9 @@ pub async fn lookup_wikidata(
     strict_year: bool,
     lang: &str,
 ) -> (Option<WikidataHit>, String) {
+    if is_wikidata_cooling_down() {
+        return (None, format!("wd({lang}):cooldown_429"));
+    }
     let search_url = format!(
         "https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&limit=8&format=json",
         percent_encode_basic(term)
@@ -75,6 +93,11 @@ pub async fn lookup_wikidata(
             }
         };
         let code = resp.status().as_u16();
+        if code == 429 {
+            record_wikidata_429();
+            notes.push(format!("{client_label}:HTTP 429(cooldown)"));
+            break;
+        }
         if !resp.status().is_success() {
             notes.push(format!("{client_label}:HTTP {code}"));
             continue;

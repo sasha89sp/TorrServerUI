@@ -274,6 +274,21 @@ pub async fn run_search_with_preset(
             }
             Ok((Vec::new(), "Музыка + Трекеры".to_string()))
         }
+        "movies" | "cinema" | "" => {
+            let (rows, src) = run_search_full(&backend.http, trimmed, cfg).await?;
+            let filtered: Vec<Value> = rows
+                .into_iter()
+                .filter(|row| {
+                    let raw_name = row
+                        .get("raw_name")
+                        .or_else(|| row.get("title"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    !torrserver_core::genres::is_likely_non_video_release(raw_name)
+                })
+                .collect();
+            Ok((filtered, src))
+        }
         _ => run_search_full(&backend.http, trimmed, cfg).await,
     }
 }

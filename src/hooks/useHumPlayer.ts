@@ -349,6 +349,21 @@ export function useHumPlayer(
           if (st.eof_reached) {
             if (!eofHandledRef.current) {
               eofHandledRef.current = true;
+              const dur = st.duration_secs || currentTrack?.duration_sec || 0;
+              const pos = st.position_secs || 0;
+              const isPremature = dur > 40 && pos < 25;
+              if (isPremature) {
+                logUiAction(
+                  'Hum',
+                  'warn',
+                  'Преждевременный обрыв аудиопотока',
+                  `${currentTrack?.title || 'трек'}: остановлен на ${Math.round(pos)}с из ${Math.round(dur)}с (CDN обрыв)`,
+                  { source: 'Hum' }
+                );
+                setIsPlaying(false);
+                onToast(`Поток оборвался на ${Math.round(pos)}с (CDN обрыв). Остановлено.`);
+                return;
+              }
               void nextTrackRef.current();
             }
             return;

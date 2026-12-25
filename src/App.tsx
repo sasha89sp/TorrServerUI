@@ -192,6 +192,7 @@ export default function App() {
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchTabQuery, setSearchTabQuery] = useState('');
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
@@ -282,7 +283,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.34');
+  const [appVersion, setAppVersion] = useState<string>('1.5.35');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -485,7 +486,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.34',
+            version: '1.5.35',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2549,6 +2550,9 @@ export default function App() {
     setActiveTab(tab);
     setQualityFilter('Все');
     const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
+    if (!targetIsSearch) {
+      setSearchQuery('');
+    }
     if (tab === 'top' || (targetIsSearch && searchRows.length === 0 && !searchBusy)) {
       void loadTop24Feed('24h', false);
     }
@@ -2638,6 +2642,7 @@ export default function App() {
 
   const runSearchQuery = (rawQuery: string, presetOverride?: SearchPresetId) => {
     const q = rawQuery.trim();
+    setSearchTabQuery(q);
     const effectivePreset = presetOverride ?? searchPreset;
     if (!q) {
       if (isSearchTab && effectivePreset === 'movies') {
@@ -4230,11 +4235,15 @@ export default function App() {
                     <UnifiedHeader
                       activeTab={activeTab}
                       onSelectTab={handleSelectTab}
-                      searchQuery={searchQuery}
+                      searchQuery={isSearchTab ? searchTabQuery : searchQuery}
                       onSearchChange={(q) => {
-                        setSearchQuery(q);
-                        if (isSearchTab && !q.trim() && searchFeedMode === 'query') {
-                          void loadTop24Feed('24h', false);
+                        if (isSearchTab) {
+                          setSearchTabQuery(q);
+                          if (!q.trim() && searchFeedMode === 'query') {
+                            void loadTop24Feed('24h', false);
+                          }
+                        } else {
+                          setSearchQuery(q);
                         }
                       }}
                       searchInputRef={searchRef}
@@ -4246,14 +4255,24 @@ export default function App() {
                       onOpenZoneModal={setZoneModalId}
                       onToggleInspector={handleToggleInspector}
                       onPrimaryAction={() => {
-                        const q = searchQuery.trim();
+                        const q = (isSearchTab ? searchTabQuery : searchQuery).trim();
                         const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
                         if (isMagnet) {
                           setAddTorrentOpen(true);
                           return;
                         }
+                        if (isSearchTab) {
+                          if (q) {
+                            runSearchQuery(q);
+                          } else {
+                            void loadTop24Feed('24h', true);
+                          }
+                          return;
+                        }
                         if (isMusic) {
                           if (q) {
+                            setSearchTabQuery(q);
+                            setSearchQuery('');
                             updateSearchPreset('music');
                             setActiveTab('search_and_top');
                             runSearchQuery(q, 'music');
@@ -4280,6 +4299,8 @@ export default function App() {
                         }
                         if (activeTab === 'releases') {
                           if (q) {
+                            setSearchTabQuery(q);
+                            setSearchQuery('');
                             updateSearchPreset('movies');
                             setActiveTab('search_and_top');
                             runSearchQuery(q, 'movies');
@@ -4290,6 +4311,8 @@ export default function App() {
                         }
                         if (activeTab === 'offline_downloads') {
                           if (q) {
+                            setSearchTabQuery(q);
+                            setSearchQuery('');
                             updateSearchPreset('all_torrents');
                             setActiveTab('search_and_top');
                             runSearchQuery(q, 'all_torrents');
@@ -4379,8 +4402,8 @@ export default function App() {
                           return;
                         }
                         if (isSearchTab) {
-                          if (searchFeedMode === 'query' && searchQuery.trim()) {
-                            runSearchQuery(searchQuery);
+                          if (searchFeedMode === 'query' && searchTabQuery.trim()) {
+                            runSearchQuery(searchTabQuery);
                           } else {
                             void loadTop24Feed('24h', true);
                           }
@@ -4517,13 +4540,13 @@ export default function App() {
                         onSelectPreset={(nextPreset) => {
                           updateSearchPreset(nextPreset);
                           setQualityFilter('Все');
-                          if (searchQuery.trim()) {
-                            runSearchQuery(searchQuery, nextPreset);
+                          if (searchTabQuery.trim()) {
+                            runSearchQuery(searchTabQuery, nextPreset);
                           } else if (nextPreset === 'movies' && searchFeedMode !== 'top24') {
                             void loadTop24Feed('24h', false);
                           }
                         }}
-                        searchQuery={searchQuery}
+                        searchQuery={searchTabQuery}
                         searchBusy={searchBusy}
                         resultCount={visibleRows.length}
                         downloadBackend={downloadCfg.backend}
@@ -4538,7 +4561,7 @@ export default function App() {
                         qualityFilter={qualityFilter}
                         onQualityFilterChange={setQualityFilter}
                         onRefreshTop24={() => void loadTop24Feed('24h', true)}
-                        onRunPresetSearch={(preset) => runSearchQuery(searchQuery, preset)}
+                        onRunPresetSearch={(preset) => runSearchQuery(searchTabQuery, preset)}
                       />
                     )}
                     {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
@@ -4910,7 +4933,7 @@ export default function App() {
                       onOpenTracePopover={() => setTracePopOpen(true)}
                       editMode={editMode}
                       searchFeedMode={searchFeedMode}
-                      searchQuery={searchQuery}
+                      searchQuery={isSearchTab ? searchTabQuery : searchQuery}
                     />
                     <div
                       className={`telemetry-drop-zone${stripDropZone === 'top' ? ' drop-active' : ''}`}

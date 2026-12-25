@@ -109,6 +109,14 @@ pub async fn proxy_verified_http_stream(
     Err(format!("Аудиопоток недоступен ({summary})"))
 }
 
+pub fn is_preview_stream_url(url: &str) -> bool {
+    let low = url.to_lowercase();
+    low.contains("cdnt-preview.dzcdn.net")
+        || low.contains("audio-ssl.itunes.apple.com")
+        || low.contains("/preview/")
+        || low.contains("preview.dzcdn")
+}
+
 /// Resolves a Music track's `stream_url` through `hum_audio_proxy` and falls back to searching
 /// a playable stream by `artist` + `title` if the original URL is missing, dead, or blocked.
 pub async fn resolve_music_track_with_fallback(
@@ -120,9 +128,11 @@ pub async fn resolve_music_track_with_fallback(
     title: Option<&str>,
 ) -> Result<String, String> {
     let raw = raw_stream_url.trim();
+    let is_preview = is_preview_stream_url(raw);
     let mut first_err: Option<String> = None;
 
-    if !raw.is_empty() {
+    // For regular full streams (Hitmotop, Sefon, local loopback, direct CDN), verify and return directly.
+    if !raw.is_empty() && !is_preview {
         match resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
             Ok(verified) => return Ok(verified),
             Err(err) => first_err = Some(err),
@@ -133,7 +143,22 @@ pub async fn resolve_music_track_with_fallback(
         .trim()
         .to_string();
     if query.is_empty() {
+        if is_preview {
+            if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
+                return Ok(verified);
+            }
+        }
         return Err(first_err.unwrap_or_else(|| "У трека нет ссылки и названия для поиска".to_string()));
+    }
+
+    if is_preview {
+        log_module_event(
+            "Музыка",
+            "ok",
+            "Поиск полной версии трека",
+            &format!("«{query}» имеет 30с превью → поиск полной аудиозаписи"),
+            Some(raw.to_string()),
+        );
     }
 
     let empty_likes = std::collections::HashSet::new();
@@ -159,7 +184,7 @@ pub async fn resolve_music_track_with_fallback(
         let Some(cand_url) = row.get("stream_url").and_then(Value::as_str).map(str::trim) else {
             continue;
         };
-        if cand_url.is_empty() || cand_url == raw {
+        if cand_url.is_empty() || cand_url == raw || is_preview_stream_url(cand_url) {
             continue;
         }
         if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
@@ -172,12 +197,26 @@ pub async fn resolve_music_track_with_fallback(
             let Some(cand_url) = row.get("stream_url").and_then(Value::as_str).map(str::trim) else {
                 continue;
             };
-            if cand_url.is_empty() || cand_url == raw {
+            if cand_url.is_empty() || cand_url == raw || is_preview_stream_url(cand_url) {
                 continue;
             }
             if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
                 return Ok(verified);
             }
+        }
+    }
+
+    // If no full track could be resolved, fall back to the 30-second preview as a graceful last resort
+    if is_preview {
+        if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
+            log_module_event(
+                "Музыка",
+                "warn",
+                "Fallback на 30с превью",
+                &format!("«{query}»: полная версия не найдена, открыто 30с превью"),
+                Some(raw.to_string()),
+            );
+            return Ok(verified);
         }
     }
 

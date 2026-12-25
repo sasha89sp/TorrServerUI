@@ -127,13 +127,23 @@ fn run_tor_verify_probe(bin_path: &Path, torrc_path: &Path) -> String {
         Ok(out) => {
             let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
             let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let all_text = format!("{stdout}\n{stderr}");
+            let err_lines = all_text
+                .lines()
+                .map(str::trim)
+                .filter(|l| l.contains("[err]") || l.contains("[warn]") || l.contains("Error") || l.contains("failed") || l.contains("Could not"))
+                .collect::<Vec<_>>()
+                .join(" | ");
+            if !err_lines.is_empty() {
+                return err_lines.chars().take(480).collect();
+            }
             let combined = [stdout, stderr]
                 .into_iter()
                 .filter(|s| !s.is_empty())
                 .collect::<Vec<_>>()
                 .join(" | ");
             if !combined.is_empty() {
-                return combined.chars().take(240).collect();
+                return combined.chars().take(480).collect();
             }
             if !out.status.success() {
                 return format!("verify-config exit={:?}", out.status.code());

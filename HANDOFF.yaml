@@ -1,14 +1,15 @@
 project: AsrX
-version: "1.5.34"
+version: "1.5.35"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
-  Выполнен фикс компиляции Rust v1.5.34 (Windows x64 + Android) и обновлены правила AGENTS.md:
-  (1) `metadata_match.rs`: импорт `torrserver_core::title_clean::extract_release_year` (E0432).
-  (2) `search_presets.rs`: вычисление `cur_title_short` до `as_object_mut()` (E0502) и разбор `parsers_res` через `match` + `parsers_err` без частичного перемещения (E0382).
-  (3) `amnezia_box_config.rs` и `screenshot.rs`: удалён неиспользуемый `load_section`, а `tauri::Manager` ограничен `#[cfg(target_os = "windows")]`.
-  (4) `AGENTS.md`: добавлено Правило 11 об обязательной адаптивности любого нового/дорабатываемого UI сразу под Windows (большие экраны) и Android (маленькие экраны).
-  (5) Версия синхронно повышена `1.5.33 → 1.5.34`. Следующий шаг: выполнить push с указанием версии `v1.5.34` в коммите для сборки GitHub Actions.
+  Выполнена задача v1.5.35 (фильтрация кинопоиска от не-видео раздач, разделение поиска и локальных фильтров, фикс треков MusicDeck/30с превью, отсев c=IOS в Hum и cooldown Wikidata):
+  (1) `search_presets.rs`: в пресете `movies` («Кино и Сериалы») подключён `is_likely_non_video_release`, отсекающий файлы ОС (Windows 11), софта, игр, кряков и дискографий (в пресете «Все торренты» выдача остаётся полной).
+  (2) `App.tsx`: введено отдельное состояние `searchTabQuery` для вкладки «Поиск»; при переходе в поиск из «Раздач», «Загрузок» и «Моей волны» локальный фильтр вкладки сбрасывается, не скрывая фильмы при возврате в «Раздачи».
+  (3) `useMusicDeck.ts` + `music_stream_proxy.rs`: добавлен `activeTrack` для прямого воспроизведения треков из Поиска/Истории/Избранного; обнаружение 30с превью (`cdnt-preview.dzcdn.net`, `audio-ssl.itunes.apple.com`) с автопоиском полной версии через настроенных провайдеров; синхронный `audio.pause()` в `deck.stop()`.
+  (4) `hum_stream.rs` + `useHumPlayer.ts`: отсев `c=IOS` в `probe_googlevideo_past_1mib` из-за потолка 1 МБ на десктопе в пользу устойчивого `yt-dlp` (`tv,android_sdkless,web`); guard преждевременного EOF (`pos < 25s` при `dur > 40s`) для предотвращения циклического переклацывания треков при внезапном обрыве CDN.
+  (5) `metadata_wikidata.rs` + `tor_config.rs`: 60-секундный cooldown для Wikidata HTTP 429; расширен вывод проверки Tor до 480 символов с приоритетом строк `[err]` и `[warn]`.
+  (6) Версия синхронно повышена `1.5.34 → 1.5.35`. Следующий шаг: выполнить push с указанием версии `v1.5.35` в коммите для сборки GitHub Actions.
   Выполнена задача v1.5.33 (единый Поиск с 3 пресетами, разделители навигации, поиск в LibreGet, фикс Hum >1 MiB, Tor exit code 1 и прокси-рейтингов/постеров):
   (1) `search_presets.rs` + `commands_media.rs` + `commands_music.rs` + `SearchPresetBar.tsx` + `UnifiedHeader.tsx` + `App.tsx`: вкладка «Поиск и Топ» переименована в «Поиск» (названия `Hum` и `LibreGet` сохранены); добавлена панель из 3 пресетов (`movies`, `all_torrents`, `music` с параллельным слиянием парсеров и музыкальных трекеров) и кросс-вкладочная маршрутизация из «Раздач», «Загрузок» и «Моей волны».
   (2) `argusCatalog.ts` + `LeftSidebar.tsx` + `App.tsx` + `argus-layout.css` + `ActivityTracePopover.tsx` + `LibreGetView.tsx`: добавлены разделители групп в левом/верхнем меню, расширен поповер «Журнал активности» без обрезания кнопок и добавлен режим «Поиск по названию» с категориями в `LibreGet`.

@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.34-tauri-preview',
+      version: '1.5.35-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.34 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.35 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.34',
-      latest_version: 'v1.5.34',
+      current_version: '1.5.35',
+      latest_version: 'v1.5.35',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.34',
-      changelog: '## [1.5.34]\n- Исправлены ошибки сборки Rust для Windows x64 и Android (`extract_release_year`, borrow/move в `search_presets.rs`, предупреждения импортов в `amnezia_box_config.rs` и `screenshot.rs`).\n- В `AGENTS.md` (Правило 11) зафиксирован обязательный адаптивный кроссплатформенный UI для больших экранов Windows и маленьких экранов Android.',
+      version: '1.5.35',
+      changelog: '## [1.5.35]\n- Фильтрация пресета «Кино и Сериалы» от не-видео раздач (ОС Windows, игры, кряки, дискографии).\n- Разделение поисковой строки и локальных фильтров вкладок: при переходе в «Поиск» запрос в исходной вкладке сбрасывается и не скрывает фильмы при возврате.\n- MusicDeck: прямое воспроизведение любых треков из Поиска, Избранного и Истории; автопоиск полной версии для 30-секундных превью чартов (Deezer/iTunes).\n- Hum: отсев c=IOS с потолком 1МБ в пользу yt-dlp; защита от зацикленного переклацывания треков при преждевременном обрыве потока.\n- 60-секундный cooldown для Wikidata HTTP 429; расширенная диагностика конфигурации Tor (до 480 символов) в Мониторе.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

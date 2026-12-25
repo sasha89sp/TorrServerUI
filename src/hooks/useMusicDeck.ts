@@ -126,16 +126,20 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     };
   }, []);
 
+  const [activeTrack, setActiveTrack] = useState<MediaRow | null>(null);
+
   useEffect(() => {
     if (!currentTrackId && musicRows.length > 0) {
       setCurrentTrackId(musicRows[0].id);
     }
   }, [currentTrackId, musicRows]);
 
-  const currentTrack = useMemo(
-    () => musicRows.find((r) => r.id === currentTrackId) || musicRows[0] || null,
-    [currentTrackId, musicRows]
-  );
+  const currentTrack = useMemo(() => {
+    if (activeTrack && activeTrack.id === currentTrackId) {
+      return activeTrack;
+    }
+    return musicRows.find((r) => r.id === currentTrackId) || activeTrack || musicRows[0] || null;
+  }, [activeTrack, currentTrackId, musicRows]);
 
   const durationSec = useMemo(
     () => (realDurSec && Number.isFinite(realDurSec) && realDurSec > 0 ? Math.round(realDurSec) : parseDurationToSec(currentTrack?.duration)),
@@ -212,6 +216,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const playTrack = (row: MediaRow) => {
     ensureAudioUnlocked();
+    setActiveTrack(row);
     if (currentTrackId === row.id) {
       setIsPlaying((v) => {
         const next = !v;
@@ -234,8 +239,12 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const nextIdx = shuffle
       ? Math.floor(Math.random() * musicRows.length)
-      : (idx + 1) % musicRows.length;
-    setCurrentTrackId(musicRows[nextIdx].id);
+      : idx === -1
+        ? 0
+        : (idx + 1) % musicRows.length;
+    const nextRow = musicRows[nextIdx];
+    setActiveTrack(nextRow);
+    setCurrentTrackId(nextRow.id);
     setProgressSec(0);
     setRealDurSec(null);
     setIsPlaying(true);
@@ -246,7 +255,9 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     fadeOutTriggeredRef.current = false;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const prevIdx = idx <= 0 ? musicRows.length - 1 : idx - 1;
-    setCurrentTrackId(musicRows[prevIdx].id);
+    const prevRow = musicRows[prevIdx];
+    setActiveTrack(prevRow);
+    setCurrentTrackId(prevRow.id);
     setProgressSec(0);
     setRealDurSec(null);
     setIsPlaying(true);
@@ -507,7 +518,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       setIsPlaying(false);
       setIsResolving(false);
       setProgressSec(0);
-      if (audioRef.current) audioRef.current.currentTime = 0;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+      }
     },
     prevTrack,
     nextTrack,

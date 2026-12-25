@@ -81,7 +81,7 @@ struct AudioCandidate {
 async fn resolve_via_innertube_player(
     clients: &[(String, Client, Option<String>)],
     video_id: &str,
-) -> (Option<HumStreamResult>, Vec<String>) {
+) -> (Option<HumStreamResult>, Option<HumStreamResult>, Vec<String>) {
     let profiles = [
         ("ANDROID_VR", "1.60.19", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1)"),
         ("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.109 TV Safari/537.36"),
@@ -89,6 +89,7 @@ async fn resolve_via_innertube_player(
     ];
     let url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
     let mut notes = Vec::new();
+    let mut ios_fallback: Option<HumStreamResult> = None;
     for (cname, cver, ua) in profiles {
         let mut client_obj = json!({
             "clientName": cname,
@@ -176,6 +177,26 @@ async fn resolve_via_innertube_player(
                     if notes.len() < 8 {
                         notes.push(format!("{cname}/it{}/{}: {err1m}", cand.itag, cand.codec));
                     }
+                    if err1m == "IOS_1MiB_throttled" && ios_fallback.is_none() {
+                        let final_mime = if probed_mime.starts_with("audio/") { probed_mime.clone() } else { cand.clean_mime.clone() };
+                        if let Ok(local_url) = register_proxied_audio(
+                            cand.url.clone(),
+                            ua.to_string(),
+                            None,
+                            final_mime.clone(),
+                            client.clone(),
+                        ).await {
+                            ios_fallback = Some(HumStreamResult {
+                                video_id: video_id.to_string(),
+                                url: local_url,
+                                mime_type: final_mime,
+                                bitrate: cand.bitrate_kbps,
+                                duration_sec: cand.dur_sec,
+                                client_used: format!("{cname}/{}/it{}", cand.codec, cand.itag),
+                                proxy_used: proxy_label.clone(),
+                            });
+                        }
+                    }
                     continue;
                 }
                 let final_mime = if probed_mime.starts_with("audio/") { probed_mime } else { cand.clean_mime };
@@ -198,12 +219,13 @@ async fn resolve_via_innertube_player(
                         client_used: format!("{cname}/{}/it{}", cand.codec, cand.itag),
                         proxy_used: proxy_label.clone(),
                     }),
+                    None,
                     notes,
                 );
             }
         }
     }
-    (None, notes)
+    (None, ios_fallback, notes)
 }
 
 async fn probe_googlevideo_past_1mib(
@@ -214,6 +236,11 @@ async fn probe_googlevideo_past_1mib(
 ) -> Result<(), String> {
     if !crate::backend::hum_audio_chunk::is_googlevideo_url(url) {
         return Ok(());
+    }
+    let low = url.to_lowercase();
+    // Desktop requests with c=IOS are throttled/aborted at byte 1,048,576 with HTTP 403 on Google CDN
+    if low.contains("c=ios") || low.contains("client=ios") {
+        return Err("IOS_1MiB_throttled".to_string());
     }
     let clen = crate::backend::hum_audio_chunk::extract_clen_from_url(url).unwrap_or(0);
     if clen > 0 && clen <= 1_100_000 {
@@ -226,7 +253,7 @@ async fn probe_googlevideo_past_1mib(
         .get(url)
         .header("User-Agent", ua)
         .header("Accept-Encoding", "identity")
-        .header("Range", "bytes=1048576-1064959")
+        .header("Range", "bytes=1048576-1572863")
         .timeout(Duration::from_secs(6))
         .send()
         .await
@@ -340,7 +367,7 @@ pub async fn hum_resolve_stream(
         return Err("Пустой video_id".to_string());
     }
     let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
-    let (stream_opt, notes) = resolve_via_innertube_player(&clients, vid).await;
+    let (stream_opt, ios_fallback, notes) = resolve_via_innertube_player(&clients, vid).await;
     if let Some(stream) = stream_opt {
         if !notes.is_empty() {
             crate::backend::hum_audio_proxy::log_module_event(
@@ -404,10 +431,30 @@ pub async fn hum_resolve_stream(
                 }
             }
         }
+        if let Some(ios) = ios_fallback {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Hum",
+                "warn",
+                "Fallback на IOS (сбой yt-dlp)",
+                &format!("{vid}: выбран {} (возможен обрыв на 1МБ)", ios.client_used),
+                Some(ytdlp_notes.join(" | ")),
+            );
+            return Ok(ios);
+        }
         return Err(format!(
             "Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){}",
             if ytdlp_notes.is_empty() { String::new() } else { format!(" [{}]", ytdlp_notes.join("; ")) }
         ));
+    }
+    if let Some(ios) = ios_fallback {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Hum",
+            "warn",
+            "Fallback на IOS (yt-dlp не найден)",
+            &format!("{vid}: выбран {} (возможен обрыв на 1МБ)", ios.client_used),
+            Some(notes.join(" | ")),
+        );
+        return Ok(ios);
     }
     let reason = if notes.is_empty() {
         String::new()
