@@ -33,6 +33,7 @@ interface LeftSidebarProps {
   onToast?: (msg: string) => void;
   miniAudio?: {
     title: string;
+    source?: string;
     isPlaying: boolean;
     isResolving?: boolean;
     progressSec: number;
@@ -247,21 +248,39 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: isRail ? 'center' : 'space-between' }}>
             {!isRail && (
-              <span
-                style={{
-                  fontSize: 10.6,
-                  fontWeight: 600,
-                  color: 'var(--text)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  flex: 1,
-                  minWidth: 0,
-                }}
-                title={miniAudio.title}
-              >
-                {miniAudio.title}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 }}>
+                {miniAudio.source && (
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 9.2,
+                      padding: '0 4px',
+                      borderRadius: 4,
+                      background: 'rgba(var(--accent-rgb), 0.16)',
+                      color: 'var(--accent)',
+                      flexShrink: 0,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {miniAudio.source}
+                  </span>
+                )}
+                <span
+                  style={{
+                    fontSize: 10.6,
+                    fontWeight: 600,
+                    color: 'var(--text)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    flex: 1,
+                    minWidth: 0,
+                  }}
+                  title={miniAudio.source ? `[${miniAudio.source}] ${miniAudio.title}` : miniAudio.title}
+                >
+                  {miniAudio.title}
+                </span>
+              </div>
             )}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
               <button

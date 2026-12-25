@@ -313,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.54');
+  const [appVersion, setAppVersion] = useState<string>('1.5.55');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.54',
+            version: '1.5.55',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3073,9 +3073,14 @@ export default function App() {
     [isTauri, pushToast]
   );
 
+  const [lastAudioOwner, setLastAudioOwner] = useState<'music' | 'hum' | 'libreget' | null>(null);
+
   useEffect(() => {
     const onExclusive = (ev: Event) => {
       const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner === 'music' || owner === 'hum' || owner === 'libreget') {
+        setLastAudioOwner(owner);
+      }
       if (owner && owner !== 'libreget') {
         libreAudioRef.current?.pause();
         setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
@@ -4069,10 +4074,11 @@ export default function App() {
                   telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box'),
                 ]}
                 onToast={pushToast}
-                miniAudio={
-                  libreAudio
+                miniAudio={(() => {
+                  const lgMini = libreAudio
                     ? {
                         title: libreAudio.title,
+                        source: 'LG',
                         isPlaying: libreAudio.isPlaying,
                         isResolving: libreAudio.isResolving,
                         progressSec: libreAudio.progressSec,
@@ -4084,6 +4090,7 @@ export default function App() {
                             el.pause();
                             setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
                           } else {
+                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'libreget' } }));
                             void el.play().catch(() => undefined);
                             setLibreAudio((prev) => (prev ? { ...prev, isPlaying: true } : null));
                           }
@@ -4097,18 +4104,46 @@ export default function App() {
                           setLibreAudio(null);
                         },
                       }
-                    : deck.currentTrack
-                      ? {
-                          title: deck.currentTrack.title,
-                          isPlaying: deck.isPlaying,
-                          isResolving: deck.isResolving,
-                          progressSec: deck.progressSec,
-                          durationSec: deck.durationSec,
-                          onTogglePlay: deck.togglePlay,
-                          onStop: deck.stop,
-                        }
-                      : null
-                }
+                    : null;
+                  const humMini = humPlayer.currentTrack
+                    ? {
+                        title: `${humPlayer.currentTrack.artist ? `${humPlayer.currentTrack.artist} — ` : ''}${humPlayer.currentTrack.title}`,
+                        source: 'Hum',
+                        isPlaying: humPlayer.isPlaying,
+                        isResolving: humPlayer.loadingStream,
+                        progressSec: humPlayer.progressSec,
+                        durationSec: humPlayer.durationSec,
+                        onTogglePlay: () => {
+                          if (!humPlayer.isPlaying) {
+                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
+                          }
+                          humPlayer.togglePlay();
+                        },
+                        onStop: () => void humPlayer.stop(),
+                      }
+                    : null;
+                  const waveMini = deck.currentTrack
+                    ? {
+                        title: deck.currentTrack.title,
+                        source: 'Волна',
+                        isPlaying: deck.isPlaying,
+                        isResolving: deck.isResolving,
+                        progressSec: deck.progressSec,
+                        durationSec: deck.durationSec,
+                        onTogglePlay: () => {
+                          if (!deck.isPlaying) {
+                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
+                          }
+                          deck.togglePlay();
+                        },
+                        onStop: deck.stop,
+                      }
+                    : null;
+                  if (lastAudioOwner === 'hum' && humMini) return humMini;
+                  if (lastAudioOwner === 'music' && waveMini) return waveMini;
+                  if (lastAudioOwner === 'libreget' && lgMini) return lgMini;
+                  return lgMini || humMini || waveMini || null;
+                })()}
                 onTogglePower={(idx, lbl) => {
                   if (idx === 4) {
                     if (!isTauri) {

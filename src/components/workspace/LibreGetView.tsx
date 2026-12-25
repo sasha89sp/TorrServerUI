@@ -700,6 +700,34 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
             </button>
           ))}
         </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+          <span style={{ color: 'var(--text-dim)' }}>Подборки:</span>
+          {[
+            { label: 'Топ русские', query: 'русские хиты 2025 2026', cat: 'music' as const },
+            { label: 'Топ иностранные', query: 'top global hits music', cat: 'music' as const },
+            { label: 'Новинки РФ', query: 'новые русские песни', cat: 'music' as const },
+            { label: 'Русский рок', query: 'русский рок лучшие', cat: 'music' as const },
+            { label: 'Ремикс / Спорт', query: 'workout remix hits', cat: 'music' as const },
+            { label: 'Чилл / Lo-Fi', query: 'lofi chill beats', cat: 'music' as const },
+            { label: 'Саундтреки', query: 'лучшие саундтреки из фильмов', cat: 'music' as const },
+            { label: 'Подкасты', query: 'русские подкасты интервью', cat: 'all' as const },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`argus-btn xs${lastSearchQuery === preset.query ? ' accent' : ''}`}
+              onClick={() => {
+                setInputMode('search');
+                setMediaCategory(preset.cat);
+                setUrlInput(preset.query);
+                void handleSearch(preset.query, preset.cat);
+              }}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Expandable Browser Extension + Cookies Drawer */}
