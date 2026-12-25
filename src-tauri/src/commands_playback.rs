@@ -257,3 +257,29 @@ pub fn apply_secret_store_mode(
     );
     Ok(res)
 }
+
+#[tauri::command]
+pub fn get_window_state_remember(backend: State<'_, Arc<BackendState>>) -> bool {
+    crate::backend::window_state::load_window_state(&backend.userdata_dir).remember
+}
+
+#[tauri::command]
+pub fn set_window_state_remember(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    remember: bool,
+) -> Result<bool, String> {
+    let saved = crate::backend::window_state::set_remember_window_state(&backend.userdata_dir, remember)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Система",
+        "ok",
+        "Запоминание размера и положения окна",
+        if saved { "Включено" } else { "Выключено (1280×800 по центру)" },
+        "window_state.json",
+        0,
+        None,
+    );
+    Ok(saved)
+}

@@ -482,4 +482,12 @@ export const parityBridge = {
       webdavPass: opts.webdavPass ?? '',
     });
   },
+  async getWindowStateRemember(): Promise<boolean> {
+    if (!isTauriRuntime()) return true;
+    return invokeTauri<boolean>('get_window_state_remember');
+  },
+  async setWindowStateRemember(remember: boolean): Promise<boolean> {
+    if (!isTauriRuntime()) return remember;
+    return invokeTauri<boolean>('set_window_state_remember', { remember });
+  },
 };

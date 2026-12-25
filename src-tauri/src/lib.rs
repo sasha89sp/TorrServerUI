@@ -176,7 +176,7 @@ pub fn run() {
                 if window.label() == "main" {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         if let Some(backend) = window.app_handle().try_state::<Arc<BackendState>>() {
-                            let _ = backend.db.checkpoint_truncate();
+                            #[cfg(desktop)] if let Some(w) = window.app_handle().get_webview_window("main") { crate::backend::window_state::capture_and_save_window_state(&w, &backend.userdata_dir); } let _ = backend.db.checkpoint_truncate();
                         }
                         let minimize = window
                             .app_handle()
@@ -242,11 +242,9 @@ pub fn run() {
                 0,
                 None,
             );
-            if !started_minimized {
-                if let Some(main_win) = app.get_webview_window("main") {
-                    let _ = main_win.show();
-                    let _ = main_win.set_focus();
-                }
+            if let Some(main_win) = app.get_webview_window("main") {
+                #[cfg(desktop)] crate::backend::window_state::apply_window_state(&main_win, &backend.userdata_dir);
+                if !started_minimized { let _ = main_win.show(); let _ = main_win.set_focus(); }
             }
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
             crate::backend::boot::spawn_boot_engines(app.handle().clone(), backend.clone());
@@ -484,12 +482,14 @@ pub fn run() {
             commands_playback::get_browser_network_status,
             commands_playback::get_engine_restore_mode, commands_playback::set_engine_restore_mode,
             commands_playback::load_smart_playlists_prefs, commands_playback::save_smart_playlists_prefs, commands_playback::apply_secret_store_mode,
+            commands_playback::get_window_state_remember, commands_playback::set_window_state_remember,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    #[cfg(desktop)] if let Some(w) = app.get_webview_window("main") { crate::backend::window_state::capture_and_save_window_state(&w, &backend.userdata_dir); }
                     crate::backend::engine_restore::save_running_engines_snapshot(&backend.userdata_dir, &backend.process_mgr, backend.lan_bridge.is_running(), backend.libreget_bridge.status(&backend.userdata_dir).running);
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();

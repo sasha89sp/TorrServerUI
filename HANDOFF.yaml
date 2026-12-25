@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.51"
+version: "1.5.52"
 current_stage: 8
-last_updated: "2026-12-25"
+last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.52 (портативное запоминание размера, позиции и развёрнутого состояния окна + переключатель в «Настройки → Система»):
+  (1) `window_state.rs` + `commands_playback.rs` + `lib.rs`: `UserData/window_state.json` (сохранение на `CloseRequested`/`RunEvent::Exit`, восстановление с проверкой мониторов перед `show()`).
+  (2) `SettingsView.tsx` + `parityBridge.ts`: переключатель **«Запоминать размер и положение окна»** (по умолчанию `Вкл`).
+  (3) Версия синхронно повышена `1.5.51 → 1.5.52` и отправлена в GitHub (`v1.5.52: ...`).
   Выполнена задача v1.5.51 (исправлена интеграция `asrx-p2p` в «Сообществе» и настройках P2P):
   (1) `process_mgr.rs`: реальные флаги запуска (`--data-dir`, `--bind 127.0.0.1:17890`, `--enabled true`, `--relay-only`).
   (2) `p2p_client.rs` + `commands_extra.rs` + `lib.rs`: `GET /api/status`, `GET /api/events`, `POST /api/command` с логированием в «Реальный монитор».

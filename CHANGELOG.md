@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.52] - 2026-12-26
+- **Память окна (`window_state.rs`, `commands_playback.rs`, `lib.rs`):** портативное сохранение размера, позиции и развёрнутого состояния (`maximized`) главного окна в `UserData/window_state.json` (без новых крейтов) при закрытии/скрытии в трей и выходе, с проверкой границ подключённых мониторов при запуске (если монитор отключён — центрирование).
+- **UI (`SettingsView.tsx`, `parityBridge.ts`):** в «Настройки → Система» добавлен переключатель **«Запоминать размер и положение окна»** (по умолчанию `Вкл`).
+- **Версия (`1.5.51 → 1.5.52`):** синхронно повышена на `+0.01`.
+
 ## [1.5.51] - 2026-12-25
 - **Сообщество P2P — реальный протокол `asrx-p2p` (`process_mgr.rs`, `p2p_client.rs`, `commands_extra.rs`, `lib.rs`):** заменены неверные `--daemon` / `/status` / `/messages` на фактические аргументы запуска (`--data-dir <UserData>/p2p --bind 127.0.0.1:17890 --enabled true --relay-only`) и API демона (`GET /api/status` с `connected_peers`/`endpoint_id_full`/`chat_db_bytes`/`blobs_bytes`, `GET /api/events?after=`, `POST /api/command`).
 - **UI Сообщества и P2P (`CommunityView.tsx`, `P2pSettingsPanel.tsx`, `parityBridge.ts`):** подключены опрос входящих P2P-событий, `create_file_ticket` / `download_by_ticket`, обновление контактов (`list_peer_prefs`), реальные размеры `chat.db`/`blobs`, загрузка `bootstrap.json` из GitHub и `run_maintenance_now` для сжатия БД.

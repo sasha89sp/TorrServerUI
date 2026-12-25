@@ -87,6 +87,7 @@ pub mod vpn_xray;
 pub mod webdav_db;
 pub mod webdav_sync;
 pub mod webdav_worker;
+pub mod window_state;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -130,7 +131,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.51 (Tauri v2)")
+            .user_agent("AsrX/1.5.52 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.51-tauri-preview',
+      version: '1.5.52-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.51 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.52 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.51',
-      latest_version: 'v1.5.51',
+      current_version: '1.5.52',
+      latest_version: 'v1.5.52',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.51',
-      changelog: '## [1.5.51]\n- Сообщество P2P (asrx-p2p): исправлены аргументы запуска демона (--data-dir, --bind 127.0.0.1:17890, --enabled true, --relay-only) и HTTP-протокол (GET /api/status, GET /api/events, POST /api/command с send_message/create_file_ticket/download_by_ticket/list_peer_prefs/run_maintenance_now).\n- CommunityView и P2pSettingsPanel: опрос входящих событий, отправка/получение по FileTicket, контакты, размеры chat.db/blobs, реальная загрузка bootstrap.json и сжатие БД.',
+      version: '1.5.52',
+      changelog: '## [1.5.52]\n- Портативное сохранение размера, позиции и развёрнутого состояния окна в UserData/window_state.json (без новых крейтов, с проверкой границ мониторов при восстановлении).\n- Настройки → Система: переключатель «Запоминать размер и положение окна» (по умолчанию Вкл).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

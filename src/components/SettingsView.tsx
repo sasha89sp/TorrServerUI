@@ -143,10 +143,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, []);
 
   const [engineRestoreMode, setEngineRestoreMode] = useState<'restore_last' | 'defaults'>('restore_last');
+  const [rememberWindowState, setRememberWindowState] = useState(true);
   useEffect(() => {
     void parityBridge
       .getEngineRestoreMode()
       .then((m) => setEngineRestoreMode(m))
+      .catch(() => undefined);
+    void parityBridge
+      .getWindowStateRemember()
+      .then((r) => setRememberWindowState(r))
       .catch(() => undefined);
   }, []);
 
@@ -845,6 +850,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         )
                         .catch((err) =>
                           onToast(`Ошибка сохранения режима: ${err instanceof Error ? err.message : String(err)}`)
+                        );
+                    }}
+                  />
+                }
+              />
+              <UiSettingsRow
+                icon="layout"
+                title="Запоминать размер и положение окна"
+                subtitle="Сохраняет размер, позицию и развёрнутый вид окна в UserData/window_state.json"
+                statusNode={
+                  <UiBadge tone={rememberWindowState ? 'emerald' : 'default'}>
+                    {rememberWindowState ? 'Вкл' : '1280×800'}
+                  </UiBadge>
+                }
+                controlNode={
+                  <UiSwitch
+                    checked={rememberWindowState}
+                    label="Вкл"
+                    onChange={(v) => {
+                      setRememberWindowState(v);
+                      void parityBridge
+                        .setWindowStateRemember(v)
+                        .then(() =>
+                          onToast(
+                            v
+                              ? 'Размер и положение окна будут запоминаться'
+                              : 'При запуске окно всегда будет открываться 1280×800 по центру'
+                          )
+                        )
+                        .catch((err) =>
+                          onToast(`Ошибка сохранения: ${err instanceof Error ? err.message : String(err)}`)
                         );
                     }}
                   />
