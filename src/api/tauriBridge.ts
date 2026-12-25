@@ -245,7 +245,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.19-tauri-preview',
+      version: '1.5.20-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -988,13 +988,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.19 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.20 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.19',
-      latest_version: 'v1.5.19',
+      current_version: '1.5.20',
+      latest_version: 'v1.5.20',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1040,13 +1040,13 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.19',
-      changelog: '## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` в `commands_hum.rs`, `commands_libreget.rs`, `commands_modules_ext.rs`, `commands_music.rs` и `commands_rest.rs` (добавлены `;` после `match &res` с вызовами `emit_activity`/`emit_activity_detailed` и выровнены типы веток `Ok`/`Err`).\n- Устранены 3 предупреждения компилятора (`unused_imports` в `webdav_db.rs` и Android-ограничение импортов `Value`/`find_binary_on_disk` в `sidecars_update.rs`).\n\n## [1.5.18]\n- Исправлен критический сбой сборки macOS (`darwin-arm64`/`darwin-amd64` в `build_amnezia_box.sh`, ad-hoc подпись), усилены сборки Android/Linux, очищены таблицы и добавлен `ci-check.yml`.\n\n## [1.5.17]\n- Хот-апдейт `yt-dlp`/`gallery-dl` в `UserData/Bin/`, откат Hum на `yt-dlp`, строгие проверки CI и полировка пиров/файлов.',
+      version: '1.5.20',
+      changelog: '## [1.5.20]\n- Исправлена ошибка `HTTP 404` при скачивании и обновлении `gallery-dl` на Windows, Linux и в приложении: проект переехал с GitHub на Codeberg (`codeberg.org/mikf/gallery-dl`). Обновлены `build-tauri.yml`, `bundle_sidecars_win.ps1`, `bundle_sidecars_linux.sh`, `sidecars_update.rs`, `libreget_probe.rs` и `updater.rs` — теперь релиз определяется через Codeberg API с автооткатом на `gdl-org/builds` и сборку pure-Python zipapp из PyPI (Linux).\n\n## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` и 3 предупреждения `unused_imports`.\n\n## [1.5.18]\n- Исправлена сборка macOS (`darwin-arm64`/`darwin-amd64`), усилены сборки Android/Linux, очищены таблицы и добавлен `ci-check.yml`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
         { name: 'LibreGet', author: 'OpenSelena', role: 'Универсальный загрузчик видео/аудио/галерей, мост браузера и cookies', license: 'GPL-3.0-or-later', url: 'https://github.com/OpenSelena/libreget' },
-        { name: 'gallery-dl', author: 'mikf', role: 'Загрузка фото- и арт-галерей с 100+ площадок', license: 'GPL-2.0', url: 'https://github.com/mikf/gallery-dl' },
+        { name: 'gallery-dl', author: 'mikf', role: 'Загрузка фото- и арт-галерей с 100+ площадок', license: 'GPL-2.0', url: 'https://codeberg.org/mikf/gallery-dl' },
         { name: 'amnezia-box (sing-box + AWG)', author: 'AmneziaVPN & SagerNet', role: 'Универсальный VPN-движок (AmneziaWG, VLESS/Reality, VMess, Trojan, Hy2, SS, маршрутизация)', license: 'GPL-3.0-or-later', url: 'https://github.com/amnezia-vpn/amnezia-box' },
         { name: 'LRCLIB', author: 'tranxuanthang', role: 'Каталог синхронизированных (LRC) и обычных текстов песен', license: 'MIT', url: 'https://lrclib.net' },
         { name: 'librqbit / rqbit', author: 'ikatson', role: 'Встроенный офлайн торрент-клиент', license: 'Apache-2.0', url: 'https://github.com/ikatson/rqbit' },

@@ -79,11 +79,46 @@ if [ ! -f "${SDIR}/yt-dlp" ]; then
     || echo "::warning::yt-dlp download failed"
 fi
 
-# 7. gallery-dl (Linux x86_64 binary or zipapp fallback)
+# 7. gallery-dl (official host moved to Codeberg; fallback to gdl-org/builds or PyPI zipapp)
 if [ ! -f "${SDIR}/gallery-dl" ]; then
-  dl_file "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin" "${SDIR}/gallery-dl" 1000000 \
-    || dl_file "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl" "${SDIR}/gallery-dl" 200000 \
-    || echo "::warning::gallery-dl download failed"
+  GDL_GOT=0
+  for API_URL in \
+    "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest" \
+    "https://api.github.com/repos/gdl-org/builds/releases/latest"; do
+    GDL_URL="$(curl -fsSL -H "${UA}" "${API_URL}" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assets = d.get("assets", [])
+for pred in (
+    lambda n: n == "gallery-dl.bin",
+    lambda n: n == "gallery-dl_linux",
+    lambda n: n.startswith("gallery-dl") and "linux" in n.lower() and not n.endswith(".asc") and not n.endswith(".sig"),
+    lambda n: n == "gallery-dl",
+):
+    hit = next((a["browser_download_url"] for a in assets if pred(a.get("name", ""))), "")
+    if hit:
+        print(hit)
+        break
+' 2>/dev/null || true)"
+    if [ -n "${GDL_URL}" ]; then
+      echo "Trying gallery-dl from ${API_URL}: ${GDL_URL}"
+      if dl_file "${GDL_URL}" "${SDIR}/gallery-dl" 200000; then
+        GDL_GOT=1
+        break
+      fi
+    fi
+  done
+  if [ "${GDL_GOT}" -eq 0 ]; then
+    echo "Fallback: building pure-Python gallery-dl zipapp from PyPI..."
+    if python3 -m pip install --quiet --no-compile --target "${TMP}/gdl_pkg" gallery-dl \
+      && python3 -c "import zipapp; zipapp.create_archive('${TMP}/gdl_pkg', target='${SDIR}/gallery-dl', interpreter='/usr/bin/env python3', main='gallery_dl:main', compressed=True)" \
+      && [ -f "${SDIR}/gallery-dl" ]; then
+      chmod +x "${SDIR}/gallery-dl"
+      GDL_GOT=1
+    else
+      echo "::warning::gallery-dl download and zipapp fallback failed"
+    fi
+  fi
 fi
 
 # 8. Tor + lyrebird (Tor Expert Bundle Linux x86_64)

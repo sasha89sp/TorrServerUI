@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.19"
+version: "1.5.20"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.20 (исправление HTTP 404 при загрузке gallery-dl на Windows, Linux и в приложении):
+  (1) `mikf/gallery-dl` переехал с GitHub на Codeberg (`codeberg.org/mikf/gallery-dl`). Обновлены `build-tauri.yml`, `bundle_sidecars_win.ps1`, `bundle_sidecars_linux.sh` на Codeberg API с автооткатом на `gdl-org/builds`, плюс pure-Python zipapp из PyPI на Linux.
+  (2) В `sidecars_update.rs` добавлен `resolve_gallerydl_download`, в `check_tool_update` подключены Codeberg API и `gdl-org/builds`, `libreget_probe.rs` переведён на общий резолвер, в `updater.rs`/`tauriBridge.ts` обновлён URL на Codeberg.
+  (3) Все остальные обязательные и фоновые сайдкары (включая `amnezia-box` 37M/45M, `TorrServer`, `mpv`, `rqbit`, `yt-dlp`, `ffmpeg`, `tor`, `lyrebird`, `asrx-p2p` на Windows) в логе v1.5.19 уже собрались и скачались успешно.
+  Следующий шаг: выполнить push для финальной зелёной сборки v1.5.20 по всем платформам.
   Выполнена задача v1.5.19 (исправление всех ошибок компиляции Rust из логов GitHub Actions):
   (1) Устранена 21 ошибка `E0308` (`expected (), found TauriActivityEvent`) в `commands_hum.rs` (5), `commands_libreget.rs` (10), `commands_modules_ext.rs` (2), `commands_music.rs` (3) и `commands_rest.rs` (1) — добавлены `;` после `match &res` и выровнены ветки `Ok`/`Err` в `libreget_export_extension` и `music_resolve_stream_url`.
   (2) Устранены 3 предупреждения `unused_imports`: удалён `Connection` в `webdav_db.rs`, добавлен `#[cfg(not(target_os = "android"))]` на `Value` и `find_binary_on_disk` в `sidecars_update.rs`.

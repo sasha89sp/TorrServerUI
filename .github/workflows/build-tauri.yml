@@ -229,25 +229,46 @@ jobs:
             }
           }
 
-          # 10. gallery-dl.exe (1800+ galleries & social media extractor for LibreGet)
+          # 10. gallery-dl.exe (1800+ galleries & social media extractor for LibreGet; official host moved to Codeberg)
           $gdl = Join-Path $sdir "gallery-dl.exe"
           if (-not ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000)) {
-            $gdlOk = $false
-            for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $gdlUrls = @()
+            foreach ($api in @(
+              "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest",
+              "https://api.github.com/repos/gdl-org/builds/releases/latest"
+            )) {
               try {
-                Invoke-WebRequest -Uri "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" -Headers $headers -OutFile $gdl -TimeoutSec 120
-                if ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000) {
-                  Write-Host "Bundled gallery-dl.exe ($((Get-Item $gdl).Length) bytes)"
-                  $gdlOk = $true
-                  break
+                $rel = Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 30
+                $asset = $rel.assets | Where-Object {
+                  $_.name -eq "gallery-dl.exe" -or $_.name -eq "gallery-dl_windows.exe" -or $_.name -match '^gallery-dl.*win.*\.exe$'
+                } | Select-Object -First 1
+                if ($asset -and $asset.browser_download_url) {
+                  $gdlUrls += $asset.browser_download_url
+                  Write-Host "Resolved gallery-dl.exe from $api -> $($asset.name)"
                 }
               } catch {
-                Write-Warning "gallery-dl download attempt $attempt failed: $($_.Exception.Message)"
-                Start-Sleep -Seconds 3
+                Write-Warning "gallery-dl API lookup failed ($api): $($_.Exception.Message)"
               }
             }
+            $gdlOk = $false
+            foreach ($url in $gdlUrls) {
+              for ($attempt = 1; $attempt -le 2; $attempt++) {
+                try {
+                  Invoke-WebRequest -Uri $url -Headers $headers -OutFile $gdl -TimeoutSec 120
+                  if ((Test-Path $gdl) -and (Get-Item $gdl).Length -gt 2000000) {
+                    Write-Host "Bundled gallery-dl.exe ($((Get-Item $gdl).Length) bytes) from $url"
+                    $gdlOk = $true
+                    break
+                  }
+                } catch {
+                  Write-Warning "gallery-dl download attempt $attempt failed ($url): $($_.Exception.Message)"
+                  Start-Sleep -Seconds 3
+                }
+              }
+              if ($gdlOk) { break }
+            }
             if (-not $gdlOk) {
-              Write-Warning "gallery-dl bundling failed after 3 attempts"
+              Write-Warning "gallery-dl bundling failed from Codeberg and gdl-org/builds"
             }
           }
 

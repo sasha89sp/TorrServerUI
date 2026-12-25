@@ -400,41 +400,41 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
     let bin_dir = backend.userdata_dir.join("Bin");
     fs::create_dir_all(&bin_dir).map_err(|e| format!("Не удалось создать UserData/Bin: {e}"))?;
 
-    let (url, fname, min_bytes): (&str, &str, usize) = match tool_id {
+    #[cfg(target_os = "android")]
+    {
+        let _ = (backend, tool_id, &bin_dir);
+        return Err("Установка CLI-инструментов недоступна на Android".to_string());
+    }
+
+    #[cfg(not(target_os = "android"))]
+    let (url, fname, min_bytes): (String, &'static str, usize) = match tool_id {
         "ytdlp" => {
             if cfg!(target_os = "windows") {
-                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", "yt-dlp.exe", 2_000_000)
+                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe".to_string(), "yt-dlp.exe", 2_000_000)
             } else if cfg!(target_os = "macos") {
-                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos", "yt-dlp", 2_000_000)
+                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos".to_string(), "yt-dlp", 2_000_000)
             } else {
-                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux", "yt-dlp", 2_000_000)
+                ("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux".to_string(), "yt-dlp", 2_000_000)
             }
         }
-        "gallerydl" => {
-            if cfg!(target_os = "windows") {
-                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe", "gallery-dl.exe", 2_000_000)
-            } else if cfg!(target_os = "macos") {
-                // macOS cannot execute Linux PyInstaller `gallery-dl.bin`; use pure-Python zipapp.
-                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl", "gallery-dl", 200_000)
-            } else {
-                ("https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin", "gallery-dl", 1_500_000)
-            }
-        }
+        "gallerydl" => crate::backend::sidecars_update::resolve_gallerydl_download(&backend.http).await?,
         _ => return Err(format!("Неизвестный инструмент: {tool_id}")),
     };
 
-    let dest = bin_dir.join(fname);
-    let tmp_dest = bin_dir.join(format!("{fname}.tmp"));
-    let resp = backend
-        .http
-        .get(url)
-        .timeout(Duration::from_secs(120))
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка загрузки {fname}: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(format!("GitHub вернул HTTP {} для {fname}", resp.status().as_u16()));
-    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let dest = bin_dir.join(fname);
+        let tmp_dest = bin_dir.join(format!("{fname}.tmp"));
+        let resp = backend
+            .http
+            .get(&url)
+            .timeout(Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(|e| format!("Ошибка загрузки {fname}: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("Сервер вернул HTTP {} для {fname}", resp.status().as_u16()));
+        }
     let bytes = resp.bytes().await.map_err(|e| format!("Ошибка чтения ответа: {e}"))?;
     if bytes.len() < min_bytes {
         return Err(format!("Скачанный файл {fname} слишком мал ({} байт)", bytes.len()));
@@ -453,4 +453,5 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
         format!("Ошибка установки {fname} в UserData/Bin: {e}")
     })?;
     Ok(dest.to_string_lossy().to_string())
+    }
 }

@@ -170,7 +170,7 @@ pub fn get_about_bundle() -> AboutBundlePayload {
         author: "mikf".to_string(),
         role: "Скачивание фото- и арт-галерей с 100+ площадок (Pixiv, ArtStation, DeviantArt, Reddit и др.)".to_string(),
         license: "GPL-2.0".to_string(),
-        url: "https://github.com/mikf/gallery-dl".to_string(),
+        url: "https://codeberg.org/mikf/gallery-dl".to_string(),
     });
     credits.push(OpenSourceCreditItem {
         name: "amnezia-box (sing-box + AWG)".to_string(),

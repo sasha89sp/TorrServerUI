@@ -74,22 +74,78 @@ fn norm_ver(s: &str) -> String {
         .to_string()
 }
 
+#[cfg(not(target_os = "android"))]
+pub async fn resolve_gallerydl_download(
+    http: &reqwest::Client,
+) -> Result<(String, &'static str, usize), String> {
+    let (primary, alt, fname, min_bytes): (&str, &str, &'static str, usize) =
+        if cfg!(target_os = "windows") {
+            ("gallery-dl.exe", "gallery-dl_windows.exe", "gallery-dl.exe", 2_000_000)
+        } else if cfg!(target_os = "macos") {
+            ("gallery-dl", "gallery-dl", "gallery-dl", 200_000)
+        } else {
+            ("gallery-dl.bin", "gallery-dl_linux", "gallery-dl", 1_000_000)
+        };
+
+    for api_url in [
+        "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest",
+        "https://api.github.com/repos/gdl-org/builds/releases/latest",
+    ] {
+        if let Ok(resp) = http
+            .get(api_url)
+            .header("Accept", "application/json")
+            .timeout(Duration::from_secs(12))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<Value>().await {
+                    if let Some(assets) = json.get("assets").and_then(Value::as_array) {
+                        for wanted in [primary, alt, "gallery-dl"] {
+                            if cfg!(target_os = "windows") && wanted == "gallery-dl" {
+                                continue;
+                            }
+                            if let Some(url) = assets.iter().find_map(|a| {
+                                let name = a.get("name").and_then(Value::as_str)?;
+                                if name.eq_ignore_ascii_case(wanted) {
+                                    a.get("browser_download_url")
+                                        .and_then(Value::as_str)
+                                        .map(ToString::to_string)
+                                } else {
+                                    None
+                                }
+                            }) {
+                                let min = if wanted == "gallery-dl" { 200_000 } else { min_bytes };
+                                return Ok((url, fname, min));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Err("Не удалось найти релиз gallery-dl на Codeberg и GitHub (gdl-org/builds)".to_string())
+}
+
 pub async fn check_tool_update(backend: &BackendState, tool_id: &str) -> Result<ToolUpdateInfo, String> {
-    let (names, repo): (&[&str], &str) = match tool_id {
+    let (names, api_candidates): (&[&str], Vec<&str>) = match tool_id {
         "ytdlp" => (
             if cfg!(target_os = "windows") { &["yt-dlp.exe"] } else { &["yt-dlp"] },
-            "yt-dlp/yt-dlp",
+            vec!["https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"],
         ),
         "gallerydl" => (
             if cfg!(target_os = "windows") { &["gallery-dl.exe"] } else { &["gallery-dl"] },
-            "mikf/gallery-dl",
+            vec![
+                "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest",
+                "https://api.github.com/repos/gdl-org/builds/releases/latest",
+            ],
         ),
         _ => return Err(format!("Неизвестный инструмент для проверки обновлений: {tool_id}")),
     };
 
     #[cfg(target_os = "android")]
     {
-        let _ = (backend, names, repo);
+        let _ = (backend, names, api_candidates);
         return Ok(ToolUpdateInfo {
             tool_id: tool_id.to_string(),
             found: false,
@@ -118,23 +174,31 @@ pub async fn check_tool_update(backend: &BackendState, tool_id: &str) -> Result<
             None => (false, String::new(), String::new(), String::new()),
         };
 
-        let api_url = format!("https://api.github.com/repos/{repo}/releases/latest");
-        let latest_ver = match backend
-            .http
-            .get(&api_url)
-            .header("Accept", "application/vnd.github+json")
-            .timeout(Duration::from_secs(8))
-            .send()
-            .await
-        {
-            Ok(resp) if resp.status().is_success() => resp
-                .json::<Value>()
+        let mut latest_ver = String::new();
+        for api_url in api_candidates {
+            if let Ok(resp) = backend
+                .http
+                .get(api_url)
+                .header("Accept", "application/json")
+                .timeout(Duration::from_secs(8))
+                .send()
                 .await
-                .ok()
-                .and_then(|v| v.get("tag_name").and_then(Value::as_str).map(ToString::to_string))
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
+            {
+                if resp.status().is_success() {
+                    if let Some(tag) = resp
+                        .json::<Value>()
+                        .await
+                        .ok()
+                        .and_then(|v| v.get("tag_name").and_then(Value::as_str).map(ToString::to_string))
+                    {
+                        if !tag.is_empty() {
+                            latest_ver = tag;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
 
         let lv = norm_ver(&local_ver);
         let rv = norm_ver(&latest_ver);
@@ -142,7 +206,7 @@ pub async fn check_tool_update(backend: &BackendState, tool_id: &str) -> Result<
         let note = if !found {
             "Инструмент не найден — нажмите «Установить»".to_string()
         } else if rv.is_empty() {
-            "Локальная версия определена; GitHub временно недоступен".to_string()
+            "Локальная версия определена; сервер обновлений временно недоступен".to_string()
         } else if update_available {
             format!("Доступно обновление: {local_ver} → {latest_ver} (в UserData/Bin)")
         } else {

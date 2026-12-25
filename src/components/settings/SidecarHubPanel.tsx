@@ -30,7 +30,7 @@ const SIDECAR_UPDATE_URLS: Record<string, string> = {
   ffmpeg: 'https://www.gyan.dev/ffmpeg/builds/',
   yt_dlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
   ytdlp: 'https://github.com/yt-dlp/yt-dlp/releases/latest',
-  gallerydl: 'https://github.com/mikf/gallery-dl/releases/latest',
+  gallerydl: 'https://codeberg.org/mikf/gallery-dl/releases',
   asrx_p2p: 'https://github.com/sasha89sp/TorrServerUI/releases/tag/asrx-p2p-latest',
 };
 

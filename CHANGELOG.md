@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.20] - 2026-12-25
+- **Исправление `gallery-dl` HTTP 404 на Windows, Linux и в приложении (миграция на Codeberg):**
+  - `mikf/gallery-dl` переехал с GitHub на Codeberg (`https://codeberg.org/mikf/gallery-dl`), из-за чего старые ссылки возвращали `404` и блокировали сборку Windows (`Required Windows core sidecar missing: gallery-dl.exe`) и Linux (`Missing required Linux sidecar: gallery-dl`).
+  - В `.github/workflows/build-tauri.yml`, `.github/scripts/bundle_sidecars_win.ps1` и `.github/scripts/bundle_sidecars_linux.sh` скачивание переведено на Codeberg API (`codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest`) с автооткатом на `github.com/gdl-org/builds/releases/latest`, а на Linux — дополнительным откатом на сборку pure-Python zipapp из PyPI.
+  - В приложении (`sidecars_update.rs`, `libreget_probe.rs`, `updater.rs`, `tauriBridge.ts`) добавлен общий резолвер `resolve_gallerydl_download`, проверка обновлений через Codeberg API (+ `gdl-org/builds`) и обновлён URL в разделе «О программе».
+- **Версия (`1.5.19 → 1.5.20`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.19] - 2026-12-25
 - **Исправление сборки Rust (`E0308`) на Windows, Android, macOS и Linux:**
   - Добавлены точки с запятой `;` после всех 21 выражений `match &res { ... }` с вызовами `emit_activity` / `emit_activity_detailed` (возвращающих `TauriActivityEvent`, а не `()`), в файлах `commands_hum.rs` (5), `commands_libreget.rs` (10), `commands_modules_ext.rs` (2), `commands_music.rs` (3) и `commands_rest.rs` (1); в `libreget_export_extension` и `music_resolve_stream_url` ветка `Err` обёрнута в `{ ...; }` для единого типа веток `()`.

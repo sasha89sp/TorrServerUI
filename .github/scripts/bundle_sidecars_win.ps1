@@ -229,10 +229,27 @@ if (-not (Test-ValidBin $ffTarget 5000000)) {
     }
 }
 
-# 9. gallery-dl.exe (1800+ gallery & social media extractor for LibreGet)
+# 9. gallery-dl.exe (1800+ gallery & social media extractor for LibreGet; official host moved to Codeberg)
 $gdlTarget = Join-Path $Stage "gallery-dl.exe"
 if (-not (Test-ValidBin $gdlTarget 2000000)) {
-    Save-ValidatedFile "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.exe" $gdlTarget 2000000 | Out-Null
+    foreach ($api in @(
+        "https://codeberg.org/api/v1/repos/mikf/gallery-dl/releases/latest",
+        "https://api.github.com/repos/gdl-org/builds/releases/latest"
+    )) {
+        try {
+            $rel = Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 30
+            $asset = $rel.assets | Where-Object {
+                $_.name -eq "gallery-dl.exe" -or $_.name -eq "gallery-dl_windows.exe" -or $_.name -match '^gallery-dl.*win.*\.exe$'
+            } | Select-Object -First 1
+            if ($asset -and $asset.browser_download_url) {
+                if (Save-ValidatedFile $asset.browser_download_url $gdlTarget 2000000) {
+                    break
+                }
+            }
+        } catch {
+            Write-Warning "gallery-dl API lookup failed ($api): $($_.Exception.Message)"
+        }
+    }
 }
 
 Remove-Item $tmpRoot -Recurse -Force -ErrorAction SilentlyContinue
