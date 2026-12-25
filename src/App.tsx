@@ -313,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.37');
+  const [appVersion, setAppVersion] = useState<string>('1.5.38');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -348,8 +348,10 @@ export default function App() {
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
     return rows.map((r) => {
-      const st = r.infohash ? map[r.infohash.toLowerCase()] : undefined;
-      return st ? { ...r, ...st } : r;
+      const st = r.infohash ? map[r.infohash.toLowerCase()] as (Partial<MediaRow> & { resume_text?: string }) : undefined;
+      if (!st) return r;
+      const resume = st.resume_text && st.resume_text.trim() ? st.resume_text.trim() : r.resume;
+      return { ...r, ...st, resume };
     });
   }, []);
 
@@ -516,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.37',
+            version: '1.5.38',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2767,8 +2769,75 @@ export default function App() {
             ]);
           }
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
+          if (row.infohash) {
+            const epLabel = row.type === 'Сериал' || fileIndex > 1 ? `С${fileIndex}` : '';
+            void parityBridge
+              .saveMediaPosition({
+                infohash: row.infohash,
+                title: row.title,
+                episode_idx: fileIndex,
+                episode_label: epLabel,
+                source: 'mpv',
+              })
+              .then((res) => {
+                if (res?.resume_text) {
+                  const h = row.infohash.toLowerCase();
+                  setMediaRows((prev) => prev.map((x) => (x.infohash.toLowerCase() === h ? { ...x, resume: res.resume_text } : x)));
+                  setHistoryRows((prev) => prev.map((x) => (x.infohash.toLowerCase() === h ? { ...x, resume: res.resume_text } : x)));
+                }
+              })
+              .catch(() => undefined);
+          }
           const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
           pushToast(msg);
+          if (row.infohash) {
+            const h = row.infohash.toLowerCase();
+            let polls = 0;
+            let wasConnected = false;
+            const pollId = window.setInterval(() => {
+              polls += 1;
+              if (unmountedRef.current || polls > 1440) {
+                window.clearInterval(pollId);
+                return;
+              }
+              void parityBridge
+                .mpvGetStatus()
+                .then((st) => {
+                  if (!st.connected) {
+                    if (wasConnected || polls >= 4) window.clearInterval(pollId);
+                    return;
+                  }
+                  wasConnected = true;
+                  if (st.position_secs >= 5) {
+                    void parityBridge
+                      .saveMediaPosition({
+                        infohash: h,
+                        title: row.title,
+                        position_secs: Math.floor(st.position_secs),
+                        duration_secs: Math.floor(st.duration_secs),
+                        episode_idx: fileIndex,
+                        source: 'mpv',
+                      })
+                      .then((res) => {
+                        if (!res) return;
+                        const apply = (list: MediaRow[]) =>
+                          list.map((x) =>
+                            x.infohash.toLowerCase() === h
+                              ? { ...x, resume: res.resume_text || x.resume, watched: x.watched || res.auto_watched }
+                              : x
+                          );
+                        setMediaRows(apply);
+                        setHistoryRows(apply);
+                        setSearchRows(apply);
+                      })
+                      .catch(() => undefined);
+                  }
+                })
+                .catch(() => {
+                  if (polls >= 4) window.clearInterval(pollId);
+                });
+            }, 6000);
+          }
         } catch (err) {
           pushToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -2849,6 +2918,12 @@ export default function App() {
                   posterUrl: r.poster_url,
                   remuxLegacy,
                 });
+                if (r.infohash) {
+                  const h = r.infohash.toLowerCase();
+                  const nowEntry: MediaRow = { ...r, studio: r.studio || 'DLNA', date_ts: Date.now() };
+                  setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
+                  void tauriBridge.recordHistoryPlay(nowEntry);
+                }
                 if (dlnaRemoteEnabled) {
                   setDlnaSession({
                     controlUrl: savedCtrl,
@@ -2856,6 +2931,7 @@ export default function App() {
                     tvName: 'Smart TV',
                     mediaUrl: url,
                     title: r.title,
+                    infohash: r.infohash,
                     posterUrl: r.poster_url,
                     startedAt: Date.now(),
                   });
@@ -2872,6 +2948,12 @@ export default function App() {
                 posterUrl: r.poster_url,
                 remuxLegacy,
               });
+              if (r.infohash) {
+                const h = r.infohash.toLowerCase();
+                const nowEntry: MediaRow = { ...r, studio: `DLNA · ${tvs[0].name}`, date_ts: Date.now() };
+                setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
+                void tauriBridge.recordHistoryPlay(nowEntry);
+              }
               if (dlnaRemoteEnabled) {
                 setDlnaSession({
                   controlUrl: tvs[0].control_url,
@@ -2879,6 +2961,7 @@ export default function App() {
                   tvName: tvs[0].name,
                   mediaUrl: url,
                   title: r.title,
+                  infohash: r.infohash,
                   posterUrl: r.poster_url,
                   startedAt: Date.now(),
                 });

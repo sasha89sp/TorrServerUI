@@ -133,7 +133,12 @@ export function getCellRawValue(
     case 'progress': return row.progress;
     case 'eta': return row.eta;
     case 'ratio': return row.ratio;
-    case 'engine': return row.offline_state === 'offline' ? 'librqbit' : row.status === 'Загрузка' ? 'aria2c' : 'MatriX';
+    case 'engine':
+      return row.offline_state === 'offline' || row.id.startsWith('rq-')
+        ? 'rqbit'
+        : row.id.startsWith('aria-')
+          ? 'aria2c'
+          : 'MatriX';
     case 'ram': return '—';
     case 'priority': return row.speed_dl_mb > 0 ? 'Высокий' : 'Обычный';
     case 'hash_status': return row.progress >= 100 ? 'OK' : '—';

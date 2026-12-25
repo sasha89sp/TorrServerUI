@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.38] - 2026-12-25
+- **Единая «Позиция / Серия» (`db_media_pos.rs`, `commands_playback.rs`, `App.tsx`, `DlnaRemoteBar.tsx`):** SQLite-поля `position_secs`, `duration_secs`, `episode_idx`, `episode_label`, `resume_text`, `last_source` в `asrx_media_state`; отображение `row.resume` во всех таблицах; автоматическая отметка `watched = 1` при достижении `≥ 90%` длительности (позиция и время сохраняются всегда).
+- **DLNA → «История» (`App.tsx`):** запуск фильма через DLNA (`handleCastToTv`) теперь сразу записывается в «Историю», даже без добавления в плейлист; `DlnaRemoteBar` дублирует позицию в SQLite по `infohash`.
+- **`mpv` трекинг (`App.tsx`):** при запуске видео сохраняется номер серии (`episode_idx`) и каждые 6 с опрашивается `mpvGetStatus` с записью позиции в SQLite.
+- **Lampa синхронизация (`lan_bridge_playback.rs`, `lan_bridge.rs`):** в `/lampa-sync.js` добавлена подписка на события `start`/`timeupdate`/`destroy` плеера Lampa с отправкой на `POST /api/playback-position` (CORS) и резервной фиксацией `episode_idx`/`История` при обращении к `/stream`/`/play/`.
+- **Встроенный браузер (`browser_bar.rs`, `commands.rs`):** Shadow DOM-панель внутри `asrx-browser` — кнопки `←`/`→`/`↻`, редактируемая адресная строка, закладки в SQLite (`asrx_browser_bookmarks`) с выпадающим списком, компактный бейдж сети (`Прямое` / `VPN` / `Tor`), кнопка `⬇ LibreGet` и сворачивание.
+- **Честный движок в таблицах (`tableCellValue.ts`):** убран хардкод `aria2c` для активных загрузок (`rqbit` для `rq-`/офлайн, `aria2c` только для задач aria2, остальное — `MatriX`).
+- **Версия (`1.5.37 → 1.5.38`):** синхронно повышена на `+0.01`.
+
 ## [1.5.37] - 2026-12-25
 - **TypeScript CI (`src/api/parityBridge.ts`):** добавлено опциональное поле `subtitles` в возвращаемый тип `tvProbeAudioTracks` (устранены ошибки `TS2339` и `TS7006` в `DlnaRemoteBar.tsx`).
 - **Каскад рейтингов КП/IMDb (`commands_metadata.rs`):** пропуск музыкальных и не-видео раздач (`is_likely_non_video_release` + аудио-маркеры `FLAC`/`MP3`/`VA-`/`альбом`/сборники) до обращения к Wikidata/IMDb/Cinemeta с компактным логированием в «Реальный монитор» (`skipped=non_video`).

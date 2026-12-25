@@ -276,6 +276,13 @@ async fn handle_conn(
         return Ok(());
     }
 
+    if crate::backend::lan_bridge_playback::handle_playback_position_route(&mut stream, userdata_dir, &req, head_only).await? {
+        return Ok(());
+    }
+    if crate::backend::browser_bar::handle_browser_api_route(&mut stream, userdata_dir, &req, head_only).await? {
+        return Ok(());
+    }
+
     let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
     if req.path == "/lampa-sync.js" {
         let meta = serde_json::json!({
@@ -284,7 +291,7 @@ async fn handle_conn(
             "sortMode": sort_ctx.sort_mode,
             "sortDesc": sort_ctx.sort_desc,
         });
-        let js = format!("(function(){{window.ASRX_LAN_BRIDGE={meta};console.log('AsrX LAN Bridge ready:',window.ASRX_LAN_BRIDGE);}})();\n");
+        let js = crate::backend::lan_bridge_playback::build_lampa_sync_js(&meta);
         return write_simple_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", js.as_bytes(), head_only).await;
     }
     if req.path == "/torrents" && req.method == "POST" {
@@ -340,6 +347,7 @@ async fn handle_conn(
     }
 
     if req.path.starts_with("/stream") || req.path.starts_with("/play/") {
+        crate::backend::lan_bridge_playback::record_stream_hit_from_query(userdata_dir, &req.path, &req.query);
         return proxy_matrix_stream(&mut stream, matrix_url, &req, head_only).await;
     }
 

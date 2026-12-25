@@ -108,6 +108,22 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
         if (p.rel_time_secs >= 5 && Math.abs(p.rel_time_secs - lastSavedRef.current) >= 5) {
           lastSavedRef.current = p.rel_time_secs;
           saveDlnaPosition(mediaKey, session.title, p.rel_time_secs, p.duration_secs);
+          if (session.infohash) {
+            void parityBridge
+              .saveMediaPosition({
+                infohash: session.infohash,
+                title: session.title,
+                position_secs: Math.floor(p.rel_time_secs),
+                duration_secs: Math.floor(p.duration_secs),
+                source: 'dlna',
+              })
+              .then((res) => {
+                if (res?.auto_watched) {
+                  onToast(`Отмечено просмотренным (≥90%): ${session.title}`);
+                }
+              })
+              .catch(() => undefined);
+          }
         }
       } catch {
         // silent poll failure

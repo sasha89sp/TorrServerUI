@@ -135,6 +135,8 @@ impl AppDb {
         crate::backend::db_trash::ensure_trash_table(&conn)?;
         crate::backend::db_hum::ensure_hum_tables(&conn)?;
         crate::backend::db_libreget::ensure_libreget_tables(&conn)?;
+        crate::backend::db_media_pos::ensure_media_pos_columns(&conn)?;
+        crate::backend::db_media_pos::ensure_browser_bookmarks_table(&conn)?;
 
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM asrx_p2p_messages", [], |r| r.get(0))
@@ -191,7 +193,11 @@ impl AppDb {
     pub fn get_media_states_map(&self) -> Result<Value, String> {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         let mut stmt = conn
-            .prepare("SELECT infohash, in_lib, watched, liked, opens, note FROM asrx_media_state")
+            .prepare(
+                "SELECT infohash, in_lib, watched, liked, opens, note,
+                        position_secs, duration_secs, episode_idx, episode_label, resume_text, last_source
+                 FROM asrx_media_state",
+            )
             .map_err(|e| format!("prepare error: {e}"))?;
         let mut map = serde_json::Map::new();
         let rows = stmt
@@ -204,6 +210,12 @@ impl AppDb {
                         "liked": r.get::<_, i64>(3)? != 0,
                         "opens": r.get::<_, i64>(4)?,
                         "note": r.get::<_, String>(5)?,
+                        "position_secs": r.get::<_, i64>(6)?,
+                        "duration_secs": r.get::<_, i64>(7)?,
+                        "episode_idx": r.get::<_, i64>(8)?,
+                        "episode_label": r.get::<_, String>(9)?,
+                        "resume_text": r.get::<_, String>(10)?,
+                        "last_source": r.get::<_, String>(11)?,
                     }),
                 ))
             })

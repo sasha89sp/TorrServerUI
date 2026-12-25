@@ -12,6 +12,7 @@ pub mod commands_metadata;
 pub mod commands_modules;
 pub mod commands_modules_ext;
 pub mod commands_music;
+pub mod commands_playback;
 pub mod commands_playlists;
 pub mod commands_rest;
 pub mod commands_system;
@@ -476,6 +477,11 @@ pub fn run() {
             commands_libreget::libreget_import_cookies,
             commands_libreget::libreget_search_media,
             commands_libreget::libreget_resolve_audio,
+            commands_playback::save_media_position,
+            commands_playback::list_browser_bookmarks,
+            commands_playback::add_browser_bookmark,
+            commands_playback::remove_browser_bookmark,
+            commands_playback::get_browser_network_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

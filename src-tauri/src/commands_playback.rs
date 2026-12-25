@@ -1,0 +1,162 @@
+//! IPC commands for unified playback position/episode tracking (`asrx_media_state`)
+//! and built-in browser bookmarks / network route indicator.
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use tauri::{AppHandle, State};
+
+use crate::backend::activity::emit_activity;
+use crate::backend::db_media_pos::{BrowserBookmark, SaveMediaPositionInput, SaveMediaPositionResult};
+use crate::backend::BackendState;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BrowserNetworkStatus {
+    pub mode: String,
+    pub label: String,
+    pub proxy_addr: String,
+}
+
+#[tauri::command]
+pub fn save_media_position(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    input: SaveMediaPositionInput,
+) -> Result<SaveMediaPositionResult, String> {
+    let res = backend.db.save_media_position(&input)?;
+    if res.auto_watched {
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "История",
+            "ok",
+            "Автоотметка «Просмотрено» (≥90%)",
+            &format!(
+                "{} · {} ({})",
+                if input.title.trim().is_empty() {
+                    input.infohash.chars().take(10).collect::<String>()
+                } else {
+                    input.title.trim().to_string()
+                },
+                res.resume_text,
+                if input.source.is_empty() { "player" } else { input.source.as_str() }
+            ),
+            "SQLite",
+            0,
+            None,
+        );
+    }
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn list_browser_bookmarks(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<Vec<BrowserBookmark>, String> {
+    backend.db.list_browser_bookmarks()
+}
+
+#[tauri::command]
+pub fn add_browser_bookmark(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: String,
+    title: String,
+) -> Result<Vec<BrowserBookmark>, String> {
+    let list = backend.db.add_browser_bookmark(&url, &title)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Браузер",
+        "ok",
+        "Добавлена закладка браузера",
+        &format!("{title} ({url})"),
+        "SQLite",
+        0,
+        None,
+    );
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn remove_browser_bookmark(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: String,
+) -> Result<Vec<BrowserBookmark>, String> {
+    let list = backend.db.remove_browser_bookmark(&url)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Браузер",
+        "ok",
+        "Удалена закладка браузера",
+        &url,
+        "SQLite",
+        0,
+        None,
+    );
+    Ok(list)
+}
+
+pub fn detect_browser_network_status(userdata_dir: &std::path::Path) -> BrowserNetworkStatus {
+    let settings: serde_json::Value = std::fs::read_to_string(userdata_dir.join("amnezia_settings.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    let win_proxy_on = settings
+        .get("system_proxy")
+        .and_then(|v| v.get("enabled"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let target = settings
+        .get("system_proxy")
+        .and_then(|v| v.get("target"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("awg");
+    let tor_port = settings
+        .get("tor")
+        .and_then(|v| v.get("local_socks_port"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(10809) as u16;
+    let awg_port = settings
+        .get("local_socks_port")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(10808) as u16;
+
+    if win_proxy_on {
+        if target == "tor" && crate::backend::awg_config::is_loopback_port_open(tor_port) {
+            return BrowserNetworkStatus {
+                mode: "tor".to_string(),
+                label: format!("Tor :{tor_port}"),
+                proxy_addr: format!("127.0.0.1:{tor_port}"),
+            };
+        }
+        if crate::backend::awg_config::is_loopback_port_open(awg_port) {
+            return BrowserNetworkStatus {
+                mode: "vpn".to_string(),
+                label: format!("VPN :{awg_port}"),
+                proxy_addr: format!("127.0.0.1:{awg_port}"),
+            };
+        }
+        if crate::backend::awg_config::is_loopback_port_open(10810) {
+            return BrowserNetworkStatus {
+                mode: "vpn".to_string(),
+                label: "VPN :10810".to_string(),
+                proxy_addr: "127.0.0.1:10810".to_string(),
+            };
+        }
+    }
+    BrowserNetworkStatus {
+        mode: "direct".to_string(),
+        label: "Прямое".to_string(),
+        proxy_addr: String::new(),
+    }
+}
+
+#[tauri::command]
+pub fn get_browser_network_status(
+    backend: State<'_, Arc<BackendState>>,
+) -> BrowserNetworkStatus {
+    detect_browser_network_status(&backend.userdata_dir)
+}

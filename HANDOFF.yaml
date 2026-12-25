@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.37"
+version: "1.5.38"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.38 (единая «Позиция / Серия» DLNA+mpv+Lampa, DLNA→История, автоотметка ≥90%, панель встроенного браузера с закладками SQLite и честный движок rqbit):
+  (1) `db_media_pos.rs` + `db.rs` + `commands_playback.rs` + `lib.rs`: миграция `asrx_media_state` (`position_secs`, `duration_secs`, `episode_idx`, `episode_label`, `resume_text`, `last_source`), авто-`watched = 1` при ≥90% с сохранением позиции; таблица `asrx_browser_bookmarks` и IPC (`save_media_position`, `list/add/remove_browser_bookmarks`, `get_browser_network_status`).
+  (2) `lan_bridge_playback.rs` + `lan_bridge.rs`: `POST /api/playback-position` (CORS), трекинг `Lampa.Player.listener` в `/lampa-sync.js` и резервная запись серии/истории на `/stream`/`/play/`.
+  (3) `App.tsx` + `DlnaRemoteBar.tsx` + `parityBridge.ts` + `tableCellValue.ts`: запись DLNA в «Историю», опрос `mpvGetStatus` каждые 6 с, `mergeDbStates` подставляет `row.resume` во все таблицы, убран хардкод `aria2c` (`rqbit` для `rq-`/офлайн).
+  (4) `browser_bar.rs` + `commands.rs`: Shadow DOM-панель `asrx-browser` (`←`/`→`/`↻`, URL-строка, закладки SQLite dropdown, бейдж `Прямое`/`VPN`/`Tor`, `⬇ LibreGet`, сворачивание).
+  (5) Версия синхронно повышена `1.5.37 → 1.5.38`. Следующий шаг: проверить сборку GitHub Actions после push `v1.5.38: ...`.
   Выполнена задача v1.5.37 (фикс TS CI в parityBridge, фильтр не-видео/аудио в рейтингах, очистка WEBRip/BDRip, дедуп IMDb и сброс ложного года 2025):
   (1) `src/api/parityBridge.ts`: добавлено опциональное поле `subtitles` в тип `tvProbeAudioTracks` (фикс `TS2339`/`TS7006` в `DlnaRemoteBar.tsx`).
   (2) `src-tauri/src/commands_metadata.rs`: пропуск музыкальных/не-видео раздач перед каскадом КП/IMDb с логом `skipped=non_video` в «Реальный монитор»; сброс синтетического `year_hint = Some(2025)` при отсутствии года в названии.

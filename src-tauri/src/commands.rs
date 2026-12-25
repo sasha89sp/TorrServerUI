@@ -311,7 +311,8 @@ pub async fn open_in_app_browser(
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Браузер AsrX".to_string());
         let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
-        let script = build_libreget_browser_script(port);
+        let net = crate::commands_playback::detect_browser_network_status(&backend.userdata_dir);
+        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, &net.mode, &net.label);
         if let Some(existing) = app.get_webview_window(IN_APP_BROWSER_LABEL) {
             let _ = existing.navigate(parsed);
             let _ = existing.set_title(&win_title);

@@ -53,8 +53,41 @@ export interface DlnaRemoteSession {
   tvName: string;
   mediaUrl: string;
   title: string;
+  infohash?: string;
   posterUrl?: string;
   startedAt: number;
+}
+
+export interface SaveMediaPositionInput {
+  infohash: string;
+  title?: string;
+  position_secs?: number;
+  duration_secs?: number;
+  episode_idx?: number;
+  episode_label?: string;
+  source?: string;
+}
+
+export interface SaveMediaPositionResult {
+  resume_text: string;
+  auto_watched: boolean;
+  position_secs: number;
+  duration_secs: number;
+  episode_idx: number;
+  episode_label: string;
+}
+
+export interface BrowserBookmarkItem {
+  id: number;
+  url: string;
+  title: string;
+  created_at: number;
+}
+
+export interface BrowserNetworkStatus {
+  mode: string;
+  label: string;
+  proxy_addr: string;
 }
 
 export interface DlnaSavedPosition {
@@ -372,5 +405,25 @@ export const parityBridge = {
   ): Promise<Record<string, { seeds: number; leechers: number; peers: number; updated_at: number }>> {
     if (!isTauriRuntime()) return {};
     return invokeTauri('refresh_torrent_seeds', { items });
+  },
+  async saveMediaPosition(input: SaveMediaPositionInput): Promise<SaveMediaPositionResult | null> {
+    if (!isTauriRuntime() || !input.infohash) return null;
+    return invokeTauri<SaveMediaPositionResult>('save_media_position', { input });
+  },
+  async listBrowserBookmarks(): Promise<BrowserBookmarkItem[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<BrowserBookmarkItem[]>('list_browser_bookmarks');
+  },
+  async addBrowserBookmark(url: string, title: string): Promise<BrowserBookmarkItem[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<BrowserBookmarkItem[]>('add_browser_bookmark', { url, title });
+  },
+  async removeBrowserBookmark(url: string): Promise<BrowserBookmarkItem[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<BrowserBookmarkItem[]>('remove_browser_bookmark', { url });
+  },
+  async getBrowserNetworkStatus(): Promise<BrowserNetworkStatus> {
+    if (!isTauriRuntime()) return { mode: 'direct', label: 'Прямое', proxy_addr: '' };
+    return invokeTauri<BrowserNetworkStatus>('get_browser_network_status');
   },
 };

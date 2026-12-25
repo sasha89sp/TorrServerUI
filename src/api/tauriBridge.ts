@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.37-tauri-preview',
+      version: '1.5.38-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.37 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.38 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.37',
-      latest_version: 'v1.5.37',
+      current_version: '1.5.38',
+      latest_version: 'v1.5.38',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.37',
-      changelog: '## [1.5.37]\n- Фикс TypeScript CI в parityBridge.ts: добавлено subtitles в тип tvProbeAudioTracks.\n- Пропуск музыкальных и не-видео раздач в каскаде рейтингов КП/IMDb с логированием в Монитор.\n- Очистка хвостов WEBRip/BDRip/DVD/MKV/AVI/MP4 в metadata_match.rs.\n- Убран дублирующий запрос imdb_tsv/imdb_pg после cin_srch и ложный год 2025 при отсутствии года в названии.',
+      version: '1.5.38',
+      changelog: '## [1.5.38]\n- Единая «Позиция / Серия» в SQLite (asrx_media_state) для DLNA, mpv и Lampa с автоотметкой «Просмотрено» при ≥90%.\n- DLNA автоматически записывает просмотр в «Историю», даже без сохранения в плейлист.\n- Встроенный браузер asrx-browser: панель Назад/Вперёд/Обновить, адресная строка, закладки SQLite с выпадающим списком, бейдж сети (Прямое/VPN/Tor) и кнопка LibreGet.\n- Честная подпись движка в таблицах: rqbit вместо ложного aria2c.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
