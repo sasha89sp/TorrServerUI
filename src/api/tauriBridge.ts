@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.48-tauri-preview',
+      version: '1.5.49-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.48 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.49 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.48',
-      latest_version: 'v1.5.48',
+      current_version: '1.5.49',
+      latest_version: 'v1.5.49',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.48',
-      changelog: '## [1.5.48]\n- Настройки → Движок MatriX: кнопка «Выбрать .exe» переименована в «Папка .exe», убраны дублирующиеся значения бейджей (128 МБ, 50%, 95%, 25, 60 с, :8090), уточнена подсказка у «Копир. Lampa» и выравнивание кнопок.',
+      version: '1.5.49',
+      changelog: '## [1.5.49]\n- UiSwitch: добавлен проп title для подсказок у переключателей.\n- Настройки → Музыка: честный title «Скоро» у «Автораздача» (auto_seed_saved_tracks) и поясняющие подсказки у «На видео», «Наушники», «ReplayGain», «Crossfade», «Качать лайки» и «yt-dlp».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

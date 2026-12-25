@@ -31,11 +31,16 @@ interface UiSwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  title?: string;
   disabled?: boolean;
 }
 
-export const UiSwitch: React.FC<UiSwitchProps> = ({ checked, onChange, label, disabled }) => (
-  <div className="cap-switch-box" style={disabled ? { opacity: 0.5, pointerEvents: 'none' } : undefined}>
+export const UiSwitch: React.FC<UiSwitchProps> = ({ checked, onChange, label, title, disabled }) => (
+  <div
+    className="cap-switch-box"
+    title={title}
+    style={disabled ? { opacity: 0.5, pointerEvents: 'none' } : undefined}
+  >
     {label && <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>{label}</span>}
     <label className="argus-switch">
       <input

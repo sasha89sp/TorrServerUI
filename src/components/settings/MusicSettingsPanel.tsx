@@ -219,10 +219,30 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
-              <UiSwitch checked={cfg.auto_pause_on_video} onChange={(v) => patch('auto_pause_on_video', v)} label="На видео" />
-              <UiSwitch checked={cfg.pause_on_headphone_unplug} onChange={(v) => patch('pause_on_headphone_unplug', v)} label="Наушники" />
-              <UiSwitch checked={cfg.replay_gain_enabled} onChange={(v) => patch('replay_gain_enabled', v)} label="ReplayGain" />
-              <UiSwitch checked={cfg.crossfade_enabled} onChange={(v) => patch('crossfade_enabled', v)} label="Crossfade" />
+              <UiSwitch
+                checked={cfg.auto_pause_on_video}
+                onChange={(v) => patch('auto_pause_on_video', v)}
+                label="На видео"
+                title="Ставит музыку на паузу при запуске фильма/видео"
+              />
+              <UiSwitch
+                checked={cfg.pause_on_headphone_unplug}
+                onChange={(v) => patch('pause_on_headphone_unplug', v)}
+                label="Наушники"
+                title="Работает с v1.5.47: ставит на паузу при отключении аудиовыхода (MediaDevices)"
+              />
+              <UiSwitch
+                checked={cfg.replay_gain_enabled}
+                onChange={(v) => patch('replay_gain_enabled', v)}
+                label="ReplayGain"
+                title="Выравнивание громкости треков"
+              />
+              <UiSwitch
+                checked={cfg.crossfade_enabled}
+                onChange={(v) => patch('crossfade_enabled', v)}
+                label="Crossfade"
+                title="Плавное затухание и переход между треками"
+              />
             </div>
           }
         />
@@ -235,9 +255,24 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
-              <UiSwitch checked={cfg.auto_download_liked} onChange={(v) => patch('auto_download_liked', v)} label="Качать лайки" />
-              <UiSwitch checked={cfg.auto_seed_saved_tracks} onChange={(v) => patch('auto_seed_saved_tracks', v)} label="Автораздача" />
-              <UiSwitch checked={cfg.ytdlp_enabled} onChange={(v) => patch('ytdlp_enabled', v)} label="yt-dlp" />
+              <UiSwitch
+                checked={cfg.auto_download_liked}
+                onChange={(v) => patch('auto_download_liked', v)}
+                label="Качать лайки"
+                title="Работает с v1.5.47: автосохранение лайкнутых треков с stream_url в UserData/Downloads/Music"
+              />
+              <UiSwitch
+                checked={cfg.auto_seed_saved_tracks}
+                onChange={(v) => patch('auto_seed_saved_tracks', v)}
+                label="Автораздача"
+                title="Скоро: автосоздание торрент-раздач для локальных MP3 (нужна отдельная связка с rqbit/торрент-креатором)"
+              />
+              <UiSwitch
+                checked={cfg.ytdlp_enabled}
+                onChange={(v) => patch('ytdlp_enabled', v)}
+                label="yt-dlp"
+                title="Использовать yt-dlp как резервный источник поиска и стримов"
+              />
             </div>
           }
         />
