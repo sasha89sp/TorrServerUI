@@ -426,4 +426,14 @@ export const parityBridge = {
     if (!isTauriRuntime()) return { mode: 'direct', label: 'Прямое', proxy_addr: '' };
     return invokeTauri<BrowserNetworkStatus>('get_browser_network_status');
   },
+  async getEngineRestoreMode(): Promise<'restore_last' | 'defaults'> {
+    if (!isTauriRuntime()) return 'restore_last';
+    const v = await invokeTauri<string>('get_engine_restore_mode');
+    return v === 'defaults' ? 'defaults' : 'restore_last';
+  },
+  async setEngineRestoreMode(mode: 'restore_last' | 'defaults'): Promise<'restore_last' | 'defaults'> {
+    if (!isTauriRuntime()) return mode;
+    const v = await invokeTauri<string>('set_engine_restore_mode', { mode });
+    return v === 'defaults' ? 'defaults' : 'restore_last';
+  },
 };

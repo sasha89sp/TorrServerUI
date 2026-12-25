@@ -160,3 +160,36 @@ pub fn get_browser_network_status(
 ) -> BrowserNetworkStatus {
     detect_browser_network_status(&backend.userdata_dir)
 }
+
+#[tauri::command]
+pub fn get_engine_restore_mode(backend: State<'_, Arc<BackendState>>) -> String {
+    crate::backend::engine_restore::load_engine_restore_mode(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn set_engine_restore_mode(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    mode: String,
+) -> Result<String, String> {
+    let saved = crate::backend::engine_restore::save_engine_restore_mode(&backend.userdata_dir, &mode)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Система",
+        "ok",
+        "Режим восстановления движков изменён",
+        &format!(
+            "Новое значение: {}",
+            if saved == crate::backend::engine_restore::ENGINE_RESTORE_MODE_DEFAULTS {
+                "По умолчанию"
+            } else {
+                "Восстанавливать перед закрытием"
+            }
+        ),
+        "engine_restore_settings.json",
+        0,
+        None,
+    );
+    Ok(saved)
+}

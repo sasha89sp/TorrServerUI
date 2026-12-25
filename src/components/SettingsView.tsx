@@ -142,6 +142,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
   }, []);
 
+  const [engineRestoreMode, setEngineRestoreMode] = useState<'restore_last' | 'defaults'>('restore_last');
+  useEffect(() => {
+    void parityBridge
+      .getEngineRestoreMode()
+      .then((m) => setEngineRestoreMode(m))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(OS_PREFS_KEY, JSON.stringify({ aboveNormal, wakeLock, osNotif, lanRefreshWake }));
@@ -797,6 +805,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       Исправить
                     </UiButton>
                   </div>
+                }
+              />
+              <UiSettingsRow
+                icon="refresh"
+                title="Запуск движков при открытии"
+                subtitle="Восстанавливать все движки и мосты, работавшие перед закрытием, или использовать флаги по умолчанию"
+                statusNode={
+                  <UiBadge tone={engineRestoreMode === 'restore_last' ? 'emerald' : 'default'}>
+                    {engineRestoreMode === 'restore_last' ? 'Как до закрытия' : 'По умолчанию'}
+                  </UiBadge>
+                }
+                controlNode={
+                  <UiSelect
+                    value={engineRestoreMode}
+                    options={[
+                      { value: 'restore_last', label: 'Восстанавливать перед закрытием' },
+                      { value: 'defaults', label: 'По умолчанию' },
+                    ]}
+                    onChange={(v) => {
+                      const next = v === 'defaults' ? 'defaults' : 'restore_last';
+                      setEngineRestoreMode(next);
+                      void parityBridge
+                        .setEngineRestoreMode(next)
+                        .then(() =>
+                          onToast(
+                            next === 'restore_last'
+                              ? 'Движки будут восстанавливаться как перед закрытием'
+                              : 'Движки будут запускаться по умолчанию'
+                          )
+                        )
+                        .catch((err) =>
+                          onToast(`Ошибка сохранения режима: ${err instanceof Error ? err.message : String(err)}`)
+                        );
+                    }}
+                  />
                 }
               />
               <UiSettingsRow icon="zap" title="Приоритет процесса ABOVE_NORMAL" subtitle="Снижает заикания видеопотока при нагрузке на CPU" statusNode={<UiBadge tone={aboveNormal ? 'emerald' : 'default'}>{aboveNormal ? 'ABOVE_NORMAL' : 'NORMAL'}</UiBadge>} controlNode={<UiSwitch checked={aboveNormal} onChange={setAboveNormal} label="Вкл" />} />

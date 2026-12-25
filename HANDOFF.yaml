@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.38"
+version: "1.5.39"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.39 (снимок и восстановление всех движков и мостов при перезапуске + настройка рядом с автозапуском Windows):
+  (1) `engine_restore.rs` + `boot.rs` + `commands_playback.rs` + `lib.rs`: сохранение снимка всех работающих сайдкаров (`matrix`, `rqbit`, `aria2c`, `tor`, `asrx_p2p`, `amnezia_box`, `lyrebird`) и мостов (`lan_bridge`, `libreget_bridge`) в `UserData/engines_last_session.json` до `stop_all()`; режим по умолчанию `restore_last`.
+  (2) `SettingsView.tsx` + `parityBridge.ts`: переключатель **«Запуск движков при открытии»** рядом с «Автозапуск Windows».
+  (3) Версия синхронно повышена `1.5.38 → 1.5.39`. Следующий шаг: выполнить push с заголовком `v1.5.39: ...`.
   Выполнена задача v1.5.38 (единая «Позиция / Серия» DLNA+mpv+Lampa, DLNA→История, автоотметка ≥90%, панель встроенного браузера с закладками SQLite и честный движок rqbit):
   (1) `db_media_pos.rs` + `db.rs` + `commands_playback.rs` + `lib.rs`: миграция `asrx_media_state` (`position_secs`, `duration_secs`, `episode_idx`, `episode_label`, `resume_text`, `last_source`), авто-`watched = 1` при ≥90% с сохранением позиции; таблица `asrx_browser_bookmarks` и IPC (`save_media_position`, `list/add/remove_browser_bookmarks`, `get_browser_network_status`).
   (2) `lan_bridge_playback.rs` + `lan_bridge.rs`: `POST /api/playback-position` (CORS), трекинг `Lampa.Player.listener` в `/lampa-sync.js` и резервная запись серии/истории на `/stream`/`/play/`.

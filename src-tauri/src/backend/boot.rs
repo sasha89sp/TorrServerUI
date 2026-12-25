@@ -21,13 +21,63 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         let mtx_online = probe_matrix(&boot_backend.http, &mtx_url).await.online;
         let rqbit_online = probe_rqbit(&boot_backend.http).await;
 
+        let restore_mode = crate::backend::engine_restore::load_engine_restore_mode(&boot_backend.userdata_dir);
+        let saved_snap = if restore_mode == crate::backend::engine_restore::ENGINE_RESTORE_MODE_LAST {
+            crate::backend::engine_restore::load_running_engines_snapshot(&boot_backend.userdata_dir)
+        } else {
+            None
+        };
+        let use_snapshot = saved_snap.is_some();
+        let snap_set: std::collections::HashSet<String> = saved_snap
+            .map(|s| s.engines.into_iter().collect())
+            .unwrap_or_default();
+
+        emit_activity(
+            &boot_handle,
+            &boot_backend.userdata_dir,
+            "Система",
+            "ok",
+            "Режим запуска движков",
+            &if use_snapshot {
+                let mut list: Vec<&str> = snap_set.iter().map(String::as_str).collect();
+                list.sort_unstable();
+                format!("restore_last · снимок: [{}]", list.join(", "))
+            } else {
+                format!("{restore_mode} · автозапуск по умолчанию")
+            },
+            "Boot",
+            0,
+            None,
+        );
+
+        let want_matrix = if use_snapshot { snap_set.contains("matrix") } else { true };
+        let want_tor = if use_snapshot {
+            snap_set.contains("tor")
+        } else {
+            should_autostart_tor(&boot_backend.userdata_dir)
+        };
+        let want_awg = if use_snapshot {
+            snap_set.contains("amnezia_box")
+        } else {
+            should_autostart_awg(&boot_backend.userdata_dir).is_some()
+        };
+        let snap_sidecars: Vec<String> = if use_snapshot {
+            ["rqbit", "aria2c", "asrx_p2p", "lyrebird"]
+                .iter()
+                .filter(|id| snap_set.contains(**id))
+                .map(|id| (*id).to_string())
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         let worker_backend = boot_backend.clone();
         let worker_app = boot_handle.clone();
         let _ = tokio::task::spawn_blocking(move || {
             if mtx_local {
-                if !mtx_online {
+                if !mtx_online && want_matrix {
                     let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix");
-                } else {
+                } else if mtx_online {
                     worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
                 }
             }
@@ -37,9 +87,24 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             for id in ["aria2c", "tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
             }
-            if should_autostart_tor(&worker_backend.userdata_dir)
-                && !worker_backend.process_mgr.is_running("tor")
-            {
+            for id in snap_sidecars {
+                if !worker_backend.process_mgr.is_running(&id) {
+                    if let Err(err) = worker_backend.process_mgr.start(&worker_backend.userdata_dir, &id) {
+                        emit_activity(
+                            &worker_app,
+                            &worker_backend.userdata_dir,
+                            "Система",
+                            "warn",
+                            &format!("Не удалось восстановить {id}"),
+                            &err,
+                            "Boot",
+                            0,
+                            None,
+                        );
+                    }
+                }
+            }
+            if want_tor && !worker_backend.process_mgr.is_running("tor") {
                 match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor") {
                     Ok(info) => {
                         emit_activity(
@@ -80,13 +145,13 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         })
         .await;
 
-        if should_autostart_awg(&boot_backend.userdata_dir).is_some() {
+        if want_awg {
             if !boot_backend.process_mgr.is_running("amnezia_box") {
                 let _ = crate::backend::vpn_failover::start_vpn_with_failover(
                     Some(&boot_handle),
                     &boot_backend.userdata_dir,
                     &boot_backend.process_mgr,
-                    "Автозапуск при старте",
+                    if use_snapshot { "Восстановление сессии" } else { "Автозапуск при старте" },
                     false,
                 )
                 .await;
@@ -105,14 +170,16 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         let dl_cfg: DownloadSettings =
             load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");
         boot_backend.lan_bridge.set_dlna_enabled(dl_cfg.dlna_server_enabled);
-        if dl_cfg.lan_bridge_enabled {
+        let want_lan = if use_snapshot { snap_set.contains("lan_bridge") } else { dl_cfg.lan_bridge_enabled };
+        if want_lan {
             let _ = boot_backend
                 .lan_bridge
                 .start(mtx_url, boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
                 .await;
         }
         let lg_cfg = load_libreget_config(&boot_backend.userdata_dir);
-        if lg_cfg.bridge_enabled {
+        let want_lg = if use_snapshot { snap_set.contains("libreget_bridge") } else { lg_cfg.bridge_enabled };
+        if want_lg {
             let _ = boot_backend
                 .libreget_bridge
                 .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)

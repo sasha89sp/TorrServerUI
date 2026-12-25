@@ -482,12 +482,15 @@ pub fn run() {
             commands_playback::add_browser_bookmark,
             commands_playback::remove_browser_bookmark,
             commands_playback::get_browser_network_status,
+            commands_playback::get_engine_restore_mode,
+            commands_playback::set_engine_restore_mode,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
+                    crate::backend::engine_restore::save_running_engines_snapshot(&backend.userdata_dir, &backend.process_mgr, backend.lan_bridge.is_running(), backend.libreget_bridge.status(&backend.userdata_dir).running);
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);

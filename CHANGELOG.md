@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.39] - 2026-12-25
+- **Восстановление движков (`engine_restore.rs`, `boot.rs`, `commands_playback.rs`, `lib.rs`):** при выходе из AsrX (до `stop_all()`) сохраняется полный снимок всех активных сайдкаров (`matrix`, `rqbit`, `aria2c`, `tor`, `asrx_p2p`, `amnezia_box`, `lyrebird`) и мостов (`lan_bridge`, `libreget_bridge`) в `UserData/engines_last_session.json`. При старте в режиме `restore_last` (по умолчанию) восстанавливается ровно тот же набор движков с записью в «Реальный монитор».
+- **UI (`SettingsView.tsx`, `parityBridge.ts`):** в «Настройки → Система» рядом с автозапуском Windows добавлен выбор **«Запуск движков при открытии»** (`Восстанавливать перед закрытием` / `По умолчанию`).
+- **Версия (`1.5.38 → 1.5.39`):** синхронно повышена на `+0.01`.
+
 ## [1.5.38] - 2026-12-25
 - **Единая «Позиция / Серия» (`db_media_pos.rs`, `commands_playback.rs`, `App.tsx`, `DlnaRemoteBar.tsx`):** SQLite-поля `position_secs`, `duration_secs`, `episode_idx`, `episode_label`, `resume_text`, `last_source` в `asrx_media_state`; отображение `row.resume` во всех таблицах; автоматическая отметка `watched = 1` при достижении `≥ 90%` длительности (позиция и время сохраняются всегда).
 - **DLNA → «История» (`App.tsx`):** запуск фильма через DLNA (`handleCastToTv`) теперь сразу записывается в «Историю», даже без добавления в плейлист; `DlnaRemoteBar` дублирует позицию в SQLite по `infohash`.
