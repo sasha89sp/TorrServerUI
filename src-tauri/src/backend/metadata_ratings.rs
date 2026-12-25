@@ -339,6 +339,7 @@ async fn fetch_ratings_fresh(
     }
 
     // 1c. Fallback reverse transliteration for pure-Latin Russian releases (e.g. "Chernoe Zerkalo" -> "черное зеркало").
+    // If Wikidata is cooling down (HTTP 429), jump straight to RuWikipedia langlinks so IMDb/Cinemeta still work.
     if cfg.enable_ruwiki
         && out.kp_id.is_none()
         && out.imdb_id.is_none()
@@ -347,12 +348,22 @@ async fn fetch_ratings_fresh(
         if let Some(first_v) = variants.first() {
             if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(first_v) {
                 diag.push(format!("tr_ru:{tr_ru}"));
-                let (hit_opt, wd_diag) = lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await;
-                diag.push(wd_diag);
-                if let Some(hit) = hit_opt {
-                    if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
-                    if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
-                    if en_query.is_none() { en_query = hit.en_label; }
+                if crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
+                    if let Some(en_title) = lookup_ruwiki_en_title(&clients, &tr_ru).await {
+                        diag.push(format!("rw_en:{en_title}"));
+                        en_query = Some(en_title);
+                    }
+                } else {
+                    let (hit_opt, wd_diag) = lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await;
+                    diag.push(wd_diag);
+                    if let Some(hit) = hit_opt {
+                        if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
+                        if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+                        if en_query.is_none() { en_query = hit.en_label; }
+                    } else if let Some(en_title) = lookup_ruwiki_en_title(&clients, &tr_ru).await {
+                        diag.push(format!("rw_en:{en_title}"));
+                        en_query = Some(en_title);
+                    }
                 }
             }
         }

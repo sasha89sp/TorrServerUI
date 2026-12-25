@@ -107,13 +107,24 @@ pub fn translit_latin_to_ru(input: &str) -> Option<String> {
         .split_whitespace()
         .filter(|w| !is_season_or_noise_token(w))
         .collect();
+    // Skip long multi-word foreign titles (FR/EN/CN) so we don't burn Wikidata rate limits.
+    if clean_words.is_empty() || clean_words.len() > 3 {
+        return None;
+    }
     let src = clean_words.join(" ");
     let low = src.to_ascii_lowercase();
     let letters = low.chars().filter(|c| c.is_ascii_alphabetic()).count();
-    if letters < 4 || letters > 48 {
+    if letters < 5 || letters > 32 {
         return None;
     }
-    // Only attempt when text contains translit-friendly patterns (avoid wasting queries on short acronyms).
+    const RU_MARKERS: &[&str] = &[
+        "zh", "ch", "sh", "kh", "ts", "yu", "ya", "yo", "oe", "iy", "yj", "oy",
+        "aya", "ija", "sko", "nov", "stv", "mir", "god", "den", "kras", "chern",
+        "bel", "bogat", "skaz", "volk", "serd", "razd", "brat", "sled", "dom",
+    ];
+    if !RU_MARKERS.iter().any(|m| low.contains(m)) {
+        return None;
+    }
     let mut out = String::with_capacity(low.len() * 2);
     let chars: Vec<char> = low.chars().collect();
     let mut i = 0usize;

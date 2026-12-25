@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.58"
+version: "1.5.59"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.59 (компактная шапка «Раздач» + фикс Wikidata 429/транслит + честный статус MatriX и LibreGet-бара):
+  (1) `ReleasesControlBar.tsx` + `App.tsx`: `compact` по умолчанию — убраны дубли `Мой`, `+ Добавить`, `Ещё`, `Сорт.`, срезы внутри `Фильтры ▾`.
+  (2) `metadata_translit.rs` + `metadata_ratings.rs`: строгие маркеры для `tr_ru` + прямой переход в `RuWikipedia` при `cooldown_429`.
+  (3) `BottomStatusBar.tsx`: честный `MatriX выкл` при `telemetry.online === false`; `App.tsx`: скрыт стоящий на паузе бар `LibreGet` при активном `Hum`/`Волна`.
+  (4) Версия синхронно повышена `1.5.58 → 1.5.59` и отправлена в GitHub (`v1.5.59: ...`).
   Исправлена ошибка сборки Rust E0308 в `lan_bridge.rs:293` (`Ok(true)` → `Ok(())` в `handle_conn`), версия повышена `1.5.57 → 1.5.58`.
   Выполнена задача v1.5.57 (единая настраиваемая шапка поиска — 1/2/3 строки, 20 виджетов):
   (1) `headerRegistry.ts` + `HeaderConfigModal.tsx`: добавлены `search_presets`, `top_toggle`, `music_subfilters`, `hdr_chip`, `search_count`; по умолчанию `compact` (1 строка, `Топ · 24ч` справа); пресеты `Компакт (1 строка)`, `Стандарт (2 строки)`, `Расшир. (3 строки)`.

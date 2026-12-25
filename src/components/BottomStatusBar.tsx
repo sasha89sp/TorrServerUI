@@ -64,7 +64,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.5.58',
+  appVersion = '1.5.59',
   telemetry,
   speedHistory,
   design,
@@ -170,9 +170,21 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           <UiStatusWidget
             key={id}
             dot
-            tone={isTauri ? 'emerald' : 'amber'}
-            value={isTauri ? `Online · ${telemetry.server_url}` : 'Preview · Mock IPC'}
-            title={isTauri ? 'Подключено к локальному Rust-бэкенду' : 'Автономный предпросмотр без Rust-процесса'}
+            tone={isTauri ? (telemetry.online ? 'emerald' : 'amber') : 'amber'}
+            value={
+              isTauri
+                ? telemetry.online
+                  ? `Online · ${telemetry.server_url}`
+                  : `MatriX выкл · ${telemetry.server_url}`
+                : 'Preview · Mock IPC'
+            }
+            title={
+              isTauri
+                ? telemetry.online
+                  ? 'TorrServer MatriX отвечает и готов к работе'
+                  : 'MatriX не запущен или не отвечает — нажмите ○ MatriX слева'
+                : 'Автономный предпросмотр без Rust-процесса'
+            }
           />
         );
       case 'awg':

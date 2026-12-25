@@ -45,6 +45,7 @@ interface ReleasesControlBarProps {
   onClearMissingPlaylistRows?: () => void;
   restoreProgress?: { active: boolean; done: number; total: number };
   onRestoreMissingPlaylistRows?: () => void;
+  compact?: boolean;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -92,15 +93,18 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onClearMissingPlaylistRows,
   restoreProgress,
   onRestoreMissingPlaylistRows,
+  compact = false,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [filterPopOpen, setFilterPopOpen] = useState(false);
   const [activePlLocal, setActivePlLocal] = useState('Все');
   const [sortModeLocal, setSortModeLocal] = useState('new');
   const addRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
+  const filterPopRef = useRef<HTMLDivElement | null>(null);
 
   const activePl = playlistFilter ?? activePlLocal;
   const setActivePl = onPlaylistFilterChange ?? setActivePlLocal;
@@ -108,15 +112,17 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   const setSortMode = onSortModeChange ?? setSortModeLocal;
 
   useEffect(() => {
-    if (!addMenuOpen && !moreMenuOpen) return;
+    if (!addMenuOpen && !moreMenuOpen && !filterPopOpen) return;
     const onDown = (e: MouseEvent) => {
       if (addMenuOpen && addRef.current && !addRef.current.contains(e.target as Node)) setAddMenuOpen(false);
       if (moreMenuOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreMenuOpen(false);
+      if (filterPopOpen && filterPopRef.current && !filterPopRef.current.contains(e.target as Node)) setFilterPopOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setAddMenuOpen(false);
         setMoreMenuOpen(false);
+        setFilterPopOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
@@ -125,7 +131,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [addMenuOpen, moreMenuOpen]);
+  }, [addMenuOpen, moreMenuOpen, filterPopOpen]);
 
   const submitQuickMagnet = () => {
     const trimmed = magnetDraft.trim();
@@ -173,20 +179,22 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
       {/* Compact single control row */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <select
-            className="argus-inp"
-            value={activePl}
-            onChange={(e) => setActivePl(e.target.value)}
-            style={{ height: 24, fontSize: 11, padding: '0 6px' }}
-            title="Фильтр по плейлисту"
-          >
-            <option value="Все">Все в MatriX ({counts.all})</option>
-            {playlistItems.map((pl) => (
-              <option key={pl.id} value={pl.name}>
-                {pl.name} ({pl.cnt}){lampaPlaylistId === pl.id ? ' · TV' : ''}
-              </option>
-            ))}
-          </select>
+          {!compact && (
+            <select
+              className="argus-inp"
+              value={activePl}
+              onChange={(e) => setActivePl(e.target.value)}
+              style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+              title="Фильтр по плейлисту"
+            >
+              <option value="Все">Все в MatriX ({counts.all})</option>
+              {playlistItems.map((pl) => (
+                <option key={pl.id} value={pl.name}>
+                  {pl.name} ({pl.cnt}){lampaPlaylistId === pl.id ? ' · TV' : ''}
+                </option>
+              ))}
+            </select>
+          )}
           {onToggleLampaPlaylist && (() => {
             const activePlObj = activePl !== 'Все' ? playlistItems.find((p) => p.name === activePl) : undefined;
             if (!activePlObj) return null;
@@ -207,6 +215,87 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               </button>
             );
           })()}
+          {compact ? (
+            <div ref={filterPopRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                className={`argus-btn xs${filterPopOpen || activeFilter !== 'all' || showMissingPlaylistRows ? ' accent' : ''}`}
+                onClick={() => setFilterPopOpen((v) => !v)}
+              >
+                <ArgusIcon name="filter" size={11} />
+                <span>
+                  {activeFilter === 'all'
+                    ? `Фильтры (${counts.all})`
+                    : `${RELEASE_CHIPS.find((c) => c.key === activeFilter)?.label || ''} (${counts[activeFilter]})`}
+                </span>
+                <ArgusIcon name="chevron-down" size={11} />
+              </button>
+              {activeFilter !== 'all' && (
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  style={{ padding: '0 5px' }}
+                  onClick={() => onSelectFilter('all')}
+                  title="Сбросить срез"
+                >
+                  <ArgusIcon name="x" size={10} />
+                </button>
+              )}
+              {filterPopOpen && (
+                <div className="vt-ctx-menu" style={{ position: 'absolute', left: 0, top: 'calc(100% + 4px)', minWidth: 210, maxWidth: 'calc(100vw - 24px)', padding: 6, zIndex: 60 }}>
+                  {RELEASE_CHIPS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        onSelectFilter(c.key);
+                        setFilterPopOpen(false);
+                      }}
+                    >
+                      <ArgusIcon name={activeFilter === c.key ? 'check' : 'layers'} size={12} />
+                      <span style={{ flex: 1 }}>{c.label}</span>
+                      <span className="mono tnum" style={{ opacity: 0.7 }}>{counts[c.key]}</span>
+                    </button>
+                  ))}
+                  {missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
+                    <>
+                      <div className="vt-ctx-sep" />
+                      <button
+                        type="button"
+                        className="vt-ctx-item"
+                        onClick={() => {
+                          onToggleMissingPlaylistRows();
+                          setFilterPopOpen(false);
+                        }}
+                      >
+                        <ArgusIcon name={showMissingPlaylistRows ? 'check-square' : 'square'} size={12} />
+                        <span style={{ flex: 1 }}>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+                        <span className="mono tnum" style={{ opacity: 0.7 }}>{missingPlaylistCount}</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            RELEASE_CHIPS.map((c) => {
+              const active = activeFilter === c.key;
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  className={`argus-btn xs${active ? ' accent' : ''}`}
+                  onClick={() => onSelectFilter(c.key)}
+                >
+                  <span>{c.label}</span>
+                  <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
+                    ({counts[c.key]})
+                  </span>
+                </button>
+              );
+            })
+          )}
           {onRefreshSeeds && (
             <button
               type="button"
@@ -216,67 +305,48 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               title="Подтянуть свежие сиды и пиры из MatriX и поиска"
             >
               <ArgusIcon name="refresh" size={11} />
-              <span>{seedsBusy ? 'Сиды…' : 'Обновить сиды'}</span>
+              <span>{seedsBusy ? 'Сиды…' : compact ? 'Сиды' : 'Обновить сиды'}</span>
             </button>
           )}
-
-          {RELEASE_CHIPS.map((c) => {
-            const active = activeFilter === c.key;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                className={`argus-btn xs${active ? ' accent' : ''}`}
-                onClick={() => onSelectFilter(c.key)}
-              >
-                <span>{c.label}</span>
-                <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
-                  ({counts[c.key]})
-                </span>
-              </button>
-            );
-          })}
-          {missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
-            <>
-              <button
-                type="button"
-                className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
-                onClick={onToggleMissingPlaylistRows}
-                title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
-              >
-                <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
-                <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
-                  ({missingPlaylistCount})
-                </span>
-              </button>
-              {onRestoreMissingPlaylistRows && (
-                <button
-                  type="button"
-                  className={`argus-btn xs${restoreProgress?.active ? ' accent' : ''}`}
-                  disabled={restoreProgress?.active}
-                  onClick={onRestoreMissingPlaylistRows}
-                  title="Подгрузить названия, постеры и оценки для записей SQLite без добавления их в MatriX и загрузки"
-                >
-                  <ArgusIcon name="refresh" size={11} />
-                  <span>
-                    {restoreProgress?.active
-                      ? `Обновление ${restoreProgress.done}/${restoreProgress.total}…`
-                      : `Обновить инфо (${missingPlaylistCount})`}
-                  </span>
-                </button>
-              )}
-              {showMissingPlaylistRows && onClearMissingPlaylistRows && (
-                <button
-                  type="button"
-                  className="argus-btn xs"
-                  onClick={onClearMissingPlaylistRows}
-                  title="Удалить из этого плейлиста записи, которых больше нет в MatriX"
-                >
-                  <ArgusIcon name="trash" size={11} />
-                  <span>Очистить</span>
-                </button>
-              )}
-            </>
+          {!compact && missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
+            <button
+              type="button"
+              className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
+              onClick={onToggleMissingPlaylistRows}
+              title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
+            >
+              <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+              <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
+                ({missingPlaylistCount})
+              </span>
+            </button>
+          )}
+          {missingPlaylistCount > 0 && onRestoreMissingPlaylistRows && (
+            <button
+              type="button"
+              className={`argus-btn xs${restoreProgress?.active ? ' accent' : ''}`}
+              disabled={restoreProgress?.active}
+              onClick={onRestoreMissingPlaylistRows}
+              title="Подгрузить названия, постеры и оценки для записей SQLite без добавления их в MatriX и загрузки"
+            >
+              <ArgusIcon name="refresh" size={11} />
+              <span>
+                {restoreProgress?.active
+                  ? `Инфо ${restoreProgress.done}/${restoreProgress.total}…`
+                  : `Инфо (${missingPlaylistCount})`}
+              </span>
+            </button>
+          )}
+          {showMissingPlaylistRows && onClearMissingPlaylistRows && (
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={onClearMissingPlaylistRows}
+              title="Удалить из этого плейлиста записи, которых больше нет в MatriX"
+            >
+              <ArgusIcon name="trash" size={11} />
+              <span>Очистить</span>
+            </button>
           )}
           {missingPlaylistCount === 0 && restoreProgress?.active && (
             <button type="button" className="argus-btn xs accent" disabled>
@@ -295,7 +365,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             <UiButton size="xs" onClick={onBulkDelete}><ArgusIcon name="trash" size={11} /> Удалить</UiButton>
             <UiButton size="xs" onClick={onClearSelection}>Снять</UiButton>
           </div>
-        ) : (
+        ) : !compact ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             <select
               className="argus-inp"
@@ -428,6 +498,27 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                 </div>
               )}
             </div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={() => (onOpenPlaylistsManager ?? onOpenAddTorrent)()}
+              title="Управление плейлистами"
+            >
+              <ArgusIcon name="list-plus" size={11} />
+              <span>Плейлисты</span>
+            </button>
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={() => onDropRamCache()}
+              title="Сбросить кэш RAM MatriX"
+            >
+              <ArgusIcon name="refresh" size={11} />
+              <span>RAM</span>
+            </button>
           </div>
         )}
       </div>
