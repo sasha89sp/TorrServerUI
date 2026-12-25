@@ -45,6 +45,7 @@ import { DownloadsControlBar, type DlFilterKey } from './components/workspace/Do
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
+import { SearchPresetBar } from './components/workspace/SearchPresetBar';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
@@ -62,6 +63,7 @@ import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
   DEFAULT_SETTINGS,
+  NAV_GROUP_OF,
   NAV_ITEMS,
   ZONE_LABELS,
   isMusicTab,
@@ -86,6 +88,8 @@ import type {
   MediaRow,
   NotificationLevel,
   RuntimeInfo,
+  SearchMusicSourceFilter,
+  SearchPresetId,
   ServiceItem,
   SettingsTabId,
   TabId,
@@ -151,9 +155,21 @@ export default function App() {
   const [trashRows, setTrashRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
+  const [searchPreset, setSearchPreset] = useState<SearchPresetId>(() => {
+    try {
+      const raw = window.localStorage.getItem('asrx_search_preset_v1');
+      return raw === 'all_torrents' || raw === 'music' ? raw : 'movies';
+    } catch {
+      return 'movies';
+    }
+  });
+  const [searchMusicSourceFilter, setSearchMusicSourceFilter] = useState<SearchMusicSourceFilter>('all');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
+  const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
+  const posterInFlightRef = useRef<Set<string>>(new Set());
+  const visibleRowsRef = useRef<MediaRow[]>([]);
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
@@ -266,7 +282,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.32');
+  const [appVersion, setAppVersion] = useState<string>('1.5.33');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -282,6 +298,21 @@ export default function App() {
     rows_visible: 0,
     search_query: '',
   });
+
+  useEffect(() => {
+    return () => {
+      unmountedRef.current = true;
+    };
+  }, []);
+
+  const updateSearchPreset = useCallback((next: SearchPresetId) => {
+    setSearchPreset(next);
+    try {
+      window.localStorage.setItem('asrx_search_preset_v1', next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
@@ -454,7 +485,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.32',
+            version: '1.5.33',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1068,7 +1099,7 @@ export default function App() {
     const isHist = activeTab === 'history';
     const isFav = activeTab === 'favorites';
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
-    if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
+    if (isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
     const list = isRel
       ? showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
         ? missingPlaylistRowsRef.current
@@ -1080,113 +1111,164 @@ export default function App() {
           : isHist
             ? historyRows
             : favoritesPool;
-    const batchSize = posterBackfillTick > 0 ? 8 : 5;
     const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
     const attemptKey = (r: MediaRow) => `${r.title.toLowerCase()}|${r.topic_url || ''}`;
+    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
     const needsMeta = (r: MediaRow) =>
+      !skipTypes.has(r.type) &&
       (!r.poster_url || r.kp == null || r.imdb == null) &&
       Boolean(r.title) &&
       !isHexPlaceholder(r.title) &&
-      !posterAttemptedRef.current.has(attemptKey(r));
-    const pending = list.filter(needsMeta).slice(0, batchSize);
+      !posterAttemptedRef.current.has(attemptKey(r)) &&
+      !posterInFlightRef.current.has(attemptKey(r));
+
+    const seenKeys = new Set<string>();
+    const pending: MediaRow[] = [];
+    const pushIfNeeded = (r: MediaRow) => {
+      const k = attemptKey(r);
+      if (seenKeys.has(k)) return;
+      seenKeys.add(k);
+      if (needsMeta(r)) pending.push(r);
+    };
+    for (const r of visibleRowsRef.current) pushIfNeeded(r);
+    for (const r of list) {
+      if (pending.length >= 12) break;
+      pushIfNeeded(r);
+    }
     if (pending.length === 0) return;
-    let alive = true;
+
     let nextTimer: number | null = null;
-    for (const r of pending) posterAttemptedRef.current.add(attemptKey(r));
-    void Promise.all(
-      pending.map(async (r) => {
-        const topicMatch = r.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
-        const topicUrl = r.topic_url || (topicMatch ? topicMatch[0] : null);
-        const res = await metadataBridge.resolveMediaMetadata(
-          r.raw_name || r.title,
-          r.year > 1900 ? r.year : null,
-          r.type === 'Сериал',
-          false,
-          r.infohash,
-          topicUrl
-        );
-        return { key: r.title.toLowerCase(), res };
-      })
-    ).then((results) => {
-      if (!alive) return;
-      const byTitle = new Map<string, NonNullable<(typeof results)[number]['res']>>();
-      for (const item of results) {
-        if (item.res) byTitle.set(item.key, item.res);
-      }
-      if (byTitle.size > 0) {
-        const apply = (prev: MediaRow[]) =>
-          prev.map((row) => {
-            const hit = byTitle.get(row.title.toLowerCase());
-            if (!hit) return row;
-            return {
-              ...row,
-              poster_url: row.poster_url || hit.poster_url || undefined,
-              kp: row.kp ?? hit.kp_rating ?? null,
-              imdb: row.imdb ?? hit.imdb_rating ?? null,
-              year: row.year > 1900 ? row.year : hit.year || row.year,
-            };
+    const queue = [...pending];
+    const concurrency = Math.min(3, queue.length);
+
+    const applySingleResult = (
+      orig: MediaRow,
+      res: Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>
+    ) => {
+      if (unmountedRef.current || !res) return;
+      const matchTitle = orig.title.toLowerCase();
+      const apply = (prev: MediaRow[]) =>
+        prev.map((row) => {
+          if (row.title.toLowerCase() !== matchTitle && row.id !== orig.id) return row;
+          const nextPoster = row.poster_url || res.poster_url || undefined;
+          const nextKp = row.kp ?? res.kp_rating ?? null;
+          const nextImdb = row.imdb ?? res.imdb_rating ?? null;
+          const nextYear = row.year > 1900 ? row.year : res.year || row.year;
+          if (
+            nextPoster === row.poster_url &&
+            nextKp === row.kp &&
+            nextImdb === row.imdb &&
+            nextYear === row.year
+          ) {
+            return row;
+          }
+          return {
+            ...row,
+            poster_url: nextPoster,
+            kp: nextKp,
+            imdb: nextImdb,
+            year: nextYear,
+          };
+        });
+      if (isRel) {
+        setMediaRows(apply);
+        const updated: MediaRow = {
+          ...orig,
+          poster_url: orig.poster_url || res.poster_url || undefined,
+          kp: orig.kp ?? res.kp_rating ?? null,
+          imdb: orig.imdb ?? res.imdb_rating ?? null,
+          year: orig.year > 1900 ? orig.year : res.year || orig.year,
+        };
+        if (orig.not_in_matrix && orig.infohash) {
+          void tauriBridge.savePlaylistMetaEntry({
+            infohash: orig.infohash,
+            title: updated.title,
+            year: updated.year,
+            type: updated.type,
+            studio: updated.studio,
+            tracker: updated.tracker,
+            quality: updated.quality,
+            hdr: updated.hdr,
+            size_gb: updated.size_gb,
+            files: updated.files,
+            poster_url: updated.poster_url ?? null,
+            kp: updated.kp,
+            imdb: updated.imdb,
+            description: updated.description ?? null,
+            source: 'meta_backfill',
           });
-        if (isRel) {
-          setMediaRows(apply);
-          const enrichedSqlRows: MediaRow[] = [];
-          for (const orig of pending) {
-            const hit = byTitle.get(orig.title.toLowerCase());
-            if (!hit) continue;
-            const updated: MediaRow = {
-              ...orig,
-              poster_url: orig.poster_url || hit.poster_url || undefined,
-              kp: orig.kp ?? hit.kp_rating ?? null,
-              imdb: orig.imdb ?? hit.imdb_rating ?? null,
-              year: orig.year > 1900 ? orig.year : hit.year || orig.year,
-            };
-            enrichedSqlRows.push(updated);
-            if (orig.not_in_matrix && orig.infohash) {
-              void tauriBridge.savePlaylistMetaEntry({
-                infohash: orig.infohash,
-                title: updated.title,
-                year: updated.year,
-                type: updated.type,
-                studio: updated.studio,
-                tracker: updated.tracker,
-                quality: updated.quality,
-                hdr: updated.hdr,
-                size_gb: updated.size_gb,
-                files: updated.files,
-                poster_url: updated.poster_url ?? null,
-                kp: updated.kp,
-                imdb: updated.imdb,
-                description: updated.description ?? null,
-                source: 'meta_backfill',
-              });
-            }
-          }
-          if (enrichedSqlRows.length > 0) {
-            setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, enrichedSqlRows));
-          }
-        } else if (isSrch) setSearchRows(apply);
-        else if (isDl) setRqbitRows(apply);
-        else if (isHist) {
-          setHistoryRows(apply);
-          setMediaRows(apply);
-        } else {
-          setMediaRows(apply);
-          setSearchRows(apply);
-          setHistoryRows(apply);
+        }
+        setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
+      } else if (isSrch) {
+        setSearchRows(apply);
+      } else if (isDl) {
+        setRqbitRows(apply);
+      } else if (isHist) {
+        setHistoryRows(apply);
+        setMediaRows(apply);
+      } else {
+        setMediaRows(apply);
+        setSearchRows(apply);
+        setHistoryRows(apply);
+      }
+    };
+
+    const workers = Array.from({ length: concurrency }, async () => {
+      while (!unmountedRef.current) {
+        const item = queue.shift();
+        if (!item) break;
+        const k = attemptKey(item);
+        if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) continue;
+        posterInFlightRef.current.add(k);
+        try {
+          const topicMatch = item.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+          const topicUrl = item.topic_url || (topicMatch ? topicMatch[0] : null);
+          const res = await metadataBridge.resolveMediaMetadata(
+            item.raw_name || item.title,
+            item.year > 1900 ? item.year : null,
+            item.type === 'Сериал',
+            false,
+            item.infohash,
+            topicUrl
+          );
+          posterAttemptedRef.current.add(k);
+          applySingleResult(item, res);
+        } catch {
+          posterAttemptedRef.current.add(k);
+        } finally {
+          posterInFlightRef.current.delete(k);
         }
       }
-      const hasMore =
-        posterAttemptedRef.current.size < 800 && list.some(needsMeta);
+    });
+
+    void Promise.all(workers).then(() => {
+      if (unmountedRef.current) return;
+      const hasMore = posterAttemptedRef.current.size < 800 && list.some(needsMeta);
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
-          if (alive) setPosterBackfillTick((t) => t + 1);
-        }, 900);
+          if (!unmountedRef.current) setPosterBackfillTick((t) => t + 1);
+        }, 500);
       }
     });
+
     return () => {
-      alive = false;
       if (nextTimer !== null) window.clearTimeout(nextTimer);
     };
-  }, [isTauri, activeTab, mediaRows.length, searchRows.length, rqbitRows.length, historyRows.length, favoritesPool.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick, showMissingPlaylistRows, releasePlaylist, Object.keys(playlistMetaCache).length]);
+  }, [
+    isTauri,
+    activeTab,
+    searchPreset,
+    mediaRows.length,
+    searchRows.length,
+    rqbitRows.length,
+    historyRows.length,
+    favoritesPool.length,
+    metaCfg.auto_fetch,
+    metaCfg.search_preview_scope,
+    posterBackfillTick,
+    showMissingPlaylistRows,
+    releasePlaylist,
+  ]);
 
   useEffect(() => {
     if (mediaRows.length === 0 && searchRows.length === 0) return;
@@ -2255,6 +2337,11 @@ export default function App() {
       if (isMusic && topSource === 'trackers') {
         if (row.has_p2p === false) return false;
       }
+      if (isSearchTab && searchPreset === 'music') {
+        const isTrackerMusic = row.source === 'tracker' || row.type === 'Альбом';
+        if (searchMusicSourceFilter === 'parsers' && isTrackerMusic) return false;
+        if (searchMusicSourceFilter === 'trackers' && !isTrackerMusic) return false;
+      }
       if (qualityFilter !== 'Все') {
         if (isMusic) {
           if (qualityFilter === 'FLAC' && row.format !== 'FLAC') return false;
@@ -2265,6 +2352,7 @@ export default function App() {
           if (qualityFilter === 'Сериал' && row.type !== 'Сериал') return false;
           if (qualityFilter === 'Офлайн' && row.status !== 'Офлайн') return false;
           if (qualityFilter === 'FLAC' && row.quality !== 'FLAC' && row.format !== 'FLAC') return false;
+          if (qualityFilter === 'MP3' && row.quality !== 'MP3' && row.format !== 'MP3') return false;
           if ((qualityFilter === '2160p' || qualityFilter === '1080p') && row.quality !== qualityFilter) return false;
         }
       }
@@ -2310,7 +2398,9 @@ export default function App() {
     releaseSort,
     showMissingPlaylistRows,
     searchGenre,
+    searchMusicSourceFilter,
     searchPeriod,
+    searchPreset,
     searchQuery,
     searchRows,
     searchSort,
@@ -2320,6 +2410,7 @@ export default function App() {
     topSource,
     trashRows,
   ]);
+  visibleRowsRef.current = visibleRows;
 
   screenshotCtxRef.current = {
     active_tab: activeTab,
@@ -2545,10 +2636,11 @@ export default function App() {
     [design, layout, pushToast, updateDesign, updateLayout]
   );
 
-  const runSearchQuery = (rawQuery: string) => {
+  const runSearchQuery = (rawQuery: string, presetOverride?: SearchPresetId) => {
     const q = rawQuery.trim();
+    const effectivePreset = presetOverride ?? searchPreset;
     if (!q) {
-      if (isSearchTab) {
+      if (isSearchTab && effectivePreset === 'movies') {
         void loadTop24Feed('24h', true);
       } else {
         pushToast('Введите запрос или вставьте magnet-ссылку');
@@ -2567,13 +2659,19 @@ export default function App() {
           searchCfg.jacred_url && searchCfg.jacred_url !== 'auto'
             ? searchCfg.jacred_url
             : undefined;
-        const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror));
+        const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror, effectivePreset));
         setSearchRows(found);
         if (found.length > 0) setSelectedId(found[0].id);
+        const presetLabel =
+          effectivePreset === 'all_torrents'
+            ? 'Все торренты'
+            : effectivePreset === 'music'
+              ? 'Музыка'
+              : 'Кино и Сериалы';
         pushToast(
           found.length > 0
-            ? `Поиск «${q}»: найдено ${found.length}`
-            : `По запросу «${q}» ничего не найдено (попробуйте AWG/Tor или другое написание)`
+            ? `Поиск [${presetLabel}] «${q}»: найдено ${found.length}`
+            : `Поиск [${presetLabel}] «${q}»: ничего не найдено (попробуйте AWG/Tor или другое написание)`
         );
       } catch (err) {
         pushToast(`Ошибка поиска: ${err instanceof Error ? err.message : String(err)}`);
@@ -2584,7 +2682,8 @@ export default function App() {
   };
 
   const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
-    if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || row.type === 'Альбом')) {
+    const isHexHash = /^[0-9a-f]{32,40}$/i.test(row.infohash || '');
+    if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || (row.type === 'Альбом' && !isHexHash))) {
       deck.playTrack(row);
       pushToast(`Воспроизведение: ${row.title}`);
       return;
@@ -2891,12 +2990,28 @@ export default function App() {
               pushToast(`Нет magnet-ссылки для «${row.title}»`);
               break;
             }
+            if (downloadCfg.backend === 'matrix') {
+              pushToast(`Добавление в MatriX: ${row.title}…`);
+              void tauriBridge
+                .addMatrixTorrent({ link: magnetLink, title: row.title, category: row.playlist || 'Мой' })
+                .then((added) => {
+                  setMediaRows((prev) => [
+                    added,
+                    ...prev.filter((r) => r.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+                  ]);
+                  pushToast(`Добавлено в MatriX: ${added.title}`);
+                })
+                .catch((err) => {
+                  pushToast(`Ошибка MatriX: ${err instanceof Error ? err.message : String(err)}`);
+                });
+              break;
+            }
             pushToast(`Добавление в rqbit: ${row.title}…`);
             void tauriBridge
               .rqbitAddTorrent(magnetLink)
               .then(() => {
                 void refreshRqbit();
-                pushToast(`Добавлено в «Загрузки офлайн»: ${row.title}`);
+                pushToast(`Добавлено в «Загрузки (Офлайн)»: ${row.title}`);
               })
               .catch((err) => {
                 pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`);
@@ -3597,17 +3712,24 @@ export default function App() {
 
         {(layout.nav_position === 'top' || layout.active_device_profile === 'android' || numericWidth < 640) && (
           <nav className="top-nav-bar">
-            {resolveOrderedNavItems(layout.nav_order).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`tnav-tab${activeTab === item.id ? ' active' : ''}`}
-                onClick={() => handleSelectTab(item.id)}
-              >
-                <ArgusIcon name={item.icon} size={13} />
-                <span>{item.label}</span>
-              </button>
-            ))}
+            {resolveOrderedNavItems(layout.nav_order).map((item, idx, arr) => {
+              const prevGroup = idx > 0 ? NAV_GROUP_OF[arr[idx - 1].id] : undefined;
+              const curGroup = NAV_GROUP_OF[item.id];
+              const showSep = idx > 0 && prevGroup && curGroup && prevGroup !== curGroup;
+              return (
+                <React.Fragment key={item.id}>
+                  {showSep && <span className="tnav-sep" aria-hidden />}
+                  <button
+                    type="button"
+                    className={`tnav-tab${activeTab === item.id ? ' active' : ''}`}
+                    onClick={() => handleSelectTab(item.id)}
+                  >
+                    <ArgusIcon name={item.icon} size={13} />
+                    <span>{item.label}</span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
           </nav>
         )}
 
@@ -4125,36 +4247,52 @@ export default function App() {
                       onToggleInspector={handleToggleInspector}
                       onPrimaryAction={() => {
                         const q = searchQuery.trim();
+                        const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
+                        if (isMagnet) {
+                          setAddTorrentOpen(true);
+                          return;
+                        }
                         if (isMusic) {
+                          if (q) {
+                            updateSearchPreset('music');
+                            setActiveTab('search_and_top');
+                            runSearchQuery(q, 'music');
+                            return;
+                          }
                           if (isTauri) {
                             setWaveBusy(true);
-                            const op = q
-                              ? modulesExtBridge.searchMusicTracks(q, 35)
-                              : modulesExtBridge.fetchMusicCharts(35);
-                            void op
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
                               .then((rows) => {
                                 const merged = mergeDbStates(rows);
                                 setMusicRows(merged);
                                 if (merged.length > 0) setSelectedId(merged[0].id);
-                                pushToast(q ? `Музыка «${q}»: найдено ${merged.length}` : `Чарт обновлён: ${merged.length} треков`);
+                                pushToast(`Чарт обновлён: ${merged.length} треков`);
                               })
                               .catch((err) =>
                                 pushToast(`Ошибка поиска музыки: ${err instanceof Error ? err.message : String(err)}`)
                               )
                               .finally(() => setWaveBusy(false));
                           } else {
-                            pushToast(q ? `Поиск музыки (preview): ${q}` : 'Чарт музыки (preview)');
+                            pushToast('Чарт музыки (preview)');
                           }
                           return;
                         }
-                        const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
-                        if (isMagnet || activeTab === 'releases') {
+                        if (activeTab === 'releases') {
+                          if (q) {
+                            updateSearchPreset('movies');
+                            setActiveTab('search_and_top');
+                            runSearchQuery(q, 'movies');
+                            return;
+                          }
                           setAddTorrentOpen(true);
                           return;
                         }
                         if (activeTab === 'offline_downloads') {
                           if (q) {
-                            pushToast(`Фильтр загрузок: «${q}»`);
+                            updateSearchPreset('all_torrents');
+                            setActiveTab('search_and_top');
+                            runSearchQuery(q, 'all_torrents');
                             return;
                           }
                           if (isTauri) {
@@ -4373,6 +4511,36 @@ export default function App() {
                       searchBusy={searchBusy}
                       onToast={pushToast}
                     />
+                    {isSearchTab && (
+                      <SearchPresetBar
+                        activePreset={searchPreset}
+                        onSelectPreset={(nextPreset) => {
+                          updateSearchPreset(nextPreset);
+                          setQualityFilter('Все');
+                          if (searchQuery.trim()) {
+                            runSearchQuery(searchQuery, nextPreset);
+                          } else if (nextPreset === 'movies' && searchFeedMode !== 'top24') {
+                            void loadTop24Feed('24h', false);
+                          }
+                        }}
+                        searchQuery={searchQuery}
+                        searchBusy={searchBusy}
+                        resultCount={visibleRows.length}
+                        downloadBackend={downloadCfg.backend}
+                        onDownloadBackendChange={(backend: DownloadBackendKind) => {
+                          const next = { ...downloadCfg, backend };
+                          setDownloadCfg(next);
+                          void modulesBridge.saveDownloads(next);
+                          pushToast(`Движок загрузок: ${backend}`);
+                        }}
+                        musicSourceFilter={searchMusicSourceFilter}
+                        onMusicSourceFilterChange={setSearchMusicSourceFilter}
+                        qualityFilter={qualityFilter}
+                        onQualityFilterChange={setQualityFilter}
+                        onRefreshTop24={() => void loadTop24Feed('24h', true)}
+                        onRunPresetSearch={(preset) => runSearchQuery(searchQuery, preset)}
+                      />
+                    )}
                     {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
                       <MusicWaveFilterBar
                         filters={deck.waveFilters}

@@ -6,7 +6,7 @@ import type {
 import { MASTER_COLUMN_CATALOG } from './tableCatalog';
 
 export const MANAGED_TABS: { id: string; label: string }[] = [
-  { id: 'search_and_top', label: 'Поиск и Топ' },
+  { id: 'search_and_top', label: 'Поиск' },
   { id: 'search', label: 'Поиск' },
   { id: 'top', label: 'Топ' },
   { id: 'releases', label: 'Раздачи' },
@@ -22,7 +22,7 @@ export const MANAGED_TABS: { id: string; label: string }[] = [
 ];
 
 export const BUILTIN_PRESETS: { id: string; label: string }[] = [
-  { id: 'basic_search_top', label: 'Базовый (Поиск и Топ)' },
+  { id: 'basic_search_top', label: 'Базовый (Поиск)' },
   { id: 'releases', label: 'Раздачи' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
   { id: 'history_favorites', label: 'История и Избранное' },

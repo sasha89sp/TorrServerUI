@@ -172,6 +172,12 @@ async fn resolve_via_innertube_player(
                         continue;
                     }
                 };
+                if let Err(err1m) = probe_googlevideo_past_1mib(client, &cand.url, ua, cand.dur_sec).await {
+                    if notes.len() < 8 {
+                        notes.push(format!("{cname}/it{}/{}: {err1m}", cand.itag, cand.codec));
+                    }
+                    continue;
+                }
                 let final_mime = if probed_mime.starts_with("audio/") { probed_mime } else { cand.clean_mime };
                 let Ok(local_url) = register_proxied_audio(
                     cand.url,
@@ -200,7 +206,45 @@ async fn resolve_via_innertube_player(
     (None, notes)
 }
 
-fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Option<(String, u64)> {
+async fn probe_googlevideo_past_1mib(
+    client: &Client,
+    url: &str,
+    ua: &str,
+    dur_sec: u64,
+) -> Result<(), String> {
+    if !crate::backend::hum_audio_chunk::is_googlevideo_url(url) {
+        return Ok(());
+    }
+    let clen = crate::backend::hum_audio_chunk::extract_clen_from_url(url).unwrap_or(0);
+    if clen > 0 && clen <= 1_100_000 {
+        return Ok(());
+    }
+    if clen == 0 && dur_sec > 0 && dur_sec <= 45 {
+        return Ok(());
+    }
+    let resp = client
+        .get(url)
+        .header("User-Agent", ua)
+        .header("Accept-Encoding", "identity")
+        .header("Range", "bytes=1048576-1064959")
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+        .map_err(|e| format!("1MiB_err:{e}"))?;
+    let code = resp.status().as_u16();
+    if code == 200 || code == 206 {
+        Ok(())
+    } else {
+        Err(format!("HTTP {code}@1MiB"))
+    }
+}
+
+fn run_ytdlp_stream_once(
+    bin: &Path,
+    page_url: &str,
+    proxy: Option<&str>,
+    extractor_args: Option<&str>,
+) -> Option<(String, u64)> {
     let mut cmd = Command::new(bin);
     cmd.args([
         "--no-warnings",
@@ -215,6 +259,9 @@ fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Opt
         "--print",
         "%(duration)s\t%(url)s",
     ]);
+    if let Some(ea) = extractor_args {
+        cmd.args(["--extractor-args", ea]);
+    }
     if let Some(p) = proxy {
         cmd.args(["--proxy", p]);
     }
@@ -269,6 +316,19 @@ fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Opt
     None
 }
 
+fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Option<(String, u64)> {
+    // Try TV/Android-SDKless/Web client chain first (resilient past 1 MiB), then default yt-dlp config.
+    if let Some(hit) = run_ytdlp_stream_once(
+        bin,
+        page_url,
+        proxy,
+        Some("youtube:player_client=tv,android_sdkless,web"),
+    ) {
+        return Some(hit);
+    }
+    run_ytdlp_stream_once(bin, page_url, proxy, None)
+}
+
 pub async fn hum_resolve_stream(
     userdata_dir: &Path,
     process_mgr: &ProcessManager,
@@ -295,6 +355,7 @@ pub async fn hum_resolve_stream(
     }
     if let Some(ytdlp) = find_ytdlp_exe(userdata_dir) {
         let page_url = format!("https://music.youtube.com/watch?v={vid}");
+        let mut ytdlp_notes = notes.clone();
         for (label, client, proxy_opt) in clients {
             let bin = ytdlp.clone();
             let pu = page_url.clone();
@@ -307,6 +368,12 @@ pub async fn hum_resolve_stream(
                 let mime = probe_audio_stream_detailed(&client, &resolved, YTDLP_UA, Some("https://music.youtube.com/"))
                     .await
                     .unwrap_or_else(|_| "audio/mp4".to_string());
+                if let Err(err1m) = probe_googlevideo_past_1mib(&client, &resolved, YTDLP_UA, dur_sec).await {
+                    if ytdlp_notes.len() < 8 {
+                        ytdlp_notes.push(format!("yt-dlp/{label}: {err1m}"));
+                    }
+                    continue;
+                }
                 if let Ok(local_url) = register_proxied_audio(
                     resolved,
                     YTDLP_UA.to_string(),
@@ -316,6 +383,15 @@ pub async fn hum_resolve_stream(
                 )
                 .await
                 {
+                    if !ytdlp_notes.is_empty() {
+                        crate::backend::hum_audio_proxy::log_module_event(
+                            "Hum",
+                            "retry",
+                            "Подбор клиента Hum (yt-dlp)",
+                            &format!("{vid}: выбран yt-dlp ({label})"),
+                            Some(ytdlp_notes.join(" | ")),
+                        );
+                    }
                     return Ok(HumStreamResult {
                         video_id: vid.to_string(),
                         url: local_url,
@@ -328,6 +404,10 @@ pub async fn hum_resolve_stream(
                 }
             }
         }
+        return Err(format!(
+            "Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){}",
+            if ytdlp_notes.is_empty() { String::new() } else { format!(" [{}]", ytdlp_notes.join("; ")) }
+        ));
     }
     let reason = if notes.is_empty() {
         String::new()

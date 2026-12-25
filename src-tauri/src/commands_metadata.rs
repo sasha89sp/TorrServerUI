@@ -176,6 +176,7 @@ pub async fn resolve_media_metadata(
     let base = resolve_cascade(
         &backend.http,
         &backend.userdata_dir,
+        Some(&backend.process_mgr),
         &title,
         year_hint,
         series,

@@ -67,6 +67,9 @@
   color: var(--text-muted);
 }
 .z1-row.active .z1-badge { color: var(--accent); }
+.z1-sep { height: 1px; margin: 4px 8px; background: var(--border-soft); flex-shrink: 0; }
+.left-sidebar.rail .z1-sep { margin: 4px 10px; }
+.tnav-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border-soft); flex-shrink: 0; align-self: center; }
 
 .z2-wrap {
   border-top: 1px solid var(--border);
@@ -508,7 +511,7 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .seg-btn.active { background: rgba(var(--accent-rgb), 0.16); color: var(--accent); font-weight: 500; }
 .trace-pop {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px;
-  width: min(460px, calc(100vw - 20px)); height: 320px;
+  width: min(740px, calc(100vw - 20px)); height: 360px;
   background: var(--bg-elevated); border: 1px solid var(--border-modal); border-radius: 8px;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.75); z-index: 1300; display: flex; flex-direction: column; overflow: hidden;
 }

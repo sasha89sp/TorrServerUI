@@ -44,7 +44,7 @@ fn merge_unique_tracks(mut primary: Vec<Value>, fallback: Vec<Value>, limit: usi
     primary
 }
 
-async fn search_all_music_sources(
+pub(crate) async fn search_all_music_sources(
     backend: &BackendState,
     query: &str,
     limit: usize,

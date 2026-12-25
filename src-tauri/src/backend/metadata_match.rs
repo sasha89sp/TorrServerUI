@@ -4,10 +4,10 @@
 use std::time::Duration;
 
 use reqwest::Client;
-use torrserver_core::split_media_title_variants;
+use torrserver_core::{extract_release_year, split_media_title_variants};
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.32 (https://github.com/sasha89sp/TorrServerUI; media metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.33 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -20,47 +20,105 @@ pub struct RutorTopicMeta {
 }
 
 const NOISE_TAIL_WORDS: &[&str] = &[
-    "proxies", "proxy", "sdr", "hdr", "hdr10", "hdr10+", "dv", "hevc", "avc", "x264", "x265",
-    "h264", "h265", "av1", "vp9", "1080p", "2160p", "720p", "480p", "4k", "uhd", "web-dl",
-    "webdl", "webrip", "bdrip", "bdremux", "remux", "bluray", "hdtv", "hdrip", "dvdrip", "camrip",
-    "mvo", "dvo", "vo", "dub", "sub", "subs", "rus", "eng", "ukr", "line", "clean", "openmatte",
-    "imax", "extended", "unrated", "remastered", "director", "directors", "theatrical",
+    "webdl", "web", "bdrip", "hdrip", "dvdrip", "tvrip", "satrip", "remux", "bluray",
+    "hevc", "avc", "x264", "x265", "h264", "h265", "1080p", "2160p", "720p", "uhd",
+    "hdr", "hdr10", "sdr", "dovi", "dolby", "vision", "sub", "rus", "eng", "dub",
+    "лицензия", "дубляж", "озвучка", "многоголосый",
 ];
 
-fn round_one(val: f64) -> f64 {
+const EXTRA_TAIL_MEDIA_WORDS: &[&str] = &[
+    "фильм", "фильмы", "сериал", "мини-сериал", "мультфильм", "кино",
+];
+
+pub fn round_one(val: f64) -> f64 {
     (val * 10.0).round() / 10.0
 }
 
-fn strip_noise_tail(input: &str) -> String {
-    let mut words: Vec<&str> = input.split_whitespace().collect();
+fn split_camel_case(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut out = String::with_capacity(input.len() + 8);
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 {
+            let prev = chars[i - 1];
+            let next = chars.get(i + 1).copied();
+            let prev_lower = prev.is_lowercase() || prev.is_ascii_digit();
+            let next_lower = next.map(|n| n.is_lowercase()).unwrap_or(false);
+            if c.is_uppercase() && (prev_lower || (prev.is_uppercase() && next_lower)) {
+                out.push(' ');
+            } else if c.is_ascii_digit() && prev.is_alphabetic() && prev != 'S' && prev != 's' {
+                out.push(' ');
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn strip_parenthetical_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.char_indices().peekable();
+    while let Some((idx, ch)) = chars.next() {
+        if ch == '(' {
+            if let Some(end_rel) = input[idx..].find(')') {
+                let inner = input[idx + 1..idx + end_rel].to_lowercase();
+                if inner.contains("фильм")
+                    || inner.contains("сериал")
+                    || inner.contains("мультфильм")
+                    || inner.contains("мини-сериал")
+                    || inner.contains("сезон")
+                    || inner.contains("202")
+                    || inner.contains("201")
+                    || inner.contains("199")
+                {
+                    while let Some(&(nidx, _)) = chars.peek() {
+                        if nidx <= idx + end_rel {
+                            chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                    out.push(' ');
+                    continue;
+                }
+            }
+        }
+        out.push(ch);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn strip_noise_tail(s: &str) -> String {
+    let mut words: Vec<String> = s
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| ",;:()[]{}".contains(c)).to_string())
+        .filter(|w| !w.is_empty())
+        .collect();
     while let Some(last) = words.last() {
-        let low = last
-            .trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '+')
-            .to_lowercase();
-        if low.is_empty() || NOISE_TAIL_WORDS.contains(&low.as_str()) {
+        let low = last.to_lowercase();
+        let is_noise = NOISE_TAIL_WORDS.contains(&low.as_str());
+        let is_media_tag = words.len() > 1 && EXTRA_TAIL_MEDIA_WORDS.contains(&low.as_str());
+        if is_noise || is_media_tag {
             words.pop();
         } else {
             break;
         }
     }
-    words.join(" ").trim().to_string()
+    words.join(" ")
 }
 
-/// Splits dual-language torrent names (`RU / EN`) into clean query variants
-/// with Latin original first, Cyrillic second, and strips leaked release tags.
 pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
-    let (raw_vars, year) = split_media_title_variants(raw_title.trim());
-    let mut out: Vec<String> = Vec::new();
-    for v in raw_vars {
+    let year = extract_release_year(raw_title);
+    let pre = strip_parenthetical_tags(&split_camel_case(raw_title));
+    let (raw_variants, v_year) = split_media_title_variants(&pre);
+    let mut out = Vec::new();
+    for v in raw_variants {
         let cleaned = strip_noise_tail(&v);
-        if cleaned.chars().count() < 2 {
-            continue;
-        }
-        if !out.iter().any(|x| x.eq_ignore_ascii_case(&cleaned)) {
-            out.push(cleaned);
+        let candidate = if cleaned.len() >= 2 { cleaned } else { v };
+        if candidate.len() >= 2 && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&candidate)) {
+            out.push(candidate);
         }
     }
-    (out, year)
+    (out, year.or(v_year))
 }
 
 pub fn has_cyrillic(s: &str) -> bool {
@@ -429,18 +487,11 @@ pub async fn fetch_rutor_topic_ratings(
             parsed.diag = Some(format!(
                 "rutor({label}/{host},{code},{len_kb}KB,kp={kp_s},tt={tt_s},r={kpr_s}/{imr_s})"
             ));
-            if parsed.kp_id.is_some()
-                || parsed.imdb_id.is_some()
-                || parsed.kp_rating.is_some()
-                || parsed.imdb_rating.is_some()
-            {
+            if parsed.kp_id.is_some() || parsed.imdb_id.is_some() || parsed.kp_rating.is_some() || parsed.imdb_rating.is_some() {
                 return parsed;
             }
             notes.push(format!("{label}/{host}:{code},{len_kb}KB,no_ids"));
         }
     }
-    RutorTopicMeta {
-        diag: Some(format!("rutor(fail:{})", notes.join("|"))),
-        ..Default::default()
-    }
+    RutorTopicMeta { diag: Some(format!("rutor(fail:{})", notes.join("|"))), ..Default::default() }
 }

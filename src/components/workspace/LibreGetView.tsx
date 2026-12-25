@@ -73,6 +73,8 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
   const [isSearching, setIsSearching] = useState(false);
   const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>('auto');
   const [lastSearchQuery, setLastSearchQuery] = useState('');
+  const [inputMode, setInputMode] = useState<'search' | 'url'>('search');
+  const [mediaCategory, setMediaCategory] = useState<'all' | 'clips' | 'music' | 'movies'>('all');
 
   const [cfg, setCfg] = useState<LibreGetConfig | null>(null);
   const [tools, setTools] = useState<LibreGetToolsStatus | null>(null);
@@ -145,17 +147,27 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     }
   };
 
-  const handleSearch = async (queryOverride?: string) => {
+  const handleSearch = async (queryOverride?: string, categoryOverride?: 'all' | 'clips' | 'music' | 'movies') => {
     const raw = (queryOverride ?? urlInput).trim();
     if (!raw) {
-      onToast('Введите название для поиска (например, «Ленинград 90 60 90» или «Resonance»)');
+      onToast('Введите название клипа, фильма или трека (например, «Ленинград 90 60 90» или «Resonance»)');
       return;
     }
+    const cat = categoryOverride ?? mediaCategory;
+    const low = raw.toLowerCase();
+    const effectiveQuery =
+      cat === 'clips' && !low.includes('клип') && !low.includes('clip') && !low.includes('video')
+        ? `${raw} клип`
+        : cat === 'movies' && !low.includes('фильм') && !low.includes('трейлер') && !low.includes('trailer')
+          ? `${raw} трейлер`
+          : cat === 'music' && !low.includes('audio') && !low.includes('трек') && !low.includes('музык')
+            ? `${raw} audio`
+            : raw;
     setIsSearching(true);
     setFilter('search');
     setLastSearchQuery(raw);
     try {
-      const res = await libregetBridge.searchMedia(raw, searchProvider, 25);
+      const res = await libregetBridge.searchMedia(effectiveQuery, searchProvider, 25);
       setSearchResults(res);
       if (res.length === 0) {
         onToast(`По запросу «${raw}» ничего не найдено`);
@@ -531,91 +543,150 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
         </div>
       </div>
 
-      {/* URL Input & Quality Bar */}
+      {/* URL Input, Search Mode & Quality Bar */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
+          flexDirection: 'column',
           gap: 6,
           padding: '8px 12px',
           background: 'var(--bg-chrome)',
           borderBottom: '1px solid var(--border)',
-          flexWrap: 'wrap',
           flexShrink: 0,
         }}
       >
-        <button type="button" className="argus-btn" onClick={() => void handlePaste()} title="Вставить ссылку из буфера">
-          <ArgusIcon name="copy" size={13} />
-          Вставить
-        </button>
-        <input
-          type="text"
-          className="argus-inp"
-          style={{ flex: '1 1 280px', minWidth: 200 }}
-          value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              const trimmed = urlInput.trim();
-              if (/^https?:\/\//i.test(trimmed)) {
-                void handleProbe();
-              } else {
-                void handleSearch();
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`seg-btn${inputMode === 'search' ? ' active' : ''}`}
+              style={{ height: 26, padding: '0 9px', fontSize: 11.2 }}
+              onClick={() => setInputMode('search')}
+            >
+              Поиск по названию
+            </button>
+            <button
+              type="button"
+              className={`seg-btn${inputMode === 'url' ? ' active' : ''}`}
+              style={{ height: 26, padding: '0 9px', fontSize: 11.2 }}
+              onClick={() => setInputMode('url')}
+            >
+              Ссылка URL
+            </button>
+          </div>
+          <button type="button" className="argus-btn" onClick={() => void handlePaste()} title="Вставить ссылку из буфера">
+            <ArgusIcon name="copy" size={13} />
+            Вставить
+          </button>
+          <input
+            type="text"
+            className="argus-inp"
+            style={{ flex: '1 1 260px', minWidth: 190 }}
+            value={urlInput}
+            onChange={(e) => {
+              const val = e.target.value;
+              setUrlInput(val);
+              if (/^https?:\/\//i.test(val.trim())) setInputMode('url');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                const trimmed = urlInput.trim();
+                if (inputMode === 'url' || /^https?:\/\//i.test(trimmed)) {
+                  void handleProbe();
+                } else {
+                  void handleSearch();
+                }
               }
+            }}
+            placeholder={
+              inputMode === 'url'
+                ? 'Вставьте URL видео, плейлиста или галереи (YouTube, VK, RuTube, SoundCloud…)…'
+                : 'Введите название клипа, фильма или трека для поиска внутри LibreGet…'
             }
-          }}
-          placeholder="Вставьте URL видео/галереи или введите название для поиска (напр. «Ленинград» или «Resonance»)…"
-        />
-        <select
-          className="argus-select"
-          value={searchProvider}
-          onChange={(e) => setSearchProvider(e.target.value as 'auto' | 'youtube' | 'soundcloud')}
-          title="Источник встроенного поиска"
-        >
-          <option value="auto">Поиск: Все</option>
-          <option value="youtube">YouTube</option>
-          <option value="soundcloud">SoundCloud</option>
-        </select>
-        <select
-          className="argus-select"
-          value={toolChoice}
-          onChange={(e) => setToolChoice(e.target.value as LibreGetToolChoice)}
-          title="Движок загрузки ссылки"
-        >
-          <option value="auto">Авто (yt-dlp / gallery-dl)</option>
-          <option value="ytdlp">yt-dlp (Видео/Аудио)</option>
-          <option value="gallerydl">gallery-dl (Галереи)</option>
-        </select>
-        <select
-          className="argus-select"
-          value={quality}
-          onChange={(e) => setQuality(e.target.value as LibreGetQualityPreset)}
-          title="Качество / формат"
-        >
-          {QUALITY_OPTIONS.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.label}
-            </option>
+          />
+          <select
+            className="argus-select"
+            value={searchProvider}
+            onChange={(e) => setSearchProvider(e.target.value as 'auto' | 'youtube' | 'soundcloud')}
+            title="Источник встроенного поиска"
+          >
+            <option value="auto">Поиск: Все</option>
+            <option value="youtube">YouTube</option>
+            <option value="soundcloud">SoundCloud</option>
+          </select>
+          <select
+            className="argus-select"
+            value={toolChoice}
+            onChange={(e) => setToolChoice(e.target.value as LibreGetToolChoice)}
+            title="Движок загрузки ссылки"
+          >
+            <option value="auto">Авто (yt-dlp / gallery-dl)</option>
+            <option value="ytdlp">yt-dlp (Видео/Аудио)</option>
+            <option value="gallerydl">gallery-dl (Галереи)</option>
+          </select>
+          <select
+            className="argus-select"
+            value={quality}
+            onChange={(e) => setQuality(e.target.value as LibreGetQualityPreset)}
+            title="Качество / формат"
+          >
+            {QUALITY_OPTIONS.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={`argus-btn ${inputMode === 'search' ? 'primary' : filter === 'search' ? 'accent' : ''}`}
+            onClick={() => void handleSearch()}
+            disabled={isSearching}
+            title="Поиск клипов, фильмов и музыки по названию"
+          >
+            <ArgusIcon name="search" size={13} />
+            {isSearching ? 'Поиск…' : 'Найти'}
+          </button>
+          <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing} title="Анализ ссылки">
+            <ArgusIcon name="info" size={13} />
+            {probing ? 'Анализ…' : 'Проверить'}
+          </button>
+          <button
+            type="button"
+            className={`argus-btn ${inputMode === 'url' ? 'primary' : ''}`}
+            onClick={() => void handleStartDownload()}
+            title="Скачать URL в очередь"
+          >
+            <ArgusIcon name="libreget" size={13} />
+            Скачать
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+          <span style={{ color: 'var(--text-dim)' }}>Быстрый поиск в LibreGet:</span>
+          {(
+            [
+              { id: 'all', label: 'Все' },
+              { id: 'clips', label: 'Клипы / Видео' },
+              { id: 'music', label: 'Музыка / Треки' },
+              { id: 'movies', label: 'Фильмы / Трейлеры' },
+            ] as const
+          ).map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className={`argus-btn xs${mediaCategory === cat.id ? ' accent' : ''}`}
+              onClick={() => {
+                setMediaCategory(cat.id);
+                setInputMode('search');
+                if (urlInput.trim() && !/^https?:\/\//i.test(urlInput.trim())) {
+                  void handleSearch(urlInput, cat.id);
+                }
+              }}
+            >
+              {cat.label}
+            </button>
           ))}
-        </select>
-        <button
-          type="button"
-          className={`argus-btn ${filter === 'search' ? 'accent' : ''}`}
-          onClick={() => void handleSearch()}
-          disabled={isSearching}
-          title="Поиск видео и музыки по названию"
-        >
-          <ArgusIcon name="search" size={13} />
-          {isSearching ? 'Поиск…' : 'Найти'}
-        </button>
-        <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing} title="Анализ ссылки">
-          <ArgusIcon name="info" size={13} />
-          {probing ? 'Анализ…' : 'Проверить'}
-        </button>
-        <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload()} title="Скачать в очередь">
-          <ArgusIcon name="libreget" size={13} />
-          Скачать
-        </button>
+        </div>
       </div>
 
       {/* Expandable Browser Extension + Cookies Drawer */}

@@ -52,17 +52,14 @@ pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
     let (tor_port, bridges) = read_tor_settings(userdata_dir);
     let ctrl_port = tor_port.saturating_add(10);
 
-    let log_file_path = tor_log_path(userdata_dir);
     let mut torrc = format!(
         "SocksPort 127.0.0.1:{tor_port}\n\
          ControlPort 127.0.0.1:{ctrl_port}\n\
          CookieAuthentication 1\n\
          DataDirectory {}\n\
-         Log notice file {}\n\
          Log notice stdout\n\
          AvoidDiskWrites 1\n",
         format_torrc_path(&dir),
-        format_torrc_path(&log_file_path)
     );
 
     let bridge_lines: Vec<&str> = bridges
@@ -204,12 +201,17 @@ pub fn read_last_tor_error_with_bin(
         })
         .unwrap_or_default();
     let code_str = exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string());
-    if tail.is_empty() {
+    let has_explicit_err = tail.contains("[err]") || tail.contains("Failed") || tail.contains("[warn]");
+    if tail.is_empty() || (!has_explicit_err && tail.len() < 80) {
         let diag = inspect_tor_env_hint(userdata_dir, bin_path, tor_port);
-        if diag.is_empty() {
+        if diag.is_empty() && tail.is_empty() {
             format!("Tor завершился сразу (код {code_str}). Проверьте права доступа, порт и tor.log.")
-        } else {
+        } else if tail.is_empty() {
             format!("Tor завершился сразу (код {code_str}): {diag}")
+        } else if diag.is_empty() {
+            format!("Tor завершился (код {code_str}): {tail}")
+        } else {
+            format!("Tor завершился (код {code_str}): {tail} | {diag}")
         }
     } else {
         format!("Tor завершился (код {code_str}): {tail}")

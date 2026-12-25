@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
-import { resolveOrderedNavItems } from '../data/argusCatalog';
+import { NAV_GROUP_OF, resolveOrderedNavItems } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
@@ -181,35 +181,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
 
       <div className="z1-list">
-        {resolveOrderedNavItems(layout.nav_order).map((item) => {
-          const active =
-            activeTab === item.id ||
-            (item.id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||
-            (item.id === 'history' && activeTab === 'favorites');
-          const badgeVal =
-            item.id === 'releases'
-              ? String(releasesCount)
-              : item.id === 'offline_downloads'
-                ? String(downloadsCount)
-                : item.id === 'trash'
-                  ? trashCount > 0
-                    ? String(trashCount)
-                    : undefined
-                  : item.badge;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`z1-row z-row-item${active ? ' active' : ''}`}
-              onClick={() => onSelectTab(item.id)}
-              title={item.label}
-            >
-              <ArgusIcon name={item.icon} size={15} />
-              <span className="z1-label">{item.label}</span>
-              {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
-            </button>
-          );
-        })}
+        {(() => {
+          const navList = resolveOrderedNavItems(layout.nav_order);
+          return navList.map((item, idx) => {
+            const prevItem = idx > 0 ? navList[idx - 1] : null;
+            const showSep =
+              Boolean(prevItem) &&
+              (NAV_GROUP_OF[prevItem!.id] ?? prevItem!.id) !== (NAV_GROUP_OF[item.id] ?? item.id);
+            const active =
+              activeTab === item.id ||
+              (item.id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||
+              (item.id === 'history' && activeTab === 'favorites');
+            const badgeVal =
+              item.id === 'releases'
+                ? String(releasesCount)
+                : item.id === 'offline_downloads'
+                  ? String(downloadsCount)
+                  : item.id === 'trash'
+                    ? trashCount > 0
+                      ? String(trashCount)
+                      : undefined
+                    : item.badge;
+            return (
+              <React.Fragment key={item.id}>
+                {showSep && <div className="z1-sep" role="separator" />}
+                <button
+                  type="button"
+                  className={`z1-row z-row-item${active ? ' active' : ''}`}
+                  onClick={() => onSelectTab(item.id)}
+                  title={item.label}
+                >
+                  <ArgusIcon name={item.icon} size={15} />
+                  <span className="z1-label">{item.label}</span>
+                  {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
+                </button>
+              </React.Fragment>
+            );
+          });
+        })()}
       </div>
 
       {layout.zones.quick_settings.visible && (

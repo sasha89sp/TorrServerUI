@@ -226,10 +226,27 @@ pub async fn stream_googlevideo_chunked(
     let final_end = target_end.unwrap_or(u64::MAX);
     while cur_pos <= final_end {
         let next_end = cur_pos.saturating_add(CHUNK_SIZE - 1).min(final_end);
-        let Ok(mut resp) = fetch_chunk(http, upstream_url, user_agent, referer, cur_pos, next_end).await else {
-            break;
+        let mut resp = match fetch_chunk(http, upstream_url, user_agent, referer, cur_pos, next_end).await {
+            Ok(r) => r,
+            Err(chain) => {
+                log_module_event(
+                    log_module,
+                    "error",
+                    "Аудио-прокси: сбой чанка",
+                    &format!("{token} ({host}) на {cur_pos} Б → {chain}"),
+                    Some(format!("bytes={cur_pos}-{next_end}")),
+                );
+                break;
+            }
         };
         if !resp.status().is_success() {
+            log_module_event(
+                log_module,
+                "error",
+                "Аудио-прокси: обрыв потока CDN",
+                &format!("{token} ({host}) на {cur_pos} Б → HTTP {}", resp.status().as_u16()),
+                Some(format!("bytes={cur_pos}-{next_end}")),
+            );
             break;
         }
         let mut received = 0u64;

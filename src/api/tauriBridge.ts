@@ -14,6 +14,7 @@ import type {
   MediaRow,
   ProfileSnapshot,
   RuntimeInfo,
+  SearchPresetId,
   ServiceItem,
 } from '../types/argus';
 import type {
@@ -318,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.32-tauri-preview',
+      version: '1.5.33-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -736,18 +737,20 @@ export const tauriBridge = {
     return `http://127.0.0.1:8090/stream?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
   },
 
-  async searchTorrents(query: string, mirror?: string): Promise<MediaRow[]> {
+  async searchTorrents(query: string, mirror?: string, preset?: SearchPresetId): Promise<MediaRow[]> {
     if (isTauriRuntime()) {
-      return invokeTauri<MediaRow[]>('search_torrents', { query, mirror });
+      return invokeTauri<MediaRow[]>('search_torrents', { query, mirror, preset });
     }
     const q = query.trim().toLowerCase();
-    const base = getMockMediaRows();
+    const base = preset === 'music' ? getMockMusicRows() : getMockMediaRows();
     const filtered = q
       ? base.filter(
           (r) =>
             r.title.toLowerCase().includes(q) ||
             r.raw_name.toLowerCase().includes(q) ||
-            r.tracker.toLowerCase().includes(q)
+            r.tracker.toLowerCase().includes(q) ||
+            (r.artist || '').toLowerCase().includes(q) ||
+            (r.album || '').toLowerCase().includes(q)
         )
       : base;
     pushMockActivity({
@@ -755,8 +758,8 @@ export const tauriBridge = {
       action_title: 'Агрегированный поиск',
       module: 'Поиск',
       status: 'ok',
-      message: `«${query}» — найдено ${filtered.length} (preview)`,
-      source: 'RuTor + JacRed (preview)',
+      message: `«${query}» (${preset || 'movies'}) — найдено ${filtered.length} (preview)`,
+      source: preset === 'music' ? 'Парсеры + Трекеры (preview)' : 'RuTor + JacRed (preview)',
       duration_ms: 85,
     });
     return filtered;
@@ -1059,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.32 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.33 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.32',
-      latest_version: 'v1.5.32',
+      current_version: '1.5.33',
+      latest_version: 'v1.5.33',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1111,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.32',
-      changelog: '## [1.5.32]\n- Исправление VLESS/Reality (DoH pre-resolve, flow `-udp443`, `?alpn=`, полный Xray JSON, `xudp`, диагностика) и мультипрофильный VPN-менеджер с тумблерами Вкл/Выкл, перебором по приоритету #1→#2, автоотключением Win Прокси и переходом на обычный интернет.\n- Скриншоты окна по `F9` с проверкой от чёрного кадра, привязкой к Монитору и двумя кнопками сессии (лог и снимок/вертикальная склейка в буфер обмена).\n- Центр уведомлений «Настройки → Уведомления» и неперекрывающиеся карточки уведомлений в правом нижнем углу.',
+      version: '1.5.33',
+      changelog: '## [1.5.33]\n- Единый «Поиск» с 3 пресетами («Кино и Сериалы», «Все торренты · Без ограничений», «Музыка и Аудио») и кросс-вкладочной маршрутизацией из «Раздач», «Загрузок» и «Моей волны».\n- Визуальные разделители блоков в навигации, поиск по названию в LibreGet и фикс горизонтальной прокрутки в окне «Журнал активности».\n- Исправлены обрыв Hum после ~1 МБ (yt-dlp + 1 MiB проба), сбой старта Tor (дублирующийся Log в torrc), прокси-осведомлённая загрузка рейтингов КП/IMDb и неблокирующая догрузка постеров.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

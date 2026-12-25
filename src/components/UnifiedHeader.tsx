@@ -256,20 +256,29 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
     }
 
     switch (id) {
-      case 'primary_cta':
+      case 'primary_cta': {
+        const trimmedQ = searchQuery.trim();
+        const ctaLabel = isMagnet
+          ? '+ Добавить'
+          : searchBusy
+            ? 'Поиск…'
+            : trimmedQ && activeTab === 'releases'
+              ? 'Найти фильм'
+              : trimmedQ && activeTab === 'offline_downloads'
+                ? 'Найти торрент'
+                : trimmedQ && isMusic
+                  ? 'Найти музыку'
+                  : activeTab === 'releases'
+                    ? '+ Magnet'
+                    : activeTab === 'offline_downloads'
+                      ? 'Раздавать все'
+                      : 'Найти';
         return (
           <UiButton key={id} variant="primary" disabled={searchBusy} onClick={onPrimaryAction}>
-            {isMagnet
-              ? '+ Добавить'
-              : activeTab === 'releases'
-                ? '+ Magnet'
-                : activeTab === 'offline_downloads'
-                  ? 'Раздавать все'
-                  : searchBusy
-                    ? 'Поиск…'
-                    : 'Найти'}
+            {ctaLabel}
           </UiButton>
         );
+      }
       case 'inspector_toggle':
         return (
           <UiButton key={id} onClick={onToggleInspector} title="Показать / скрыть правый инспектор">
@@ -516,16 +525,16 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 }}
                 placeholder={
                   isMusic
-                    ? 'Поиск треков, исполнителей, альбомов…'
+                    ? 'Найти трек, исполнителя (переход в Поиск)…'
                     : activeTab === 'offline_downloads'
-                      ? 'Фильтр загрузок или magnet: / infohash…'
+                      ? 'Найти любые торренты или magnet: / infohash…'
                       : activeTab === 'releases'
-                        ? 'Поиск или вставьте magnet: / infohash…'
+                        ? 'Найти фильм/сериал или вставьте magnet: / infohash…'
                         : activeTab === 'history' || activeTab === 'favorites'
                           ? 'Фильтр по истории и избранному…'
                           : activeTab === 'trash'
                             ? 'Фильтр по корзине…'
-                            : 'Поиск фильмов, музыки, трекера…'
+                            : 'Поиск фильмов, торрентов, музыки…'
                 }
               />
               {searchQuery ? (

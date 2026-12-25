@@ -246,11 +246,19 @@ pub async fn search_torrents(
     backend: State<'_, Arc<BackendState>>,
     query: String,
     mirror: Option<String>,
+    preset: Option<String>,
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
     let matrix_url = backend.matrix_url.read().await.clone();
     let cfg = build_search_run_config(&backend, mirror, matrix_url);
-    let res = crate::backend::search::run_search_full(&backend.http, &query, &cfg).await;
+    let active_preset = preset.unwrap_or_else(|| "movies".to_string());
+    let res = crate::backend::search_presets::run_search_with_preset(
+        &backend,
+        &query,
+        &cfg,
+        &active_preset,
+    )
+    .await;
     match res {
         Ok((rows, source)) => {
             emit_activity(
@@ -258,7 +266,7 @@ pub async fn search_torrents(
                 &backend.userdata_dir,
                 "Поиск",
                 "ok",
-                "Агрегированный поиск",
+                &format!("Поиск [{active_preset}]"),
                 &format!("«{query}» — найдено {}", rows.len()),
                 &source,
                 t0.elapsed().as_millis() as u64,
@@ -272,9 +280,9 @@ pub async fn search_torrents(
                 &backend.userdata_dir,
                 "Поиск",
                 "warn",
-                "Агрегированный поиск",
+                &format!("Поиск [{active_preset}]"),
                 &format!("Ошибка поиска «{query}»: {err}"),
-                "RuTor / JacRed",
+                "RuTor / JacRed / Музыка",
                 t0.elapsed().as_millis() as u64,
                 None,
             );

@@ -192,7 +192,7 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
 };
 
 export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string }[] = [
-  { id: 'search_and_top', label: 'Поиск и Топ', icon: 'search' },
+  { id: 'search_and_top', label: 'Поиск', icon: 'search' },
   { id: 'releases', label: 'Раздачи (Lampa ТВ)', icon: 'bolt', badge: '6' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)', icon: 'download', badge: '3' },
   { id: 'my_wave', label: 'Моя волна', icon: 'music' },
@@ -203,6 +203,19 @@ export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string
   { id: 'trash', label: 'Корзина', icon: 'trash' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
 ];
+
+export const NAV_GROUP_OF: Record<string, string> = {
+  search_and_top: 'search',
+  releases: 'core',
+  offline_downloads: 'core',
+  my_wave: 'core',
+  hum: 'hum',
+  libreget: 'libreget',
+  community: 'community',
+  history: 'util',
+  trash: 'util',
+  settings: 'util',
+};
 
 export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
   {

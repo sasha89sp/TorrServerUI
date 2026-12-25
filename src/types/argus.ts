@@ -16,6 +16,8 @@ export type DeviceProfileId = 'desktop' | 'tablet' | 'android' | 'tv' | 'lite';
 export type NavPosition = 'left' | 'top';
 export type WidthMode = 'auto' | 'full';
 export type DateFormatKind = 'dd.mm.yy' | 'dd_mon_yy' | 'relative';
+export type SearchPresetId = 'movies' | 'all_torrents' | 'music';
+export type SearchMusicSourceFilter = 'all' | 'parsers' | 'trackers';
 
 export type IconStyleId =
   | 'classic_blue'
@@ -306,7 +308,7 @@ export interface MediaRow {
   id: string;
   title: string;
   year: number;
-  type: 'Фильм' | 'Сериал' | 'Трек' | 'Альбом' | 'Плейлист';
+  type: 'Фильм' | 'Сериал' | 'Трек' | 'Альбом' | 'Плейлист' | 'Файл' | 'Игра' | 'Софт';
   raw_name: string;
   studio: string;
   tracker: string;
