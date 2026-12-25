@@ -151,7 +151,23 @@ pub fn start_sidecar_process(
     backend: State<'_, Arc<BackendState>>,
     id: String,
 ) -> Result<RunningSidecarInfo, String> {
-    let info = backend.process_mgr.start(&backend.userdata_dir, &id)?;
+    let info = match backend.process_mgr.start(&backend.userdata_dir, &id) {
+        Ok(i) => i,
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Sidecar",
+                "error",
+                "Ошибка запуска сайдкара",
+                &format!("Не удалось запустить {id}: {err}"),
+                "ProcessManager",
+                0,
+                None,
+            );
+            return Err(err);
+        }
+    };
     emit_activity(
         &app,
         &backend.userdata_dir,

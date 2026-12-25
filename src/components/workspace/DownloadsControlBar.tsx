@@ -31,6 +31,7 @@ interface DownloadsControlBarProps {
   onClearSelection: () => void;
   onOpenEngineSettings: () => void;
   onOpenStorageSettings: () => void;
+  compact?: boolean;
 }
 
 const FILTER_CHIPS: { key: DlFilterKey; label: string }[] = [
@@ -49,8 +50,6 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
   telemetry,
   qualityFilter = 'Все',
   onQualityFilterChange,
-  sortMode = 'progress',
-  onSortModeChange,
   onSelectFilter,
   onToggleEco,
   onOpenAddMagnet,
@@ -65,17 +64,24 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
   onClearSelection,
   onOpenEngineSettings,
   onOpenStorageSettings,
+  compact = false,
 }) => {
   const [queueOpen, setQueueOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const queueRef = useRef<HTMLDivElement | null>(null);
+  const filterRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!queueOpen) return;
+    if (!queueOpen && !filterOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (queueRef.current && !queueRef.current.contains(e.target as Node)) setQueueOpen(false);
+      if (queueOpen && queueRef.current && !queueRef.current.contains(e.target as Node)) setQueueOpen(false);
+      if (filterOpen && filterRef.current && !filterRef.current.contains(e.target as Node)) setFilterOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setQueueOpen(false);
+      if (e.key === 'Escape') {
+        setQueueOpen(false);
+        setFilterOpen(false);
+      }
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -83,7 +89,7 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [queueOpen]);
+  }, [queueOpen, filterOpen]);
 
   return (
     <div
@@ -99,54 +105,99 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
         flexShrink: 0,
       }}
     >
-      {/* Left: Queue filter chips + compact disk badge */}
+      {/* Left: Queue filter chips (standard) or compact popover (compact) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-        {FILTER_CHIPS.map((c) => {
-          const active = activeFilter === c.key;
-          return (
+        {compact ? (
+          <div ref={filterRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <button
-              key={c.key}
               type="button"
-              className={`argus-btn xs${active ? ' accent' : ''}`}
-              onClick={() => onSelectFilter(c.key)}
+              className={`argus-btn xs${filterOpen || activeFilter !== 'all' || qualityFilter !== 'Все' ? ' accent' : ''}`}
+              onClick={() => setFilterOpen((v) => !v)}
             >
-              <span>{c.label}</span>
-              <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
-                ({counts[c.key]})
+              <ArgusIcon name="filter" size={11} />
+              <span>
+                {activeFilter === 'all'
+                  ? `Фильтры (${counts.all})`
+                  : `${FILTER_CHIPS.find((c) => c.key === activeFilter)?.label || ''} (${counts[activeFilter]})`}
               </span>
+              <ArgusIcon name="chevron-down" size={11} />
             </button>
-          );
-        })}
-
-        {onQualityFilterChange && (
-          <select
-            className="argus-inp"
-            value={qualityFilter}
-            onChange={(e) => onQualityFilterChange(e.target.value)}
-            style={{ height: 24, fontSize: 11, padding: '0 6px' }}
-            title="Фильтр качества"
-          >
-            <option value="Все">Все</option>
-            <option value="2160p">2160p (4K)</option>
-            <option value="1080p">1080p</option>
-            <option value="FLAC">FLAC</option>
-            <option value="Офлайн">Офлайн</option>
-          </select>
-        )}
-
-        {onSortModeChange && (
-          <select
-            className="argus-inp"
-            value={sortMode}
-            onChange={(e) => onSortModeChange(e.target.value)}
-            style={{ height: 24, fontSize: 11, padding: '0 6px' }}
-            title="Сортировка загрузок"
-          >
-            <option value="progress">Сорт.: Прогресс</option>
-            <option value="date">Новые</option>
-            <option value="size">Размер</option>
-            <option value="name">По названию</option>
-          </select>
+            {activeFilter !== 'all' && (
+              <button type="button" className="argus-btn xs" style={{ padding: '0 5px' }} onClick={() => onSelectFilter('all')} title="Сбросить фильтр">
+                <ArgusIcon name="x" size={10} />
+              </button>
+            )}
+            {filterOpen && (
+              <div className="vt-ctx-menu" style={{ position: 'absolute', left: 0, top: 'calc(100% + 4px)', minWidth: 210, maxWidth: 'calc(100vw - 24px)', padding: 6, zIndex: 60 }}>
+                {FILTER_CHIPS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className="vt-ctx-item"
+                    onClick={() => { onSelectFilter(c.key); setFilterOpen(false); }}
+                  >
+                    <ArgusIcon name={activeFilter === c.key ? 'check' : 'layers'} size={12} />
+                    <span style={{ flex: 1 }}>{c.label}</span>
+                    <span className="mono tnum" style={{ opacity: 0.7 }}>{counts[c.key]}</span>
+                  </button>
+                ))}
+                {onQualityFilterChange && (
+                  <>
+                    <div className="vt-ctx-sep" />
+                    <div style={{ padding: '4px 6px' }}>
+                      <select
+                        className="argus-inp"
+                        value={qualityFilter}
+                        onChange={(e) => onQualityFilterChange(e.target.value)}
+                        style={{ width: '100%', height: 24, fontSize: 11, padding: '0 6px' }}
+                        title="Фильтр качества"
+                      >
+                        <option value="Все">Качество: Все</option>
+                        <option value="2160p">2160p (4K)</option>
+                        <option value="1080p">1080p</option>
+                        <option value="FLAC">FLAC</option>
+                        <option value="Офлайн">Офлайн</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {FILTER_CHIPS.map((c) => {
+              const active = activeFilter === c.key;
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  className={`argus-btn xs${active ? ' accent' : ''}`}
+                  onClick={() => onSelectFilter(c.key)}
+                >
+                  <span>{c.label}</span>
+                  <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
+                    ({counts[c.key]})
+                  </span>
+                </button>
+              );
+            })}
+            {onQualityFilterChange && (
+              <select
+                className="argus-inp"
+                value={qualityFilter}
+                onChange={(e) => onQualityFilterChange(e.target.value)}
+                style={{ height: 24, fontSize: 11, padding: '0 6px' }}
+                title="Фильтр качества"
+              >
+                <option value="Все">Качество: Все</option>
+                <option value="2160p">2160p (4K)</option>
+                <option value="1080p">1080p</option>
+                <option value="FLAC">FLAC</option>
+                <option value="Офлайн">Офлайн</option>
+              </select>
+            )}
+          </>
         )}
 
         <button

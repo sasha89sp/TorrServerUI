@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.59"
+version: "1.5.60"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.60 (фикс Tor + кэш промахов iTorrents/Torrage + компактная шапка «Загрузки Офлайн»):
+  (1) `process_mgr.rs` + `tor_config.rs` + `commands_system.rs`: `current_dir` + относительный `-f torrc`, ASCII-fallback при отключённых 8.3-именах Windows, логирование `Err` запуска сайдкара в «Реальный монитор».
+  (2) `playlist_restore.rs`: кэш промахов `restore_miss.json` на 24 ч.
+  (3) `DownloadsControlBar.tsx` + `App.tsx`: `compact` по умолчанию (`Фильтры ▾`), убран дубль `Сорт.: Прогресс` в обоих режимах.
+  (4) Версия синхронно повышена `1.5.59 → 1.5.60` и отправлена в GitHub (`v1.5.60: ...`).
   Выполнена задача v1.5.59 (компактная шапка «Раздач» + фикс Wikidata 429/транслит + честный статус MatriX и LibreGet-бара):
   (1) `ReleasesControlBar.tsx` + `App.tsx`: `compact` по умолчанию — убраны дубли `Мой`, `+ Добавить`, `Ещё`, `Сорт.`, срезы внутри `Фильтры ▾`.
   (2) `metadata_translit.rs` + `metadata_ratings.rs`: строгие маркеры для `tr_ru` + прямой переход в `RuWikipedia` при `cooldown_429`.

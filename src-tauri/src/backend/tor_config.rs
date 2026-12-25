@@ -11,9 +11,25 @@ use crate::backend::awg_config::is_loopback_port_open;
 use crate::backend::sidecars::find_binary_on_disk;
 
 pub fn tor_dir(userdata_dir: &Path) -> PathBuf {
-    let dir = userdata_dir.join("tor");
-    let _ = fs::create_dir_all(&dir);
-    dir
+    let preferred = userdata_dir.join("tor");
+    #[cfg(target_os = "windows")]
+    {
+        if !preferred.to_string_lossy().is_ascii() && windows_short_path(&preferred).is_none() {
+            if let Ok(pub_dir) = std::env::var("PUBLIC") {
+                let ascii_fb = PathBuf::from(pub_dir).join("AsrX").join("tor");
+                if ascii_fb.to_string_lossy().is_ascii() && fs::create_dir_all(&ascii_fb).is_ok() {
+                    return ascii_fb;
+                }
+            }
+            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+            let fb = PathBuf::from(format!("{drive}\\AsrX_tor"));
+            if fb.to_string_lossy().is_ascii() && fs::create_dir_all(&fb).is_ok() {
+                return fb;
+            }
+        }
+    }
+    let _ = fs::create_dir_all(&preferred);
+    preferred
 }
 
 pub fn tor_log_path(userdata_dir: &Path) -> PathBuf {

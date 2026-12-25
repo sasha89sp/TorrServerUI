@@ -330,9 +330,9 @@ impl ProcessManager {
             vpn_verify = Some((socks_port, is_sys));
             vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()]
         } else if id == "tor" {
-            let (torrc_path, tor_port) = crate::backend::tor_config::prepare_torrc(userdata_dir)?;
+            let (_torrc_path, tor_port) = crate::backend::tor_config::prepare_torrc(userdata_dir)?;
             tor_verify_port = Some(tor_port);
-            vec!["-f".into(), torrc_path.to_string_lossy().into()]
+            vec!["-f".into(), "torrc".into()]
         } else {
             Self::build_default_args(id, userdata_dir)
         };
@@ -360,6 +360,9 @@ impl ProcessManager {
 
         let mut cmd = Command::new(&bin_path);
         cmd.args(args).stdin(Stdio::null()).stdout(out_stdio).stderr(err_stdio);
+        if id == "tor" {
+            cmd.current_dir(crate::backend::tor_config::tor_dir(userdata_dir));
+        }
         if id == "matrix" {
             let eng_json = fs::read_to_string(userdata_dir.join("engine_settings.json"))
                 .ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());

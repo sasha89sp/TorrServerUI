@@ -257,6 +257,19 @@ pub async fn restore_playlist_hashes_batch(
                 continue;
             }
         }
+        let miss_file = backend.userdata_dir.join("cache").join("restore_miss.json");
+        let now_ts = chrono::Utc::now().timestamp();
+        let cached_miss = std::fs::read_to_string(&miss_file)
+            .ok()
+            .and_then(|s| serde_json::from_str::<HashMap<String, i64>>(&s).ok())
+            .and_then(|m| m.get(&hash).copied())
+            .map(|ts| now_ts - ts < 86_400)
+            .unwrap_or(false);
+        if cached_miss {
+            failed += 1;
+            trace_notes.push(format!("{} -> пропуск (кеш промаха 24ч)", &hash[..10]));
+            continue;
+        }
         to_fetch.push((hash, pl_name));
     }
 
@@ -332,6 +345,16 @@ pub async fn restore_playlist_hashes_batch(
                 Ok((hash, _pl_name, via, Err(err))) => {
                     failed += 1;
                     trace_notes.push(format!("{} -> {via}: {err}", &hash[..10]));
+                    if via == "torrents-cache" {
+                        let miss_file = backend.userdata_dir.join("cache").join("restore_miss.json");
+                        if let Some(p) = miss_file.parent() { let _ = std::fs::create_dir_all(p); }
+                        let mut m: HashMap<String, i64> = std::fs::read_to_string(&miss_file)
+                            .ok()
+                            .and_then(|s| serde_json::from_str(&s).ok())
+                            .unwrap_or_default();
+                        m.insert(hash, chrono::Utc::now().timestamp());
+                        if let Ok(bytes) = serde_json::to_vec(&m) { let _ = std::fs::write(&miss_file, bytes); }
+                    }
                 }
                 Err(err) => {
                     failed += 1;
