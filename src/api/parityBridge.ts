@@ -198,6 +198,14 @@ export interface P2pDaemonStatus {
   endpoint: string;
   peers_count: number;
   node_id: string;
+  node_id_short?: string;
+  enabled?: boolean;
+  running?: boolean;
+  relay_only?: boolean;
+  chat_db_bytes?: number;
+  blobs_bytes?: number;
+  display_name?: string;
+  paused_reason?: string;
 }
 
 export const parityBridge = {
@@ -284,6 +292,13 @@ export const parityBridge = {
   },
   async sendP2pDaemonMessage(roomId: string, text: string, port = 17890): Promise<unknown> {
     return invokeTauri('p2p_daemon_send_message', { roomId, text, port });
+  },
+  async sendP2pDaemonCommand(command: Record<string, unknown>, port = 17890): Promise<unknown> {
+    return invokeTauri('p2p_daemon_command', { command, port });
+  },
+  async fetchP2pDaemonEvents(after = 0, port = 17890): Promise<{ next_seq: number; events: Array<{ seq: number; event: Record<string, unknown> }> }> {
+    if (!isTauriRuntime()) return { next_seq: after, events: [] };
+    return invokeTauri('p2p_daemon_events', { after, port });
   },
   async setWindowsSystemProxy(enable: boolean, hostPort: string): Promise<void> {
     await invokeTauri('os_set_system_proxy', { enable, hostPort });

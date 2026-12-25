@@ -79,6 +79,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [ticketInput, setTicketInput] = useState('');
+  const [filePathInput, setFilePathInput] = useState('');
+  const [lastEventSeq, setLastEventSeq] = useState(0);
   const [addingRoomKind, setAddingRoomKind] = useState<'chats' | 'geo' | null>(null);
   const [newRoomName, setNewRoomName] = useState('');
 
@@ -135,6 +137,43 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       alive = false;
     };
   }, [isTauri, refreshDaemon]);
+
+  // Poll incoming P2P events from asrx-p2p daemon when online.
+  useEffect(() => {
+    if (!isTauri || !daemon?.online) return;
+    let alive = true;
+    const poll = () => {
+      if (document.hidden) return;
+      void parityBridge
+        .fetchP2pDaemonEvents(lastEventSeq, 17890)
+        .then((res) => {
+          if (!alive || !res) return;
+          if (typeof res.next_seq === 'number' && res.next_seq > lastEventSeq) {
+            setLastEventSeq(res.next_seq);
+          }
+          for (const item of res.events || []) {
+            const ev = item.event as { event?: string; data?: Record<string, unknown> };
+            if (ev?.event === 'file_ticket_ready' && typeof ev.data?.ticket === 'string') {
+              navigator.clipboard?.writeText(ev.data.ticket).catch(() => undefined);
+              onToast('FileTicket готов и скопирован в буфер обмена');
+            }
+            if (ev?.event === 'message_received' && ev.data && typeof ev.data.text === 'string') {
+              const r = String(ev.data.room_id || ev.data.chat_id || roomId);
+              const author = String(ev.data.author || ev.data.sender || 'peer');
+              void tauriBridge.postP2pMessage(r, author, ev.data.text).then((saved) => {
+                if (alive) setMessages((prev) => [...prev, saved]);
+              }).catch(() => undefined);
+            }
+          }
+        })
+        .catch(() => undefined);
+    };
+    const id = window.setInterval(poll, 4500);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [isTauri, daemon?.online, lastEventSeq, onToast, roomId]);
 
   useEffect(() => {
     setReplyTo(null);
@@ -602,10 +641,34 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {drawer === 'files' && (
               <>
                 <div style={{ color: 'var(--text-dim)', fontSize: 10.6, lineHeight: 1.45 }}>
-                  Передача файлов по `FileTicket` требует активного демона `asrx-p2p`.
+                  Передача файлов по `FileTicket` через демон `asrx-p2p`.
                 </div>
-                <UiButton size="xs" variant="primary" disabled={!daemonOnline} onClick={() => onToast('Передача файла через asrx-p2p пока не поддерживается HTTP-клиентом')}>
-                  Отправить файл
+                <input
+                  type="text"
+                  className="argus-inp mono"
+                  value={filePathInput}
+                  onChange={(e) => setFilePathInput(e.target.value)}
+                  placeholder="Путь к файлу для отправки…"
+                  style={{ fontSize: 10.6 }}
+                />
+                <UiButton
+                  size="xs"
+                  variant="primary"
+                  disabled={!daemonOnline || !filePathInput.trim()}
+                  onClick={async () => {
+                    try {
+                      await parityBridge.sendP2pDaemonCommand({
+                        cmd: 'create_file_ticket',
+                        data: { path: filePathInput.trim(), mandatory_kind: null },
+                      });
+                      onToast('Запрос создания FileTicket отправлен в asrx-p2p');
+                      setFilePathInput('');
+                    } catch (err) {
+                      onToast(`Ошибка FileTicket: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                  }}
+                >
+                  Создать FileTicket
                 </UiButton>
                 <input
                   type="text"
@@ -615,7 +678,22 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   placeholder="Вставьте iroh FileTicket…"
                   style={{ fontSize: 10.6 }}
                 />
-                <UiButton size="xs" disabled={!daemonOnline || !ticketInput.trim()} onClick={() => { onToast('Получение по тикету требует поддержки в asrx-p2p'); setTicketInput(''); }}>
+                <UiButton
+                  size="xs"
+                  disabled={!daemonOnline || !ticketInput.trim()}
+                  onClick={async () => {
+                    try {
+                      await parityBridge.sendP2pDaemonCommand({
+                        cmd: 'download_by_ticket',
+                        data: { ticket: ticketInput.trim(), dest_dir: null },
+                      });
+                      onToast('Загрузка по FileTicket запущена в asrx-p2p');
+                      setTicketInput('');
+                    } catch (err) {
+                      onToast(`Ошибка загрузки: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                  }}
+                >
                   Получить по тикету
                 </UiButton>
               </>
@@ -664,8 +742,22 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   </div>
                 )}
                 {p2pTab === 'contacts' && (
-                  <div style={{ color: 'var(--text-muted)', lineHeight: 1.45 }}>
-                    Контактов пока нет. Включите демон P2P для обнаружения пиров.
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                    <div>Пиров онлайн: <strong>{peersCount}</strong></div>
+                    <UiButton
+                      size="xs"
+                      disabled={!daemonOnline}
+                      onClick={async () => {
+                        try {
+                          await parityBridge.sendP2pDaemonCommand({ cmd: 'list_peer_prefs' });
+                          onToast('Запрос списка контактов отправлен в asrx-p2p');
+                        } catch (err) {
+                          onToast(`Ошибка контактов: ${err instanceof Error ? err.message : String(err)}`);
+                        }
+                      }}
+                    >
+                      Обновить контакты
+                    </UiButton>
                   </div>
                 )}
                 {p2pTab === 'diag' && (
@@ -673,8 +765,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     asrx-p2p: {daemonOnline ? 'online' : 'offline'}<br />
                     peers: {peersCount}<br />
                     node_id: {nodeIdFull ? `${nodeIdFull.slice(0, 12)}…` : '—'}<br />
-                    БД: {dbCat ? dbCat.size_text : '—'}<br />
-                    Кэш: {cacheCat ? cacheCat.size_text : '—'}
+                    chat.db: {daemon?.chat_db_bytes ? `${Math.round(daemon.chat_db_bytes / 1024)} КБ` : (dbCat ? dbCat.size_text : '—')}<br />
+                    blobs: {daemon?.blobs_bytes ? `${Math.round(daemon.blobs_bytes / 1024)} КБ` : (cacheCat ? cacheCat.size_text : '—')}
                   </div>
                 )}
               </>

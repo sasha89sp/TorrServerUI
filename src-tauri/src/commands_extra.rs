@@ -8,7 +8,10 @@ use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
 use crate::backend::os_utils::{set_windows_autostart, set_windows_system_proxy};
-use crate::backend::p2p_client::{probe_p2p_daemon, send_p2p_daemon_message, P2pDaemonStatus};
+use crate::backend::p2p_client::{
+    fetch_p2p_daemon_events, probe_p2p_daemon, send_p2p_daemon_command, send_p2p_daemon_message,
+    P2pDaemonStatus,
+};
 use crate::backend::sidecars::{
     delete_snapshot, scan_user_modules as scan_modules_dir, ProfileSnapshotMeta, UserModuleInfo,
 };
@@ -73,12 +76,49 @@ pub async fn p2p_daemon_status(
 
 #[tauri::command]
 pub async fn p2p_daemon_send_message(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     room_id: String,
     text: String,
     port: Option<u16>,
 ) -> Result<Value, String> {
-    send_p2p_daemon_message(&backend.http, port.unwrap_or(17890), &room_id, &text).await
+    let res = send_p2p_daemon_message(&backend.http, port.unwrap_or(17890), &room_id, &text).await;
+    if let Err(ref err) = res {
+        emit_activity(&app, &backend.userdata_dir, "P2P", "warn", "Ошибка отправки в asrx-p2p", err, "asrx-p2p", 0, None);
+    }
+    res
+}
+
+#[tauri::command]
+pub async fn p2p_daemon_command(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    command: Value,
+    port: Option<u16>,
+) -> Result<Value, String> {
+    let cmd_name = command.get("cmd").and_then(Value::as_str).unwrap_or("command").to_string();
+    let res = send_p2p_daemon_command(&backend.http, port.unwrap_or(17890), command).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "P2P",
+        if res.is_ok() { "ok" } else { "warn" },
+        &format!("Команда asrx-p2p: {cmd_name}"),
+        res.as_ref().err().map(String::as_str).unwrap_or("отправлена"),
+        "asrx-p2p",
+        0,
+        None,
+    );
+    res
+}
+
+#[tauri::command]
+pub async fn p2p_daemon_events(
+    backend: State<'_, Arc<BackendState>>,
+    after: Option<u64>,
+    port: Option<u16>,
+) -> Result<Value, String> {
+    fetch_p2p_daemon_events(&backend.http, port.unwrap_or(17890), after.unwrap_or(0)).await
 }
 
 #[tauri::command]

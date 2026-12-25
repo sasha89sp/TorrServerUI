@@ -172,7 +172,30 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
                 placeholder="sasha89sp/TorrServerUI"
                 style={{ flex: 1, minWidth: 160, fontSize: 11 }}
               />
-              <UiButton size="xs" onClick={() => onToast('bootstrap.json загружен (используется встроенный relay iroh и mDNS в LAN)')}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const repo = bootstrapRepo.trim() || 'sasha89sp/TorrServerUI';
+                  try {
+                    const url = `https://raw.githubusercontent.com/${repo}/main/bootstrap.json`;
+                    const resp = await fetch(url);
+                    if (!resp.ok) {
+                      onToast(`bootstrap.json не найден (HTTP ${resp.status}) — используется встроенный relay iroh и mDNS`);
+                      return;
+                    }
+                    const json = (await resp.json()) as { relays?: string[] };
+                    if (Array.isArray(json.relays) && json.relays.length > 0) {
+                      const csv = json.relays.join(', ');
+                      setRelaysCsv(csv);
+                      onToast(`Загружено релеев из bootstrap.json: ${json.relays.length}`);
+                    } else {
+                      onToast('bootstrap.json загружен (дополнительных релеев нет)');
+                    }
+                  } catch {
+                    onToast('bootstrap.json недоступен — используется встроенный relay iroh и mDNS');
+                  }
+                }}
+              >
                 Загрузить JSON
               </UiButton>
             </div>
@@ -281,7 +304,20 @@ export const P2pSettingsPanel: React.FC<P2pSettingsPanelProps> = ({ onToast }) =
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <UiButton
                 size="xs"
-                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Папка БД открыта (${m})`))}
+                onClick={async () => {
+                  if (daemonStatus?.online && tauriBridge.isTauri()) {
+                    try {
+                      await parityBridge.sendP2pDaemonCommand({ cmd: 'run_maintenance_now' });
+                      onToast('Запущено сжатие и очистка chat.db в asrx-p2p');
+                      return;
+                    } catch (err) {
+                      onToast(`Ошибка обслуживания БД: ${err instanceof Error ? err.message : String(err)}`);
+                      return;
+                    }
+                  }
+                  const m = await tauriBridge.revealUserDataFolder();
+                  onToast(`Демон P2P выключен — открыта папка БД (${m})`);
+                }}
               >
                 Очистить и сжать БД
               </UiButton>

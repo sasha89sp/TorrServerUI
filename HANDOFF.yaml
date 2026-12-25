@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.50"
+version: "1.5.51"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.51 (исправлена интеграция `asrx-p2p` в «Сообществе» и настройках P2P):
+  (1) `process_mgr.rs`: реальные флаги запуска (`--data-dir`, `--bind 127.0.0.1:17890`, `--enabled true`, `--relay-only`).
+  (2) `p2p_client.rs` + `commands_extra.rs` + `lib.rs`: `GET /api/status`, `GET /api/events`, `POST /api/command` с логированием в «Реальный монитор».
+  (3) `CommunityView.tsx` + `P2pSettingsPanel.tsx` + `parityBridge.ts`: события, `FileTicket`, контакты, `bootstrap.json`, `run_maintenance_now`.
+  (4) Версия синхронно повышена `1.5.50 → 1.5.51` и отправлена в GitHub (`v1.5.51: ...`).
   Выполнена задача v1.5.50 (учёт `music_dir` в `save_music_track_offline`, идемпотентный `deck.pause()` и `auto_pause_on_video` при DLNA `handleCastToTv`).
   Версия синхронно повышена `1.5.49 → 1.5.50` и отправлена в GitHub (`v1.5.50: ...`).
   Выполнена задача v1.5.49 (добавлен `title` в `UiSwitch`, честное «Скоро» у `auto_seed_saved_tracks` и подсказки у остальных флагов в `MusicSettingsPanel.tsx`).

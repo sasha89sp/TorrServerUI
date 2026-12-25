@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.51] - 2026-12-25
+- **Сообщество P2P — реальный протокол `asrx-p2p` (`process_mgr.rs`, `p2p_client.rs`, `commands_extra.rs`, `lib.rs`):** заменены неверные `--daemon` / `/status` / `/messages` на фактические аргументы запуска (`--data-dir <UserData>/p2p --bind 127.0.0.1:17890 --enabled true --relay-only`) и API демона (`GET /api/status` с `connected_peers`/`endpoint_id_full`/`chat_db_bytes`/`blobs_bytes`, `GET /api/events?after=`, `POST /api/command`).
+- **UI Сообщества и P2P (`CommunityView.tsx`, `P2pSettingsPanel.tsx`, `parityBridge.ts`):** подключены опрос входящих P2P-событий, `create_file_ticket` / `download_by_ticket`, обновление контактов (`list_peer_prefs`), реальные размеры `chat.db`/`blobs`, загрузка `bootstrap.json` из GitHub и `run_maintenance_now` для сжатия БД.
+- **Версия (`1.5.50 → 1.5.51`):** синхронно повышена на `+0.01`.
+
 ## [1.5.50] - 2026-12-25
 - **Музыка — сохранение и пауза (`music.rs`, `useMusicDeck.ts`, `App.tsx`, `MusicSettingsPanel.tsx`):** `save_music_track_offline` теперь учитывает заданную `music_dir` из `music_settings.json` (с безопасным откатом на `UserData/Downloads/Music`); добавлен идемпотентный `deck.pause()`; `auto_pause_on_video` теперь срабатывает и при отправке видео на ТВ через DLNA (`handleCastToTv`).
 - **Версия (`1.5.49 → 1.5.50`):** синхронно повышена на `+0.01`.

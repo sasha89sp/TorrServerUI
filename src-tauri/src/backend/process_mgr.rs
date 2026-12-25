@@ -230,7 +230,14 @@ impl ProcessManager {
                 ]
             }
             "tor" => Vec::new(),
-            "asrx_p2p" => vec!["--daemon".to_string()],
+            "asrx_p2p" => {
+                let p2p_dir = userdata_dir.join("p2p");
+                let _ = fs::create_dir_all(&p2p_dir);
+                let ro = fs::read_to_string(userdata_dir.join("p2p_settings.json")).ok()
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                    .and_then(|v| v.get("relay_only").and_then(|b| b.as_bool())).unwrap_or(false);
+                vec!["--data-dir".into(), p2p_dir.to_string_lossy().into(), "--bind".into(), "127.0.0.1:17890".into(), "--enabled".into(), "true".into(), "--relay-only".into(), if ro { "true".into() } else { "false".into() }]
+            }
             "amnezia_box" => {
                 let conf = userdata_dir.join("vpn").join("amnezia-box.json");
                 if conf.is_file() {
