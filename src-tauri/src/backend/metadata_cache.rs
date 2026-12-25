@@ -38,6 +38,25 @@ pub async fn sync_poster_to_matrix(
         .await;
 }
 
+/// Rewrites heavy poster CDN URLs into compact thumbnail variants when `compact_posters_only` is enabled.
+pub fn compact_poster_url(url: &str) -> String {
+    let u = url.trim();
+    if u.contains("st.kp.yandex.net/images/film_big/") {
+        return u.replace("/film_big/", "/film_iphone/iphone360_");
+    }
+    if u.contains("mzstatic.com/") {
+        for big in ["1200x1200bb", "1000x1000bb", "600x600bb", "600x900bb"] {
+            if u.contains(big) {
+                return u.replace(big, "200x300bb");
+            }
+        }
+    }
+    if u.contains("media-amazon.com/images/") && u.contains("._V1_.") {
+        return u.replace("._V1_.", "._V1_UX220_.");
+    }
+    u.to_string()
+}
+
 /// Removes expired cache entries and any standalone frame/image dumps inside `UserData/cache/posters`.
 pub fn prune_cache_frames(userdata_dir: &Path) -> Result<(usize, u64), String> {
     let dir = userdata_dir.join("cache").join("posters");

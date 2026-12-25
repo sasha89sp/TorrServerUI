@@ -33,6 +33,16 @@ pub fn save_metadata_config(
     config: TauriMetadataSettings,
 ) -> Result<(), String> {
     save_tauri_metadata_settings(&backend.userdata_dir, &config)?;
+    let pruned_note = if config.base.skip_frames {
+        match prune_cache_frames(&backend.userdata_dir) {
+            Ok((removed, freed)) if removed > 0 => {
+                format!(" · очищено кадров: {removed} ({} КБ)", freed / 1024)
+            }
+            _ => " · экономия кадров: вкл".to_string(),
+        }
+    } else {
+        " · экономия кадров: выкл".to_string()
+    };
     emit_activity(
         &app,
         &backend.userdata_dir,
@@ -40,8 +50,9 @@ pub fn save_metadata_config(
         "ok",
         "Сохранены настройки метаданных",
         &format!(
-            "Обновлены параметры открытых источников (авто-infohash: {})",
-            if config.auto_restore_playlist_hashes { "вкл" } else { "выкл" }
+            "Открытые источники (авто-infohash: {}, компакт. постеры: {}){pruned_note}",
+            if config.auto_restore_playlist_hashes { "вкл" } else { "выкл" },
+            if config.base.compact_posters_only { "вкл" } else { "выкл" },
         ),
         "metadata_settings.json",
         6,
@@ -216,7 +227,7 @@ pub async fn resolve_media_metadata(
         force,
     )
     .await;
-    let res = enrich_metadata_with_ratings(
+    let mut res = enrich_metadata_with_ratings(
         &backend.http,
         &backend.userdata_dir,
         Some(&backend.process_mgr),
@@ -228,6 +239,14 @@ pub async fn resolve_media_metadata(
         base,
     )
     .await;
+    let meta_cfg = load_metadata_settings(&backend.userdata_dir);
+    if meta_cfg.compact_posters_only {
+        if let Some(ref mut m) = res {
+            if let Some(ref p) = m.poster_url {
+                m.poster_url = Some(crate::backend::metadata_cache::compact_poster_url(p));
+            }
+        }
+    }
     let has_rating = res
         .as_ref()
         .map(|m| m.kp_rating.is_some() || m.imdb_rating.is_some())

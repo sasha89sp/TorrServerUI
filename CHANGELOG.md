@@ -2,6 +2,10 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.43] - 2026-12-25
+- **Метаданные и рейтинги (`metadata_ratings.rs`, `metadata_cache.rs`, `commands_metadata.rs`):** подключены все 4 провайдерных флага (`enable_tracker_html`, `enable_ruwiki`, `enable_kp_xml_rating`, `enable_imdb`) с записью `skipped(disabled)` в «Реальный монитор» и маской флагов в ключе кеша; реализованы `skip_frames` (очистка кадров в `UserData/cache/posters` при сохранении) и `compact_posters_only` (автоматическое сжатие URL постеров Kinopoisk / iTunes / IMDb).
+- **Версия (`1.5.42 → 1.5.43`):** синхронно повышена на `+0.01`.
+
 ## [1.5.42] - 2026-12-25
 - **Фикс компиляции Rust (`lan_bridge.rs`):** устранены 2 ошибки `E0277` при вызове `handle_playback_position_route` и `handle_browser_api_route` (добавлено `.map_err(std::io::Error::other)?`).
 - **Версия (`1.5.41 → 1.5.42`):** синхронно повышена на `+0.01`.

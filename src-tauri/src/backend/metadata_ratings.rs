@@ -166,8 +166,16 @@ pub async fn enrich_metadata_with_ratings(
     }
     let strict_year = parsed_year.is_some();
     let y_hint = parsed_year.or(year_hint);
+    let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
+    let flags_mask = format!(
+        "{}{}{}{}",
+        u8::from(cfg.enable_tracker_html),
+        u8::from(cfg.enable_ruwiki),
+        u8::from(cfg.enable_kp_xml_rating),
+        u8::from(cfg.enable_imdb),
+    );
     let key = format!(
-        "v5|{}|{}|{}",
+        "v5|{flags_mask}|{}|{}|{}",
         primary,
         parsed_year.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
@@ -269,12 +277,15 @@ async fn fetch_ratings_fresh(
         fetched_at: Utc::now().timestamp(),
         ..Default::default()
     };
+    let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
     let clients = build_proxy_client_list(http, userdata_dir, process_mgr);
     let mut diag: Vec<String> = Vec::new();
     diag.push(format!("v={}", variants.join("/")));
 
     // 0. Direct RuTor topic page (proxy + mirror fallback) yields exact kp_id / imdb_id / ratings.
-    if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
+    if !cfg.enable_tracker_html {
+        diag.push("rutor=skipped(disabled)".into());
+    } else if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
         let rt = fetch_rutor_topic_ratings(&clients, url).await;
         if let Some(d) = rt.diag { diag.push(d); }
         if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
@@ -288,7 +299,9 @@ async fn fetch_ratings_fresh(
 
     // 1. Wikidata across each clean variant (proxy-aware, RU + EN) for P2603 / P345.
     let mut en_query: Option<String> = None;
-    if out.kp_id.is_none() || out.imdb_id.is_none() {
+    if !cfg.enable_ruwiki {
+        diag.push("wd=skipped(disabled)".into());
+    } else if out.kp_id.is_none() || out.imdb_id.is_none() {
         for v in variants {
             let lang = if has_cyrillic(v) { "ru" } else { "en" };
             let (hit_opt, wd_diag) = lookup_wikidata(&clients, v, y_hint, strict_year, lang).await;
@@ -304,7 +317,7 @@ async fn fetch_ratings_fresh(
 
     // 1b. If Cyrillic-only release still lacks EN title, ask RuWikipedia langlinks.
     let has_lat = en_query.is_some() || variants.iter().any(|v| has_latin_word(v));
-    if !has_lat && (out.kp_id.is_none() || out.imdb_id.is_none()) {
+    if cfg.enable_ruwiki && !has_lat && (out.kp_id.is_none() || out.imdb_id.is_none()) {
         if let Some(ru_v) = variants.iter().find(|v| has_cyrillic(v)) {
             if let Some(en_title) = lookup_ruwiki_en_title(&clients, ru_v).await {
                 diag.push(format!("rw_en:{en_title}"));
@@ -322,14 +335,21 @@ async fn fetch_ratings_fresh(
 
     // 2. Open Kinopoisk XML (proxy-aware) returns BOTH kp_rating and imdb_rating keylessly.
     if let Some(kp_id) = out.kp_id {
-        if out.kp_rating.is_none() || out.imdb_rating.is_none() {
+        if !cfg.enable_kp_xml_rating {
+            diag.push("kp_xml=skipped(disabled)".into());
+        } else if out.kp_rating.is_none() || out.imdb_rating.is_none() {
             let (kp_r, imdb_r, xml_diag) = fetch_kp_xml_ratings(&clients, kp_id).await;
             diag.push(xml_diag);
             if out.kp_rating.is_none() { out.kp_rating = kp_r; }
             if out.imdb_rating.is_none() { out.imdb_rating = imdb_r; }
         }
         if out.poster_url.is_none() {
-            out.poster_url = Some(format!("https://st.kp.yandex.net/images/film_big/{kp_id}.jpg"));
+            let img_tpl = if cfg.compact_posters_only {
+                format!("https://st.kp.yandex.net/images/film_iphone/iphone360_{kp_id}.jpg")
+            } else {
+                format!("https://st.kp.yandex.net/images/film_big/{kp_id}.jpg")
+            };
+            out.poster_url = Some(img_tpl);
         }
     }
 
@@ -344,79 +364,83 @@ async fn fetch_ratings_fresh(
         list
     };
 
-    // 3. Verified IMDb ID via open suggestion API (proxy-aware).
-    if out.imdb_id.is_none() && out.imdb_rating.is_none() {
-        for q in &latin_candidates {
-            let (tt_opt, sg_diag) = lookup_imdb_id_suggest(&clients, q, y_hint, strict_year).await;
-            diag.push(sg_diag);
-            if tt_opt.is_some() {
-                out.imdb_id = tt_opt;
-                break;
+    if !cfg.enable_imdb {
+        diag.push("imdb=skipped(disabled)".into());
+    } else {
+        // 3. Verified IMDb ID via open suggestion API (proxy-aware).
+        if out.imdb_id.is_none() && out.imdb_rating.is_none() {
+            for q in &latin_candidates {
+                let (tt_opt, sg_diag) = lookup_imdb_id_suggest(&clients, q, y_hint, strict_year).await;
+                diag.push(sg_diag);
+                if tt_opt.is_some() {
+                    out.imdb_id = tt_opt;
+                    break;
+                }
             }
         }
-    }
 
-    // 3b. Local IMDb TSV dataset lookup (cached compact binary index, keyless & WAF-proof).
-    if out.imdb_rating.is_none() {
-        if let Some(ref tt) = out.imdb_id {
-            let (r, tsv_diag) = lookup_imdb_rating_local(userdata_dir, &clients, tt).await;
-            diag.push(tsv_diag);
-            out.imdb_rating = r;
+        // 3b. Local IMDb TSV dataset lookup (cached compact binary index, keyless & WAF-proof).
+        if out.imdb_rating.is_none() {
+            if let Some(ref tt) = out.imdb_id {
+                let (r, tsv_diag) = lookup_imdb_rating_local(userdata_dir, &clients, tt).await;
+                diag.push(tsv_diag);
+                out.imdb_rating = r;
+            }
         }
-    }
 
-    // 4. Stremio Cinemeta direct lookup by IMDb ID (proxy-aware).
-    if out.imdb_rating.is_none() {
-        if let Some(ref tt) = out.imdb_id {
-            let (r, poster, cin_diag) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
-            diag.push(cin_diag);
-            out.imdb_rating = r;
-            if out.poster_url.is_none() { out.poster_url = poster; }
-        }
-    }
-
-    // 5. Open IMDb title page JSON-LD fallback.
-    if out.imdb_rating.is_none() {
-        if let Some(ref tt) = out.imdb_id {
-            let (r, poster, pg_diag) = fetch_imdb_page_rating(&clients, tt).await;
-            diag.push(pg_diag);
-            out.imdb_rating = r;
-            if out.poster_url.is_none() { out.poster_url = poster; }
-        }
-    }
-
-    // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD only for a NEW tt ID.
-    if out.imdb_rating.is_none() {
-        let already_tried_tt = out.imdb_id.clone();
-        for q in &latin_candidates {
-            let (r, tt, poster, cs_diag) =
-                search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
-            diag.push(cs_diag);
-            if r.is_some() || tt.is_some() {
-                if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                let is_new_tt = match (&tt, &already_tried_tt) {
-                    (Some(found), Some(prev)) => !found.eq_ignore_ascii_case(prev),
-                    (Some(_), None) => true,
-                    (None, _) => false,
-                };
-                if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
+        // 4. Stremio Cinemeta direct lookup by IMDb ID (proxy-aware).
+        if out.imdb_rating.is_none() {
+            if let Some(ref tt) = out.imdb_id {
+                let (r, poster, cin_diag) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
+                diag.push(cin_diag);
+                out.imdb_rating = r;
                 if out.poster_url.is_none() { out.poster_url = poster; }
-                if out.imdb_rating.is_none() && is_new_tt {
-                    if let Some(ref found_tt) = tt {
-                        let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
-                        diag.push(td);
-                        if tr.is_some() { out.imdb_rating = tr; }
+            }
+        }
+
+        // 5. Open IMDb title page JSON-LD fallback.
+        if out.imdb_rating.is_none() {
+            if let Some(ref tt) = out.imdb_id {
+                let (r, poster, pg_diag) = fetch_imdb_page_rating(&clients, tt).await;
+                diag.push(pg_diag);
+                out.imdb_rating = r;
+                if out.poster_url.is_none() { out.poster_url = poster; }
+            }
+        }
+
+        // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD only for a NEW tt ID.
+        if out.imdb_rating.is_none() {
+            let already_tried_tt = out.imdb_id.clone();
+            for q in &latin_candidates {
+                let (r, tt, poster, cs_diag) =
+                    search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
+                diag.push(cs_diag);
+                if r.is_some() || tt.is_some() {
+                    if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                    let is_new_tt = match (&tt, &already_tried_tt) {
+                        (Some(found), Some(prev)) => !found.eq_ignore_ascii_case(prev),
+                        (Some(_), None) => true,
+                        (None, _) => false,
+                    };
+                    if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
+                    if out.poster_url.is_none() { out.poster_url = poster; }
+                    if out.imdb_rating.is_none() && is_new_tt {
+                        if let Some(ref found_tt) = tt {
+                            let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
+                            diag.push(td);
+                            if tr.is_some() { out.imdb_rating = tr; }
+                        }
                     }
-                }
-                if out.imdb_rating.is_none() && is_new_tt {
-                    if let Some(ref found_tt) = tt {
-                        let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
-                        diag.push(pd);
-                        if out.imdb_rating.is_none() { out.imdb_rating = pr; }
-                        if out.poster_url.is_none() { out.poster_url = pp; }
+                    if out.imdb_rating.is_none() && is_new_tt {
+                        if let Some(ref found_tt) = tt {
+                            let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
+                            diag.push(pd);
+                            if out.imdb_rating.is_none() { out.imdb_rating = pr; }
+                            if out.poster_url.is_none() { out.poster_url = pp; }
+                        }
                     }
+                    if out.imdb_rating.is_some() { break; }
                 }
-                if out.imdb_rating.is_some() { break; }
             }
         }
     }

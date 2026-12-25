@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.42-tauri-preview',
+      version: '1.5.43-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.42 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.43 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.42',
-      latest_version: 'v1.5.42',
+      current_version: '1.5.43',
+      latest_version: 'v1.5.43',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.42',
-      changelog: '## [1.5.42]\n- Фикс компиляции Rust E0277 в lan_bridge.rs: преобразование String -> std::io::Error для handle_playback_position_route и handle_browser_api_route.',
+      version: '1.5.43',
+      changelog: '## [1.5.43]\n- Метаданные: подключены все 6 флагов — enable_tracker_html, enable_kp_xml_rating, enable_ruwiki, enable_imdb в metadata_ratings.rs (с логом skipped(disabled) и маской в ключе кеша), а также skip_frames (автоочистка кадров в кеше) и compact_posters_only (компактные URL постеров CDN).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
