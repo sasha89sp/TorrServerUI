@@ -8,6 +8,7 @@ export interface MusicDeckBarProps {
   activeTab: TabId;
   currentTrack: MediaRow | null;
   isPlaying: boolean;
+  isResolving?: boolean;
   progressSec: number;
   durationSec: number;
   volume: number;
@@ -54,6 +55,7 @@ export const MusicDeckBar: React.FC<MusicDeckBarProps> = ({
   activeTab,
   currentTrack,
   isPlaying,
+  isResolving = false,
   progressSec,
   durationSec,
   volume,
@@ -182,8 +184,8 @@ export const MusicDeckBar: React.FC<MusicDeckBarProps> = ({
               </span>
               {currentTrack?.format && <UiBadge tone={currentTrack.format.includes('FLAC') ? 'accent' : 'default'}>{currentTrack.format}</UiBadge>}
               {isPreview && <UiBadge tone="amber">30с превью</UiBadge>}
-              <span style={{ fontSize: 10.2, fontWeight: 600, color: isPlaying ? 'var(--accent)' : 'var(--text-dim)' }}>
-                {isPlaying ? 'Играет' : currentTrack ? 'Пауза' : ''}
+              <span style={{ fontSize: 10.2, fontWeight: 600, color: isResolving ? 'var(--amber)' : isPlaying ? 'var(--accent)' : 'var(--text-dim)' }}>
+                {isResolving ? 'Загрузка…' : isPlaying ? 'Играет' : currentTrack ? 'Пауза' : ''}
               </span>
             </div>
           </div>
@@ -201,18 +203,22 @@ export const MusicDeckBar: React.FC<MusicDeckBarProps> = ({
               width: 34,
               height: 34,
               borderRadius: '50%',
-              border: '1px solid var(--accent)',
-              background: isPlaying ? 'rgba(var(--accent-rgb), 0.22)' : 'rgba(var(--accent-rgb), 0.12)',
-              color: 'var(--accent)',
+              border: `1px solid ${isResolving ? 'var(--amber)' : 'var(--accent)'}`,
+              background: isResolving
+                ? 'rgba(245, 158, 11, 0.16)'
+                : isPlaying
+                  ? 'rgba(var(--accent-rgb), 0.22)'
+                  : 'rgba(var(--accent-rgb), 0.12)',
+              color: isResolving ? 'var(--amber)' : 'var(--accent)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
             }}
             onClick={onTogglePlay}
-            title={isPlaying ? 'Пауза' : 'Воспроизвести'}
+            title={isResolving ? 'Подключение аудиопотока… (нажмите, чтобы отменить)' : isPlaying ? 'Пауза' : 'Воспроизвести'}
           >
-            <ArgusIcon name={isPlaying ? 'pause' : 'play'} size={15} />
+            <ArgusIcon name={isResolving ? 'clock' : isPlaying ? 'pause' : 'play'} size={15} />
           </button>
           <button type="button" className="btn-icon" onClick={onStop} title="Остановить">
             <ArgusIcon name="square" size={11} />

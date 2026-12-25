@@ -231,52 +231,7 @@ impl ProcessManager {
                     dl_dir.to_string_lossy().to_string(),
                 ]
             }
-            "tor" => {
-                let tor_dir = userdata_dir.join("tor");
-                let _ = fs::create_dir_all(&tor_dir);
-                let mut tor_port = 10809u16;
-                let mut bridges = String::new();
-                if let Ok(raw) = fs::read_to_string(userdata_dir.join("amnezia_settings.json")) {
-                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                        if let Some(t) = v.get("tor") {
-                            if let Some(p) = t.get("local_socks_port").and_then(|x| x.as_u64()) {
-                                if (1024..=65535).contains(&p) {
-                                    tor_port = p as u16;
-                                }
-                            }
-                            if let Some(b) = t.get("bridges_text").and_then(|x| x.as_str()) {
-                                bridges = b.to_string();
-                            }
-                        }
-                    }
-                }
-                let mut torrc = format!(
-                    "SocksPort 127.0.0.1:{tor_port}\nControlPort 127.0.0.1:{}\nDataDirectory {}\nLog notice stdout\n",
-                    tor_port.saturating_add(10),
-                    tor_dir.to_string_lossy()
-                );
-                let bridge_lines: Vec<&str> = bridges
-                    .split(['\n', '\r', ';'])
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && !s.starts_with('#'))
-                    .collect();
-                if !bridge_lines.is_empty() {
-                    torrc.push_str("UseBridges 1\n");
-                    if let Some((lb_path, _)) = find_binary_on_disk(userdata_dir, &["lyrebird.exe", "lyrebird"]) {
-                        torrc.push_str(&format!(
-                            "ClientTransportPlugin obfs4,snowflake,webtunnel exec {}\n",
-                            lb_path.to_string_lossy()
-                        ));
-                    }
-                    for line in bridge_lines {
-                        let clean = line.strip_prefix("Bridge ").unwrap_or(line).trim();
-                        torrc.push_str(&format!("Bridge {clean}\n"));
-                    }
-                }
-                let torrc_path = tor_dir.join("torrc");
-                let _ = fs::write(&torrc_path, torrc);
-                vec!["-f".to_string(), torrc_path.to_string_lossy().to_string()]
-            }
+            "tor" => Vec::new(),
             "asrx_p2p" => vec!["--daemon".to_string()],
             "amnezia_box" => {
                 let conf = userdata_dir.join("vpn").join("amnezia-box.json");
@@ -338,17 +293,24 @@ impl ProcessManager {
         };
 
         let mut vpn_verify: Option<(u16, bool)> = None;
+        let mut tor_verify_port: Option<u16> = None;
         let args = if id == "amnezia_box" {
             let (conf_path, socks_port, _, route_mode) =
                 crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?;
             let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
             vpn_verify = Some((socks_port, is_sys));
             vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()]
+        } else if id == "tor" {
+            let (torrc_path, tor_port) = crate::backend::tor_config::prepare_torrc(userdata_dir)?;
+            tor_verify_port = Some(tor_port);
+            vec!["-f".into(), torrc_path.to_string_lossy().into()]
         } else {
             Self::build_default_args(id, userdata_dir)
         };
         let (out_stdio, err_stdio) = if id == "amnezia_box" {
             crate::backend::awg_config::open_awg_log_stdio(userdata_dir)
+        } else if id == "tor" {
+            crate::backend::tor_config::open_tor_log_stdio(userdata_dir)
         } else {
             (Stdio::null(), Stdio::null())
         };
@@ -382,6 +344,9 @@ impl ProcessManager {
             if is_sys {
                 let _ = crate::backend::os_utils::set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
             }
+        }
+        if let Some(tor_port) = tor_verify_port {
+            crate::backend::tor_config::verify_tor_child(&mut child, userdata_dir, tor_port)?;
         }
 
         let pid = child.id();

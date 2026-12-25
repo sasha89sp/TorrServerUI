@@ -252,16 +252,27 @@ jobs:
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stageLite/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
           $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "amnezia-box.exe", "gallery-dl.exe", "yt-dlp.exe", "ffmpeg.exe")
-          foreach ($bin in @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")) {
+          $allBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")
+          $reportLines = @("### Sidecars Summary — Windows x64", "| Binary | Status | Size |", "| --- | :---: | ---: |")
+          foreach ($bin in $allBins) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
             if (Test-Path $src) {
               Copy-Item $src "$stage/$bin" -Force
               if ($coreBins -contains $bin) {
                 Copy-Item $src "$stageLite/$bin" -Force
               }
-              Write-Host "  [OK] Staged $bin"
+              $mb = [math]::Round((Get-Item $src).Length / 1MB, 2)
+              $reportLines += "| ``$bin`` | OK | $mb MB |"
+              Write-Host "  [OK] Staged $bin ($mb MB)"
             } else {
+              $reportLines += "| ``$bin`` | MISSING | — |"
               Write-Warning "  [MISSING] $bin"
+            }
+          }
+          $reportLines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          foreach ($reqBin in @("amnezia-box.exe", "TorrServer-windows-amd64.exe")) {
+            if (-not (Test-Path "$stage/$reqBin")) {
+              throw "Required Windows sidecar missing: $reqBin"
             }
           }
           if (Test-Path "CHANGELOG.md") {
@@ -401,6 +412,18 @@ jobs:
           else
             echo "::warning::Could not download TorrServer-android-arm64"
           fi
+          {
+            echo "### Sidecars Summary — Android arm64"
+            echo "| Library | Status | Size |"
+            echo "| --- | :---: | ---: |"
+            for so in libamneziabox.so libtorrserver.so libtor.so liblyrebird.so libaria2c.so libasrx_p2p.so librqbit_bin.so; do
+              if [ -f "${JNI_DIR}/${so}" ]; then
+                echo "| \`${so}\` | OK | $(du -h "${JNI_DIR}/${so}" | cut -f1) |"
+              else
+                echo "| \`${so}\` | MISSING | — |"
+              fi
+            done
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           ls -lh "${JNI_DIR}"
 
       - name: Patch AndroidManifest.xml, build.gradle.kts and MainActivity.kt (cleartext, useLegacyPackaging, nativeLibraryDir)
@@ -624,41 +647,51 @@ jobs:
           workspaces: "src-tauri -> target"
           key: tauri-v2-macos
 
-      - name: Cache amnezia-box macOS universal binary
+      - name: Cache macOS arm64 sidecars
         uses: actions/cache@v4
         with:
           path: src-tauri/sidecars
-          key: tauri-amneziabox-macos-universal-v1
+          key: tauri-sidecars-macos-arm64-v2
 
-      - name: Build & attach universal amnezia-box, gallery-dl & yt-dlp sidecars
+      - name: Build & attach all macOS arm64 sidecars
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p src-tauri/sidecars
+          mkdir -p src-tauri/sidecars /tmp/asrx-sidecars-arm64
           if [ ! -f src-tauri/sidecars/amnezia-box ]; then
-            bash .github/scripts/build_amnezia_box.sh darwin-universal src-tauri/sidecars/amnezia-box
+            bash .github/scripts/build_amnezia_box.sh darwin-arm64 src-tauri/sidecars/amnezia-box
           fi
-          if [ ! -f src-tauri/sidecars/gallery-dl ]; then
-            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin" -o src-tauri/sidecars/gallery-dl 2>/dev/null || \
-            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl" -o src-tauri/sidecars/gallery-dl || true
-            [ -f src-tauri/sidecars/gallery-dl ] && chmod +x src-tauri/sidecars/gallery-dl || true
+          # Bundle TorrServer, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p, ffmpeg, and pure-Python gallery-dl zipapp
+          python3 .github/scripts/bundle_sidecars_macos.py bundle --arch arm64 --app /tmp/asrx-sidecars-arm64
+          if [ -d /tmp/asrx-sidecars-arm64/Contents/MacOS ]; then
+            cp -f /tmp/asrx-sidecars-arm64/Contents/MacOS/* src-tauri/sidecars/ || true
           fi
-          if [ ! -f src-tauri/sidecars/yt-dlp ]; then
-            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos" -o src-tauri/sidecars/yt-dlp 2>/dev/null || \
-            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o src-tauri/sidecars/yt-dlp || true
-            [ -f src-tauri/sidecars/yt-dlp ] && chmod +x src-tauri/sidecars/yt-dlp || true
-          fi
+          chmod +x src-tauri/sidecars/* 2>/dev/null || true
+          {
+            echo "### Sidecars Summary — macOS arm64"
+            echo "| Binary | Status | Size |"
+            echo "| --- | :---: | ---: |"
+            for name in amnezia-box TorrServer-darwin-arm64 rqbit wireproxy tor lyrebird yt-dlp gallery-dl asrx-p2p ffmpeg aria2c mpv; do
+              if [ -f "src-tauri/sidecars/${name}" ]; then
+                echo "| \`${name}\` | OK | $(du -h "src-tauri/sidecars/${name}" | cut -f1) |"
+                echo "[OK] ${name}" >&2
+              else
+                echo "| \`${name}\` | MISSING | — |"
+                echo "[MISSING] ${name}" >&2
+              fi
+            done
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           python3 - <<'PY'
           import json, pathlib
           p = pathlib.Path("src-tauri/tauri.conf.json")
           d = json.loads(p.read_text(encoding="utf-8"))
           res = d.setdefault("bundle", {}).setdefault("resources", {})
-          res["sidecars/amnezia-box"] = "sidecars/amnezia-box"
-          for name in ["gallery-dl", "yt-dlp"]:
-              if pathlib.Path(f"src-tauri/sidecars/{name}").is_file():
-                  res[f"sidecars/{name}"] = f"sidecars/{name}"
+          for f in sorted(pathlib.Path("src-tauri/sidecars").iterdir()):
+              if f.is_file():
+                  res[f"sidecars/{f.name}"] = f"sidecars/{f.name}"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
+          [ -f src-tauri/sidecars/amnezia-box ] || { echo "::error::Missing required amnezia-box"; exit 1; }
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
@@ -729,38 +762,26 @@ jobs:
           workspaces: "src-tauri -> target"
           key: tauri-v2-linux
 
-      - name: Cache amnezia-box Linux x64 binary
+      - name: Cache Linux x64 sidecars
         uses: actions/cache@v4
         with:
           path: src-tauri/sidecars
-          key: tauri-amneziabox-linux-amd64-v1
+          key: tauri-sidecars-linux-amd64-v2
 
-      - name: Build & attach Linux amnezia-box, gallery-dl & yt-dlp sidecars
+      - name: Build & attach all Linux x64 sidecars
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p src-tauri/sidecars
-          if [ ! -f src-tauri/sidecars/amnezia-box ]; then
-            bash .github/scripts/build_amnezia_box.sh linux-amd64 src-tauri/sidecars/amnezia-box
-          fi
-          if [ ! -f src-tauri/sidecars/gallery-dl ]; then
-            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl.bin" -o src-tauri/sidecars/gallery-dl 2>/dev/null || \
-            curl -fsSL --retry 3 "https://github.com/mikf/gallery-dl/releases/latest/download/gallery-dl" -o src-tauri/sidecars/gallery-dl || true
-            [ -f src-tauri/sidecars/gallery-dl ] && chmod +x src-tauri/sidecars/gallery-dl || true
-          fi
-          if [ ! -f src-tauri/sidecars/yt-dlp ]; then
-            curl -fsSL --retry 3 "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" -o src-tauri/sidecars/yt-dlp 2>/dev/null || true
-            [ -f src-tauri/sidecars/yt-dlp ] && chmod +x src-tauri/sidecars/yt-dlp || true
-          fi
+          bash .github/scripts/bundle_sidecars_linux.sh src-tauri/sidecars
           python3 - <<'PY'
           import json, pathlib
           p = pathlib.Path("src-tauri/tauri.conf.json")
           d = json.loads(p.read_text(encoding="utf-8"))
           res = d.setdefault("bundle", {}).setdefault("resources", {})
-          res["sidecars/amnezia-box"] = "sidecars/amnezia-box"
-          for name in ["gallery-dl", "yt-dlp"]:
-              if pathlib.Path(f"src-tauri/sidecars/{name}").is_file():
-                  res[f"sidecars/{name}"] = f"sidecars/{name}"
+          for f in sorted(pathlib.Path("src-tauri/sidecars").iterdir()):
+              if f.is_file():
+                  res[f"sidecars/{f.name}"] = f"sidecars/{f.name}"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
 

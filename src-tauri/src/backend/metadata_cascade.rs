@@ -286,13 +286,33 @@ async fn try_imdb_suggest(http: &Client, term: &str) -> Option<ResolvedMetadata>
         return None;
     }
     let val: Value = resp.json().await.ok()?;
-    let item = val.get("d")?.as_array()?.first()?;
+    let item = val
+        .get("d")?
+        .as_array()?
+        .iter()
+        .find(|cand| {
+            let id = cand.get("id").and_then(Value::as_str).unwrap_or("");
+            let qid = cand.get("qid").and_then(Value::as_str).unwrap_or("");
+            id.starts_with("tt")
+                && (qid.is_empty()
+                    || matches!(
+                        qid,
+                        "movie" | "tvSeries" | "tvMiniSeries" | "tvMovie" | "video" | "short"
+                    ))
+        })?;
     let title = item.get("l").and_then(Value::as_str)?.trim().to_string();
     let year = item.get("y").and_then(Value::as_u64).map(|y| y as u16);
     let poster_url = item
         .get("i")
         .and_then(|i| i.get("imageUrl"))
         .and_then(Value::as_str)
+        .filter(|u| {
+            let low = u.to_ascii_lowercase();
+            !low.contains("imdb_logo")
+                && !low.contains("nopicture")
+                && !low.contains("imdb-share")
+                && !low.contains("default-image")
+        })
         .map(|s| s.replace("_V1_.", "_V1_UX360_."));
     Some(ResolvedMetadata {
         title,
@@ -368,14 +388,29 @@ async fn try_ruwiki(http: &Client, term: &str) -> Option<ResolvedMetadata> {
         return None;
     }
     let item: Value = resp.json().await.ok()?;
+    let page_type = item.get("type").and_then(Value::as_str).unwrap_or("");
+    if page_type == "disambiguation" {
+        return None;
+    }
     let title = item.get("title").and_then(Value::as_str)?.trim().to_string();
-    let description = item
-        .get("extract")
+    let short_desc = item
+        .get("description")
         .and_then(Value::as_str)
         .unwrap_or("")
-        .chars()
-        .take(360)
-        .collect::<String>();
+        .to_lowercase();
+    let full_extract = item.get("extract").and_then(Value::as_str).unwrap_or("");
+    let extract_low = full_extract.to_lowercase();
+    let hay = format!("{short_desc} {extract_low}");
+    let media_keywords = [
+        "фильм", "сериал", "телесериал", "мультфильм", "анимацион", "аниме",
+        "кинолент", "кинофильм", "режиссёр", "режиссер", "комедий", "драматич",
+        "триллер", "боевик", "мелодрам", "хоррор", "документальн",
+        "мини-сериал", "телефильм", "мультсериал", "кинематограф",
+    ];
+    if !media_keywords.iter().any(|k| hay.contains(k)) {
+        return None;
+    }
+    let description = full_extract.chars().take(360).collect::<String>();
     let poster_url = item
         .get("thumbnail")
         .and_then(|t| t.get("source"))
@@ -432,38 +467,18 @@ pub async fn resolve_media_metadata(
 
     let mut result: Option<ResolvedMetadata> = None;
 
-    if cfg.enable_kp_api && !kp_key.is_empty() {
-        result = try_kinopoisk(http, &kp_key, &term).await;
-    }
-    if result.is_none() && cfg.enable_tmdb_api && !tmdb_key.is_empty() {
-        result = try_tmdb(http, &tmdb_key, &term, is_series).await;
-    }
-    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
-        result = try_itunes_ru(http, &term).await;
-    }
-    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
-        result = try_ruwiki(http, &term).await;
-    }
-    if result.is_none() && is_series && cfg.enable_tvmaze {
-        result = try_tvmaze(http, &term).await;
-    }
-    if result.is_none() && cfg.enable_imdb {
-        result = try_imdb_suggest(http, &term).await;
-    }
-    if result.is_none() && cfg.enable_itunes && !(cyr && cfg.prefer_ru_for_cyrillic) {
-        result = try_itunes_ru(http, &term).await;
-    }
-    if result.is_none() && cfg.enable_tvmaze && !is_series {
-        result = try_tvmaze(http, &term).await;
-    }
-    if result.is_none() && cfg.enable_ruwiki && !(cyr && cfg.prefer_ru_for_cyrillic) {
-        result = try_ruwiki(http, &term).await;
-    }
+    if cfg.enable_kp_api && !kp_key.is_empty() { result = try_kinopoisk(http, &kp_key, &term).await; }
+    if result.is_none() && cfg.enable_tmdb_api && !tmdb_key.is_empty() { result = try_tmdb(http, &tmdb_key, &term, is_series).await; }
+    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes { result = try_itunes_ru(http, &term).await; }
+    if result.is_none() && cyr && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki { result = try_ruwiki(http, &term).await; }
+    if result.is_none() && is_series && cfg.enable_tvmaze { result = try_tvmaze(http, &term).await; }
+    if result.is_none() && cfg.enable_imdb { result = try_imdb_suggest(http, &term).await; }
+    if result.is_none() && cfg.enable_itunes && !(cyr && cfg.prefer_ru_for_cyrillic) { result = try_itunes_ru(http, &term).await; }
+    if result.is_none() && cfg.enable_tvmaze && !is_series { result = try_tvmaze(http, &term).await; }
+    if result.is_none() && cfg.enable_ruwiki && !(cyr && cfg.prefer_ru_for_cyrillic) { result = try_ruwiki(http, &term).await; }
 
     if let Some(mut meta) = result {
-        if meta.year.is_none() {
-            meta.year = year_hint.or(parsed_year);
-        }
+        if meta.year.is_none() { meta.year = year_hint.or(parsed_year); }
         meta.latency_ms = t0.elapsed().as_millis() as u64;
         write_cached(userdata_dir, &cache_key, &meta);
         return Some(meta);

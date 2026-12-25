@@ -2,6 +2,51 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.16] - 2026-12-25
+- **«Моя волна» — индикация загрузки, autoplay и быстрый резолв (`useMusicDeck.ts`, `MusicDeckBar.tsx`, `music_stream_proxy.rs`, `App.tsx`):**
+  - Добавлен статус `isResolving` («Загрузка…» и индикатор на кнопке Play), синхронная разблокировка HTML5 `<audio>` внутри клика пользователя (устраняет блокировку `NotAllowedError` в WebView2/WKWebView/Android), явное логирование `togglePlay`/`stop` и автозапуск подбора волны при нажатии Play на пустом списке.
+  - В `music_stream_proxy.rs` расширен `prefer_direct_first` (`dzcdn.net`, `audius.co`, `sndcdn`, `soundcloud`, `archive.org`), чтобы неработающий AWG-прокси не тормозил старт трека DNS-таймаутами по 10 с.
+- **Таблица «Раздачи», инспектор и точность метаданных (`App.tsx`, `ReleasesControlBar.tsx`, `TableCellRenderer.tsx`, `RightInspector.tsx`, `UnifiedHeader.tsx`, `metadata_cascade.rs`):**
+  - Живые строки MatriX теперь автоматически получают реальное название плейлиста(ов) из `playlistsState.links` вместо `—`.
+  - Добавлена кнопка-переключатель **`Только SQLite (N)` / `Скрыты SQLite (N)`**, чтобы расхождение счётчиков `MatriX` и плейлиста SQLite было наглядным и управляемым.
+  - Для заглушек `PL` вместо `0 · —` отображается `Нет в MatriX · SQLite`; в инспекторе `GB`/`MB` приведены к `ГБ`/`МБ`; убрана техническая подпись `Ряд 3`.
+  - В `metadata_cascade.rs` добавлен фильтр RuWikipedia по кино-ключевым словам (исключает статьи вроде астрономической «Девятой планеты» и `disambiguation`) и фильтр IMDb Suggest (только `tt*` тайтлы без логотипов/заглушек вроде IMDb Logo на «Best Of»).
+- **Кроссплатформенная упаковка бинарников (`build-tauri.yml`, `.github/scripts/bundle_sidecars_linux.sh`):**
+  - На **macOS** исправлен баг со скачиванием Linux `gallery-dl.bin`; подключён готовый `.github/scripts/bundle_sidecars_macos.py` (`TorrServer`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`, `asrx-p2p`, `ffmpeg` и pure-Python `gallery-dl` zipapp).
+  - На **Linux** добавлен `.github/scripts/bundle_sidecars_linux.sh` (все бинарники: `amnezia-box`, `TorrServer`, `rqbit`, `aria2c`, `ffmpeg`, `yt-dlp`, `gallery-dl`, `tor`, `lyrebird`, `asrx-p2p`, `mpv`).
+  - Для всех 4 платформ добавлены таблицы `[OK]/[MISSING]` в `GITHUB_STEP_SUMMARY`; обновлены ключи кэшей (`v2`); на Windows добавлена строгая проверка наличия `amnezia-box.exe` и `TorrServer-windows-amd64.exe`.
+- **Версия (`1.5.15 → 1.5.16`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
+## [1.5.15] - 2026-12-25
+- **Единый «Реальный монитор» до 10 000 событий с сохранением на диск (`activity_store.rs`, `activity.rs`, `commands_activity.rs`, `mockBackend.ts`, `tauriBridge.ts`):**
+  - Буфер увеличен с `300` до **`10 000` событий** с персистентным журналом `UserData/Logs/activity-ring.jsonl` (загрузка при старте, автоуплотнение > 12 МБ), ротацией `torrserver-ui.log` (> 8 МБ → `torrserver-ui.prev.log`) и монотонными уникальными ID (устранена перезапись событий внутри одной миллисекунды).
+  - Добавлена автоматическая санитизация секретов (`PrivateKey`, `PreSharedKey`, пароли, cookies, токены, `Authorization`, длинные `vpn://`/`vless://`/`vmess://`/`trojan://`/`ss://`/`hy2://` URI).
+- **Сквозное логирование всех модулей и действий пользователя (`commands_modules_ext.rs`, `commands_rest.rs`, `commands_libreget.rs`, `commands_hum.rs`, `commands_music.rs`, `src/utils/activityLogger.ts`, `useMusicDeck.ts`, `useHumPlayer.ts`):**
+  - Подключены все ранее молчавшие команды VPN/Tor (вкл. зеркалирование хвостов `amnezia-box-check.log` и `tor.log`, `NEWNYM`, импорт/удаление профилей, проверку внешнего IP), LibreGet (анализ, поиск, загрузка, пауза, повтор, удаление, cookies без значений, мост браузера), Hum (подборка, поиск, радио, резолв, `mpv`), Музыки (чарты, поиск, резолв) и `mpv_launch_ipc`.
+  - На фронтенде добавлен глобальный перехват кликов по кнопкам/элементам UI, `window.onerror`, `unhandledrejection`, ошибок `<audio>`/`<video>`, а также трассировка `Play`/паузы/ошибок/откатов `mpv → WebAudio`.
+- **«Диагностика» и выгрузка одного файла (`DiagnosticsPanel.tsx`, `ActivityTracePopover.tsx`, `AGENTS.md`):**
+  - Добавлена кнопка **«Единый лог (.txt)»** (`export_unified_log_bundle`): один файл включает метрики CPU/RAM, автопроверку, все до 10 000 событий монитора и хвосты `amnezia-box-check.log`, `amnezia-box.log`, `tor.log`, `crash.log`, `torrserver-ui.log`.
+  - Добавлены вкладки просмотра всех лог-источников прямо в «Диагностике» и порционный DOM-рендер (по 250 строк с кнопками «Показать ещё / Все») для мгновенной работы даже при 10 000 событий.
+  - В `AGENTS.md` зафиксировано **Правило 10** — обязательное логирование всех существующих и будущих функций/кнопок.
+- **Версия (`1.5.14 → 1.5.15`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
+## [1.5.14] - 2026-12-25
+- **Исправление молчаливого отката `amnezia-box` на обычный WireGuard (`amnezia_box_config.rs`, `commands_modules_ext.rs`):**
+  - **Запрет сброса обфускации AWG:** профили с параметрами AmneziaWG (`jc`/`jmin`/`jmax`/`s1..s4`/`h1..h4`/`i1..i5`) больше **не откатываются** молча к голому `endpoint/wireguard` (который приводил к 10-секундным таймаутам DNS `1.1.1.1:443`).
+  - **Прогрессивная проверка AWG-схем и лог `stderr`:** `validate_with_binary` перехватывает `stdout`/`stderr` команды `amnezia-box check -c` и пишет отчёт в `UserData/vpn/amnezia-box-check.log` (отображается в «Показать лог» вместе с `amnezia-box.log`). Добавлены кандидаты `full`, `full (h=str)`, `v1`, `v1 (h=str)`, `wireguard+awg` и `outbound:awg`.
+- **Полноценный запуск, логирование и управление Tor (`tor_config.rs`, `process_mgr.rs`, `boot.rs`, `vpn_check.rs`, `commands_modules_ext.rs`, `VpnTorSettingsPanel.tsx`):**
+  - **Безопасный `torrc`:** пути `DataDirectory` и `ClientTransportPlugin ... exec` нормализуются (`/` вместо `\`) и заключаются в кавычки (защита от пробелов в путях Windows), добавлен `CookieAuthentication 1` и проверка наличия `lyrebird` для мостов.
+  - **Лог `UserData/tor/tor.log` и проверка старта:** `stdout`/`stderr` больше не выбрасываются в `Stdio::null()`; `verify_tor_child` возвращает реальную ошибку запуска, а `boot.rs` пишет результат в журнал событий.
+  - **IPC и UI:** добавлены `vpn_start_tor`, `vpn_stop_tor`, `vpn_tor_newnym` (настоящий `SIGNAL NEWNYM` через ControlPort) и `read_tor_log_tail`; в `VpnTorSettingsPanel.tsx` появились кнопки «Запустить Tor», «Стоп», «Новая цепочка» и просмотр `tor.log`.
+  - **Исправление `vpn_check.rs`:** проверка Tor использует таймаут 22 с и корректное имя сервиса (`Tor`, а не `amnezia-box`).
+- **Отказоустойчивое автообновление GitHub (`updater_net.rs`, `updater.rs`, `commands_system.rs`, `AboutUpdatesPanel.tsx`):**
+  - **Автоповтор через локальный прокси и `releases.atom`:** при сбое прямого запроса к `api.github.com` (таймаут, блокировка, HTTP 403/429/5xx) выполняется повтор через активный `amnezia-box`/`Tor`, а затем — резервный разбор `releases.atom` с прямой ссылкой на архив релиза.
+  - **Явные ошибки вместо скрытого бейджа:** в карточке обновлений отображается точный текст ошибки (`HTTP 403`, `404`, некорректный JSON, сеть) вместо общего «Ошибка сети», добавлена поддержка `tauri-windows-x64-lite.zip`.
+- **Версия (`1.5.13 → 1.5.14`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
+## [1.5.13] - 2026-12-25
+- **Встроенный `gallery-dl` (и `yt-dlp`) во все платформы CI и поиск медиа в LibreGet (`build-tauri.yml`, `libreget_search.rs`, `LibreGetView.tsx`).**
+
 ## [1.5.12] - 2026-12-24
 - **Исправление автозапуска `amnezia-box`, добавление кнопки запуска и диагностика статуса (ADR-129, `commands_modules_ext.rs`, `vpn_check.rs`, `VpnTorSettingsPanel.tsx`, `modulesExtBridge.ts`, `lib.rs`):**
   - **Автозапуск при переключении режима и импорте (`commands_modules_ext.rs`):** в `save_vpn_config` исправлена ветка запуска — при переключении режима с «Выкл» на «Авто» или «Всегда» процесс `amnezia_box` теперь гарантированно стартует (ранее выполнялся только перезапуск, если процесс уже работал). При импорте профиля в `import_vpn_profile_text` также происходит автоматический старт туннеля, если режим работы активен.

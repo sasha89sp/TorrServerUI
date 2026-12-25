@@ -482,7 +482,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         ) : (
                           <>
                             <tr><td>Качество</td><td>{row.quality} {row.hdr !== '—' ? row.hdr : ''}</td></tr>
-                            <tr><td>Размер</td><td className="mono">{row.size_gb >= 1 ? `${row.size_gb.toFixed(1)} GB` : `${Math.round(row.size_gb * 1024)} MB`}</td></tr>
+                            <tr><td>Размер</td><td className="mono">{row.size_gb >= 1 ? `${row.size_gb.toFixed(1)} ГБ` : `${Math.round(row.size_gb * 1024)} МБ`}</td></tr>
                             <tr><td>Сиды / Личи</td><td className="mono">{row.seeds} / {row.leechers}</td></tr>
                             <tr><td>Статус</td><td>{row.status}</td></tr>
                             <tr><td>Infohash</td><td className="mono">{row.infohash.slice(0, 16)}…</td></tr>

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
+import { installGlobalActivityCapture } from './utils/activityLogger';
 import { ActivityTracePopover, ZoneGearModal } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar } from './components/BottomStatusBar';
@@ -198,6 +199,7 @@ export default function App() {
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
   const [releasePlaylist, setReleasePlaylist] = useState<string>('Все');
+  const [showMissingPlaylistRows, setShowMissingPlaylistRows] = useState<boolean>(true);
   const [releaseSort, setReleaseSort] = useState<string>('new');
   const [searchType, setSearchType] = useState<string>('all');
   const [searchTracker, setSearchTracker] = useState<string>('all');
@@ -229,7 +231,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.12');
+  const [appVersion, setAppVersion] = useState<string>('1.5.16');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -252,7 +254,8 @@ export default function App() {
     }, 2800);
   }, []);
 
-  const deck = useMusicDeck(musicRows, pushToast);
+  const emptyWaveTriggerRef = useRef<(() => void) | null>(null);
+  const deck = useMusicDeck(musicRows, pushToast, () => emptyWaveTriggerRef.current?.());
   const humPlayer = useHumPlayer(pushToast);
 
   const prevDeckPlayRef = useRef(false);
@@ -268,6 +271,38 @@ export default function App() {
     prevHumPlayRef.current = humPlayer.isPlaying;
   }, [deck, humPlayer]);
 
+  const handleRebuildMusicWave = useCallback(() => {
+    if (isTauri) {
+      setWaveBusy(true);
+      void modulesExtBridge
+        .buildMusicWave(
+          deck.waveFilters.genre,
+          deck.waveFilters.language,
+          deck.waveFilters.vibe,
+          deck.waveFilters.subgenre
+        )
+        .then((rows) => {
+          if (rows.length > 0) {
+            setMusicRows(mergeDbStates(rows));
+            pushToast(`«Моя волна» обновлена (${rows.length} треков)`);
+          } else {
+            pushToast('По выбранным фильтрам треки не найдены — попробуйте «Сброс»');
+          }
+        })
+        .catch((err) => {
+          pushToast(`Ошибка подбора волны: ${err instanceof Error ? err.message : String(err)}`);
+        })
+        .finally(() => setWaveBusy(false));
+      return;
+    }
+    setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
+    pushToast('«Моя волна» пересобрана');
+  }, [deck.waveFilters.genre, deck.waveFilters.language, deck.waveFilters.subgenre, deck.waveFilters.vibe, isTauri, mergeDbStates, pushToast]);
+
+  useEffect(() => {
+    emptyWaveTriggerRef.current = handleRebuildMusicWave;
+  }, [handleRebuildMusicWave]);
+
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current);
@@ -277,6 +312,10 @@ export default function App() {
       setUndoAction(null);
       undoTimerRef.current = null;
     }, 6000);
+  }, []);
+
+  useEffect(() => {
+    return installGlobalActivityCapture();
   }, []);
 
   useEffect(() => {
@@ -303,7 +342,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.12',
+            version: '1.5.16',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1478,6 +1517,15 @@ export default function App() {
     };
   }, [mediaRows]);
 
+  const missingPlaylistCount = useMemo(() => {
+    if (activeTab !== 'releases' || releasePlaylist === 'Все') return 0;
+    const activePl = playlistsState.playlists.find((p) => p.name === releasePlaylist);
+    if (!activePl) return 0;
+    const hashes = playlistsState.links[activePl.id] || [];
+    const live = new Set(mediaRows.map((r) => r.infohash.toLowerCase()));
+    return hashes.filter((h) => !live.has(h.toLowerCase())).length;
+  }, [activeTab, mediaRows, playlistsState.links, playlistsState.playlists, releasePlaylist]);
+
   const isMusic = isMusicTab(activeTab);
   const isSearchTab = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
   const isHistFavTab = activeTab === 'history' || activeTab === 'favorites';
@@ -1488,6 +1536,33 @@ export default function App() {
         : null;
     const activePlOrder = activePl ? playlistsState.links[activePl.id] || [] : [];
     const activePlSet = activePl ? new Set(activePlOrder.map((h) => h.toLowerCase())) : null;
+
+    // Build infohash -> playlist names map so real MatriX rows show their actual playlist(s) instead of '—'
+    const plNamesByHash = new Map<string, string[]>();
+    if (activeTab === 'releases') {
+      for (const pl of playlistsState.playlists) {
+        const hs = playlistsState.links[pl.id] || [];
+        for (const h of hs) {
+          const low = h.toLowerCase();
+          const list = plNamesByHash.get(low);
+          if (list) {
+            if (!list.includes(pl.name)) list.push(pl.name);
+          } else {
+            plNamesByHash.set(low, [pl.name]);
+          }
+        }
+      }
+    }
+
+    const enrichedMatrixRows =
+      activeTab === 'releases'
+        ? mediaRows.map((row) => {
+            const names = plNamesByHash.get(row.infohash.toLowerCase());
+            if (!names || names.length === 0) return row;
+            const joined = activePl && names.includes(activePl.name) ? activePl.name : names.join(', ');
+            return row.playlist === joined ? row : { ...row, playlist: joined };
+          })
+        : mediaRows;
 
     const rawBase = isMusic
       ? musicRows
@@ -1500,8 +1575,10 @@ export default function App() {
             : activeTab === 'offline_downloads'
               ? dlCombinedPool
               : activePl
-                ? mergePlaylistRowsWithMissing(mediaRows, activePl.name, activePlOrder)
-                : mediaRows;
+                ? showMissingPlaylistRows
+                  ? mergePlaylistRowsWithMissing(enrichedMatrixRows, activePl.name, activePlOrder)
+                  : enrichedMatrixRows
+                : enrichedMatrixRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
@@ -1615,6 +1692,7 @@ export default function App() {
     releaseFilter,
     releasePlaylist,
     releaseSort,
+    showMissingPlaylistRows,
     searchGenre,
     searchPeriod,
     searchQuery,
@@ -3249,6 +3327,7 @@ export default function App() {
                         activeTab={activeTab}
                         currentTrack={deck.currentTrack}
                         isPlaying={deck.isPlaying}
+                        isResolving={deck.isResolving}
                         progressSec={deck.progressSec}
                         durationSec={deck.durationSec}
                         volume={deck.volume}
@@ -3341,33 +3420,7 @@ export default function App() {
                         onCycleSleepTimer={deck.cycleSleepTimer}
                         onToggleReplayGain={deck.toggleReplayGain}
                         onToggleCrossfade={deck.toggleCrossfade}
-                        onRebuildWave={() => {
-                          if (isTauri) {
-                            setWaveBusy(true);
-                            void modulesExtBridge
-                              .buildMusicWave(
-                                deck.waveFilters.genre,
-                                deck.waveFilters.language,
-                                deck.waveFilters.vibe,
-                                deck.waveFilters.subgenre
-                              )
-                              .then((rows) => {
-                                if (rows.length > 0) {
-                                  setMusicRows(mergeDbStates(rows));
-                                  pushToast(`«Моя волна» обновлена (${rows.length} треков)`);
-                                } else {
-                                  pushToast('По выбранным фильтрам треки не найдены — попробуйте «Сброс»');
-                                }
-                              })
-                              .catch((err) => {
-                                pushToast(`Ошибка подбора волны: ${err instanceof Error ? err.message : String(err)}`);
-                              })
-                              .finally(() => setWaveBusy(false));
-                            return;
-                          }
-                          setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
-                          pushToast('«Моя волна» пересобрана');
-                        }}
+                        onRebuildWave={handleRebuildMusicWave}
                         onSeedAll={() => {
                           setMusicRows((prev) =>
                             prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
@@ -3916,6 +3969,9 @@ export default function App() {
                         playlistLinks={playlistsState.links}
                         lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
                         onToggleLampaPlaylist={handleToggleLampaPlaylist}
+                        missingPlaylistCount={missingPlaylistCount}
+                        showMissingPlaylistRows={showMissingPlaylistRows}
+                        onToggleMissingPlaylistRows={() => setShowMissingPlaylistRows((v) => !v)}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {

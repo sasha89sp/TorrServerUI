@@ -37,6 +37,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
   const [sysProxyOn, setSysProxyOn] = useState(false);
   const [bridgesDraft, setBridgesDraft] = useState('');
   const [vpnLogTail, setVpnLogTail] = useState<string | null>(null);
+  const [torLogTail, setTorLogTail] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -223,7 +224,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                     return;
                   }
                   const port = Number(awgPortText) || cfg.local_socks_port;
-                  const res = await parityBridge.vpnCheckExternalIp(port);
+                  const res = await parityBridge.vpnCheckExternalIp(port, 'amnezia-box');
                   onToast(
                     res.reachable
                       ? `amnezia-box OK (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
@@ -717,7 +718,54 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               >
                 Вставить и проверить
               </UiButton>
-              <UiButton size="xs" onClick={() => onToast('Запрошена новая цепочка Tor (NEWNYM)')}>Новая цепочка</UiButton>
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Запуск Tor доступен в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const msg = await modulesExtBridge.startTor();
+                    onToast(msg);
+                  } catch (err) {
+                    onToast(`Tor: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Запустить Tor
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const msg = await modulesExtBridge.stopTor();
+                    onToast(msg);
+                  } catch (err) {
+                    onToast(`Tor: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Стоп
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Смена цепочки Tor доступна в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const msg = await modulesExtBridge.torNewnym();
+                    onToast(msg);
+                  } catch (err) {
+                    onToast(`Tor: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Новая цепочка
+              </UiButton>
               <UiButton
                 size="xs"
                 onClick={async () => {
@@ -726,15 +774,24 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                     return;
                   }
                   const port = Number(torPortText) || cfg.tor.local_socks_port;
-                  const res = await parityBridge.vpnCheckExternalIp(port);
+                  const res = await parityBridge.vpnCheckExternalIp(port, 'Tor');
                   onToast(
                     res.reachable
                       ? `Tor доступен (${res.host_port}): IP ${res.external_ip}, ${res.latency_ms} мс`
-                      : `Tor недоступен: ${res.error || 'запустите Tor в панели Питание'}`
+                      : `Tor недоступен: ${res.error || 'запустите Tor'}`
                   );
                 }}
               >
                 Проверить Tor
+              </UiButton>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const text = await modulesExtBridge.readTorLogTail(80);
+                  setTorLogTail(text || 'Лог tor.log пуст — запустите Tor для диагностики');
+                }}
+              >
+                Лог Tor
               </UiButton>
               <UiButton
                 size="xs"
@@ -759,6 +816,33 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
           />
         </div>
+        {torLogTail !== null && (
+          <div className="set-subbar" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="mono" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                UserData/tor/tor.log (последние строки)
+              </span>
+              <UiButton size="xs" onClick={() => setTorLogTail(null)}>Скрыть</UiButton>
+            </div>
+            <pre
+              className="mono"
+              style={{
+                margin: 0,
+                maxHeight: 170,
+                overflow: 'auto',
+                fontSize: 10.3,
+                padding: '6px 8px',
+                borderRadius: 4,
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-soft)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {torLogTail}
+            </pre>
+          </div>
+        )}
       </section>
     </>
   );

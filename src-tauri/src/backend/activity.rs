@@ -1,24 +1,43 @@
-//! Activity trace bridge connecting backend actions to `UserData/Logs/`, in-memory ring buffer, and Tauri events.
+//! Activity trace bridge connecting backend & frontend actions to `UserData/Logs/`,
+//! persistent 10,000-event ring buffer (`activity-ring.jsonl`), and Tauri events.
 
 use std::collections::VecDeque;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use chrono::Local;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-const MAX_ACTIVITY_RING: usize = 300;
+pub use crate::backend::activity_store::{
+    read_log_source_lines, sanitize_log_text, write_unified_log_bundle, MAX_ACTIVITY_RING,
+};
+use crate::backend::activity_store::{
+    append_ring_jsonl, append_text_log_rotated, clear_persisted_ring, load_persisted_ring,
+};
 
 static ACTIVITY_RING: OnceLock<Mutex<VecDeque<TauriActivityEvent>>> = OnceLock::new();
+static NEXT_EVENT_ID: AtomicU64 = AtomicU64::new(0);
 
 fn ring() -> &'static Mutex<VecDeque<TauriActivityEvent>> {
-    ACTIVITY_RING.get_or_init(|| Mutex::new(VecDeque::with_capacity(MAX_ACTIVITY_RING)))
+    ACTIVITY_RING.get_or_init(|| Mutex::new(VecDeque::with_capacity(MAX_ACTIVITY_RING.min(1024))))
 }
 
-#[derive(Debug, Clone, Serialize)]
+fn next_unique_id(now_ms: i64) -> u64 {
+    let base = (now_ms.max(0) as u64).saturating_mul(1000);
+    loop {
+        let cur = NEXT_EVENT_ID.load(Ordering::Relaxed);
+        let candidate = if base > cur { base } else { cur.saturating_add(1) };
+        if NEXT_EVENT_ID
+            .compare_exchange_weak(cur, candidate, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            return candidate;
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TauriActivityEvent {
     pub id: u64,
     pub trace_id: String,
@@ -35,27 +54,97 @@ pub struct TauriActivityEvent {
     pub update_key: Option<String>,
 }
 
-fn append_log_line(userdata_dir: &Path, ev: &TauriActivityEvent) {
-    let logs_dir = userdata_dir.join("Logs");
-    if fs::create_dir_all(&logs_dir).is_err() {
-        return;
+#[derive(Debug, Clone, Deserialize)]
+pub struct ClientActivityPayload {
+    pub module: String,
+    pub status: String,
+    pub action_title: String,
+    pub message: String,
+    pub source: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub trace_id: Option<String>,
+    pub details: Option<String>,
+    pub update_key: Option<String>,
+}
+
+/// Loads up to 10,000 persisted events from `UserData/Logs/activity-ring.jsonl` on app startup.
+pub fn init_activity_store(userdata_dir: &Path) {
+    let loaded = load_persisted_ring(userdata_dir);
+    let max_id = loaded.iter().map(|e| e.id).max().unwrap_or(0);
+    if max_id > NEXT_EVENT_ID.load(Ordering::Relaxed) {
+        NEXT_EVENT_ID.store(max_id, Ordering::Relaxed);
     }
-    let log_path = logs_dir.join("torrserver-ui.log");
-    let ts = Local::now().format("%Y-%m-%d %H:%M:%S%.3f");
-    let line = format!(
-        "[{ts}] [{}] [{}] [{}] {} ({} ms) | {}\n",
-        ev.status.to_uppercase(),
-        ev.module,
-        ev.source,
-        ev.message,
-        ev.duration_ms,
-        ev.trace_id
-    );
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_path) {
-        let _ = file.write_all(line.as_bytes());
+    if let Ok(mut guard) = ring().lock() {
+        *guard = loaded;
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn emit_activity_detailed(
+    app: &AppHandle,
+    userdata_dir: &Path,
+    module: &str,
+    status: &str,
+    action_title: &str,
+    message: &str,
+    source: &str,
+    duration_ms: u64,
+    trace_id: Option<String>,
+    details: Option<String>,
+    update_key: Option<String>,
+) -> TauriActivityEvent {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let id = next_unique_id(now_ms);
+    let tid = trace_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("tr-{}-{id}", module.to_lowercase()));
+    let ev = TauriActivityEvent {
+        id,
+        trace_id: tid,
+        action_title: sanitize_log_text(action_title),
+        module: module.trim().to_string(),
+        status: status.trim().to_lowercase(),
+        message: sanitize_log_text(message),
+        source: sanitize_log_text(source),
+        timestamp_ms: now_ms,
+        duration_ms,
+        details: details
+            .map(|d| sanitize_log_text(&d))
+            .filter(|d| !d.trim().is_empty()),
+        update_key: update_key.filter(|k| !k.trim().is_empty()),
+    };
+
+    if let Ok(mut guard) = ring().lock() {
+        let updated = if let Some(ref ukey) = ev.update_key {
+            if let Some(existing) = guard
+                .iter_mut()
+                .rev()
+                .find(|x| x.update_key.as_deref() == Some(ukey.as_str()) && x.trace_id == ev.trace_id)
+            {
+                *existing = ev.clone();
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !updated {
+            if guard.len() >= MAX_ACTIVITY_RING {
+                guard.pop_front();
+            }
+            guard.push_back(ev.clone());
+        }
+    }
+
+    append_text_log_rotated(userdata_dir, &ev);
+    append_ring_jsonl(userdata_dir, &ev);
+    let _ = app.emit("asrx://activity", &ev);
+    ev
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn emit_activity(
     app: &AppHandle,
     userdata_dir: &Path,
@@ -67,30 +156,39 @@ pub fn emit_activity(
     duration_ms: u64,
     trace_id: Option<String>,
 ) -> TauriActivityEvent {
-    let now_ms = chrono::Utc::now().timestamp_millis();
-    let tid = trace_id.unwrap_or_else(|| format!("tr-{}-{now_ms}", module.to_lowercase()));
-    let ev = TauriActivityEvent {
-        id: now_ms as u64,
-        trace_id: tid,
-        action_title: action_title.to_string(),
-        module: module.to_string(),
-        status: status.to_string(),
-        message: message.to_string(),
-        source: source.to_string(),
-        timestamp_ms: now_ms,
+    emit_activity_detailed(
+        app,
+        userdata_dir,
+        module,
+        status,
+        action_title,
+        message,
+        source,
         duration_ms,
-        details: None,
-        update_key: None,
-    };
-    if let Ok(mut guard) = ring().lock() {
-        if guard.len() >= MAX_ACTIVITY_RING {
-            guard.pop_front();
-        }
-        guard.push_back(ev.clone());
-    }
-    append_log_line(userdata_dir, &ev);
-    let _ = app.emit("asrx://activity", &ev);
-    ev
+        trace_id,
+        None,
+        None,
+    )
+}
+
+pub fn emit_client_activity(
+    app: &AppHandle,
+    userdata_dir: &Path,
+    payload: ClientActivityPayload,
+) -> TauriActivityEvent {
+    emit_activity_detailed(
+        app,
+        userdata_dir,
+        &payload.module,
+        &payload.status,
+        &payload.action_title,
+        &payload.message,
+        payload.source.as_deref().unwrap_or("UI"),
+        payload.duration_ms.unwrap_or(0),
+        payload.trace_id,
+        payload.details,
+        payload.update_key,
+    )
 }
 
 pub fn get_activity_ring() -> Vec<TauriActivityEvent> {
@@ -106,35 +204,22 @@ pub fn clear_activity_ring() {
     }
 }
 
+pub fn clear_activity_ring_persisted(userdata_dir: &Path) {
+    clear_activity_ring();
+    clear_persisted_ring(userdata_dir);
+}
+
 pub fn read_app_log_tail(userdata_dir: &Path, max_lines: usize) -> Vec<String> {
-    let log_path = userdata_dir.join("Logs").join("torrserver-ui.log");
-    let Ok(raw) = fs::read_to_string(&log_path) else {
-        return Vec::new();
-    };
-    let all: Vec<String> = raw.lines().map(ToString::to_string).collect();
-    if all.len() <= max_lines {
-        all
-    } else {
-        all[all.len() - max_lines..].to_vec()
-    }
+    read_log_source_lines(userdata_dir, "app", max_lines)
 }
 
 pub fn read_crash_log(userdata_dir: &Path) -> (bool, String) {
-    let candidates = [
-        userdata_dir.join("Logs").join("crash.log"),
-        userdata_dir.join("crash.log"),
-    ];
-    for p in candidates {
-        if let Ok(raw) = fs::read_to_string(&p) {
-            let trimmed = raw.trim();
-            if !trimmed.is_empty() {
-                let tail: Vec<&str> = trimmed.lines().rev().take(40).collect();
-                let ordered: Vec<&str> = tail.into_iter().rev().collect();
-                return (true, ordered.join("\n"));
-            }
-        }
+    let lines = read_log_source_lines(userdata_dir, "crash", 40);
+    if lines.is_empty() {
+        (false, String::new())
+    } else {
+        (true, lines.join("\n"))
     }
-    (false, String::new())
 }
 
 pub fn clear_crash_log_files(userdata_dir: &Path) -> bool {
@@ -143,7 +228,7 @@ pub fn clear_crash_log_files(userdata_dir: &Path) -> bool {
         userdata_dir.join("Logs").join("crash.log"),
         userdata_dir.join("crash.log"),
     ] {
-        if p.is_file() && fs::remove_file(&p).is_ok() {
+        if p.is_file() && std::fs::remove_file(&p).is_ok() {
             removed = true;
         }
     }

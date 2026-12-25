@@ -2,6 +2,7 @@
 //! Reuses `torrserver-core` directly without pulling `torrserver-platform` (`wry`/`tao`).
 
 pub mod activity;
+pub mod activity_store;
 pub mod amnezia_box_config;
 pub mod aria2_client;
 pub mod awg_config;
@@ -54,8 +55,10 @@ pub mod settings_modules;
 pub mod sidecars;
 pub mod storage_mgr;
 pub mod telemetry;
+pub mod tor_config;
 pub mod tv_remux;
 pub mod updater;
+pub mod updater_net;
 pub mod vpn_check;
 pub mod vpn_parsers;
 pub mod webdav_db;
@@ -93,6 +96,7 @@ pub struct BackendState {
 impl BackendState {
     pub fn new(userdata_dir: PathBuf, portable_mode: bool) -> Self {
         let _ = crate::platform::process_guard::ensure_initialized();
+        crate::backend::activity::init_activity_store(&userdata_dir);
         let db_path = userdata_dir.join("app_data.db");
         let db = AppDb::open(&db_path).unwrap_or_else(|err| {
             let msg = format!("SQLite open failed ({}): {err}", db_path.display());
@@ -103,7 +107,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.13 (Tauri v2)")
+            .user_agent("AsrX/1.5.16 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

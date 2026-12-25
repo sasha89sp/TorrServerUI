@@ -126,7 +126,11 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
             {row.title}
           </span>
           <span style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {row.year} · {row.type === 'Трек' ? row.artist || row.studio : row.quality}
+            {row.not_in_matrix
+              ? 'Нет в MatriX · SQLite'
+              : row.type === 'Трек'
+                ? `${row.year > 0 ? `${row.year} · ` : ''}${row.artist || row.studio}`
+                : [row.year > 0 ? String(row.year) : '', row.quality && row.quality !== '—' ? row.quality : ''].filter(Boolean).join(' · ') || '—'}
           </span>
         </div>
       </div>

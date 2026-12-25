@@ -7,7 +7,7 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::{
-    clear_activity_ring, clear_crash_log_files, emit_activity, get_activity_ring, TauriActivityEvent,
+    clear_activity_ring_persisted, clear_crash_log_files, emit_activity, get_activity_ring, TauriActivityEvent,
 };
 use crate::backend::diagnostics::{
     collect_diagnostics_snapshot, export_diagnostics_file, run_one_click_fix,
@@ -206,6 +206,7 @@ pub async fn check_app_update(
 ) -> Result<AppUpdateCheckResult, String> {
     let res = check_github_update(
         &backend.http,
+        Some(&backend.userdata_dir),
         repo.as_deref(),
         include_prereleases.unwrap_or(true),
     )
@@ -569,8 +570,8 @@ pub fn get_activity_log() -> Vec<TauriActivityEvent> {
 }
 
 #[tauri::command]
-pub fn clear_activity_log() {
-    clear_activity_ring();
+pub fn clear_activity_log(backend: State<'_, Arc<BackendState>>) {
+    clear_activity_ring_persisted(&backend.userdata_dir);
 }
 
 #[tauri::command]

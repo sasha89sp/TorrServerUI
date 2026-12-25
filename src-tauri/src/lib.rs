@@ -3,6 +3,7 @@
 
 pub mod backend;
 pub mod commands;
+pub mod commands_activity;
 pub mod commands_extra;
 pub mod commands_hum;
 pub mod commands_libreget;
@@ -300,6 +301,9 @@ pub fn run() {
             commands_system::open_external_url,
             commands_system::get_activity_log,
             commands_system::clear_activity_log,
+            commands_activity::record_ui_activity,
+            commands_activity::read_log_source_tail,
+            commands_activity::export_unified_log_bundle,
             commands_system::get_diagnostics_snapshot,
             commands_system::run_system_self_check_cmd,
             commands_system::run_diagnostics_one_click_fix,
@@ -333,6 +337,10 @@ pub fn run() {
             commands_modules_ext::save_vpn_config,
             commands_modules_ext::vpn_start_amnezia_box,
             commands_modules_ext::vpn_stop_amnezia_box,
+            commands_modules_ext::vpn_start_tor,
+            commands_modules_ext::vpn_stop_tor,
+            commands_modules_ext::vpn_tor_newnym,
+            commands_modules_ext::read_tor_log_tail,
             commands_modules_ext::import_vpn_profile_text,
             commands_modules_ext::remove_vpn_profile,
             commands_modules_ext::reset_vpn_traffic_stats,

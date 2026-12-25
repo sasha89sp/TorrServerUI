@@ -41,6 +41,11 @@ fn prefer_direct_first(url: &str) -> bool {
         || low.contains("drivemusic")
         || low.contains("mzstatic")
         || low.contains("itunes.apple")
+        || low.contains("dzcdn.net")
+        || low.contains("audius.co")
+        || low.contains("sndcdn")
+        || low.contains("soundcloud")
+        || low.contains("archive.org")
 }
 
 /// Probes an external `http(s)://` audio stream with matched headers/proxies and registers it on

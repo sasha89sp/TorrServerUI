@@ -48,6 +48,15 @@
      - `HANDOFF.yaml` (`version: "X.Y.Z"`);
      - fallback-версии в UI: `src/App.tsx`, `src/components/BottomStatusBar.tsx`, `src/components/settings/AboutUpdatesPanel.tsx`, `src/api/tauriBridge.ts`.
    - `.github/workflows/build-tauri.yml` автоматически читает `version` из `src-tauri/tauri.conf.json` для тега релиза `vX.Y.Z-tauri.<run_number>`. Замороженные `crates/` не редактируются до завершения миграции (ADR-104).
+10. **Обязательное единое логирование в «Реальный монитор» (Unified Observability Standard):**
+    - Любая существующая и любая **новая** функция/кнопка/IPC-команда обязана писать трассу в единый «Реальный монитор» (`asrx://activity` + `UserData/Logs/activity-ring.jsonl` + ротируемый `torrserver-ui.log`), чтобы владелец мог прислать **один** выгруженный файл (`Единый лог (.txt)`) для полного разбора проблемы.
+    - **Буфер и сохранение:** кольцевой буфер увеличен до **`10 000` событий** с автосохранением в `UserData/Logs/activity-ring.jsonl` (загрузка при старте, автоуплотнение при > 12 МБ, ротация `torrserver-ui.log` при > 8 МБ в `torrserver-ui.prev.log`). В таблице `DiagnosticsPanel` DOM-рендер ограничен порциями по 250 строк («Показать ещё / Все»).
+    - **Что обязательно сохраняется:**
+      - **UI (`src/utils/activityLogger.ts`):** нажатия кнопок/интерактивных элементов (`data-log-action`, `aria-label`, текст), запуск/успех/ошибка действий (`logUiAction` / `traceAsyncAction` с `trace_id` и `duration_ms`), глобальные ошибки JS (`window.onerror`), `unhandledrejection`, ошибки `<audio>`/`<video>` и откаты плееров (`mpv → WebAudio`).
+      - **Backend (`src-tauri/src/backend/activity.rs`):** старт/стоп/перезапуск/ошибки сайдкаров (`amnezia-box` + хвост `amnezia-box-check.log`, `tor` + хвост `tor.log`, `NEWNYM`, `MatriX`, `rqbit`, `aria2c`, `mpv`), проверки внешнего IP и прокси, все IPC-команды `VPN/Tor`, `LibreGet`, `Hum`, `Музыка` (резолв, чарты, поиск, Play), `WebDAV`, `Обновление`, `БД`, `Диагностика`.
+    - **Обязательная санитизация секретов:** `sanitize_log_text` (Rust) и `sanitizeClientLogText` (TS) маскируют `PrivateKey`, `PreSharedKey`, пароли, `cookie`/`set-cookie`, токены, `Authorization`/`Bearer` и длинные `vpn://`, `vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://` URI до записи на диск и в UI.
+    - **Единый экспорт:** команда `export_unified_log_bundle` («Диагностика → Единый лог (.txt)») собирает в один файл метрики системы/процессов, автопроверку, все до `10 000` событий монитора и хвосты `amnezia-box-check.log`, `amnezia-box.log`, `tor.log`, `crash.log`, `torrserver-ui.log`.
+    - **Для всех будущих PR/правок:** добавляя новый `#[tauri::command]` (кроме лёгких read-only геттеров/поллинга) или пользовательскую кнопку действия с побочным эффектом, разработчик обязан вызвать `emit_activity` / `emit_activity_detailed` (с ошибками и длительностью `duration_ms`) и, если действие инициирует многошаговый сценарий, `logUiAction` / `traceAsyncAction` на фронте.
 
 ## Потоки и качество
 - Главный UI-поток Slint **никогда** не выполняет дисковый I/O, SQLite-запросы или сетевые вызовы.

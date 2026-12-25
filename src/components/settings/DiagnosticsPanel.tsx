@@ -61,7 +61,10 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [pausedSnapshot, setPausedSnapshot] = useState<ActivityEvent[] | null>(null);
   const [autoscroll, setAutoscroll] = useState(true);
   const [logLevel, setLogLevel] = useState<'ALL' | 'INFO' | 'WARN' | 'ERROR'>('ALL');
+  const [logSource, setLogSource] = useState<'app' | 'vpn' | 'vpn_check' | 'tor' | 'crash'>('app');
+  const [sourceLines, setSourceLines] = useState<string[]>([]);
   const [showLogViewer, setShowLogViewer] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(250);
 
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>(() => loadDiagHistory());
@@ -70,6 +73,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [checking, setChecking] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingBundle, setExportingBundle] = useState(false);
 
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -189,14 +193,25 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     }
   }, [autoscroll, paused, displayEvents.length]);
 
+  const loadSourceLog = useCallback(async (src: 'app' | 'vpn' | 'vpn_check' | 'tor' | 'crash') => {
+    const lines = await tauriBridge.readLogSourceTail(src, 300);
+    setSourceLines(lines);
+  }, []);
+
+  useEffect(() => {
+    if (showLogViewer && logSource !== 'app') {
+      void loadSourceLog(logSource);
+    }
+  }, [showLogViewer, logSource, loadSourceLog]);
+
   const logLines = useMemo(() => {
-    const raw = snapshot?.app_log_lines ?? [];
+    const raw = logSource === 'app' ? (snapshot?.app_log_lines ?? []) : sourceLines;
     if (raw.length === 0) {
-      return ['Журнал torrserver-ui.log пока пуст или ещё не записан на диск.'];
+      return [`Журнал (${logSource}) пока пуст или ещё не записан на диск.`];
     }
     if (logLevel === 'ALL') return raw;
     return raw.filter((l) => l.toUpperCase().includes(logLevel));
-  }, [snapshot, logLevel]);
+  }, [snapshot, sourceLines, logSource, logLevel]);
 
   const copyText = (text: string, msg: string) => {
     if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
@@ -225,6 +240,19 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       onToast(`Ошибка экспорта: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleExportUnifiedBundle = async () => {
+    setExportingBundle(true);
+    try {
+      const res = await tauriBridge.exportUnifiedLogBundle();
+      const kb = Math.max(1, Math.round(res.size_bytes / 1024));
+      onToast(`Единый лог сохранён (${res.events_count} соб., ${kb} КБ): ${res.path}`);
+    } catch (err) {
+      onToast(`Ошибка экспорта единого лога: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setExportingBundle(false);
     }
   };
 
@@ -313,6 +341,9 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
               }
             >
               Скопировать снимок для ИИ
+            </UiButton>
+            <UiButton size="xs" variant="accent" disabled={exportingBundle} onClick={() => void handleExportUnifiedBundle()}>
+              {exportingBundle ? 'Сборка…' : 'Единый лог (.txt)'}
             </UiButton>
             <UiButton size="xs" disabled={exporting} onClick={() => void handleExportFile('md')}>
               Экспорт Markdown
@@ -592,18 +623,36 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         )}
         {showLogViewer && (
           <div style={{ borderTop: '1px solid var(--border)', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+              {([
+                ['app', 'torrserver-ui.log'],
+                ['vpn', 'amnezia-box.log'],
+                ['vpn_check', 'AWG check'],
+                ['tor', 'tor.log'],
+                ['crash', 'crash.log'],
+              ] as const).map(([id, label]) => (
+                <UiButton key={id} size="xs" variant={logSource === id ? 'primary' : 'default'} onClick={() => setLogSource(id)}>
+                  {label}
+                </UiButton>
+              ))}
+            </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               {(['ALL', 'INFO', 'WARN', 'ERROR'] as const).map((lvl) => (
                 <UiButton key={lvl} size="xs" variant={logLevel === lvl ? 'accent' : 'default'} onClick={() => setLogLevel(lvl)}>
                   {lvl}
                 </UiButton>
               ))}
-              <UiButton size="xs" onClick={() => void refreshSnapshot()}>Обновить файл</UiButton>
-              <UiButton size="xs" onClick={() => copyText(logLines.join('\n'), 'Журнал torrserver-ui.log скопирован')}>
+              <UiButton
+                size="xs"
+                onClick={() => (logSource === 'app' ? void refreshSnapshot() : void loadSourceLog(logSource))}
+              >
+                Обновить файл
+              </UiButton>
+              <UiButton size="xs" onClick={() => copyText(logLines.join('\n'), `Журнал ${logSource} скопирован`)}>
                 Копировать
               </UiButton>
             </div>
-            <pre className="json-box mono" style={{ maxHeight: 180, fontSize: 10.6 }}>{logLines.join('\n')}</pre>
+            <pre className="json-box mono" style={{ maxHeight: 210, fontSize: 10.6 }}>{logLines.join('\n')}</pre>
           </div>
         )}
       </section>
@@ -666,7 +715,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             placeholder="Поиск по шагу, ошибке, источнику или #trace_id…"
           />
           <UiBadge>Активных: {runningCount}</UiBadge>
-          <UiBadge>Событий: {filteredEvents.length}</UiBadge>
+          <UiBadge>Буфер: {activeEvents.length} / 10 000</UiBadge>
+          <UiBadge>По фильтру: {filteredEvents.length}</UiBadge>
         </div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
           {([
@@ -717,8 +767,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {displayEvents.map((ev) => (
-                  <tr key={`${ev.id}-${ev.trace_id}`}>
+                {displayEvents.slice(0, visibleLimit).map((ev) => (
+                  <tr key={`${ev.id}-${ev.trace_id}`} title={ev.details || ev.message}>
                     <td className="mono tnum" style={{ color: 'var(--text-dim)' }}>
                       {new Date(ev.timestamp_ms).toLocaleTimeString('ru-RU')}
                     </td>
@@ -755,6 +805,16 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                 ))}
               </tbody>
             </table>
+          )}
+          {displayEvents.length > visibleLimit && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 8, padding: 8, borderTop: '1px solid var(--border-soft)' }}>
+              <UiButton size="xs" onClick={() => setVisibleLimit((v) => v + 250)}>
+                Показать ещё 250 ({displayEvents.length - visibleLimit} скрыто)
+              </UiButton>
+              <UiButton size="xs" onClick={() => setVisibleLimit(displayEvents.length)}>
+                Показать все ({displayEvents.length})
+              </UiButton>
+            </div>
           )}
         </div>
       </section>

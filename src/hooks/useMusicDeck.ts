@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { modulesExtBridge } from '../api/modulesExtBridge';
 import { tauriBridge } from '../api/tauriBridge';
+import { logUiAction } from '../utils/activityLogger';
 import type { MediaRow } from '../types/argus';
 import type { WaveFilterState } from '../components/workspace/MusicWaveFilterBar';
 
@@ -24,17 +25,12 @@ function parseReplayGainFactor(rgain?: string, enabled = true): number {
   return Math.max(0.1, Math.min(1.5, Math.pow(10, clampedDb / 20)));
 }
 
-const DEFAULT_WAVE_FILTERS: WaveFilterState = {
-  genre: 'Все',
-  subgenre: 'Любой',
-  language: 'Любой',
-  vibe: 'Любое',
-  familiarity: 'Баланс',
-};
+const DEFAULT_WAVE_FILTERS: WaveFilterState = { genre: 'Все', subgenre: 'Любой', language: 'Любой', vibe: 'Любое', familiarity: 'Баланс' };
 
-export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => void) {
+export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => void, onEmptyQueue?: () => void) {
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isResolving, setIsResolving] = useState(false);
   const [progressSec, setProgressSec] = useState(0);
   const [realDurSec, setRealDurSec] = useState<number | null>(null);
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
@@ -172,28 +168,59 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       return;
     }
     let alive = true;
+    setIsResolving(true);
+    const trackLabel = `${currentTrack?.artist || ''} — ${currentTrack?.title || 'трек'}`.trim();
+    logUiAction('Музыка', 'running', 'Резолв аудиопотока', `Запрос URL для «${trackLabel}»`, { source: 'MusicDeck' });
     void modulesExtBridge
       .resolveMusicStreamUrl(raw, currentTrack?.artist, currentTrack?.title)
       .then((direct) => {
         if (!alive) return;
         lastResolvedRawRef.current = trackKey;
         setResolvedUrl(direct);
+        setIsResolving(false);
       })
       .catch((err) => {
         if (!alive) return;
         lastResolvedRawRef.current = '';
         setResolvedUrl('');
+        setIsResolving(false);
         setIsPlaying(false);
-        onToast(`Поток недоступен: ${err instanceof Error ? err.message : String(err)}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        logUiAction('Музыка', 'error', 'Ошибка резолва трека', `${trackLabel}: ${msg}`, { source: 'MusicDeck' });
+        onToast(`Поток недоступен: ${msg}`);
       });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      setIsResolving(false);
+    };
   }, [currentTrack?.id, currentTrack?.stream_url, currentTrack?.artist, currentTrack?.title, isPlaying, onToast]);
 
+  const ensureAudioUnlocked = () => {
+    // Touch/prime the HTMLAudioElement synchronously inside the user gesture so WebView2/WKWebView/Android autoplay policies allow subsequent async src playback.
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      audioRef.current = el;
+    }
+    const audio = audioRef.current;
+    if (!currentAudioSrcRef.current && audio.paused) {
+      const silentWav = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      audio.src = silentWav;
+      void audio.play().catch(() => undefined);
+    }
+  };
+
   const playTrack = (row: MediaRow) => {
+    ensureAudioUnlocked();
     if (currentTrackId === row.id) {
-      setIsPlaying((v) => !v);
+      setIsPlaying((v) => {
+        const next = !v;
+        logUiAction('Музыка', 'ok', next ? 'Возобновление трека' : 'Пауза трека', `${row.artist || ''} — ${row.title}`, { source: 'MusicDeck' });
+        return next;
+      });
       return;
     }
+    logUiAction('Музыка', 'running', 'Нажата кнопка Play (Музыка)', `${row.artist || ''} — ${row.title} (${row.tracker || row.studio || 'источник'})`, { source: 'MusicDeck' });
     fadeOutTriggeredRef.current = false;
     setCurrentTrackId(row.id);
     setProgressSec(0);
@@ -291,7 +318,9 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       void audio.play().catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         setIsPlaying(false);
-        onToast(`Не удалось воспроизвести: ${err instanceof Error ? err.message : String(err)}`);
+        const msg = err instanceof Error ? err.message : String(err);
+        logUiAction('Музыка', 'error', 'Ошибка audio.play()', `${currentTrack?.title || 'трек'}: ${msg}`, { source: 'HTML5 Audio' });
+        onToast(`Не удалось воспроизвести: ${msg}`);
       });
     } else {
       audio.pause();
@@ -331,6 +360,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     const onError = () => {
       if (!isPlaying) return;
       setIsPlaying(false);
+      logUiAction('Музыка', 'error', 'Ошибка загрузки аудиопотока', `${currentTrack?.title || 'трек'} (code=${audio.error?.code ?? '?'})`, { source: 'HTML5 Audio' });
       onToast(`Ошибка загрузки аудиопотока: ${currentTrack?.title || 'трек'}`);
     };
     const onEnded = () => {
@@ -390,6 +420,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     currentTrack,
     resolvedUrl,
     isPlaying,
+    isResolving,
     progressSec,
     durationSec,
     volume,
@@ -410,11 +441,29 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     },
     playTrack,
     togglePlay: () => {
-      if (!currentTrack) return;
-      setIsPlaying((v) => !v);
+      if (!currentTrack) {
+        logUiAction('Музыка', 'warn', 'Нажата кнопка Play при пустом списке', 'Запуск подбора «Моей волны»', { source: 'MusicDeck' });
+        onToast('Список треков пуст — загружаю «Мою волну»…');
+        onEmptyQueue?.();
+        return;
+      }
+      ensureAudioUnlocked();
+      setIsPlaying((v) => {
+        const next = !v;
+        logUiAction(
+          'Музыка',
+          next ? 'running' : 'ok',
+          next ? 'Нажата кнопка Play (дека)' : 'Нажата кнопка Пауза (дека)',
+          `${currentTrack.artist || ''} — ${currentTrack.title}`,
+          { source: 'MusicDeck' }
+        );
+        return next;
+      });
     },
     stop: () => {
+      logUiAction('Музыка', 'ok', 'Остановка воспроизведения (дека)', currentTrack ? `${currentTrack.artist || ''} — ${currentTrack.title}` : '—', { source: 'MusicDeck' });
       setIsPlaying(false);
+      setIsResolving(false);
       setProgressSec(0);
       if (audioRef.current) audioRef.current.currentTime = 0;
     },

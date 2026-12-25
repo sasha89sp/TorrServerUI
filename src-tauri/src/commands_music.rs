@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Instant;
 
 use serde_json::Value;
 use tauri::{AppHandle, State};
@@ -102,23 +103,40 @@ async fn fetch_charts_with_fallback(
 
 #[tauri::command]
 pub async fn music_fetch_charts(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     limit: Option<usize>,
 ) -> Result<Vec<Value>, String> {
-    fetch_charts_with_fallback(&backend, limit.unwrap_or(35)).await
+    let t0 = Instant::now();
+    let res = fetch_charts_with_fallback(&backend, limit.unwrap_or(35)).await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Загрузка чартов", &format!("Загружено {} треков", rows.len()), "Charts/Providers", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка загрузки чартов", err, "Charts/Providers", dur, None),
+    }
+    res
 }
 
 #[tauri::command]
 pub async fn music_search_tracks(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     query: String,
     limit: Option<usize>,
 ) -> Result<Vec<Value>, String> {
+    let t0 = Instant::now();
     let lim = limit.unwrap_or(30);
-    if query.trim().is_empty() {
-        return fetch_charts_with_fallback(&backend, lim).await;
+    let res = if query.trim().is_empty() {
+        fetch_charts_with_fallback(&backend, lim).await
+    } else {
+        search_all_music_sources(&backend, &query, lim).await
+    };
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Поиск музыки", &format!("«{query}»: найдено {}", rows.len()), "Providers", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка поиска музыки", &format!("«{query}»: {err}"), "Providers", dur, None),
     }
-    search_all_music_sources(&backend, &query, lim).await
+    res
 }
 
 #[tauri::command]
@@ -172,12 +190,19 @@ pub async fn music_build_wave(
 
 #[tauri::command]
 pub async fn music_resolve_stream_url(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     stream_url: String,
     artist: Option<String>,
     title: Option<String>,
 ) -> Result<String, String> {
-    crate::backend::music_stream_proxy::resolve_music_track_with_fallback(
+    let t0 = Instant::now();
+    let label = format!(
+        "{} — {}",
+        artist.as_deref().unwrap_or("?"),
+        title.as_deref().unwrap_or("?")
+    );
+    let res = crate::backend::music_stream_proxy::resolve_music_track_with_fallback(
         &backend.http,
         &backend.userdata_dir,
         &backend.process_mgr,
@@ -185,7 +210,16 @@ pub async fn music_resolve_stream_url(
         artist.as_deref(),
         title.as_deref(),
     )
-    .await
+    .await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(resolved) => {
+            let kind = if resolved.starts_with("http://127.0.0.1:") { "локальный прокси" } else { "прямой URL" };
+            emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Резолв потока трека", &format!("{label} → {kind}"), "MusicPlay", dur, None);
+        }
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка резолва трека", &format!("{label}: {err}"), "MusicPlay", dur, None),
+    }
+    res
 }
 
 #[tauri::command]

@@ -155,6 +155,8 @@ function emitTauriActivity(): void {
   tauriActivityListeners.forEach((fn) => fn(snap));
 }
 
+const MAX_TAURI_ACTIVITY = 10_000;
+
 function pushTauriActivityEvent(ev: ActivityEvent): void {
   if (ev.update_key) {
     const idx = tauriActivityList.findIndex(
@@ -171,8 +173,8 @@ function pushTauriActivityEvent(ev: ActivityEvent): void {
     tauriActivityList[existsIdx] = ev;
   } else {
     tauriActivityList.push(ev);
-    if (tauriActivityList.length > 300) {
-      tauriActivityList.splice(0, tauriActivityList.length - 300);
+    if (tauriActivityList.length > MAX_TAURI_ACTIVITY) {
+      tauriActivityList.splice(0, tauriActivityList.length - MAX_TAURI_ACTIVITY);
     }
   }
   emitTauriActivity();
@@ -243,7 +245,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.12-tauri-preview',
+      version: '1.5.16-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -391,6 +393,63 @@ export const tauriBridge = {
       return [...tauriActivityList];
     }
     return getMockActivity();
+  },
+
+  recordUiActivity(payload: {
+    module: string;
+    status: ActivityEvent['status'];
+    action_title: string;
+    message: string;
+    source?: string;
+    duration_ms?: number;
+    trace_id?: string;
+    details?: string;
+    update_key?: string;
+  }): void {
+    const tid = payload.trace_id || `tr-ui-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    if (isTauriRuntime()) {
+      void invokeTauri<ActivityEvent>('record_ui_activity', {
+        payload: {
+          module: payload.module,
+          status: payload.status,
+          action_title: payload.action_title,
+          message: payload.message,
+          source: payload.source || 'UI',
+          duration_ms: payload.duration_ms ?? 0,
+          trace_id: tid,
+          details: payload.details,
+          update_key: payload.update_key,
+        },
+      })
+        .then((ev) => pushTauriActivityEvent(ev))
+        .catch(() => {
+          pushTauriActivityEvent({
+            id: Date.now() * 1000 + Math.floor(Math.random() * 1000),
+            trace_id: tid,
+            action_title: payload.action_title,
+            module: payload.module,
+            status: payload.status,
+            message: payload.message,
+            source: payload.source || 'UI',
+            timestamp_ms: Date.now(),
+            duration_ms: payload.duration_ms ?? 0,
+            details: payload.details,
+            update_key: payload.update_key,
+          });
+        });
+      return;
+    }
+    pushMockActivity({
+      trace_id: tid,
+      action_title: payload.action_title,
+      module: payload.module,
+      status: payload.status,
+      message: payload.message,
+      source: payload.source || 'UI',
+      duration_ms: payload.duration_ms ?? 0,
+      details: payload.details,
+      update_key: payload.update_key,
+    });
   },
 
   clearActivity(): void {
@@ -929,13 +988,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.12 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.16 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.12',
-      latest_version: 'v1.5.12',
+      current_version: '1.5.16',
+      latest_version: 'v1.5.16',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -981,8 +1040,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.12',
-      changelog: '## [1.5.12]\n- Исправлен автозапуск amnezia-box при смене режима («Авто»/«Всегда») и добавлена кнопка «Запустить / Перезапустить» с информативной диагностикой туннеля.\n\n## [1.5.11]\n- Полноценная облачная синхронизация WebDAV между платформами (Windows x64 / Android / Linux / macOS): транзакционное слияние плейлистов, связей, треков, лайков и заметок в SQLite WAL (`playlists_sync.json`), изоляция путей загрузки (`downloads_dir` и `device_local`), монотонные ревизии (`sync_manifest.json`) и фоновый авто-синк воркер по расписанию.',
+      version: '1.5.16',
+      changelog: '## [1.5.16]\n- Исправлена «Моя волна»: индикатор «Загрузка…» на Play, автоподбор при пустой очереди, логирование `togglePlay`, разблокировка `<audio>` в клике пользователя и прямой приоритет для CDN без задержек на нерабочем AWG.\n- Исправлена таблица «Раздачи»: живые строки показывают реальный плейлист вместо `—`, добавлен переключатель `Только SQLite (N)`, убран `0 · —` у заглушек и подпись `Ряд 3`, `GB/MB` заменены на `ГБ/МБ`, ужесточены фильтры RuWikipedia (только фильмы/сериалы) и IMDb (без логотипов).\n- Усилена кроссплатформенная сборка сайдкаров: исправлен Linux `gallery-dl.bin` на macOS, подключён `bundle_sidecars_macos.py` (macOS) и добавлен `bundle_sidecars_linux.sh` (Linux), добавлены сводки `[OK]/[MISSING]` для всех 4 платформ и строгая проверка критичных бинарников.\n\n## [1.5.15]\n- Единый «Реальный монитор» до 10 000 событий с сохранением на диск (`activity-ring.jsonl`), вкладки лог-источников и выгрузка «Единый лог (.txt)».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1059,6 +1118,44 @@ export const tauriBridge = {
       return invokeTauri<string>('export_diagnostics_report', { format, eventsCount });
     }
     return `AsrX_diag_preview.${format}`;
+  },
+
+  async readLogSourceTail(
+    source: 'app' | 'vpn' | 'vpn_check' | 'tor' | 'crash',
+    maxLines = 250
+  ): Promise<string[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<string[]>('read_log_source_tail', { source, maxLines });
+      } catch {
+        return [];
+      }
+    }
+    return [`Preview режим: чтение файла "${source}" доступно только в собранном приложении AsrX.`];
+  },
+
+  async exportUnifiedLogBundle(): Promise<{ path: string; events_count: number; size_bytes: number }> {
+    if (isTauriRuntime()) {
+      return invokeTauri<{ path: string; events_count: number; size_bytes: number }>(
+        'export_unified_log_bundle'
+      );
+    }
+    const events = getMockActivity();
+    const lines = [
+      'AsrX Unified Log Bundle (Browser Preview)',
+      `Events: ${events.length} / 10000`,
+      '',
+      ...events.map(
+        (e) =>
+          `[${new Date(e.timestamp_ms).toISOString()}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] ${e.action_title} — ${e.message} (${e.duration_ms} ms) | #${e.trace_id}`
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'AsrX_full_log_preview.txt';
+    a.click();
+    return { path: 'AsrX_full_log_preview.txt (скачано)', events_count: events.length, size_bytes: blob.size };
   },
 
   async openExternalUrl(

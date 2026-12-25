@@ -17,6 +17,9 @@ use torrserver_core::{
 
 use crate::backend::activity::emit_activity;
 use crate::backend::sidecars::export_profile_zip;
+use crate::backend::updater_net::{
+    default_os_asset_name, fetch_releases_atom_fallback, github_get_with_proxy_fallback,
+};
 use crate::backend::BackendState;
 
 const CHANGELOG_EMBEDDED: &str = include_str!("../../../CHANGELOG.md");
@@ -75,6 +78,7 @@ fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
     let keywords: &[&str] = if cfg!(target_os = "windows") {
         &[
             "tauri-windows-x64-portable.zip",
+            "tauri-windows-x64-lite.zip",
             "tauri-windows-x64.exe",
             "asrx-tauri-windows",
         ]
@@ -185,6 +189,7 @@ pub fn get_about_bundle() -> AboutBundlePayload {
 
 pub async fn check_github_update(
     http: &Client,
+    userdata_dir: Option<&Path>,
     repo: Option<&str>,
     include_prereleases: bool,
 ) -> AppUpdateCheckResult {
@@ -214,22 +219,79 @@ pub async fn check_github_update(
         error: Some(msg),
     };
 
-    let resp = match http
-        .get(&api_url)
-        .header("Accept", "application/vnd.github+json")
-        .timeout(Duration::from_secs(10))
-        .send()
-        .await
+    let api_result: Result<Vec<Value>, String> = match github_get_with_proxy_fallback(
+        http,
+        userdata_dir,
+        &api_url,
+        Some("application/vnd.github+json"),
+        Duration::from_secs(12),
+    )
+    .await
     {
-        Ok(r) => r,
-        Err(err) => return fail(err.to_string()),
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            if !resp.status().is_success() {
+                let msg = match status {
+                    403 => "GitHub API HTTP 403 (превышен лимит запросов или блокировка). Включите VPN/Tor и повторите.".to_string(),
+                    404 => format!("Репозиторий {slug} не найден или приватный (HTTP 404)."),
+                    _ => format!("GitHub API HTTP {status}"),
+                };
+                Err(msg)
+            } else {
+                resp.json::<Vec<Value>>()
+                    .await
+                    .map_err(|_| "GitHub API вернул некорректный ответ (не JSON). Проверьте сеть или VPN.".to_string())
+            }
+        }
+        Err(err) => Err(format!("Ошибка подключения к api.github.com: {err}")),
     };
 
-    if !resp.status().is_success() {
-        return fail(format!("GitHub API HTTP {}", resp.status().as_u16()));
-    }
-
-    let list: Vec<Value> = resp.json().await.unwrap_or_default();
+    let list: Vec<Value> = match api_result {
+        Ok(items) => items,
+        Err(api_err) => match fetch_releases_atom_fallback(http, userdata_dir, &slug).await {
+            Ok(atoms) if !atoms.is_empty() => {
+                if let Some(best) = atoms.iter().max_by_key(|a| extract_tauri_build_number(&a.tag).unwrap_or(0)) {
+                    let latest_bn = extract_tauri_build_number(&best.tag);
+                    let has_update = match (latest_bn, cur_bn) {
+                        (Some(r), Some(l)) => r > l,
+                        (Some(_), None) => true,
+                        _ => is_newer_version(&current, &best.tag),
+                    };
+                    let asset_name = default_os_asset_name().unwrap_or("").to_string();
+                    let asset_url = if !asset_name.is_empty() {
+                        format!("https://github.com/{slug}/releases/download/{}/{asset_name}", best.tag)
+                    } else {
+                        String::new()
+                    };
+                    let checksums_url = Some(format!(
+                        "https://github.com/{slug}/releases/download/{}/checksums.txt",
+                        best.tag
+                    ));
+                    return AppUpdateCheckResult {
+                        current_version: current,
+                        current_build_number: cur_bn,
+                        latest_version: best.tag.clone(),
+                        latest_build_number: latest_bn,
+                        has_update,
+                        prerelease: best.tag.to_ascii_lowercase().contains("-tauri."),
+                        release_url: if best.release_url.is_empty() { fallback_page } else { best.release_url.clone() },
+                        install_supported: !asset_url.is_empty() && is_install_supported(&asset_name),
+                        asset_name,
+                        asset_url,
+                        asset_size_bytes: 0,
+                        checksums_url,
+                        notes_preview: format!(
+                            "Получено через резервный канал releases.atom ({}).\nПричина переключения: {api_err}",
+                            best.title
+                        ),
+                        error: None,
+                    };
+                }
+                return fail(api_err);
+            }
+            _ => return fail(api_err),
+        },
+    };
     let valid: Vec<&Value> = list
         .iter()
         .filter(|r| !r.get("draft").and_then(|v| v.as_bool()).unwrap_or(false))
@@ -399,7 +461,15 @@ pub async fn download_and_install_update(
     let mut expected_sha: Option<String> = None;
     if let Some(csum) = checksums_url.map(str::trim).filter(|s| !s.is_empty()) {
         emit_upd(app, "verifying", 3, 0.0, 0.0, "Проверка контрольной суммы checksums.txt...");
-        if let Ok(resp) = backend.http.get(csum).timeout(Duration::from_secs(15)).send().await {
+        if let Ok(resp) = github_get_with_proxy_fallback(
+            &backend.http,
+            Some(&backend.userdata_dir),
+            csum,
+            None,
+            Duration::from_secs(15),
+        )
+        .await
+        {
             if resp.status().is_success() {
                 if let Ok(text) = resp.text().await {
                     let map = parse_sha256_checksums(&text);
@@ -418,13 +488,15 @@ pub async fn download_and_install_update(
         &format!("Скачивание {asset_name}..."),
     );
 
-    let mut resp = backend
-        .http
-        .get(asset_url)
-        .timeout(Duration::from_secs(300))
-        .send()
-        .await
-        .map_err(|e| format!("Ошибка сети при скачивании обновления: {e}"))?;
+    let mut resp = github_get_with_proxy_fallback(
+        &backend.http,
+        Some(&backend.userdata_dir),
+        asset_url,
+        None,
+        Duration::from_secs(300),
+    )
+    .await
+    .map_err(|e| format!("Ошибка сети при скачивании обновления: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!(
             "GitHub вернул HTTP {} при скачивании обновления",

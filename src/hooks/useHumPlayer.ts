@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { humBridge } from '../api/humBridge';
 import { isTauriRuntime } from '../api/tauriBridge';
+import { logUiAction } from '../utils/activityLogger';
 import type {
   HumEngineMode,
   HumLyricsPayload,
@@ -201,6 +202,7 @@ export function useHumPlayer(
         if (activeTrackIdRef.current) {
           prefetchRef.current.delete(activeTrackIdRef.current);
         }
+        logUiAction('Hum', 'error', 'Ошибка аудиопотока Hum', `${activeTrackIdRef.current || 'track'} (code=${audio.error?.code ?? '?'})`, { source: 'WebAudio' });
         onToast('Hum: не удалось воспроизвести поток (проверьте AWG/Tor или переключите движок)');
         setIsPlaying(false);
       }
@@ -260,6 +262,7 @@ export function useHumPlayer(
               return;
             }
             mpvFallbackDoneRef.current = true;
+            logUiAction('Hum', 'retry', 'Откат mpv → WebAudio', `${reason} (${activeTrackIdRef.current || ''})`, { source: 'mpv' });
             audio.src = fallbackUrl;
             audio.volume = effectiveVolume(1.0);
             void audio.play().then(
@@ -268,6 +271,7 @@ export function useHumPlayer(
               },
               () => {
                 setIsPlaying(false);
+                logUiAction('Hum', 'error', 'Сбой обоих движков Hum', 'Не удалось воспроизвести поток через mpv и WebAudio', { source: 'Hum' });
                 onToast('Не удалось воспроизвести поток через mpv и WebAudio');
               }
             );

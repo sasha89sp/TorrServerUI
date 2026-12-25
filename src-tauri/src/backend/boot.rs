@@ -68,7 +68,30 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             if should_autostart_tor(&worker_backend.userdata_dir)
                 && !worker_backend.process_mgr.is_running("tor")
             {
-                let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor");
+                let _ = match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor") {
+                    Ok(info) => emit_activity(
+                        &worker_app,
+                        &worker_backend.userdata_dir,
+                        "Tor",
+                        "ok",
+                        "Tor запущен при старте",
+                        &format!("PID {}", info.pid),
+                        "tor",
+                        0,
+                        None,
+                    ),
+                    Err(err) => emit_activity(
+                        &worker_app,
+                        &worker_backend.userdata_dir,
+                        "Tor",
+                        "warn",
+                        "Автозапуск Tor не выполнен",
+                        &err,
+                        "tor",
+                        0,
+                        None,
+                    ),
+                };
             }
         })
         .await;

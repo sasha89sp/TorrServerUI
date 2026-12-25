@@ -275,7 +275,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.5.12',
+    version: '1.5.16',
     build_number: null,
     changelog: '',
     credits: [],
@@ -535,9 +535,9 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
                 Копировать ссылку
               </UiButton>
               {updateInfo && (
-                <UiBadge tone={updateInfo.error ? 'amber' : updateInfo.has_update ? 'accent' : 'emerald'}>
+                <UiBadge tone={updateInfo.error ? 'rose' : updateInfo.has_update ? 'accent' : 'emerald'}>
                   {updateInfo.error
-                    ? 'Ошибка сети'
+                    ? 'Ошибка проверки'
                     : updateInfo.has_update
                       ? `Доступно: ${updateInfo.latest_version}`
                       : `Актуально (${updateInfo.latest_version})`}
@@ -545,8 +545,33 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
               )}
             </div>
             <div style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
-              Каждый push в GitHub публикует пре-релиз <span className="mono">v{bundle.version}-tauri.&lt;номер&gt;</span> с <span className="mono">checksums.txt</span>. Даже при выборе «Стабильные», если стабильного Tauri-релиза нет, подтягивается последняя сборка из push.
+              Каждый push в GitHub публикует пре-релиз <span className="mono">v{bundle.version}-tauri.&lt;номер&gt;</span> с <span className="mono">checksums.txt</span>. При недоступности <span className="mono">api.github.com</span> автоматически используются активный прокси (amnezia-box/Tor) и <span className="mono">releases.atom</span>.
             </div>
+
+            {updateInfo?.error && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'rgba(251, 113, 133, 0.08)',
+                  border: '1px solid rgba(251, 113, 133, 0.35)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  fontSize: 11.4,
+                }}
+              >
+                <div style={{ fontWeight: 600, color: 'var(--rose)' }}>
+                  Не удалось получить список обновлений с GitHub
+                </div>
+                <div className="mono" style={{ fontSize: 10.8, color: 'var(--text)', wordBreak: 'break-word' }}>
+                  {updateInfo.error}
+                </div>
+                <div style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>
+                  Если GitHub ограничен провайдером или сработал лимит запросов (HTTP 403), включите amnezia-box или Tor и нажмите «Проверить обновления» снова, либо откройте страницу релизов вручную.
+                </div>
+              </div>
+            )}
 
             {updateInfo && !updateInfo.error && (
               <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-input)', border: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', gap: 8 }}>

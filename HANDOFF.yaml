@@ -1,8 +1,24 @@
 project: AsrX
-version: "1.5.12"
+version: "1.5.16"
 current_stage: 8
-last_updated: "2026-12-24"
+last_updated: "2026-12-25"
 next_action: >
+  Выполнен комплексный фикс v1.5.16 по итогам аудита скриншота, сборки и «Моей волны»:
+  (1) «Моя волна»: `isResolving` («Загрузка…») в `useMusicDeck.ts`/`MusicDeckBar.tsx`, синхронный unlock HTML5 `<audio>` в клике пользователя, автозапуск подбора при пустой очереди, логирование `togglePlay`/`stop` и расширение `prefer_direct_first` в `music_stream_proxy.rs`.
+  (2) Таблица/метаданные: обогащение `playlist` на живых строках MatriX, кнопка-переключатель `Только SQLite (N)` в `ReleasesControlBar.tsx`, чистый подзаголовок `Нет в MatriX · SQLite`, `ГБ`/`МБ` в `RightInspector.tsx`, убрана подпись `Ряд 3` в `UnifiedHeader.tsx`, строгие фильтры RuWikipedia и IMDb Suggest в `metadata_cascade.rs`.
+  (3) Кроссплатформенные сайдкары (`build-tauri.yml`, `.github/scripts/bundle_sidecars_linux.sh`): исправлен Linux `gallery-dl.bin` на macOS, подключён `bundle_sidecars_macos.py`, добавлен `bundle_sidecars_linux.sh`, отчёты `[OK]/[MISSING]` для Windows/Android/macOS/Linux, кэш-ключи `v2` и проверка критичных бинарников на Windows.
+  Следующий шаг: выполнить push для сборки v1.5.16 в GitHub Actions и проверить отчёт сайдкаров, «Мою волну» и таблицу на Windows.
+  Внедрена единая наблюдаемость (Unified Observability Standard, Правило 10 в AGENTS.md, версия `1.5.14 → 1.5.15`):
+  (1) `activity_store.rs` + `activity.rs` + `commands_activity.rs`: буфер 10 000 событий с сохранением в `UserData/Logs/activity-ring.jsonl` и загрузкой при старте, ротация `torrserver-ui.log`, монотонные уникальные ID, санитизация секретов (`PrivateKey`/пароли/cookies/`vpn://`/`vless://`...), команды `record_ui_activity`, `read_log_source_tail`, `export_unified_log_bundle`.
+  (2) Подключены все тихие бэкенд-модули: `commands_modules_ext.rs` (VPN/Tor + хвосты `amnezia-box-check.log`/`tor.log`), `commands_rest.rs` (`vpn_check_external_ip`, `mpv_launch_ipc`), `commands_libreget.rs`, `commands_hum.rs`, `commands_music.rs`.
+  (3) `src/utils/activityLogger.ts` + `App.tsx` + `useMusicDeck.ts` + `useHumPlayer.ts`: глобальный перехват кликов UI, ошибок JS, `unhandledrejection`, ошибок `<audio>`/`<video>`, Play/паузы/ошибок/откатов `mpv → WebAudio`.
+  (4) `DiagnosticsPanel.tsx` + `ActivityTracePopover.tsx`: кнопка «Единый лог (.txt)», вкладки логов (`torrserver-ui.log`, `amnezia-box.log`, `AWG check`, `tor.log`, `crash.log`), счётчик `N / 10 000` и DOM-лимит 250 строк с догрузкой.
+  Следующий шаг: выполнить push для сборки v1.5.15 в GitHub Actions и проверить выгрузку «Единый лог (.txt)» на Windows.
+  Исправлены 3 проблемы: молчаливый откат amnezia-box на обычный WireGuard, неработающий Tor и ошибки автообновления GitHub (версия `1.5.13 → 1.5.14`):
+  (1) `amnezia_box_config.rs`: запрещён откат AWG-профилей на голый `wireguard`; добавлены прогрессивные AWG-схемы (`full`, `full h=str`, `v1`, `v1 h=str`, `wireguard+awg`, `outbound:awg`), захват `stderr` в `UserData/vpn/amnezia-box-check.log` и вывод в `read_vpn_log_tail`.
+  (2) `tor_config.rs` + `process_mgr.rs` + `boot.rs` + `vpn_check.rs` + `VpnTorSettingsPanel.tsx`: безопасные кавычки/слеши в `torrc`, `CookieAuthentication 1`, запись `UserData/tor/tor.log`, `verify_tor_child`, реальные команды `vpn_start_tor`/`vpn_stop_tor`/`vpn_tor_newnym`/`read_tor_log_tail`, корректный таймаут 22 с и подпись сервиса в `vpn_check.rs`.
+  (3) `updater_net.rs` + `updater.rs` + `AboutUpdatesPanel.tsx`: автоповтор через локальный прокси (`amnezia-box`/Tor), резервный канал `releases.atom`, явные ошибки HTTP 403/404/non-JSON и видимый блок ошибки в UI.
+  Все изменённые/новые `.rs` файлы проверены (`<= 468` строк). Следующий шаг: выполнить push в репозиторий для сборки v1.5.14 в GitHub Actions и проверить `amnezia-box-check.log` / `tor.log` на Windows.
   Исправлен автозапуск amnezia-box, добавлена кнопка «Запустить / Перезапустить» и улучшена диагностика туннеля (ADR-129, версия `1.5.11 → 1.5.12`):
   (1) В `save_vpn_config` добавлена проверка `if !pm.is_running("amnezia_box") { pm.start(...) }`, гарантирующая старт процесса при переключении режима с «Выкл» на «Авто»/«Всегда».
   (2) В `import_vpn_profile_text` добавлен автостарт туннеля при добавлении рабочего профиля.

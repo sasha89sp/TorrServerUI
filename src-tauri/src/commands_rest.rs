@@ -180,18 +180,55 @@ pub fn vpn_probe_proxy_port(port: u16) -> bool {
 }
 
 #[tauri::command]
-pub async fn vpn_check_external_ip(socks_port: Option<u16>) -> Result<ProxyProbeResult, String> {
-    Ok(check_proxy_external_ip(socks_port).await)
+pub async fn vpn_check_external_ip(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    socks_port: Option<u16>,
+    label: Option<String>,
+) -> Result<ProxyProbeResult, String> {
+    let t0 = std::time::Instant::now();
+    let res = check_proxy_external_ip(socks_port, label.as_deref()).await;
+    let mod_name = if label.as_deref().unwrap_or("").to_ascii_lowercase().contains("tor") || socks_port == Some(10809) {
+        "Tor"
+    } else {
+        "VPN"
+    };
+    let status = if res.reachable { "ok" } else { "error" };
+    let msg = if res.reachable {
+        format!("IP: {} · {} мс ({})", res.external_ip, res.latency_ms, res.host_port)
+    } else {
+        res.error
+            .clone()
+            .unwrap_or_else(|| format!("Прокси {} недоступен", res.host_port))
+    };
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        mod_name,
+        status,
+        &format!("Проверка внешнего IP ({})", label.as_deref().unwrap_or("proxy")),
+        &msg,
+        "ipify/probe",
+        t0.elapsed().as_millis() as u64,
+        None,
+    );
+    Ok(res)
 }
 
 #[tauri::command]
 pub fn mpv_launch_ipc(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     media_url: String,
     title: String,
     start_secs: Option<u64>,
 ) -> Result<u32, String> {
-    launch_mpv_with_ipc(&backend.userdata_dir, &media_url, &title, start_secs)
+    let res = launch_mpv_with_ipc(&backend.userdata_dir, &media_url, &title, start_secs);
+    match &res {
+        Ok(pid) => emit_activity(&app, &backend.userdata_dir, "Плеер", "ok", "Запуск mpv IPC", &format!("{title} (PID {pid})"), "mpv", 0, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "Плеер", "error", "Ошибка запуска mpv IPC", &format!("{title}: {err}"), "mpv", 0, None),
+    }
+    res
 }
 
 #[tauri::command]

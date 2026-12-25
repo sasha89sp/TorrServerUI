@@ -24,8 +24,8 @@ const KEYS = {
   snapshots: 'asrx_argus_snapshots_v2',
 };
 
-const MAX_EVENTS = 1000;
-const MAX_TRACES = 200;
+const MAX_EVENTS = 10_000;
+const MAX_TRACES = 3_000;
 const MAX_SNAPSHOTS = 5;
 
 let nextEventId = 1;

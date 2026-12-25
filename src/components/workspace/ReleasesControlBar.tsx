@@ -39,6 +39,9 @@ interface ReleasesControlBarProps {
   seedsBusy?: boolean;
   lampaPlaylistId?: string;
   onToggleLampaPlaylist?: (playlistId: string) => void;
+  missingPlaylistCount?: number;
+  showMissingPlaylistRows?: boolean;
+  onToggleMissingPlaylistRows?: () => void;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -80,6 +83,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   seedsBusy,
   lampaPlaylistId = '',
   onToggleLampaPlaylist,
+  missingPlaylistCount = 0,
+  showMissingPlaylistRows = true,
+  onToggleMissingPlaylistRows,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -224,6 +230,19 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               </button>
             );
           })}
+          {missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
+            <button
+              type="button"
+              className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
+              onClick={onToggleMissingPlaylistRows}
+              title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
+            >
+              <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+              <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
+                ({missingPlaylistCount})
+              </span>
+            </button>
+          )}
         </div>
 
         {selectedCount > 0 ? (

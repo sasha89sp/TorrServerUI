@@ -162,6 +162,26 @@ export const modulesExtBridge = {
     return invokeTauri<string>('read_vpn_log_tail', { maxLines });
   },
 
+  async startTor(): Promise<string> {
+    const res = await invokeTauri<string>('vpn_start_tor');
+    return res ?? 'Tor запущен (режим preview)';
+  },
+
+  async stopTor(): Promise<string> {
+    const res = await invokeTauri<string>('vpn_stop_tor');
+    return res ?? 'Tor остановлен';
+  },
+
+  async torNewnym(): Promise<string> {
+    const res = await invokeTauri<string>('vpn_tor_newnym');
+    return res ?? 'Новая цепочка Tor запрошена (режим preview)';
+  },
+
+  async readTorLogTail(maxLines = 60): Promise<string> {
+    if (!isTauriRuntime()) return 'Лог Tor доступен в собранном приложении AsrX';
+    return invokeTauri<string>('read_tor_log_tail', { maxLines });
+  },
+
   async loadMusicConfig(): Promise<MusicSettings> {
     const res = await invokeTauri<MusicSettings>('load_music_config');
     const src = res ?? readJson(LS_MUSIC, DEFAULT_MUSIC_SETTINGS);

@@ -683,8 +683,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
         {showRow3 && (
           <div className="z3-row3">
-            <span className="mono" style={{ fontSize: 10.2, color: 'var(--accent)' }}>Ряд 3</span>
-            <span>Быстрые команды:</span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Быстрые команды:</span>
             <button
               type="button"
               className="argus-btn xs"

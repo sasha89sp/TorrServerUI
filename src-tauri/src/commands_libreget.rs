@@ -2,9 +2,11 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use tauri::{AppHandle, State};
 
+use crate::backend::activity::emit_activity;
 use crate::backend::lan_bridge_http::{build_offline_url, collect_offline_media};
 use crate::backend::libreget_bridge::export_browser_extension;
 use crate::backend::libreget_probe::{install_libreget_tool, probe_media_url};
@@ -67,19 +69,35 @@ pub fn libreget_tools_status(backend: State<'_, Arc<BackendState>>) -> LibreGetT
 
 #[tauri::command]
 pub async fn libreget_install_tool(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     tool_id: String,
 ) -> Result<String, String> {
-    install_libreget_tool(&backend, &tool_id).await
+    let t0 = Instant::now();
+    let res = install_libreget_tool(&backend, &tool_id).await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Установка инструмента", &format!("{tool_id}: {msg}"), "Installer", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка установки инструмента", &format!("{tool_id}: {err}"), "Installer", dur, None),
+    }
+    res
 }
 
 #[tauri::command]
 pub async fn libreget_probe_url(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     url: String,
     preferred_tool: Option<String>,
 ) -> Result<LibreGetProbeResult, String> {
-    probe_media_url(&backend, &url, preferred_tool.as_deref()).await
+    let t0 = Instant::now();
+    let res = probe_media_url(&backend, &url, preferred_tool.as_deref()).await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(info) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Анализ ссылки LibreGet", &format!("{} ({} · {} вариантов)", info.title, info.tool, info.formats.len()), "Probe", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка анализа LibreGet", err, "Probe", dur, None),
+    }
+    res
 }
 
 #[tauri::command]
@@ -88,7 +106,13 @@ pub async fn libreget_start_download(
     backend: State<'_, Arc<BackendState>>,
     request: LibreGetDownloadRequest,
 ) -> Result<LibreGetTask, String> {
-    spawn_libreget_download(app, backend.inner().clone(), request)
+    let label = request.title.clone().unwrap_or_else(|| request.url.clone());
+    let res = spawn_libreget_download(app.clone(), backend.inner().clone(), request);
+    match &res {
+        Ok(task) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Старт загрузки LibreGet", &format!("{} ({})", task.title, task.tool), "Runner", 0, Some(format!("lg-{}", task.id))),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка старта LibreGet", &format!("{label}: {err}"), "Runner", 0, None),
+    }
+    res
 }
 
 #[tauri::command]
@@ -98,6 +122,7 @@ pub fn libreget_list_tasks(backend: State<'_, Arc<BackendState>>) -> Result<Vec<
 
 #[tauri::command]
 pub fn libreget_pause_task(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     id: String,
 ) -> Result<bool, String> {
@@ -111,6 +136,7 @@ pub fn libreget_pause_task(
             }
         }
     }
+    emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Пауза задачи LibreGet", &format!("id={id}"), "Runner", 0, Some(format!("lg-{id}")));
     Ok(true)
 }
 
@@ -126,7 +152,7 @@ pub async fn libreget_retry_task(
         .ok_or_else(|| "Задача LibreGet не найдена".to_string())?;
     let req = LibreGetDownloadRequest {
         url: existing.url,
-        title: Some(existing.title),
+        title: Some(existing.title.clone()),
         tool: Some(existing.tool),
         quality: Some(existing.quality),
         thumb_url: Some(existing.thumb_url),
@@ -134,16 +160,24 @@ pub async fn libreget_retry_task(
         ..Default::default()
     };
     let _ = backend.db.libreget_delete_task(&id);
-    spawn_libreget_download(app, backend.inner().clone(), req)
+    let res = spawn_libreget_download(app.clone(), backend.inner().clone(), req);
+    match &res {
+        Ok(task) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id))),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка повтора LibreGet", err, "Runner", 0, None),
+    }
+    res
 }
 
 #[tauri::command]
 pub fn libreget_remove_task(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     id: String,
 ) -> Result<(), String> {
     let _ = backend.libreget_runner.cancel_task(&id);
-    backend.db.libreget_delete_task(&id)
+    let res = backend.db.libreget_delete_task(&id);
+    emit_activity(&app, &backend.userdata_dir, "LibreGet", if res.is_ok() { "ok" } else { "error" }, "Удаление задачи LibreGet", &format!("id={id}"), "Runner", 0, None);
+    res
 }
 
 #[tauri::command]
@@ -196,11 +230,17 @@ pub async fn libreget_pick_folder(app: AppHandle) -> Result<Option<String>, Stri
 
 #[tauri::command]
 pub fn libreget_play_file(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     file_path: String,
     custom_player_path: Option<String>,
 ) -> Result<String, String> {
-    launch_external_player(&backend.userdata_dir, &file_path, custom_player_path.as_deref())
+    let res = launch_external_player(&backend.userdata_dir, &file_path, custom_player_path.as_deref());
+    match &res {
+        Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Воспроизведение файла LibreGet", msg, "Player", 0, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка запуска плеера LibreGet", err, "Player", 0, None),
+    }
+    res
 }
 
 #[tauri::command]
@@ -241,57 +281,83 @@ pub async fn libreget_toggle_bridge(
     let mut cfg = load_libreget_config(&backend.userdata_dir);
     cfg.bridge_enabled = enable;
     let _ = save_libreget_config_file(&backend.userdata_dir, &cfg);
-    if enable {
+    let res = if enable {
         backend
             .libreget_bridge
-            .start(app, backend.inner().clone(), cfg.bridge_port)
+            .start(app.clone(), backend.inner().clone(), cfg.bridge_port)
             .await
     } else {
         backend.libreget_bridge.stop().await;
         Ok(backend.libreget_bridge.status(&backend.userdata_dir))
+    };
+    match &res {
+        Ok(st) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Мост браузера LibreGet", &format!("running={} port={}", st.running, st.port), "Bridge", 0, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка моста LibreGet", err, "Bridge", 0, None),
     }
+    res
 }
 
 #[tauri::command]
 pub fn libreget_export_extension(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     reveal: Option<bool>,
 ) -> Result<String, String> {
-    let dir = export_browser_extension(&backend.userdata_dir)?;
-    if reveal.unwrap_or(true) {
-        let _ = open_path_in_os(Path::new(&dir));
+    let res = export_browser_extension(&backend.userdata_dir);
+    match &res {
+        Ok(dir) => {
+            if reveal.unwrap_or(true) {
+                let _ = open_path_in_os(Path::new(dir));
+            }
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Экспорт расширения браузера", dir, "Bridge", 0, None);
+        }
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка экспорта расширения", err, "Bridge", 0, None),
     }
-    Ok(dir)
+    res
 }
 
 #[tauri::command]
 pub fn libreget_import_cookies(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     domain: String,
     cookies_text: String,
 ) -> Result<String, String> {
     let trimmed = cookies_text.trim();
     let is_netscape = trimmed.starts_with("# Netscape") || trimmed.contains('\t');
-    let p = if is_netscape {
-        write_domain_cookies_txt(&backend.userdata_dir, &domain, Some(trimmed), None)?
+    let res = if is_netscape {
+        write_domain_cookies_txt(&backend.userdata_dir, &domain, Some(trimmed), None)
     } else {
-        write_domain_cookies_txt(&backend.userdata_dir, &domain, None, Some(trimmed))?
+        write_domain_cookies_txt(&backend.userdata_dir, &domain, None, Some(trimmed))
     };
-    Ok(p.to_string_lossy().to_string())
+    match &res {
+        Ok(_) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Импорт cookies", &format!("domain={domain} ({} байт, значения скрыты)", trimmed.len()), "Cookies", 0, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка импорта cookies", &format!("domain={domain}: {err}"), "Cookies", 0, None),
+    }
+    res.map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub async fn libreget_search_media(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     query: String,
     provider: Option<String>,
     limit: Option<usize>,
 ) -> Result<Vec<crate::backend::libreget_search::LibreGetSearchResult>, String> {
-    crate::backend::libreget_search::search_media_via_ytdlp(
+    let t0 = Instant::now();
+    let prov_label = provider.as_deref().unwrap_or("youtube");
+    let res = crate::backend::libreget_search::search_media_via_ytdlp(
         &backend,
         &query,
         provider.as_deref(),
         limit.unwrap_or(20),
     )
-    .await
+    .await;
+    let dur = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(items) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Поиск медиа LibreGet", &format!("«{query}» ({prov_label}): найдено {}", items.len()), "yt-dlp", dur, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка поиска LibreGet", &format!("«{query}» ({prov_label}): {err}"), "yt-dlp", dur, None),
+    }
+    res
 }

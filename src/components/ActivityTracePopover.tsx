@@ -33,6 +33,7 @@ export const ActivityTracePopover: React.FC<ActivityTracePopoverProps> = ({
       <div className="modal-head" style={{ padding: '8px 11px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <strong style={{ fontSize: 12 }}>Журнал активности</strong>
+          <UiBadge>{events.length} / 10k</UiBadge>
           <div className="seg-row" style={{ width: 'auto' }}>
             <button
               type="button"

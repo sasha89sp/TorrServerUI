@@ -184,8 +184,14 @@ export const parityBridge = {
     if (!isTauriRuntime()) return false;
     return invokeTauri<boolean>('vpn_probe_proxy_port', { port });
   },
-  async vpnCheckExternalIp(socksPort?: number): Promise<{ reachable: boolean; host_port: string; external_ip: string; latency_ms: number; error: string | null }> {
-    return invokeTauri('vpn_check_external_ip', { socksPort: socksPort ?? null });
+  async vpnCheckExternalIp(
+    socksPort?: number,
+    label?: string
+  ): Promise<{ reachable: boolean; host_port: string; external_ip: string; latency_ms: number; error: string | null }> {
+    return invokeTauri('vpn_check_external_ip', {
+      socksPort: socksPort ?? null,
+      label: label ?? null,
+    });
   },
   async mpvLaunchIpc(mediaUrl: string, title: string, startSecs?: number): Promise<number> {
     return invokeTauri<number>('mpv_launch_ipc', { mediaUrl, title, startSecs: startSecs ?? null });

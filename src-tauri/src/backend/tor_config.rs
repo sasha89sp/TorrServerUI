@@ -1,0 +1,209 @@
+//! Tor configuration (`torrc`), log capture, startup verification, and ControlPort NEWNYM helper.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::time::Duration;
+
+use crate::backend::awg_config::is_loopback_port_open;
+use crate::backend::sidecars::find_binary_on_disk;
+
+pub fn tor_dir(userdata_dir: &Path) -> PathBuf {
+    let dir = userdata_dir.join("tor");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn tor_log_path(userdata_dir: &Path) -> PathBuf {
+    tor_dir(userdata_dir).join("tor.log")
+}
+
+pub fn read_tor_settings(userdata_dir: &Path) -> (u16, String) {
+    let mut tor_port = 10809u16;
+    let mut bridges = String::new();
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("amnezia_settings.json")) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(t) = v.get("tor") {
+                if let Some(p) = t.get("local_socks_port").and_then(|x| x.as_u64()) {
+                    if (1024..=65535).contains(&p) {
+                        tor_port = p as u16;
+                    }
+                }
+                if let Some(b) = t.get("bridges_text").and_then(|x| x.as_str()) {
+                    bridges = b.to_string();
+                }
+            }
+        }
+    }
+    (tor_port, bridges)
+}
+
+/// Formats a filesystem path for `torrc` using forward slashes and quotes so Windows paths
+/// containing spaces or backslashes are parsed safely by Tor.
+fn format_torrc_path(path: &Path) -> String {
+    let s = path.to_string_lossy().replace('\\', "/").replace('"', "\\\"");
+    format!("\"{s}\"")
+}
+
+pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
+    let dir = tor_dir(userdata_dir);
+    let (tor_port, bridges) = read_tor_settings(userdata_dir);
+    let ctrl_port = tor_port.saturating_add(10);
+
+    let mut torrc = format!(
+        "SocksPort 127.0.0.1:{tor_port}\n\
+         ControlPort 127.0.0.1:{ctrl_port}\n\
+         CookieAuthentication 1\n\
+         DataDirectory {}\n\
+         Log notice stdout\n\
+         AvoidDiskWrites 1\n",
+        format_torrc_path(&dir)
+    );
+
+    let bridge_lines: Vec<&str> = bridges
+        .split(['\n', '\r', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'))
+        .collect();
+
+    if !bridge_lines.is_empty() {
+        let needs_pt = bridge_lines.iter().any(|l| {
+            let low = l.strip_prefix("Bridge ").unwrap_or(l).trim().to_ascii_lowercase();
+            low.starts_with("obfs4 ") || low.starts_with("snowflake ") || low.starts_with("webtunnel ")
+        });
+        if let Some((lb_path, _)) =
+            find_binary_on_disk(userdata_dir, &["lyrebird.exe", "liblyrebird.so", "lyrebird"])
+        {
+            torrc.push_str("UseBridges 1\n");
+            torrc.push_str(&format!(
+                "ClientTransportPlugin obfs4,snowflake,webtunnel exec {}\n",
+                format_torrc_path(&lb_path)
+            ));
+        } else if needs_pt {
+            return Err(
+                "Для мостов obfs4/snowflake/webtunnel требуется бинарник lyrebird (не найден рядом с AsrX.exe или в UserData/Bin/)"
+                    .to_string(),
+            );
+        } else {
+            torrc.push_str("UseBridges 1\n");
+        }
+        for line in bridge_lines {
+            let clean = line.strip_prefix("Bridge ").unwrap_or(line).trim();
+            torrc.push_str(&format!("Bridge {clean}\n"));
+        }
+    }
+
+    let torrc_path = dir.join("torrc");
+    fs::write(&torrc_path, torrc).map_err(|e| format!("Не удалось записать torrc: {e}"))?;
+    Ok((torrc_path, tor_port))
+}
+
+pub fn open_tor_log_stdio(userdata_dir: &Path) -> (Stdio, Stdio) {
+    let log_path = tor_log_path(userdata_dir);
+    match fs::File::create(&log_path) {
+        Ok(file) => {
+            let err = file.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+            (Stdio::from(file), err)
+        }
+        Err(_) => (Stdio::null(), Stdio::null()),
+    }
+}
+
+pub fn read_last_tor_error(userdata_dir: &Path, exit_code: Option<i32>) -> String {
+    let log_path = tor_log_path(userdata_dir);
+    let tail = fs::read_to_string(&log_path)
+        .ok()
+        .and_then(|txt| {
+            txt.lines()
+                .rev()
+                .map(str::trim)
+                .find(|l| {
+                    !l.is_empty()
+                        && (l.contains("[err]") || l.contains("[warn]") || l.contains("Failed"))
+                })
+                .or_else(|| txt.lines().rev().map(str::trim).find(|l| !l.is_empty()))
+                .map(|s| s.chars().take(220).collect::<String>())
+        })
+        .unwrap_or_default();
+    let code_str = exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string());
+    if tail.is_empty() {
+        format!("Tor завершился сразу (код {code_str}). Проверьте права доступа, порт и tor.log.")
+    } else {
+        format!("Tor завершился (код {code_str}): {tail}")
+    }
+}
+
+pub fn verify_tor_child(
+    child: &mut Child,
+    userdata_dir: &Path,
+    tor_port: u16,
+) -> Result<(), String> {
+    for _ in 0..16 {
+        if is_loopback_port_open(tor_port) {
+            return Ok(());
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(read_last_tor_error(userdata_dir, status.code()));
+        }
+        std::thread::sleep(Duration::from_millis(125));
+    }
+    if let Ok(Some(status)) = child.try_wait() {
+        return Err(read_last_tor_error(userdata_dir, status.code()));
+    }
+    Ok(())
+}
+
+pub fn read_tor_log_tail_text(userdata_dir: &Path, max_lines: usize) -> String {
+    let path = tor_log_path(userdata_dir);
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let limit = max_lines.clamp(10, 400);
+    let lines: Vec<&str> = text.lines().collect();
+    let start = lines.len().saturating_sub(limit);
+    lines[start..].join("\n")
+}
+
+/// Sends `SIGNAL NEWNYM` to Tor's local ControlPort using `control_auth_cookie` when present.
+pub fn request_tor_newnym(userdata_dir: &Path) -> Result<String, String> {
+    let (tor_port, _) = read_tor_settings(userdata_dir);
+    let ctrl_port = tor_port.saturating_add(10);
+    let addr: SocketAddr = ([127, 0, 0, 1], ctrl_port).into();
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .map_err(|_| format!("ControlPort Tor 127.0.0.1:{ctrl_port} недоступен — сначала запустите Tor"))?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+
+    let cookie_path = tor_dir(userdata_dir).join("control_auth_cookie");
+    let auth_cmd = match fs::read(&cookie_path) {
+        Ok(bytes) if !bytes.is_empty() => {
+            let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            format!("AUTHENTICATE {hex}\r\n")
+        }
+        _ => "AUTHENTICATE\r\n".to_string(),
+    };
+
+    let mut reader = BufReader::new(
+        stream
+            .try_clone()
+            .map_err(|e| format!("Ошибка сокета ControlPort: {e}"))?,
+    );
+    stream
+        .write_all(auth_cmd.as_bytes())
+        .map_err(|e| format!("Ошибка отправки AUTHENTICATE: {e}"))?;
+    let mut auth_resp = String::new();
+    let _ = reader.read_line(&mut auth_resp);
+    if !auth_resp.starts_with("250") {
+        return Err(format!("Tor отклонил авторизацию ControlPort: {}", auth_resp.trim()));
+    }
+
+    stream
+        .write_all(b"SIGNAL NEWNYM\r\nQUIT\r\n")
+        .map_err(|e| format!("Ошибка отправки SIGNAL NEWNYM: {e}"))?;
+    let mut sig_resp = String::new();
+    let _ = reader.read_line(&mut sig_resp);
+    if !sig_resp.starts_with("250") {
+        return Err(format!("Tor отклонил смену цепочки: {}", sig_resp.trim()));
+    }
+    Ok(format!("Новая цепочка Tor запрошена (NEWNYM · :{ctrl_port})"))
+}

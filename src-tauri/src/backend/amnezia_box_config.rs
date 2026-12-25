@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -26,9 +27,29 @@ const VPN_SETTINGS_FILE: &str = "amnezia_settings.json";
 
 #[derive(Clone, Copy)]
 enum AwgSchemaKind {
-    EndpointAwg,
-    OutboundAwg,
-    EndpointWireGuard,
+    EndpointAwgFull,
+    EndpointAwgFullStrH,
+    EndpointAwgV1,
+    EndpointAwgV1StrH,
+    EndpointWireGuardWithAwg,
+    OutboundAwgFull,
+    OutboundAwgV1,
+    EndpointWireGuardPlain,
+}
+
+impl AwgSchemaKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::EndpointAwgFull => "endpoint:awg(full)",
+            Self::EndpointAwgFullStrH => "endpoint:awg(full,h=str)",
+            Self::EndpointAwgV1 => "endpoint:awg(v1)",
+            Self::EndpointAwgV1StrH => "endpoint:awg(v1,h=str)",
+            Self::EndpointWireGuardWithAwg => "endpoint:wireguard(awg-v1)",
+            Self::OutboundAwgFull => "outbound:awg(full)",
+            Self::OutboundAwgV1 => "outbound:awg(v1)",
+            Self::EndpointWireGuardPlain => "endpoint:wireguard(plain)",
+        }
+    }
 }
 
 fn parse_ini_sections(ini: &str) -> (HashMap<String, String>, HashMap<String, String>) {
@@ -56,6 +77,14 @@ fn parse_ini_sections(ini: &str) -> (HashMap<String, String>, HashMap<String, St
     (iface, peer)
 }
 
+fn has_awg_params(iface: &HashMap<String, String>) -> bool {
+    const AWG_KEYS: &[&str] = &[
+        "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3",
+        "i4", "i5",
+    ];
+    AWG_KEYS.iter().any(|k| iface.get(*k).map(|v| !v.trim().is_empty()).unwrap_or(false))
+}
+
 fn split_csv_or_lines(raw: &str) -> Vec<String> {
     raw.split(['\n', '\r', ',', ';'])
         .map(|s| s.trim().to_ascii_lowercase())
@@ -63,32 +92,38 @@ fn split_csv_or_lines(raw: &str) -> Vec<String> {
         .collect()
 }
 
-fn insert_awg_fields(obj: &mut Map<String, Value>, iface: &HashMap<String, String>) {
-    for (ini_k, json_k) in [
-        ("jc", "jc"),
-        ("jmin", "jmin"),
-        ("jmax", "jmax"),
-        ("s1", "s1"),
-        ("s2", "s2"),
-        ("s3", "s3"),
-        ("s4", "s4"),
-    ] {
-        if let Some(n) = iface.get(ini_k).and_then(|v| v.parse::<u64>().ok()) {
-            obj.insert(json_k.into(), json!(n));
+fn insert_awg_fields(
+    obj: &mut Map<String, Value>,
+    iface: &HashMap<String, String>,
+    include_extended: bool,
+    force_h_string: bool,
+) {
+    let pad_keys: &[&str] = if include_extended {
+        &["jc", "jmin", "jmax", "s1", "s2", "s3", "s4"]
+    } else {
+        &["jc", "jmin", "jmax", "s1", "s2"]
+    };
+    for key in pad_keys {
+        if let Some(n) = iface.get(*key).and_then(|v| v.parse::<u64>().ok()) {
+            obj.insert((*key).into(), json!(n));
         }
     }
-    for ini_k in ["h1", "h2", "h3", "h4"] {
-        if let Some(val) = iface.get(ini_k).filter(|s| !s.is_empty()) {
-            if let Ok(n) = val.parse::<u64>() {
-                obj.insert(ini_k.into(), json!(n));
+    for key in ["h1", "h2", "h3", "h4"] {
+        if let Some(val) = iface.get(key).filter(|s| !s.is_empty()) {
+            if force_h_string {
+                obj.insert(key.into(), json!(val));
+            } else if let Ok(n) = val.parse::<u64>() {
+                obj.insert(key.into(), json!(n));
             } else {
-                obj.insert(ini_k.into(), json!(val));
+                obj.insert(key.into(), json!(val));
             }
         }
     }
-    for ini_k in ["i1", "i2", "i3", "i4", "i5"] {
-        if let Some(val) = iface.get(ini_k).filter(|s| !s.is_empty()) {
-            obj.insert(ini_k.into(), json!(val));
+    if include_extended {
+        for key in ["i1", "i2", "i3", "i4", "i5"] {
+            if let Some(val) = iface.get(key).filter(|s| !s.is_empty()) {
+                obj.insert(key.into(), json!(val));
+            }
         }
     }
 }
@@ -114,7 +149,7 @@ fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind) -> Result<(Vec<Value>
     let keepalive = peer.get("persistentkeepalive").and_then(|s| s.parse::<u64>().ok()).unwrap_or(25);
 
     match schema {
-        AwgSchemaKind::OutboundAwg => {
+        AwgSchemaKind::OutboundAwgFull | AwgSchemaKind::OutboundAwgV1 => {
             let mut ob = Map::new();
             ob.insert("type".into(), json!("awg"));
             ob.insert("tag".into(), json!("vpn-out"));
@@ -127,12 +162,19 @@ fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind) -> Result<(Vec<Value>
             if let Some(psk) = peer.get("presharedkey").filter(|s| !s.is_empty()) {
                 ob.insert("pre_shared_key".into(), json!(psk));
             }
-            insert_awg_fields(&mut ob, &iface);
+            insert_awg_fields(
+                &mut ob,
+                &iface,
+                matches!(schema, AwgSchemaKind::OutboundAwgFull),
+                false,
+            );
             Ok((Vec::new(), vec![Value::Object(ob)]))
         }
-        AwgSchemaKind::EndpointAwg | AwgSchemaKind::EndpointWireGuard => {
+        _ => {
             let kind = match schema {
-                AwgSchemaKind::EndpointWireGuard => "wireguard",
+                AwgSchemaKind::EndpointWireGuardPlain | AwgSchemaKind::EndpointWireGuardWithAwg => {
+                    "wireguard"
+                }
                 _ => "awg",
             };
             let mut peer_obj = json!({
@@ -152,8 +194,14 @@ fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind) -> Result<(Vec<Value>
             ep_obj.insert("address".into(), json!(addrs));
             ep_obj.insert("private_key".into(), json!(priv_key));
             ep_obj.insert("peers".into(), json!([peer_obj]));
-            if matches!(schema, AwgSchemaKind::EndpointAwg) {
-                insert_awg_fields(&mut ep_obj, &iface);
+            match schema {
+                AwgSchemaKind::EndpointAwgFull => insert_awg_fields(&mut ep_obj, &iface, true, false),
+                AwgSchemaKind::EndpointAwgFullStrH => insert_awg_fields(&mut ep_obj, &iface, true, true),
+                AwgSchemaKind::EndpointAwgV1 => insert_awg_fields(&mut ep_obj, &iface, false, false),
+                AwgSchemaKind::EndpointAwgV1StrH => insert_awg_fields(&mut ep_obj, &iface, false, true),
+                AwgSchemaKind::EndpointWireGuardWithAwg => insert_awg_fields(&mut ep_obj, &iface, false, false),
+                AwgSchemaKind::EndpointWireGuardPlain => {}
+                _ => {}
             }
             Ok((vec![Value::Object(ep_obj)], Vec::new()))
         }
@@ -258,19 +306,35 @@ fn build_singbox_config(
     root
 }
 
-fn validate_with_binary(bin_path: &Path, conf_path: &Path) -> bool {
+fn validate_with_binary(bin_path: &Path, conf_path: &Path) -> Result<(), String> {
     let mut cmd = Command::new(bin_path);
     cmd.args(["check", "-c"])
         .arg(conf_path)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    cmd.status().map(|s| s.success()).unwrap_or(false)
+    let out = cmd
+        .output()
+        .map_err(|e| format!("не удалось запустить проверку amnezia-box check: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let msg = if !stderr.is_empty() { stderr } else { stdout };
+    Err(msg.chars().take(280).collect())
+}
+
+fn append_check_log(userdata_dir: &Path, lines: &[String]) {
+    let path = userdata_dir.join("vpn").join("amnezia-box-check.log");
+    if let Ok(mut f) = fs::File::create(&path) {
+        let _ = writeln!(f, "{}", lines.join("\n"));
+    }
 }
 
 /// Builds and validates `UserData/vpn/amnezia-box.json` from the active VPN profile.
@@ -349,16 +413,48 @@ pub fn prepare_amnezia_box_conf(
                 ini = replace_endpoint_in_config(&ini, &resolved);
             }
         }
-        for schema in [AwgSchemaKind::EndpointAwg, AwgSchemaKind::OutboundAwg, AwgSchemaKind::EndpointWireGuard] {
-            let (eps, obs) = ini_to_singbox_target(&ini, schema)?;
+        let (iface, _) = parse_ini_sections(&ini);
+        let is_awg = has_awg_params(&iface);
+        let candidates: &[AwgSchemaKind] = if is_awg {
+            &[
+                AwgSchemaKind::EndpointAwgFull,
+                AwgSchemaKind::EndpointAwgFullStrH,
+                AwgSchemaKind::EndpointAwgV1,
+                AwgSchemaKind::EndpointAwgV1StrH,
+                AwgSchemaKind::EndpointWireGuardWithAwg,
+                AwgSchemaKind::OutboundAwgFull,
+                AwgSchemaKind::OutboundAwgV1,
+            ]
+        } else {
+            &[AwgSchemaKind::EndpointWireGuardPlain]
+        };
+
+        let mut check_log = Vec::new();
+        for schema in candidates {
+            let (eps, obs) = ini_to_singbox_target(&ini, *schema)?;
             let doc = build_singbox_config(&cfg, userdata_dir, eps, obs, socks_port);
             fs::write(&conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
                 .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
-            if validate_with_binary(bin_path, &conf_path) {
-                return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
+            match validate_with_binary(bin_path, &conf_path) {
+                Ok(()) => {
+                    check_log.push(format!("[OK] selected schema {}", schema.label()));
+                    append_check_log(userdata_dir, &check_log);
+                    return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
+                }
+                Err(reason) => {
+                    check_log.push(format!("[FAIL] {}: {reason}", schema.label()));
+                }
             }
         }
-        return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
+        append_check_log(userdata_dir, &check_log);
+        let summary = check_log.join(" | ");
+        let _ = fs::write(vpn_log_path(userdata_dir), format!("CHECK FAILED:\n{}\n", check_log.join("\n")));
+        if is_awg {
+            return Err(format!(
+                "amnezia-box не принял ни одну AWG-схему (откат на обычный WireGuard отключён, чтобы не терять обфускацию): {summary}"
+            ));
+        }
+        return Err(format!("Ошибка проверки amnezia-box.json: {summary}"));
     }
 
     if let Some(ob) = outbound_opt {
