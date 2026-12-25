@@ -57,6 +57,28 @@ fn atomic_write_bytes(path: &Path, data: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| format!("Rename failed {}: {e}", path.display()))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TauriMetadataSettings {
+    #[serde(flatten)]
+    pub base: MetadataSettings,
+    #[serde(default = "default_true")]
+    pub auto_restore_playlist_hashes: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for TauriMetadataSettings {
+    fn default() -> Self {
+        Self {
+            base: MetadataSettings::default(),
+            auto_restore_playlist_hashes: true,
+        }
+    }
+}
+
 pub fn load_metadata_settings(userdata_dir: &Path) -> MetadataSettings {
     let path = metadata_settings_path(userdata_dir);
     if let Ok(raw) = fs::read_to_string(&path) {
@@ -76,7 +98,38 @@ pub fn load_metadata_settings(userdata_dir: &Path) -> MetadataSettings {
     MetadataSettings::default()
 }
 
+pub fn load_tauri_metadata_settings(userdata_dir: &Path) -> TauriMetadataSettings {
+    let path = metadata_settings_path(userdata_dir);
+    if let Ok(raw) = fs::read_to_string(&path) {
+        if let Ok(cfg) = serde_json::from_str::<TauriMetadataSettings>(&raw) {
+            return cfg;
+        }
+    }
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            if let Some(meta_val) = val.get("metadata").or_else(|| val.get("portable").and_then(|p| p.get("metadata"))) {
+                if let Ok(cfg) = serde_json::from_value::<TauriMetadataSettings>(meta_val.clone()) {
+                    return cfg;
+                }
+            }
+        }
+    }
+    TauriMetadataSettings::default()
+}
+
 pub fn save_metadata_settings(userdata_dir: &Path, cfg: &MetadataSettings) -> Result<(), String> {
+    let cur = load_tauri_metadata_settings(userdata_dir);
+    let wrapped = TauriMetadataSettings {
+        base: cfg.clone(),
+        auto_restore_playlist_hashes: cur.auto_restore_playlist_hashes,
+    };
+    save_tauri_metadata_settings(userdata_dir, &wrapped)
+}
+
+pub fn save_tauri_metadata_settings(
+    userdata_dir: &Path,
+    cfg: &TauriMetadataSettings,
+) -> Result<(), String> {
     let encoded = serde_json::to_vec_pretty(cfg).map_err(|e| format!("Serialize error: {e}"))?;
     atomic_write_bytes(&metadata_settings_path(userdata_dir), &encoded)?;
 

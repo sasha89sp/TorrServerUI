@@ -310,3 +310,12 @@ pub async fn rqbit_control_torrent(
 ) -> Result<(), String> {
     control_rqbit_torrent(&backend.http, &id_or_hash, &action).await
 }
+
+#[tauri::command]
+pub async fn restore_missing_playlist_torrents(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    items: Vec<crate::backend::playlist_restore::RestoreHashInput>,
+) -> Result<crate::backend::playlist_restore::RestorePlaylistBatchResult, String> {
+    crate::backend::playlist_restore::restore_playlist_hashes_batch(&app, &backend, items).await
+}

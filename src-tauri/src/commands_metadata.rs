@@ -4,12 +4,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
-use torrserver_core::metadata_settings::MetadataSettings;
 
 use crate::backend::activity::{emit_activity, emit_activity_detailed};
 use crate::backend::metadata::{
-    clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
-    save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
+    clear_cache, get_cache_stats, get_keys_status, load_metadata_settings,
+    load_tauri_metadata_settings, probe_metadata_cascade, save_keys, save_tauri_metadata_settings,
+    MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult, TauriMetadataSettings,
 };
 use crate::backend::metadata_cache::{prune_cache_frames, sync_poster_to_matrix};
 use crate::backend::metadata_cascade::{
@@ -22,24 +22,27 @@ static META_MISS_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 static META_HIT_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 
 #[tauri::command]
-pub fn load_metadata_config(backend: State<'_, Arc<BackendState>>) -> MetadataSettings {
-    load_metadata_settings(&backend.userdata_dir)
+pub fn load_metadata_config(backend: State<'_, Arc<BackendState>>) -> TauriMetadataSettings {
+    load_tauri_metadata_settings(&backend.userdata_dir)
 }
 
 #[tauri::command]
 pub fn save_metadata_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: MetadataSettings,
+    config: TauriMetadataSettings,
 ) -> Result<(), String> {
-    save_metadata_settings(&backend.userdata_dir, &config)?;
+    save_tauri_metadata_settings(&backend.userdata_dir, &config)?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Метаданные",
         "ok",
         "Сохранены настройки метаданных",
-        "Обновлены параметры открытых источников",
+        &format!(
+            "Обновлены параметры открытых источников (авто-infohash: {})",
+            if config.auto_restore_playlist_hashes { "вкл" } else { "выкл" }
+        ),
         "metadata_settings.json",
         6,
         None,

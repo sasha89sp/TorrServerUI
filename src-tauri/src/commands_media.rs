@@ -97,10 +97,26 @@ pub async fn add_matrix_torrent(
 ) -> Result<Value, String> {
     let t0 = Instant::now();
     let url = backend.matrix_url.read().await.clone();
+    let trimmed_link = link.trim();
+    let eff_link = if let Some(norm) = torrserver_core::normalize_magnet_or_hash(trimmed_link) {
+        if norm.to_ascii_lowercase().starts_with("magnet:")
+            && !norm.to_ascii_lowercase().contains("&tr=")
+        {
+            if let Some(h) = torrserver_core::extract_infohash_from_magnet(&norm) {
+                torrserver_core::build_magnet_with_trackers(&h, title.as_deref().unwrap_or(""))
+            } else {
+                norm
+            }
+        } else {
+            norm
+        }
+    } else {
+        trimmed_link.to_string()
+    };
     let row = add_torrent(
         &backend.http,
         &url,
-        &link,
+        &eff_link,
         title.as_deref().unwrap_or(""),
         "",
         category.as_deref().unwrap_or("Мой"),

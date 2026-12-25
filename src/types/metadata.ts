@@ -2,6 +2,7 @@ export type SearchPreviewScope = 'all_matching' | 'selected_only' | 'entire_quer
 
 export interface MetadataSettingsConfig {
   auto_fetch: boolean;
+  auto_restore_playlist_hashes: boolean;
   sync_posters_to_matrix: boolean;
   prefer_ru_for_cyrillic: boolean;
   search_preview_scope: SearchPreviewScope;
@@ -25,6 +26,7 @@ export interface MetadataSettingsConfig {
 
 export const DEFAULT_METADATA_SETTINGS: MetadataSettingsConfig = {
   auto_fetch: true,
+  auto_restore_playlist_hashes: true,
   sync_posters_to_matrix: true,
   prefer_ru_for_cyrillic: true,
   search_preview_scope: 'entire_query',

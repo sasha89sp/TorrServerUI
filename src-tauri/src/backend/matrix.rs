@@ -303,6 +303,17 @@ pub async fn upload_torrent_file(
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("upload.torrent");
+    upload_torrent_bytes(http, base_url, &file_bytes, file_name, title, category).await
+}
+
+pub async fn upload_torrent_bytes(
+    http: &Client,
+    base_url: &str,
+    file_bytes: &[u8],
+    file_name: &str,
+    title: &str,
+    category: &str,
+) -> Result<Value, String> {
     let boundary = format!("----AsrXBoundary{}", chrono::Utc::now().timestamp_millis());
     let mut body: Vec<u8> = Vec::with_capacity(file_bytes.len() + 1024);
     let append_field = |buf: &mut Vec<u8>, name: &str, value: &str| {
@@ -326,7 +337,7 @@ pub async fn upload_torrent_file(
         )
         .as_bytes(),
     );
-    body.extend_from_slice(&file_bytes);
+    body.extend_from_slice(file_bytes);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
 
     let endpoint = format!("{}/torrent/upload", base_url.trim_end_matches('/'));

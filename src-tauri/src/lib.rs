@@ -398,6 +398,7 @@ pub fn run() {
             commands_playlists::export_playlists_json,
             commands_playlists::import_playlists_json,
             commands_playlists::export_playlists_m3u,
+            commands_playlists::restore_missing_playlist_torrents,
             commands_playlists::rqbit_probe,
             commands_playlists::rqbit_list_torrents,
             commands_playlists::rqbit_add_torrent,

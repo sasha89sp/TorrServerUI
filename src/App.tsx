@@ -140,6 +140,8 @@ export default function App() {
   const [highlightTraceId, setHighlightTraceId] = useState<string | undefined>(undefined);
 
   const [mediaRows, setMediaRows] = useState<MediaRow[]>([]);
+  const mediaRowsRef = useRef(mediaRows);
+  mediaRowsRef.current = mediaRows;
   const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
   const [historyRows, setHistoryRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
@@ -211,6 +213,13 @@ export default function App() {
     }
   });
   const [showMissingPlaylistRows, setShowMissingPlaylistRows] = useState<boolean>(false);
+  const [restoreProgress, setRestoreProgress] = useState<{ active: boolean; done: number; total: number }>({
+    active: false,
+    done: 0,
+    total: 0,
+  });
+  const restoreRunningRef = useRef<boolean>(false);
+  const restoreAttemptedRef = useRef<Set<string>>(new Set());
   const [playlistMetaCache, setPlaylistMetaCache] = useState<Record<string, CachedPlaylistMeta>>(
     () => loadPlaylistMetaCache()
   );
@@ -245,7 +254,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.28');
+  const [appVersion, setAppVersion] = useState<string>('1.5.29');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -356,7 +365,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.28',
+            version: '1.5.29',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -959,7 +968,7 @@ export default function App() {
         }
       }
       const hasMore =
-        posterAttemptedRef.current.size < 250 && list.some(needsMeta);
+        posterAttemptedRef.current.size < 800 && list.some(needsMeta);
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
           if (alive) setPosterBackfillTick((t) => t + 1);
@@ -1143,11 +1152,18 @@ export default function App() {
         return h;
       }
 
+      const isHexPlaceholder =
+        /^[0-9a-f]{10,}…$/i.test((row.title || '').trim()) ||
+        (row.title || '').trim().toLowerCase() === h;
       const link =
         row.magnet && row.magnet.startsWith('magnet:')
           ? row.magnet
           : `magnet:?xt=urn:btih:${h}`;
-      const added = await tauriBridge.addMatrixTorrent({ link, title: row.title, category });
+      const added = await tauriBridge.addMatrixTorrent({
+        link,
+        title: isHexPlaceholder ? '' : row.title,
+        category,
+      });
       const addedHash = (added.infohash || h).trim().toLowerCase();
       setMediaRows((prev) => [
         added,
@@ -1164,6 +1180,131 @@ export default function App() {
     },
     [isTauri, mediaRows]
   );
+
+  const runPlaylistRestore = useCallback(
+    async (forceAll = false) => {
+      if (!isTauri || restoreRunningRef.current) return;
+      if (forceAll) restoreAttemptedRef.current.clear();
+
+      const live = new Set<string>();
+      for (const r of mediaRowsRef.current) {
+        if (r.infohash && !r.not_in_matrix) {
+          live.add(r.infohash.trim().toLowerCase());
+        }
+      }
+
+      const orderedPls = [...playlistsState.playlists].sort((a, b) => {
+        if (a.name === releasePlaylist) return -1;
+        if (b.name === releasePlaylist) return 1;
+        return 0;
+      });
+      const seen = new Set<string>();
+      const queue: { infohash: string; playlist_name: string }[] = [];
+      for (const pl of orderedPls) {
+        const hashes = playlistsState.links[pl.id] || [];
+        for (const h of hashes) {
+          const low = h.trim().toLowerCase();
+          if (!low || live.has(low) || seen.has(low)) continue;
+          if (!forceAll && restoreAttemptedRef.current.has(low)) continue;
+          seen.add(low);
+          queue.push({ infohash: low, playlist_name: pl.name });
+        }
+      }
+      if (queue.length === 0) {
+        if (forceAll) {
+          pushToast('Все раздачи плейлистов уже загружены в MatriX');
+        }
+        return;
+      }
+
+      restoreRunningRef.current = true;
+      setRestoreProgress({ active: true, done: 0, total: queue.length });
+      let totalResolved = 0;
+      let totalPending = 0;
+      let totalFailed = 0;
+
+      try {
+        for (let i = 0; i < queue.length; i += 6) {
+          const chunk = queue.slice(i, i + 6);
+          for (const item of chunk) restoreAttemptedRef.current.add(item.infohash);
+          const res = await tauriBridge.restoreMissingPlaylistTorrents(chunk);
+          if (!res.matrix_online) {
+            if (forceAll) {
+              pushToast('MatriX ещё запускается или недоступен — восстановление отложено');
+            }
+            break;
+          }
+          totalResolved += res.resolved;
+          totalPending += res.pending;
+          totalFailed += res.failed;
+          if (res.rows.length > 0) {
+            const merged = mergeDbStates(res.rows);
+            setMediaRows((prev) => {
+              const incomingByHash = new Map(
+                merged.map((r) => [r.infohash.trim().toLowerCase(), r])
+              );
+              const kept = prev.filter(
+                (r) => !incomingByHash.has(r.infohash.trim().toLowerCase())
+              );
+              return [...kept, ...merged];
+            });
+            posterAttemptedRef.current.clear();
+            setPosterBackfillTick((t) => t + 1);
+          }
+          setRestoreProgress({
+            active: true,
+            done: Math.min(queue.length, i + chunk.length),
+            total: queue.length,
+          });
+        }
+        if (forceAll || totalResolved > 0) {
+          pushToast(
+            `Плейлисты → MatriX: готово ${totalResolved}, в ожидании DHT ${totalPending}${totalFailed > 0 ? `, ошибок ${totalFailed}` : ''}`
+          );
+        }
+      } catch (err) {
+        if (forceAll) {
+          pushToast(`Ошибка восстановления: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      } finally {
+        restoreRunningRef.current = false;
+        setRestoreProgress({ active: false, done: 0, total: 0 });
+      }
+    },
+    [isTauri, mergeDbStates, playlistsState.links, playlistsState.playlists, pushToast, releasePlaylist]
+  );
+
+  useEffect(() => {
+    const onManualRestore = () => {
+      void runPlaylistRestore(true);
+    };
+    window.addEventListener('asrx:restore-missing-playlist-hashes', onManualRestore);
+    return () => window.removeEventListener('asrx:restore-missing-playlist-hashes', onManualRestore);
+  }, [runPlaylistRestore]);
+
+  useEffect(() => {
+    if (
+      !isTauri ||
+      !metaCfg.auto_fetch ||
+      !metaCfg.auto_restore_playlist_hashes ||
+      !telemetry.online ||
+      playlistsState.playlists.length === 0
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runPlaylistRestore(false);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [
+    isTauri,
+    metaCfg.auto_fetch,
+    metaCfg.auto_restore_playlist_hashes,
+    telemetry.online,
+    playlistsState.playlists.length,
+    releasePlaylist,
+    runPlaylistRestore,
+  ]);
 
   const handlePlaylistPickerToggle = useCallback(
     async (playlistId: string, row: MediaRow, assigned: boolean) => {
@@ -4083,6 +4224,8 @@ export default function App() {
                         showMissingPlaylistRows={showMissingPlaylistRows}
                         onToggleMissingPlaylistRows={() => setShowMissingPlaylistRows((v) => !v)}
                         onClearMissingPlaylistRows={() => void handleClearMissingPlaylistRows()}
+                        restoreProgress={restoreProgress}
+                        onRestoreMissingPlaylistRows={() => void runPlaylistRestore(true)}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {

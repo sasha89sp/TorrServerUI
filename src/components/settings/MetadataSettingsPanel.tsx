@@ -120,6 +120,23 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
           controlNode={<UiSwitch checked={cfg.auto_fetch} onChange={(v) => patch('auto_fetch', v)} label="Вкл" />}
         />
         <UiSettingsRow
+          icon="refresh"
+          title="Автоматически восстанавливать недостающие раздачи плейлистов (infohash → MatriX)"
+          subtitle="Догружает записи SQLite (где виден только infohash) в MatriX по трекерам/DHT, чтобы подтянулись названия, размер, постеры и оценки"
+          statusNode={
+            <UiBadge tone={cfg.auto_restore_playlist_hashes ? 'emerald' : 'default'}>
+              {cfg.auto_restore_playlist_hashes ? 'Вкл' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={cfg.auto_restore_playlist_hashes}
+              onChange={(v) => patch('auto_restore_playlist_hashes', v)}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
           icon="hard-drive"
           title="Отправлять найденные постеры в MatriX"
           subtitle="Чтобы Lampa и Smart TV видели их по LAN"
@@ -279,6 +296,16 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
                 }}
               >
                 Догрузить отсутствующие
+              </UiButton>
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent('asrx:restore-missing-playlist-hashes'));
+                  onToast('Запущено восстановление infohash плейлистов в MatriX');
+                }}
+              >
+                Восстановить infohash плейлистов
               </UiButton>
               <UiButton
                 size="xs"

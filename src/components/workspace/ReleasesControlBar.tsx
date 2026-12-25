@@ -43,6 +43,8 @@ interface ReleasesControlBarProps {
   showMissingPlaylistRows?: boolean;
   onToggleMissingPlaylistRows?: () => void;
   onClearMissingPlaylistRows?: () => void;
+  restoreProgress?: { active: boolean; done: number; total: number };
+  onRestoreMissingPlaylistRows?: () => void;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -88,6 +90,8 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   showMissingPlaylistRows = false,
   onToggleMissingPlaylistRows,
   onClearMissingPlaylistRows,
+  restoreProgress,
+  onRestoreMissingPlaylistRows,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -245,6 +249,22 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                   ({missingPlaylistCount})
                 </span>
               </button>
+              {onRestoreMissingPlaylistRows && (
+                <button
+                  type="button"
+                  className={`argus-btn xs${restoreProgress?.active ? ' accent' : ''}`}
+                  disabled={restoreProgress?.active}
+                  onClick={onRestoreMissingPlaylistRows}
+                  title="Автоматически подгрузить все недостающие infohash из SQLite в MatriX (названия, постеры и оценки)"
+                >
+                  <ArgusIcon name="refresh" size={11} />
+                  <span>
+                    {restoreProgress?.active
+                      ? `Подгрузка ${restoreProgress.done}/${restoreProgress.total}…`
+                      : `Подгрузить в MatriX (${missingPlaylistCount})`}
+                  </span>
+                </button>
+              )}
               {showMissingPlaylistRows && onClearMissingPlaylistRows && (
                 <button
                   type="button"
@@ -257,6 +277,12 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                 </button>
               )}
             </>
+          )}
+          {missingPlaylistCount === 0 && restoreProgress?.active && (
+            <button type="button" className="argus-btn xs accent" disabled>
+              <ArgusIcon name="refresh" size={11} />
+              <span>Подгрузка {restoreProgress.done}/{restoreProgress.total}…</span>
+            </button>
           )}
         </div>
 

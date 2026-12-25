@@ -425,4 +425,43 @@ impl AppDb {
         }
         Ok(out)
     }
+
+    pub fn lookup_history_hints(
+        &self,
+        hashes: &[String],
+    ) -> std::collections::HashMap<String, (String, String)> {
+        let mut out = std::collections::HashMap::new();
+        if hashes.is_empty() {
+            return out;
+        }
+        let Ok(conn) = self.conn.lock() else {
+            return out;
+        };
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT title, payload_json FROM asrx_history WHERE infohash = ?1 ORDER BY opened_at DESC LIMIT 1",
+        ) else {
+            return out;
+        };
+        for h in hashes {
+            let low = h.trim().to_lowercase();
+            if low.is_empty() {
+                continue;
+            }
+            if let Ok((title, payload_raw)) = stmt.query_row(params![&low], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            }) {
+                let clean = title.trim().to_string();
+                if clean.is_empty() || clean.eq_ignore_ascii_case(&low) {
+                    continue;
+                }
+                let poster = serde_json::from_str::<Value>(&payload_raw)
+                    .ok()
+                    .and_then(|v| v.get("poster_url").and_then(|p| p.as_str()).map(|s| s.trim().to_string()))
+                    .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+                    .unwrap_or_default();
+                out.insert(low, (clean, poster));
+            }
+        }
+        out
+    }
 }

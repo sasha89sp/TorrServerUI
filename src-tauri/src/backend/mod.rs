@@ -48,6 +48,7 @@ pub mod net_lan;
 pub mod os_url;
 pub mod os_utils;
 pub mod p2p_client;
+pub mod playlist_restore;
 pub mod process_mgr;
 pub mod rqbit_client;
 pub mod search;
@@ -111,7 +112,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.28 (Tauri v2)")
+            .user_agent("AsrX/1.5.29 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

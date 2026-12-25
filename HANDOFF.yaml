@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.28"
+version: "1.5.29"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.29 (автоматическое и пакетное восстановление недостающих infohash плейлистов SQLite → MatriX):
+  (1) `src-tauri/src/backend/playlist_restore.rs` (новый, <= 400 строк), `matrix.rs` (`upload_torrent_bytes`), `db.rs` (`lookup_history_hints`), `commands_playlists.rs` (`restore_missing_playlist_torrents`), `commands_media.rs` (добавление трекеров в `add_matrix_torrent`): пакетная загрузка `.torrent` через `iTorrents` (direct + AWG/Tor) или tracker-enriched magnet в MatriX с логированием каждого пакета в «Реальный монитор» (модуль `Плейлисты`).
+  (2) `metadata.rs`/`commands_metadata.rs`/`src/types/metadata.ts`/`MetadataSettingsPanel.tsx`: добавлено поле `auto_restore_playlist_hashes` (`TauriMetadataSettings`, по умолчанию `true`), переключатель в «Настройки → Метаданные» и кнопка «Восстановить infohash плейлистов».
+  (3) `ReleasesControlBar.tsx`/`tauriBridge.ts`/`App.tsx`: кнопка «Подгрузить в MatriX (N)» с прогрессом `X/Y`, фоновый цикл автоподгрузки по 6 записей (с приоритетом активного плейлиста), `mediaRowsRef`, защита от записи hex-заглушки как `title` и увеличение лимита `posterAttemptedRef` до 800.
+  Следующий шаг: выполнить push для сборки v1.5.29 по всем платформам.
   Выполнен фикс компиляции Rust v1.5.28:
   (1) `src-tauri/src/backend/amnezia_box_config.rs`: удалено несуществующее поле `entry.protocol_tag` (E0609), тип исходящего прокси читается напрямую из `obs.first().and_then(|v| v.get("type"))`.
   (2) `src-tauri/src/backend/boot.rs`: ветка `Ok(info)` при автозапуске Tor обёрнута в блок `{ emit_activity(...); }` с точкой с запятой (E0308), выровнены типы обеих веток `match`.
