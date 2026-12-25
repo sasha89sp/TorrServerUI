@@ -225,6 +225,10 @@ pub fn run() {
                 boot_progress: AtomicU8::new(10),
             });
             app.manage(backend.clone());
+            crate::backend::hum_audio_proxy::init_relay_logger(
+                app.handle().clone(),
+                backend.userdata_dir.clone(),
+            );
             crate::backend::activity::emit_activity(
                 app.handle(),
                 &backend.userdata_dir,
@@ -353,6 +357,7 @@ pub fn run() {
             commands_modules_ext::vpn_tor_newnym,
             commands_modules_ext::read_tor_log_tail,
             commands_modules_ext::import_vpn_profile_text,
+            commands_modules_ext::pick_and_import_vpn_config,
             commands_modules_ext::remove_vpn_profile,
             commands_modules_ext::reset_vpn_traffic_stats,
             commands_modules_ext::read_vpn_log_tail,

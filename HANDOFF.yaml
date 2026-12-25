@@ -1,8 +1,19 @@
 project: AsrX
-version: "1.5.24"
+version: "1.5.26"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.26 (правила AGENTS.md, фикс DNS amnezia-box, диагностика Tor, импорт VPN из файла, фикс и логирование Hum/Музыки):
+  (1) `AGENTS.md`: правило 9 (всегда +0.01 на любой коммит/push) и правило 10 (саморасширяющееся логирование по логам пользователя).
+  (2) `amnezia_box_builder.rs`/`amnezia_box_config.rs`/`commands_rest.rs`/`boot.rs`: pre-dial `action: "resolve"` (`ipv4_only`) + `dns-bootstrap` для устранения `cannot marshal DNS message` на `outbound/awg`, откат на `resolve(server)`/`no-resolve-rule`, валидация всех outbound, приоритет `check:` перед компактным хвостом `amnezia-box.log`, прикрепление `tor.log` при сбое старта Tor.
+  (3) `commands_modules_ext.rs`/`lib.rs`/`modulesExtBridge.ts`/`VpnTorSettingsPanel.tsx`: команда `pick_and_import_vpn_config` (`rfd` диалог выбора файла `.conf/.json/.vpn/.txt`) и кнопка «Выбрать файл».
+  (4) `hum_audio_proxy.rs`/`hum_stream.rs`/`commands_hum.rs`/`useHumPlayer.ts`/`useMusicDeck.ts`: `Accept-Encoding: identity`, расширения `.m4a`/`.webm` в loopback URL, прямое логирование HTTP-отказов/502/обрывов аудио-прокси в Монитор, фильтр `ac-3`/`ec-3`/`alac`/`flac`, приоритет `opus`/`mp4a.40.2`, аннотация `client/codec/itag`, `bps → kbps`, детальные логи `<audio>` (`code/message/rs/ns/mime/client/proxy`) и автооткат `WebAudio code=4 → mpv`.
+  Следующий шаг: выполнить push для сборки v1.5.26 и при необходимости прислать свежий лог сессии (`Копировать сессию` из нижней панели).
+  Выполнена задача v1.5.25 (регламент логирования в AGENTS.md + кнопка копирования сессии в нижней панели):
+  (1) В `AGENTS.md` (Правило 10) закреплены требования: никаких «молчащих» функций/ошибок, полная цепочка `source()` + HTTP + хвост лога в `details`, сессия по умолчанию, сохранение старых запусков в `activity-ring.jsonl` / `torrserver-ui.log`, запрет скрытых фильтров `trace_id`, актуальный шаг пагинации `500` строк.
+  (2) Вынесен общий модуль `src/utils/activityFormat.ts` (`getCurrentSessionEvents`, `formatActivityEventLine`, `formatSessionLogText`) для `BottomStatusBar`, `ActivityTracePopover` и `DiagnosticsPanel`.
+  (3) В `BottomStatusBar.tsx` рядом с индикатором активности добавлена кнопка копирования логов текущей сессии в 1 клик (`copy → check` + тост); в `ActivityTracePopover.tsx` кнопка также копирует всю текущую сессию.
+  Следующий шаг: выполнить push для сборки v1.5.25.
   Выполнена задача v1.5.24 (фиксация плейлиста, Монитор сессии, диагностика VPN/Tor, заголовки/логи рейтингов и защита Hum):
   (1) `tableV2.ts`/`tablePresets.ts`/`App.tsx`: `activeReleasePlaylist` теперь сохраняется на диск в `UserData/table_tabs.json` (а не только `localStorage`), восстанавливается при старте и очищается при удалении.
   (2) `ActivityTracePopover.tsx`/`SettingsView.tsx`/`DiagnosticsPanel.tsx`/`App.tsx`: кнопка «Монитор ↗» открывает всю текущую сессию (без скрытого `highlightTraceId`), добавлен заметный баннер сброса фильтра по `trace_id`, кнопки «Копировать сессию» / «Копировать фильтр» и копирование из поповера.

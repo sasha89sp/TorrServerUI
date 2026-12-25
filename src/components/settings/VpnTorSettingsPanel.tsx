@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
 import { parityBridge } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
@@ -38,6 +38,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
   const [bridgesDraft, setBridgesDraft] = useState('');
   const [vpnLogTail, setVpnLogTail] = useState<string | null>(null);
   const [torLogTail, setTorLogTail] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -98,6 +99,40 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
       setImportName('');
       setImportText('');
       onToast(`Профиль «${res.added.name}» [${res.added.protocol_tag}] добавлен (${res.added.endpoint})`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handlePickFile = async () => {
+    try {
+      if (tauriBridge.isTauri()) {
+        const res = await modulesExtBridge.pickAndImportVpnConfig(importName);
+        if (!res) return;
+        setCfg(res.config);
+        setImportName('');
+        setImportText('');
+        onToast(`Профиль «${res.added.name}» [${res.added.protocol_tag}] добавлен из файла (${res.added.endpoint})`);
+        return;
+      }
+      fileInputRef.current?.click();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleBrowserFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const baseName = importName.trim() || file.name.replace(/\.[^.]+$/, '');
+      const res = await modulesExtBridge.importVpnProfile(text, baseName);
+      setCfg(res.config);
+      setImportName('');
+      setImportText('');
+      onToast(`Профиль «${res.added.name}» [${res.added.protocol_tag}] добавлен из файла`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
@@ -580,6 +615,20 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 placeholder="Название профиля (опционально)"
                 style={{ flex: 1, minWidth: 140, fontSize: 11 }}
               />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".conf,.json,.vpn,.txt,.cfg,*"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleBrowserFileSelected(e)}
+              />
+              <UiButton
+                size="xs"
+                onClick={() => void handlePickFile()}
+                data-log-action="Выбрать файл VPN-конфига"
+              >
+                Выбрать файл
+              </UiButton>
               <UiButton
                 size="xs"
                 onClick={async () => {

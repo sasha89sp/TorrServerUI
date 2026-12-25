@@ -129,6 +129,12 @@ export function useHumPlayer(
   const eofHandledRef = useRef(false);
   const activeUrlRef = useRef('');
   const activeTrackIdRef = useRef('');
+  const activeStreamMetaRef = useRef<HumStreamResult | null>(null);
+  const activeTrackTitleRef = useRef('');
+  const webAutoMpvFallbackRef = useRef(false);
+  const effectiveVolumeRef = useRef(0.85);
+  const normalizeRef = useRef(true);
+  const engineModeRef = useRef<HumEngineMode>(init.engineMode);
   const mpvLoadAtRef = useRef(0);
   const mpvFallbackDoneRef = useRef(false);
   const nextTrackRef = useRef<() => Promise<void>>(async () => undefined);
@@ -168,14 +174,18 @@ export function useHumPlayer(
   );
 
   useEffect(() => {
+    const vol = effectiveVolume(1.0);
+    effectiveVolumeRef.current = vol;
+    normalizeRef.current = normalize;
+    engineModeRef.current = engineMode;
     const a = audioRef.current;
-    if (a) a.volume = effectiveVolume(1.0);
+    if (a) a.volume = vol;
     if (engineMode === 'mpv' && isTauriRuntime()) {
       void humBridge
-        .mpvCommand(['set_property', 'volume', Math.round(effectiveVolume(1.0) * 100)])
+        .mpvCommand(['set_property', 'volume', Math.round(vol * 100)])
         .catch(() => undefined);
     }
-  }, [effectiveVolume, engineMode]);
+  }, [effectiveVolume, engineMode, normalize]);
 
   // Create and manage HTML5 Audio element
   useEffect(() => {
@@ -199,12 +209,53 @@ export function useHumPlayer(
     const onError = () => {
       const currentSrc = audio.getAttribute('src') || '';
       const errCode = audio.error?.code;
+      const errMsg = audio.error?.message?.trim() || '';
       if (!currentSrc || errCode === 1) return;
       if (activeUrlRef.current && currentSrc !== activeUrlRef.current) return;
+      const vid = activeTrackIdRef.current || 'track';
+      const meta = activeStreamMetaRef.current;
+      let pathOnly = currentSrc;
+      try {
+        pathOnly = new URL(currentSrc).pathname;
+      } catch {
+        // keep raw
+      }
+      const diag = `${vid} (code=${errCode ?? '?'}${errMsg ? `, ${errMsg}` : ''}, rs=${audio.readyState}, ns=${audio.networkState}, mime=${meta?.mime_type ?? '?'}, src=${meta?.client_used ?? '?'}, proxy=${meta?.proxy_used ?? '?'}, path=${pathOnly})`;
       if (activeTrackIdRef.current) {
         prefetchRef.current.delete(activeTrackIdRef.current);
       }
-      logUiAction('Hum', 'error', 'Ошибка аудиопотока Hum', `${activeTrackIdRef.current || 'track'} (code=${errCode ?? '?'})`, { source: 'WebAudio' });
+      logUiAction('Hum', 'error', 'Ошибка аудиопотока Hum', diag, { source: 'WebAudio' });
+      if (
+        errCode === 4 &&
+        isTauriRuntime() &&
+        engineModeRef.current === 'webaudio' &&
+        !webAutoMpvFallbackRef.current &&
+        activeUrlRef.current
+      ) {
+        webAutoMpvFallbackRef.current = true;
+        const fallbackUrl = activeUrlRef.current;
+        const trackTitle = activeTrackTitleRef.current || vid;
+        logUiAction('Hum', 'retry', 'Автооткат WebAudio → mpv', diag, { source: 'WebAudio' });
+        void humBridge
+          .mpvPlay(fallbackUrl, trackTitle, effectiveVolumeRef.current * 100, normalizeRef.current)
+          .then(
+            () => {
+              onToast('WebAudio не декодировал формат — поток передан в mpv.exe');
+            },
+            (mpvErr) => {
+              logUiAction(
+                'Hum',
+                'error',
+                'Автооткат mpv не удался',
+                mpvErr instanceof Error ? mpvErr.message : String(mpvErr),
+                { source: 'mpv' }
+              );
+              onToast('Hum: поток не поддерживается WebAudio (переключите движок на mpv или проверьте AWG/Tor)');
+              setIsPlaying(false);
+            }
+          );
+        return;
+      }
       onToast('Hum: не удалось воспроизвести поток (проверьте AWG/Tor или переключите движок)');
       setIsPlaying(false);
     };
@@ -450,9 +501,12 @@ export function useHumPlayer(
       const reqId = ++playReqSeqRef.current;
       eofHandledRef.current = false;
       mpvFallbackDoneRef.current = false;
+      webAutoMpvFallbackRef.current = false;
       mpvLoadAtRef.current = 0;
       activeTrackIdRef.current = track.video_id;
+      activeTrackTitleRef.current = `${track.artist} — ${track.title}`;
       activeUrlRef.current = '';
+      activeStreamMetaRef.current = null;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.removeAttribute('src');
@@ -468,6 +522,7 @@ export function useHumPlayer(
         if (playReqSeqRef.current !== reqId) return;
         prefetchRef.current.set(track.video_id, resolved);
         activeUrlRef.current = resolved.url;
+        activeStreamMetaRef.current = resolved;
         setStreamInfo(resolved);
 
         if (resolved.duration_sec && resolved.duration_sec > 1) {
@@ -524,9 +579,12 @@ export function useHumPlayer(
           if (isTauriRuntime() && resolved.url && audio) {
             audio.src = resolved.url;
             audio.volume = effectiveVolume(1.0);
-            await audio.play().catch(() => {
+            await audio.play().catch((playErr: unknown) => {
+              if (playErr instanceof DOMException && playErr.name === 'AbortError') return;
               prefetchRef.current.delete(track.video_id);
-              throw new Error('Не удалось запустить воспроизведение аудиопотока');
+              const detail = playErr instanceof Error ? `${playErr.name}: ${playErr.message}` : String(playErr);
+              logUiAction('Hum', 'error', 'Ошибка audio.play() Hum', `${track.video_id}: ${detail} (${resolved.mime_type}, ${resolved.client_used})`, { source: 'WebAudio' });
+              throw new Error(`Не удалось запустить поток (${detail})`);
             });
           } else if (audio && resolved.url && resolved.url.startsWith('http')) {
             audio.src = resolved.url;

@@ -9,6 +9,7 @@ import type {
   LiveTelemetry,
   TelemetryBarPosition,
 } from '../types/argus';
+import { formatSessionLogText } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
@@ -49,6 +50,7 @@ interface BottomStatusBarProps {
   onToggleAwg: () => void;
   onUpdateWidgets: (next: BottomStatusWidgetId[]) => void;
   onChangeTelemetryPosition: (pos: TelemetryBarPosition) => void;
+  onToast?: (msg: string) => void;
   editMode: boolean;
 }
 
@@ -60,7 +62,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.5.24',
+  appVersion = '1.5.26',
   telemetry,
   speedHistory,
   design,
@@ -71,12 +73,32 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   onToggleAwg,
   onUpdateWidgets,
   onChangeTelemetryPosition,
+  onToast,
   editMode,
 }) => {
   const [cfgOpen, setCfgOpen] = useState(false);
+  const [copiedSession, setCopiedSession] = useState(false);
   const [dragId, setDragId] = useState<BottomStatusWidgetId | null>(null);
   const [overId, setOverId] = useState<BottomStatusWidgetId | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleCopySession = () => {
+    const { text, count } = formatSessionLogText(events);
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+    }
+    setCopiedSession(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedSession(false), 1600);
+    onToast?.(`Скопирована текущая сессия (${count} строк)`);
+  };
 
   useEffect(() => {
     if (!cfgOpen) return;
@@ -204,24 +226,41 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       }
       case 'activity':
         return (
-          <UiStatusWidget
-            key={id}
-            dot
-            pulse={hasRunning}
-            tone={
-              hasRunning
-                ? 'accent'
-                : latest?.status === 'error'
-                  ? 'rose'
-                  : latest?.status === 'warn'
-                    ? 'amber'
-                    : 'emerald'
-            }
-            value={actText}
-            onClick={onToggleTracePopover}
-            className="sb-act-cell sb-hide-xs"
-            title="Открыть журнал последних шагов"
-          />
+          <div key={id} className="sb-chip" style={{ padding: 0, gap: 0 }}>
+            <UiStatusWidget
+              dot
+              pulse={hasRunning}
+              tone={
+                hasRunning
+                  ? 'accent'
+                  : latest?.status === 'error'
+                    ? 'rose'
+                    : latest?.status === 'warn'
+                      ? 'amber'
+                      : 'emerald'
+              }
+              value={actText}
+              onClick={onToggleTracePopover}
+              className="sb-act-cell sb-hide-xs"
+              title="Открыть журнал последних шагов"
+            />
+            <button
+              type="button"
+              className="btn-icon"
+              data-log-action="Копировать логи текущей сессии"
+              onClick={handleCopySession}
+              title="Скопировать все логи с последнего запуска (текущую сессию)"
+              style={{
+                width: 24,
+                height: '100%',
+                borderRadius: 0,
+                borderLeft: '1px solid var(--border-soft)',
+                color: copiedSession ? 'var(--emerald)' : 'var(--text-muted)',
+              }}
+            >
+              <ArgusIcon name={copiedSession ? 'check' : 'copy'} size={12} />
+            </button>
+          </div>
         );
       case 'cpu_ram':
         return (

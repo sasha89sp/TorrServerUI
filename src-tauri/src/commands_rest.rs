@@ -209,13 +209,28 @@ pub async fn vpn_check_external_ip(
                 sections.push(format!("tor.log: {}", tail.join(" / ")));
             }
         } else {
-            let tail = read_log_source_lines(&backend.userdata_dir, "vpn", 12);
-            if !tail.is_empty() {
-                sections.push(format!("amnezia-box.log: {}", tail.join(" / ")));
-            }
-            let chk = read_log_source_lines(&backend.userdata_dir, "vpn_check", 8);
+            let chk = read_log_source_lines(&backend.userdata_dir, "vpn_check", 6);
             if !chk.is_empty() {
                 sections.push(format!("check: {}", chk.join(" / ")));
+            }
+            let tail = read_log_source_lines(&backend.userdata_dir, "vpn", 18);
+            if !tail.is_empty() {
+                let compact: Vec<String> = tail
+                    .iter()
+                    .rev()
+                    .filter(|l| l.contains("ERROR") || l.contains("WARN") || l.contains("FATAL") || l.contains("started"))
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
+                let shown = if compact.is_empty() {
+                    tail.into_iter().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect()
+                } else {
+                    compact
+                };
+                sections.push(format!("amnezia-box.log: {}", shown.join(" / ")));
             }
         }
         if sections.is_empty() { None } else { Some(sections.join(" | ")) }

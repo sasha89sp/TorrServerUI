@@ -2,6 +2,30 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.26] - 2026-12-25
+- **Регламент (`AGENTS.md`, правила 9 и 10):**
+  - Правило 9: обязательное повышение patch-версии на `+0.01` при **любом** новом коммите / push (независимо от размера и типа правок).
+  - Правило 10: обязательное саморасширяющееся логирование — если по присланному логу не хватает данных для диагностики, разработчик сразу добавляет недостающие события/поля в «Реальный монитор».
+- **VPN (`amnezia-box`) и Tor (`amnezia_box_builder.rs`, `amnezia_box_config.rs`, `commands_rest.rs`, `boot.rs`):**
+  - Исправлен сбой `outbound/awg[vpn-out]: dial: lookup api.ipify.org: cannot marshal DNS message`: добавлен pre-dial `action: "resolve"` (`ipv4_only`) и `dns-bootstrap` (`1.1.1.1:53` UDP) с автооткатом совместимости при `amnezia-box check -c`.
+  - В `details` проверки IP блок `check:` вынесен перед компактным хвостом `amnezia-box.log` (чтобы не обрезался), а при сбое автозапуска Tor добавлен хвост `tor.log`.
+- **Выбор файла VPN-конфига (`commands_modules_ext.rs`, `lib.rs`, `modulesExtBridge.ts`, `VpnTorSettingsPanel.tsx`):**
+  - Добавлена IPC-команда `pick_and_import_vpn_config` и кнопка **«Выбрать файл»** для импорта `.conf`, `.json`, `.vpn`, `.txt` из любой папки.
+- **Hum и «Моя волна» (`hum_audio_proxy.rs`, `hum_stream.rs`, `commands_hum.rs`, `useHumPlayer.ts`, `useMusicDeck.ts`):**
+  - В `hum_audio_proxy.rs` добавлены `Accept-Encoding: identity`, расширения URL (`.m4a`/`.webm`), подробный `probe_audio_stream_detailed` и прямое логирование 404/502/HTTP-отказов/обрывов CDN в «Реальный монитор».
+  - В `hum_stream.rs` отфильтрованы несовместимые с WebView2 кодеки (`ac-3`, `ec-3`, `alac`, `flac`), повышен приоритет `opus`/`mp4a.40.2`, расширена выборка кандидатов (2 → 5), добавлен вывод `codec`/`itag`, исправлена единица `bps → kbps`.
+  - В `useHumPlayer.ts` и `useMusicDeck.ts` расширена диагностика ошибок `<audio>` (`message`, `readyState`, `networkState`, `mime`, `client`, `proxy`, `path`) и добавлен автоматический откат `WebAudio code=4 → mpv.exe`.
+- **Версия (`1.5.25 → 1.5.26`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
+## [1.5.25] - 2026-12-25
+- **Регламент наблюдаемости (`AGENTS.md`, правило 10):**
+  - Зафиксировано обязательное логирование всех новых и изменённых функций, IPC-команд, сетевых каскадов и ошибок в «Реальный монитор» (с полной цепочкой `source()`, HTTP-кодами, `duration_ms` и хвостами логов в `details`, без скрытых фильтров `trace_id`).
+  - Зафиксирована схема «текущая сессия по умолчанию + копирование последнего запуска в 1 клик» при сохранении старой истории в `activity-ring.jsonl` и `torrserver-ui.log` (шаг таблицы обновлён на `500` строк).
+- **Быстрое копирование сессии в нижней панели (`BottomStatusBar.tsx`, `ActivityTracePopover.tsx`, `DiagnosticsPanel.tsx`, `src/utils/activityFormat.ts`):**
+  - Рядом с индикатором активности в нижней панели добавлена кнопка копирования всех логов с последнего запуска в 1 клик (`copy → check` + уведомление с количеством строк).
+  - Кнопка «Копировать сессию» в поповере журнала и Мониторе переведена на единый модуль `src/utils/activityFormat.ts`.
+- **Версия (`1.5.24 → 1.5.25`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.24] - 2026-12-25
 - **Фиксация выбранного плейлиста в `UserData/table_tabs.json` (`tableV2.ts`, `tablePresets.ts`, `App.tsx`):**
   - Активный плейлист вкладки «Раздачи» теперь записывается на диск в `UserData/table_tabs.json` (`activeReleasePlaylist`), а не только в `localStorage` WebView2 — выбор гарантированно сохраняется после закрытия и обновления portable-сборки.

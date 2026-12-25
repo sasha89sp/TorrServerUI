@@ -39,36 +39,50 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
             if let Some(awg_port) = should_autostart_awg(&worker_backend.userdata_dir) {
                 if !worker_backend.process_mgr.is_running("amnezia_box") {
-                    let _ = match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
-                        Ok(info) => emit_activity(
-                            &worker_app,
-                            &worker_backend.userdata_dir,
-                            "VPN",
-                            "ok",
-                            "amnezia-box запущен при старте",
-                            &format!("mixed 127.0.0.1:{awg_port} · PID {}", info.pid),
-                            "amnezia-box",
-                            0,
-                            None,
-                        ),
-                        Err(err) => emit_activity(
-                            &worker_app,
-                            &worker_backend.userdata_dir,
-                            "VPN",
-                            "warn",
-                            "Автозапуск amnezia-box не выполнен",
-                            &err,
-                            "amnezia-box",
-                            0,
-                            None,
-                        ),
-                    };
+                    let chk_tail = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 6);
+                    let chk_details = if chk_tail.is_empty() { None } else { Some(chk_tail.join(" / ")) };
+                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
+                        Ok(info) => {
+                            let chk_after = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 6);
+                            let details = if chk_after.is_empty() { chk_details } else { Some(chk_after.join(" / ")) };
+                            crate::backend::activity::emit_activity_detailed(
+                                &worker_app,
+                                &worker_backend.userdata_dir,
+                                "VPN",
+                                "ok",
+                                "amnezia-box запущен при старте",
+                                &format!("mixed 127.0.0.1:{awg_port} · PID {}", info.pid),
+                                "amnezia-box",
+                                0,
+                                None,
+                                details,
+                                None,
+                            );
+                        }
+                        Err(err) => {
+                            let chk_after = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 8);
+                            let details = if chk_after.is_empty() { chk_details } else { Some(chk_after.join(" / ")) };
+                            crate::backend::activity::emit_activity_detailed(
+                                &worker_app,
+                                &worker_backend.userdata_dir,
+                                "VPN",
+                                "warn",
+                                "Автозапуск amnezia-box не выполнен",
+                                &err,
+                                "amnezia-box",
+                                0,
+                                None,
+                                details,
+                                None,
+                            );
+                        }
+                    }
                 }
             }
             if should_autostart_tor(&worker_backend.userdata_dir)
                 && !worker_backend.process_mgr.is_running("tor")
             {
-                let _ = match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor") {
+                match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "tor") {
                     Ok(info) => emit_activity(
                         &worker_app,
                         &worker_backend.userdata_dir,
@@ -80,18 +94,28 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                         0,
                         None,
                     ),
-                    Err(err) => emit_activity(
-                        &worker_app,
-                        &worker_backend.userdata_dir,
-                        "Tor",
-                        "warn",
-                        "Автозапуск Tor не выполнен",
-                        &err,
-                        "tor",
-                        0,
-                        None,
-                    ),
-                };
+                    Err(err) => {
+                        let tor_tail = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "tor", 12);
+                        let details = if tor_tail.is_empty() {
+                            Some("tor.log пуст (возможно неверный флаг torrc или отсутствие прав/dll)".to_string())
+                        } else {
+                            Some(format!("tor.log: {}", tor_tail.join(" / ")))
+                        };
+                        crate::backend::activity::emit_activity_detailed(
+                            &worker_app,
+                            &worker_backend.userdata_dir,
+                            "Tor",
+                            "warn",
+                            "Автозапуск Tor не выполнен",
+                            &err,
+                            "tor",
+                            0,
+                            None,
+                            details,
+                            None,
+                        );
+                    }
+                }
             }
         })
         .await;

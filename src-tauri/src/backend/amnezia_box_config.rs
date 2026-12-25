@@ -1,19 +1,21 @@
 //! Generates and validates `UserData/vpn/amnezia-box.json` for `amnezia-box` (`sing-box` fork with `with_awg`).
 //! Supports AWG/WG `.conf`, `vpn://` (AWG + Xray/VLESS), `vless://`, `vmess://`, `trojan://`, `ss://`, `hy2://`,
-//! raw JSON profiles, DNS strategies, optional TUN mode, and split-tunneling route rules.
+//! raw JSON profiles, DNS strategies, pre-dial DNS resolve rules, optional TUN mode, and split-tunneling.
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{json, Map, Value};
 use torrserver_core::vpn::{
     extract_config_endpoint, replace_endpoint_in_config, split_host_port, AmneziaSettings,
 };
-use torrserver_core::vpn_types::{VpnRouteMode, VpnRoutingScope};
+use torrserver_core::vpn_types::VpnRouteMode;
 
+use crate::backend::amnezia_box_builder::{
+    append_check_log, build_singbox_config, validate_with_binary, ResolveRuleMode,
+};
 use crate::backend::awg_config::{
     decode_amnezia_vpn_payload, load_vpn_entries, resolve_endpoint_via_doh_blocking, vpn_log_path,
 };
@@ -85,13 +87,6 @@ fn has_awg_params(iface: &HashMap<String, String>) -> bool {
     AWG_KEYS.iter().any(|k| iface.get(*k).map(|v| !v.trim().is_empty()).unwrap_or(false))
 }
 
-fn split_csv_or_lines(raw: &str) -> Vec<String> {
-    raw.split(['\n', '\r', ',', ';'])
-        .map(|s| s.trim().to_ascii_lowercase())
-        .filter(|s| !s.is_empty() && !s.starts_with('#'))
-        .collect()
-}
-
 fn insert_awg_fields(
     obj: &mut Map<String, Value>,
     iface: &HashMap<String, String>,
@@ -128,7 +123,11 @@ fn insert_awg_fields(
     }
 }
 
-fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind, psk_field: &str) -> Result<(Vec<Value>, Vec<Value>), String> {
+fn ini_to_singbox_target(
+    ini: &str,
+    schema: AwgSchemaKind,
+    psk_field: &str,
+) -> Result<(Vec<Value>, Vec<Value>), String> {
     let (iface, peer) = parse_ini_sections(ini);
     let priv_key = iface.get("privatekey").ok_or("AWG: отсутствует PrivateKey")?;
     let pub_key = peer.get("publickey").ok_or("AWG: отсутствует PublicKey")?;
@@ -198,149 +197,36 @@ fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind, psk_field: &str) -> R
     }
 }
 
-fn build_singbox_config(
+fn validate_resolve_modes(
+    bin_path: &Path,
+    conf_path: &Path,
     cfg: &AmneziaSettings,
     userdata_dir: &Path,
-    endpoints: Vec<Value>,
-    mut outbounds: Vec<Value>,
+    eps: &[Value],
+    obs: &[Value],
     socks_port: u16,
-) -> Value {
-    let log_file = vpn_log_path(userdata_dir);
-    outbounds.push(json!({ "type": "direct", "tag": "direct" }));
-    outbounds.push(json!({ "type": "block", "tag": "block" }));
-
-    let mut inbounds = vec![json!({
-        "type": "mixed",
-        "tag": "mixed-in",
-        "listen": "127.0.0.1",
-        "listen_port": socks_port,
-        "set_system_proxy": false
-    })];
-    if cfg.route_mode == VpnRouteMode::Tun {
-        let mut tun = json!({
-            "type": "tun",
-            "tag": "tun-in",
-            "interface_name": "asrx-tun0",
-            "address": ["172.19.0.1/30"],
-            "mtu": 1400,
-            "auto_route": true,
-            "strict_route": cfg.tun_strict_route,
-            "stack": if cfg.tun_stack.is_empty() { "mixed" } else { cfg.tun_stack.as_str() }
-        });
-        if cfg.bypass_lan {
-            tun["route_exclude_address"] = json!(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]);
-        }
-        inbounds.push(tun);
-    }
-
-    let dns_block = match cfg.dns_mode.as_str() {
-        "system" => json!({ "servers": [{ "tag": "dns-direct", "type": "local" }] }),
-        "udp" => json!({
-            "servers": [
-                { "tag": "dns-direct", "type": "local" },
-                { "tag": "dns-remote", "type": "udp", "server": "8.8.8.8", "server_port": 53, "detour": "vpn-out" }
-            ],
-            "final": "dns-remote"
-        }),
-        _ => json!({
-            "servers": [
-                { "tag": "dns-direct", "type": "local" },
-                { "tag": "dns-remote", "type": "https", "server": "1.1.1.1", "server_port": 443, "path": "/dns-query", "detour": "vpn-out" }
-            ],
-            "final": "dns-remote"
-        }),
-    };
-
-    let mut rules = vec![json!({ "action": "sniff" }), json!({ "protocol": "dns", "action": "hijack-dns" })];
-    if cfg.bypass_lan {
-        rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
-    }
-    let direct_domains = split_csv_or_lines(&cfg.custom_direct_domains);
-    if !direct_domains.is_empty() {
-        rules.push(json!({ "domain_suffix": direct_domains, "outbound": "direct" }));
-    }
-    let proxy_domains = split_csv_or_lines(&cfg.custom_proxy_domains);
-    if !proxy_domains.is_empty() {
-        rules.push(json!({ "domain_suffix": proxy_domains, "outbound": "vpn-out" }));
-    }
-    if cfg.routing_scope == VpnRoutingScope::BypassRuLan {
-        rules.push(json!({
-            "domain_suffix": [".ru", ".xn--p1ai", ".su", ".by", ".kz"],
-            "outbound": "direct"
-        }));
-    }
-    let final_out = if cfg.routing_scope == VpnRoutingScope::ProxyListOnly {
-        "direct"
-    } else {
-        "vpn-out"
-    };
-
-    let mut root = json!({
-        "log": { "level": "info", "output": log_file.to_string_lossy().to_string(), "timestamp": true },
-        "dns": dns_block,
-        "inbounds": inbounds,
-        "outbounds": outbounds,
-        "route": {
-            "auto_detect_interface": true,
-            "default_domain_resolver": "dns-direct",
-            "rules": rules,
-            "final": final_out
-        },
-        "experimental": {
-            "clash_api": { "external_controller": format!("127.0.0.1:{}", socks_port.saturating_add(4)) }
-        }
-    });
-    if !endpoints.is_empty() {
-        root["endpoints"] = Value::Array(endpoints);
-    }
-    root
-}
-
-fn validate_with_binary(bin_path: &Path, conf_path: &Path) -> Result<(), String> {
-    let mut cmd = Command::new(bin_path);
-    cmd.args(["check", "-c"])
-        .arg(conf_path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| format!("не удалось запустить проверку amnezia-box check: {e}"))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let msg = strip_ansi(if !stderr.is_empty() { &stderr } else { &stdout });
-    Err(msg.chars().take(280).collect())
-}
-
-fn strip_ansi(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' && chars.peek() == Some(&'[') {
-            chars.next();
-            for nc in chars.by_ref() {
-                if ('@'..='~').contains(&nc) { break; }
+) -> Result<ResolveRuleMode, String> {
+    let mut last_err = String::new();
+    for mode in [
+        ResolveRuleMode::WithStrategy,
+        ResolveRuleMode::ServerOnly,
+        ResolveRuleMode::None,
+    ] {
+        let doc = build_singbox_config(cfg, userdata_dir, eps.to_vec(), obs.to_vec(), socks_port, mode);
+        fs::write(conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
+            .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
+        match validate_with_binary(bin_path, conf_path) {
+            Ok(()) => return Ok(mode),
+            Err(reason) => {
+                let is_resolve_issue = reason.contains("resolve") || reason.contains("strategy") || reason.contains("action");
+                last_err = reason;
+                if !is_resolve_issue {
+                    break;
+                }
             }
-        } else {
-            out.push(c);
         }
     }
-    out
-}
-
-fn append_check_log(userdata_dir: &Path, lines: &[String]) {
-    let path = userdata_dir.join("vpn").join("amnezia-box-check.log");
-    if let Ok(mut f) = fs::File::create(&path) {
-        let _ = writeln!(f, "{}", lines.join("\n"));
-    }
+    Err(last_err)
 }
 
 /// Builds and validates `UserData/vpn/amnezia-box.json` from the active VPN profile.
@@ -410,13 +296,23 @@ pub fn prepare_amnezia_box_conf(
         }
         fs::write(&conf_path, serde_json::to_string_pretty(&full_json).unwrap_or_default())
             .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
+        append_check_log(userdata_dir, &["[OK] raw full sing-box JSON".to_string()]);
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }
 
     if let Some(mut ini) = ini_opt {
+        let mut endpoint_is_ip = false;
+        let mut doh_resolved = false;
         if let Some(ep) = extract_config_endpoint(&ini) {
-            if let Some(resolved) = resolve_endpoint_via_doh_blocking(&ep) {
-                ini = replace_endpoint_in_config(&ini, &resolved);
+            if let Some((host, _)) = split_host_port(&ep) {
+                endpoint_is_ip = host.parse::<IpAddr>().is_ok();
+            }
+            if !endpoint_is_ip {
+                if let Some(resolved) = resolve_endpoint_via_doh_blocking(&ep) {
+                    ini = replace_endpoint_in_config(&ini, &resolved);
+                    endpoint_is_ip = true;
+                    doh_resolved = true;
+                }
             }
         }
         let (iface, peer) = parse_ini_sections(&ini);
@@ -441,12 +337,16 @@ pub fn prepare_amnezia_box_conf(
         for schema in candidates {
             for psk_field in psk_fields {
                 let (eps, obs) = ini_to_singbox_target(&ini, *schema, psk_field)?;
-                let doc = build_singbox_config(&cfg, userdata_dir, eps, obs, socks_port);
-                fs::write(&conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
-                    .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
-                match validate_with_binary(bin_path, &conf_path) {
-                    Ok(()) => {
-                        check_log.push(format!("[OK] selected schema {} (psk={psk_field})", schema.label()));
+                match validate_resolve_modes(bin_path, &conf_path, &cfg, userdata_dir, &eps, &obs, socks_port) {
+                    Ok(res_mode) => {
+                        check_log.push(format!(
+                            "[OK] {} (psk={psk_field}, dns={}, {}, ep_ip={}, doh={})",
+                            schema.label(),
+                            cfg.dns_mode,
+                            res_mode.label(),
+                            endpoint_is_ip,
+                            doh_resolved
+                        ));
                         append_check_log(userdata_dir, &check_log);
                         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
                     }
@@ -471,9 +371,13 @@ pub fn prepare_amnezia_box_conf(
     }
 
     if let Some(ob) = outbound_opt {
-        let doc = build_singbox_config(&cfg, userdata_dir, Vec::new(), vec![ob], socks_port);
-        fs::write(&conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
-            .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
+        let obs = vec![ob];
+        let res_mode = validate_resolve_modes(bin_path, &conf_path, &cfg, userdata_dir, &[], &obs, socks_port)
+            .map_err(|e| format!("Ошибка проверки amnezia-box.json: {e}"))?;
+        append_check_log(
+            userdata_dir,
+            &[format!("[OK] outbound={} (dns={}, {})", entry.protocol_tag, cfg.dns_mode, res_mode.label())],
+        );
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }
 

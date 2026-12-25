@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.24-tauri-preview',
+      version: '1.5.26-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.24 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.26 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.24',
-      latest_version: 'v1.5.24',
+      current_version: '1.5.26',
+      latest_version: 'v1.5.26',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.24',
-      changelog: '## [1.5.24]\n- Плейлист сохраняется в `UserData/table_tabs.json` (переживает перезапуск и обновления).\n- Монитор: «Монитор ↗» больше не фильтрует на 1 клик, добавлена плашка сброса фильтра и кнопка «Копировать сессию».\n- VPN (`vpn_check.rs`, `commands_rest.rs`): полная цепочка `source()`, HTTP-прокси fallback и хвост `amnezia-box.log`/`tor.log` прямо в `details` события.\n- Рейтинги (`metadata_match.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `commands_metadata.rs`): корректные `User-Agent` (Wikidata / Browser), ключ кэша `v3|`, TTL промахов 20 мин и логирование в Монитор.\n- Hum: защита от `WebAudio error code=4` при двойном клике и переключении треков.\n\n## [1.5.23]\n- Исправлена ошибка компиляции `E0277` в `search_rutor.rs` (`split(" | ").skip(1)` теперь собирается в `Vec` перед `.rev()`).',
+      version: '1.5.26',
+      changelog: '## [1.5.26]\n- `AGENTS.md`: правило 9 (всегда +0.01 при любом коммите/push) и правило 10 (саморасширяющееся логирование при нехватке данных в логах пользователя).\n- VPN (`amnezia_box_builder.rs`, `amnezia_box_config.rs`, `commands_rest.rs`, `boot.rs`): добавлен pre-dial `action: "resolve"` (`ipv4_only`) и `dns-bootstrap` (устраняет `cannot marshal DNS message` на `outbound/awg`), приоритет `check:` перед `amnezia-box.log`, хвост `tor.log` при сбое старта Tor.\n- Импорт VPN-конфига из файла (`pick_and_import_vpn_config`, кнопка «Выбрать файл» в `VpnTorSettingsPanel.tsx`).\n- Hum / Музыка (`hum_audio_proxy.rs`, `hum_stream.rs`, `commands_hum.rs`, `useHumPlayer.ts`, `useMusicDeck.ts`): `Accept-Encoding: identity`, фильтр неподдерживаемых кодеков (`ac-3`/`ec-3`/`alac`/`flac`), приоритет `opus`/`mp4a.40.2`, расширение URL (`.m4a`/`.webm`), прямое логирование ошибок прокси и медиа в Монитор, `bps → kbps`, автооткат WebAudio `code=4` → `mpv`.\n\n## [1.5.25]\n- `AGENTS.md` (Правило 10) + кнопка копирования логов текущей сессии в 1 клик в `BottomStatusBar.tsx`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

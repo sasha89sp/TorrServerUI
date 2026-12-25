@@ -337,6 +337,40 @@ pub async fn import_vpn_profile_text(
 }
 
 #[tauri::command]
+pub async fn pick_and_import_vpn_config(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    suggested_name: Option<String>,
+) -> Result<Option<VpnImportResult>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let handle = app.clone();
+    let chosen = tokio::task::spawn_blocking(move || {
+        handle
+            .dialog()
+            .file()
+            .set_title("Выберите VPN-конфиг (.conf, .json, .vpn, .txt)")
+            .add_filter("VPN configs", &["conf", "json", "vpn", "txt", "cfg"])
+            .add_filter("All files", &["*"])
+            .blocking_pick_file()
+            .and_then(|fp| fp.into_path().ok())
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?;
+    let Some(path) = chosen else {
+        return Ok(None);
+    };
+    let raw = fs::read_to_string(&path).map_err(|e| {
+        let msg = format!("Не удалось прочитать файл {}: {e}", path.display());
+        emit_activity(&app, &backend.userdata_dir, "VPN", "error", "Ошибка чтения файла VPN", &msg, "FilePicker", 0, None);
+        msg
+    })?;
+    let fallback_name = path.file_stem().and_then(|s| s.to_str()).map(ToOwned::to_owned);
+    let name = suggested_name.filter(|s| !s.trim().is_empty()).or(fallback_name);
+    let imported = import_vpn_profile_text(app, backend, raw, name).await?;
+    Ok(Some(imported))
+}
+
+#[tauri::command]
 pub async fn remove_vpn_profile(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,

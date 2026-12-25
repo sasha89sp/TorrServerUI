@@ -7,7 +7,7 @@ use reqwest::Client;
 use torrserver_core::split_media_title_variants;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.24 (https://github.com/sasha89sp/TorrServerUI; media metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.26 (https://github.com/sasha89sp/TorrServerUI; media metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {

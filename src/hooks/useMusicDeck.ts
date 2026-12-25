@@ -359,8 +359,23 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     };
     const onError = () => {
       if (!isPlaying) return;
+      const errCode = audio.error?.code;
+      const errMsg = audio.error?.message?.trim() || '';
+      if (errCode === 1) return;
+      let pathOnly = currentAudioSrcRef.current;
+      try {
+        pathOnly = new URL(currentAudioSrcRef.current).pathname;
+      } catch {
+        // keep raw
+      }
       setIsPlaying(false);
-      logUiAction('Музыка', 'error', 'Ошибка загрузки аудиопотока', `${currentTrack?.title || 'трек'} (code=${audio.error?.code ?? '?'})`, { source: 'HTML5 Audio' });
+      logUiAction(
+        'Музыка',
+        'error',
+        'Ошибка загрузки аудиопотока',
+        `${currentTrack?.title || 'трек'} (code=${errCode ?? '?'}${errMsg ? `, ${errMsg}` : ''}, rs=${audio.readyState}, ns=${audio.networkState}, path=${pathOnly})`,
+        { source: 'HTML5 Audio' }
+      );
       onToast(`Ошибка загрузки аудиопотока: ${currentTrack?.title || 'трек'}`);
     };
     const onEnded = () => {

@@ -121,6 +121,14 @@ export const modulesExtBridge = {
     return { config: next, added };
   },
 
+  async pickAndImportVpnConfig(suggestedName?: string): Promise<VpnImportResult | null> {
+    if (!isTauriRuntime()) return null;
+    const res = await invokeTauri<VpnImportResult | null>('pick_and_import_vpn_config', {
+      suggestedName: suggestedName?.trim() || null,
+    });
+    return res ?? null;
+  },
+
   async removeVpnProfile(profileId: string): Promise<AmneziaSettings> {
     const res = await invokeTauri<AmneziaSettings>('remove_vpn_profile', { profileId });
     if (res) return res;

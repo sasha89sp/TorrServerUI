@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import type { ActivityEvent, DesignConfig, LayoutConfig } from '../types/argus';
+import { formatSessionLogText } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -56,20 +57,14 @@ export const ActivityTracePopover: React.FC<ActivityTracePopoverProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <UiButton
             size="xs"
+            variant="primary"
+            title="Скопировать все логи с последнего запуска"
             onClick={() => {
-              const text = shown
-                .map((e) => {
-                  const dt = new Date(e.timestamp_ms);
-                  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-                  const stamp = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}.${pad(dt.getMilliseconds(), 3)}`;
-                  const det = e.details ? ` | ${e.details.replace(/\s+/g, ' ').trim()}` : '';
-                  return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
-                })
-                .join('\n');
+              const { text } = formatSessionLogText(events);
               if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
             }}
           >
-            Копировать
+            Копировать сессию
           </UiButton>
           <UiButton size="xs" onClick={() => onOpenDiagnostics(undefined)}>
             Монитор ↗

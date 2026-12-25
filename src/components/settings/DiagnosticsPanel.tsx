@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
 import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
+import { formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
 
@@ -147,25 +148,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
   const activeEvents = paused && pausedSnapshot ? pausedSnapshot : events;
 
-  const lastBootIndex = useMemo(() => {
-    for (let i = activeEvents.length - 1; i >= 0; i -= 1) {
-      const ev = activeEvents[i];
-      if (
-        (ev.action_title && ev.action_title.includes('=== Старт AsrX')) ||
-        (ev.message && ev.message.includes('=== Старт AsrX'))
-      ) {
-        return i;
-      }
-    }
-    return -1;
-  }, [activeEvents]);
-
   const scopedEvents = useMemo(() => {
-    if (scope === 'session' && lastBootIndex >= 0) {
-      return activeEvents.slice(lastBootIndex);
+    if (scope === 'session') {
+      return getCurrentSessionEvents(activeEvents);
     }
     return activeEvents;
-  }, [activeEvents, lastBootIndex, scope]);
+  }, [activeEvents, scope]);
 
   const errorCount = scopedEvents.filter((e) => e.status === 'error').length;
   const warnCount = scopedEvents.filter((e) => e.status === 'warn' || e.status === 'retry').length;
@@ -241,13 +229,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
     onToast(msg);
   };
 
-  const formatEventLine = (e: ActivityEvent): string => {
-    const dt = new Date(e.timestamp_ms);
-    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-    const stamp = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}.${pad(dt.getMilliseconds(), 3)}`;
-    const det = e.details ? ` | ${e.details.replace(/\s+/g, ' ').trim()}` : '';
-    return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
-  };
+  const formatEventLine = formatActivityEventLine;
 
   const handleOneClickFix = async () => {
     setFixing(true);

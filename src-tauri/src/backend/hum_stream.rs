@@ -1,4 +1,6 @@
 //! Verified InnerTube / yt-dlp audio stream resolver routed through `hum_audio_proxy`.
+//! Filters out codecs WebView2 cannot decode (`ac-3`, `ec-3`, `alac`, `flac`), prefers AAC-LC
+//! (`mp4a.40.2`) and Opus (`audio/webm`), and annotates the selected codec & itag for Monitor logs.
 
 use std::path::Path;
 use std::process::Command;
@@ -7,7 +9,7 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use serde_json::{json, Value};
 
-use crate::backend::hum_audio_proxy::{probe_audio_stream, register_proxied_audio};
+use crate::backend::hum_audio_proxy::{probe_audio_stream_detailed, register_proxied_audio};
 use crate::backend::hum_types::HumStreamResult;
 use crate::backend::hum_ytm::resolve_hum_clients;
 use crate::backend::music_resolve::find_ytdlp_exe;
@@ -29,16 +31,64 @@ fn extract_player_duration(val: &Value) -> u64 {
     0
 }
 
+fn extract_codec(mime_raw: &str) -> String {
+    let low = mime_raw.to_ascii_lowercase();
+    if let Some(pos) = low.find("codecs=") {
+        let rest = &mime_raw[pos + 7..];
+        return rest.trim_matches('"').split('"').next().unwrap_or("").trim().to_string();
+    }
+    String::new()
+}
+
+/// Returns preference bonus for HTML5/WebView2 compatibility, or `None` if codec is unsupported.
+fn webview_audio_score(mime_raw: &str, bitrate: u32) -> Option<(u32, String)> {
+    let low = mime_raw.to_ascii_lowercase();
+    if !low.starts_with("audio/") {
+        return None;
+    }
+    let codec = extract_codec(mime_raw);
+    let clow = codec.to_ascii_lowercase();
+    if clow.contains("ac-3") || clow.contains("ec-3") || clow.contains("alac") || clow.contains("flac") || clow.contains("dtsc") {
+        return None;
+    }
+    let compat_bonus = if low.contains("webm") && clow.contains("opus") {
+        // Opus/WebM plays reliably across Chromium/WebView2 on Windows even without proprietary AAC codecs.
+        65_000
+    } else if low.contains("mp4") && clow.contains("mp4a.40.2") {
+        55_000
+    } else if low.contains("mp4") && clow.contains("mp4a") {
+        35_000
+    } else if low.contains("webm") {
+        25_000
+    } else if low.contains("mpeg") {
+        20_000
+    } else {
+        10_000
+    };
+    Some((bitrate.saturating_add(compat_bonus), if codec.is_empty() { "unknown".to_string() } else { codec }))
+}
+
+struct AudioCandidate {
+    score: u32,
+    bitrate_kbps: u32,
+    url: String,
+    clean_mime: String,
+    codec: String,
+    itag: u64,
+    dur_sec: u64,
+}
+
 async fn resolve_via_innertube_player(
     clients: &[(String, Client, Option<String>)],
     video_id: &str,
-) -> Option<HumStreamResult> {
+) -> (Option<HumStreamResult>, Vec<String>) {
     let profiles = [
         ("ANDROID_VR", "1.60.19", "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1)"),
         ("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.109 TV Safari/537.36"),
         ("IOS", "20.03.02", "com.google.ios.youtube/20.03.02 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)"),
     ];
     let url = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+    let mut notes = Vec::new();
     for (cname, cver, ua) in profiles {
         let mut client_obj = json!({
             "clientName": cname,
@@ -58,15 +108,22 @@ async fn resolve_via_innertube_player(
             "racyCheckOk": true
         });
         for (proxy_label, client, _) in clients {
-            let Ok(resp) = client
+            let resp = match client
                 .post(url)
                 .header("User-Agent", ua)
                 .json(&body)
                 .timeout(Duration::from_secs(10))
                 .send()
                 .await
-            else { continue; };
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    if notes.len() < 8 { notes.push(format!("{cname}/{proxy_label}: {e}")); }
+                    continue;
+                }
+            };
             if !resp.status().is_success() {
+                if notes.len() < 8 { notes.push(format!("{cname}/{proxy_label}: HTTP {}", resp.status().as_u16())); }
                 continue;
             }
             let Ok(val) = resp.json::<Value>().await else { continue; };
@@ -75,36 +132,49 @@ async fn resolve_via_innertube_player(
                 .get("streamingData")
                 .and_then(|s| s.get("adaptiveFormats"))
                 .and_then(Value::as_array)
-            else { continue; };
+            else {
+                if notes.len() < 8 { notes.push(format!("{cname}/{proxy_label}: no adaptiveFormats")); }
+                continue;
+            };
 
-            let mut candidates: Vec<(u32, String, String, u64)> = Vec::new();
+            let mut candidates: Vec<AudioCandidate> = Vec::new();
             for f in formats {
                 let mime = f.get("mimeType").and_then(Value::as_str).unwrap_or("");
-                if !mime.starts_with("audio/") {
-                    continue;
-                }
-                let Some(surl) = f.get("url").and_then(Value::as_str).filter(|u| u.starts_with("http")) else {
-                    continue;
-                };
                 let br = f.get("bitrate").and_then(Value::as_u64).unwrap_or(128_000) as u32;
+                let Some((score, codec)) = webview_audio_score(mime, br) else { continue; };
+                let Some(surl) = f.get("url").and_then(Value::as_str).filter(|u| u.starts_with("http")) else { continue; };
+                let itag = f.get("itag").and_then(Value::as_u64).unwrap_or(0);
                 let dur_ms = f
                     .get("approxDurationMs")
                     .and_then(Value::as_str)
                     .and_then(|s| s.parse::<u64>().ok())
                     .unwrap_or(0);
-                let score = br + if mime.contains("mp4") { 40_000 } else { 0 };
-                let clean_mime = mime.split(';').next().unwrap_or("audio/mp4").to_string();
-                candidates.push((score, surl.to_string(), clean_mime, player_dur.max(dur_ms / 1000)));
+                let clean_mime = mime.split(';').next().unwrap_or("audio/mp4").trim().to_string();
+                candidates.push(AudioCandidate {
+                    score,
+                    bitrate_kbps: (br / 1000).max(48),
+                    url: surl.to_string(),
+                    clean_mime,
+                    codec,
+                    itag,
+                    dur_sec: player_dur.max(dur_ms / 1000),
+                });
             }
-            candidates.sort_by(|a, b| b.0.cmp(&a.0));
+            candidates.sort_by(|a, b| b.score.cmp(&a.score));
 
-            for (score, surl, mime, dur_sec) in candidates.into_iter().take(2) {
-                let Some(probed_mime) = probe_audio_stream(client, &surl, ua, None).await else {
-                    continue;
+            for cand in candidates.into_iter().take(5) {
+                let probed_mime = match probe_audio_stream_detailed(client, &cand.url, ua, None).await {
+                    Ok(m) => m,
+                    Err(err) => {
+                        if notes.len() < 8 {
+                            notes.push(format!("{cname}/it{}/{}: {err}", cand.itag, cand.codec));
+                        }
+                        continue;
+                    }
                 };
-                let final_mime = if probed_mime.starts_with("audio/") { probed_mime } else { mime };
+                let final_mime = if probed_mime.starts_with("audio/") { probed_mime } else { cand.clean_mime };
                 let Ok(local_url) = register_proxied_audio(
-                    surl,
+                    cand.url,
                     ua.to_string(),
                     None,
                     final_mime.clone(),
@@ -112,19 +182,22 @@ async fn resolve_via_innertube_player(
                 )
                 .await
                 else { continue; };
-                return Some(HumStreamResult {
-                    video_id: video_id.to_string(),
-                    url: local_url,
-                    mime_type: final_mime,
-                    bitrate: (score.saturating_sub(if score > 40_000 { 40_000 } else { 0 }) / 1000).max(64),
-                    duration_sec: dur_sec,
-                    client_used: cname.to_string(),
-                    proxy_used: proxy_label.clone(),
-                });
+                return (
+                    Some(HumStreamResult {
+                        video_id: video_id.to_string(),
+                        url: local_url,
+                        mime_type: final_mime,
+                        bitrate: cand.bitrate_kbps,
+                        duration_sec: cand.dur_sec,
+                        client_used: format!("{cname}/{}/it{}", cand.codec, cand.itag),
+                        proxy_used: proxy_label.clone(),
+                    }),
+                    notes,
+                );
             }
         }
     }
-    None
+    (None, notes)
 }
 
 fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Option<(String, u64)> {
@@ -138,7 +211,7 @@ fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Opt
         "--user-agent",
         YTDLP_UA,
         "-f",
-        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
+        "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
         "--print",
         "%(duration)s\t%(url)s",
     ]);
@@ -207,7 +280,8 @@ pub async fn hum_resolve_stream(
         return Err("Пустой video_id".to_string());
     }
     let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
-    if let Some(stream) = resolve_via_innertube_player(&clients, vid).await {
+    let (stream_opt, notes) = resolve_via_innertube_player(&clients, vid).await;
+    if let Some(stream) = stream_opt {
         return Ok(stream);
     }
     if let Some(ytdlp) = find_ytdlp_exe(userdata_dir) {
@@ -221,9 +295,9 @@ pub async fn hum_resolve_stream(
             })
             .await
             {
-                let mime = probe_audio_stream(&client, &resolved, YTDLP_UA, Some("https://music.youtube.com/"))
+                let mime = probe_audio_stream_detailed(&client, &resolved, YTDLP_UA, Some("https://music.youtube.com/"))
                     .await
-                    .unwrap_or_else(|| "audio/mp4".to_string());
+                    .unwrap_or_else(|_| "audio/mp4".to_string());
                 if let Ok(local_url) = register_proxied_audio(
                     resolved,
                     YTDLP_UA.to_string(),
@@ -246,5 +320,10 @@ pub async fn hum_resolve_stream(
             }
         }
     }
-    Err("Не удалось получить рабочий аудиопоток трека (включите AWG/Tor или установите yt-dlp.exe)".to_string())
+    let reason = if notes.is_empty() {
+        String::new()
+    } else {
+        format!(" [{}]", notes.join("; "))
+    };
+    Err(format!("Не удалось получить рабочий аудиопоток трека (включите AWG/Tor или установите yt-dlp.exe){reason}"))
 }

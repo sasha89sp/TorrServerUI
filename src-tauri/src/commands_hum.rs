@@ -150,7 +150,7 @@ pub async fn hum_resolve_stream(
     .await;
     let dur = t0.elapsed().as_millis() as u64;
     match &res {
-        Ok(s) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Play/резолв Hum", &format!("{video_id} → {} ({} bps, {}, {})", s.mime_type, s.bitrate, s.client_used, s.proxy_used), "Stream", dur, Some(format!("hum-{video_id}"))),
+        Ok(s) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Play/резолв Hum", &format!("{video_id} → {} ({} kbps, {}, {})", s.mime_type, s.bitrate, s.client_used, s.proxy_used), "Stream", dur, Some(format!("hum-{video_id}"))),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка резолва Hum", &format!("{video_id}: {err}"), "Stream", dur, Some(format!("hum-{video_id}"))),
     };
     res
