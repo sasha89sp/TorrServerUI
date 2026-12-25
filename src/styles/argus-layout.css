@@ -385,7 +385,7 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .dnd-row:hover .dnd-grip { color: var(--text-muted); }
 .set-group-head { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 14px; background: var(--bg-thead); border-bottom: 1px solid var(--border-soft); font-size: 11.8px; font-weight: 600; }
 .set-row { display: grid; grid-template-columns: minmax(190px, 1fr) var(--set-col2-w) minmax(240px, var(--set-col3-w)); align-items: center; gap: 12px; min-height: var(--set-row-h); padding: 7px 14px; }
-.set-row.set-row-wide { grid-template-columns: minmax(170px, 1fr) 96px minmax(320px, 490px); }
+.set-row.set-row-wide { grid-template-columns: minmax(180px, 1fr) var(--set-col2-w) minmax(260px, 490px); }
 .set-subbar { padding: 9px 14px; border-top: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 7px; background: rgba(0, 0, 0, 0.12); }
 .is-light .set-subbar { background: rgba(0, 0, 0, 0.025); }
 .set-group table.argus-table { width: 100%; border-collapse: collapse; table-layout: fixed; }

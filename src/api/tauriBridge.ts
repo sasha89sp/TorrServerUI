@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.39-tauri-preview',
+      version: '1.5.40-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.39 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.40 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.39',
-      latest_version: 'v1.5.39',
+      current_version: '1.5.40',
+      latest_version: 'v1.5.40',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.39',
-      changelog: '## [1.5.39]\n- Настройка «Запуск движков при открытии» рядом с автозапуском Windows: «Восстанавливать перед закрытием» (по умолчанию) или «По умолчанию».\n- При выходе сохраняется полный снимок всех активных сайдкаров (matrix, rqbit, aria2c, tor, asrx_p2p, amnezia_box, lyrebird) и мостов (lan_bridge, libreget_bridge) в UserData/engines_last_session.json.',
+      version: '1.5.40',
+      changelog: '## [1.5.40]\n- Выравнивание сетки настроек (.set-row.set-row-wide) по общей колонке статусных бейджей без обрезки «sing-box + AWG».\n- Настройки VPN/Tor: короткие необрезаемые подписи селектов, русификация бейджей, увеличенные адаптивные поля Split Rules, убран дубль статистики трафика, честный статус Win Прокси и автоперепривязка порта при смене ядра.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

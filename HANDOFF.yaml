@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.39"
+version: "1.5.40"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.40 (аудит и правка вёрстки «Настройки → VPN / Tor» + автоперепривязка Win Прокси):
+  (1) `argus-layout.css`: `.set-row.set-row-wide` использует общую колонку `var(--set-col2-w)` (нет сдвига бейджей и обрезки `sing-box + AWG`).
+  (2) `VpnTorSettingsPanel.tsx`: короткие подписи селектов, русификация бейджей, увеличенные адаптивные `textarea` Split Rules, убран дубль статистики, честный статус `Win Прокси` и автоперепривязка порта при смене `amnezia-box ↔ Tor`.
+  (3) Версия синхронно повышена `1.5.39 → 1.5.40` и автоматически отправлена в GitHub (`v1.5.40: ...`).
   Выполнена задача v1.5.39 (снимок и восстановление всех движков и мостов при перезапуске + настройка рядом с автозапуском Windows):
   (1) `engine_restore.rs` + `boot.rs` + `commands_playback.rs` + `lib.rs`: сохранение снимка всех работающих сайдкаров (`matrix`, `rqbit`, `aria2c`, `tor`, `asrx_p2p`, `amnezia_box`, `lyrebird`) и мостов (`lan_bridge`, `libreget_bridge`) в `UserData/engines_last_session.json` до `stop_all()`; режим по умолчанию `restore_last`.
   (2) `SettingsView.tsx` + `parityBridge.ts`: переключатель **«Запуск движков при открытии»** рядом с «Автозапуск Windows».

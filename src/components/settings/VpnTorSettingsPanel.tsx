@@ -217,13 +217,17 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="zap"
           title="Режим работы amnezia-box"
           subtitle="По умолчанию потоки MatriX и торренты идут напрямую (без потерь скорости)"
-          statusNode={<UiBadge tone="accent">{cfg.mode}</UiBadge>}
+          statusNode={
+            <UiBadge tone={cfg.mode === 'off' ? 'default' : cfg.mode === 'always' ? 'emerald' : 'accent'}>
+              {cfg.mode === 'off' ? 'Выкл' : cfg.mode === 'always' ? 'Всегда' : 'Авто'}
+            </UiBadge>
+          }
           controlNode={
             <UiSelect
               value={cfg.mode}
               options={[
-                { value: 'off', label: 'Выкл (только напрямую)' },
-                { value: 'auto', label: 'Авто (поиск, музыка, метаданные)' },
+                { value: 'off', label: 'Выкл (напрямую)' },
+                { value: 'auto', label: 'Авто (поиск, музыка)' },
                 { value: 'always', label: 'Всегда активен' },
               ]}
               onChange={(v) => {
@@ -305,7 +309,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           statusNode={<UiBadge tone="emerald">sing-box + AWG</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <UiButton
                 size="xs"
                 onClick={async () => {
@@ -410,12 +414,13 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="activity"
           title="Статистика трафика VPN / Tor"
           subtitle="Поиск, музыка, обложки и окно авторизации"
-          statusNode={<span className="mono tnum">{fmtBytes(monthTotal)}</span>}
+          statusNode={
+            <span className="mono tnum" title={`Всего за всё время: ${fmtBytes(allTotal)}`}>
+              {fmtBytes(monthTotal)}
+            </span>
+          }
           controlNode={
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Всего: {fmtBytes(allTotal)}
-              </span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
               <UiButton
                 size="xs"
                 onClick={async () => {
@@ -451,9 +456,9 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             <UiSelect
               value={cfg.route_mode}
               options={[
-                { value: 'proxy', label: 'Прокси SOCKS5h/HTTP (без админ-прав)' },
-                { value: 'system_proxy', label: 'Прокси + Системный прокси ОС' },
-                { value: 'tun', label: 'Системный TUN (весь ПК, нужны права)' },
+                { value: 'proxy', label: 'Прокси SOCKS5/HTTP' },
+                { value: 'system_proxy', label: 'Системный прокси ОС' },
+                { value: 'tun', label: 'TUN (весь ПК)' },
               ]}
               onChange={(v) => {
                 const mode = v as VpnRouteMode;
@@ -469,14 +474,22 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="globe"
           title="Политика направлений (Split-Tunneling)"
           subtitle="Разделение трафика: всё через VPN, обход сайтов РФ (.ru/.рф/.su) или только список"
-          statusNode={<UiBadge tone="accent">{cfg.routing_scope}</UiBadge>}
+          statusNode={
+            <UiBadge tone="accent">
+              {cfg.routing_scope === 'bypass_ru_lan'
+                ? 'Без РФ и LAN'
+                : cfg.routing_scope === 'proxy_list_only'
+                  ? 'Только список'
+                  : 'Весь трафик'}
+            </UiBadge>
+          }
           controlNode={
             <UiSelect
               value={cfg.routing_scope}
               options={[
-                { value: 'all', label: 'Весь трафик через VPN (кроме LAN)' },
-                { value: 'bypass_ru_lan', label: 'Обход РФ (.ru/.рф/.su/.by/.kz) и LAN' },
-                { value: 'proxy_list_only', label: 'Только домены из Proxy-списка' },
+                { value: 'all', label: 'Весь трафик (без LAN)' },
+                { value: 'bypass_ru_lan', label: 'Обход РФ и LAN' },
+                { value: 'proxy_list_only', label: 'Только Proxy-список' },
               ]}
               onChange={(v) => patch('routing_scope', v as VpnRoutingScope)}
             />
@@ -492,7 +505,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             <UiSwitch
               checked={cfg.bypass_lan}
               onChange={(v) => patch('bypass_lan', v)}
-              label="Bypass LAN"
+              label="Без LAN"
             />
           }
         />
@@ -501,14 +514,18 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="shield"
           title="DNS-резолвер внутри туннеля"
           subtitle="DoH через Cloudflare защищает от DNS-спуфинга; Системный — использует DNS ОС"
-          statusNode={<UiBadge>{cfg.dns_mode.toUpperCase()}</UiBadge>}
+          statusNode={
+            <UiBadge>
+              {cfg.dns_mode === 'doh' ? 'DoH' : cfg.dns_mode === 'udp' ? 'UDP' : 'Системный'}
+            </UiBadge>
+          }
           controlNode={
             <UiSelect
               value={cfg.dns_mode}
               options={[
-                { value: 'doh', label: 'DoH Cloudflare (1.1.1.1, через VPN)' },
-                { value: 'udp', label: 'UDP DNS (8.8.8.8, через VPN)' },
-                { value: 'system', label: 'Системный DNS (локальный)' },
+                { value: 'doh', label: 'DoH Cloudflare (1.1.1.1)' },
+                { value: 'udp', label: 'UDP DNS (8.8.8.8)' },
+                { value: 'system', label: 'Системный DNS' },
               ]}
               onChange={(v) => patch('dns_mode', v as AmneziaSettings['dns_mode'])}
             />
@@ -554,17 +571,38 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="monitor"
           title="Быстрый системный прокси ОС (браузеры)"
           subtitle="Включает прокси ОС на mixed-порт amnezia-box или Tor и автоматически снимает при выходе"
-          statusNode={<UiBadge tone="accent">{cfg.sys_proxy_target === 'tor' ? 'Tor' : 'amnezia-box'}</UiBadge>}
+          statusNode={
+            <UiBadge tone={sysProxyOn ? 'emerald' : 'default'}>
+              {sysProxyOn
+                ? `Вкл :${cfg.sys_proxy_target === 'tor' ? torPortText : awgPortText}`
+                : 'Выкл'}
+            </UiBadge>
+          }
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
               <UiSelect
                 value={cfg.sys_proxy_target}
                 options={[
                   { value: 'awg', label: `amnezia-box (:${awgPortText})` },
                   { value: 'tor', label: `Tor (:${torPortText})` },
                 ]}
-                onChange={(v) => patch('sys_proxy_target', v as SysProxyTarget)}
+                onChange={async (v) => {
+                  const target = v as SysProxyTarget;
+                  patch('sys_proxy_target', target);
+                  if (sysProxyOn && tauriBridge.isTauri()) {
+                    const port =
+                      target === 'tor'
+                        ? Number(torPortText) || cfg.tor.local_socks_port
+                        : Number(awgPortText) || cfg.local_socks_port;
+                    try {
+                      await parityBridge.setWindowsSystemProxy(true, `127.0.0.1:${port}`);
+                      onToast(`Системный прокси переключён на 127.0.0.1:${port}`);
+                    } catch (err) {
+                      onToast(`Ошибка прокси: ${err instanceof Error ? err.message : String(err)}`);
+                    }
+                  }
+                }}
               />
               <UiButton
                 size="xs"
@@ -605,7 +643,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="link"
           title="Домены через VPN и исключения (Split Rules)"
           subtitle="По одному домену на строку или через запятую · применяются при сохранении"
-          statusNode={<UiBadge>RuleSet</UiBadge>}
+          statusNode={<UiBadge>Список</UiBadge>}
           controlNode={
             <UiButton
               size="xs"
@@ -623,7 +661,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             </UiButton>
           }
         />
-        <div className="set-subbar" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <div className="set-subbar" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
           <div>
             <div style={{ fontSize: 10.5, color: 'var(--text-dim)', marginBottom: 4 }}>
               Всегда через VPN (Proxy)
@@ -632,9 +670,9 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               className="argus-inp mono"
               value={proxyDomainsDraft}
               onChange={(e) => setProxyDomainsDraft(e.target.value)}
-              rows={3}
+              rows={4}
               placeholder="rutracker.org&#10;youtube.com&#10;music.youtube.com"
-              style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+              style={{ width: '100%', minHeight: 84, lineHeight: 1.4, fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
             />
           </div>
           <div>
@@ -645,9 +683,9 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               className="argus-inp mono"
               value={directDomainsDraft}
               onChange={(e) => setDirectDomainsDraft(e.target.value)}
-              rows={3}
+              rows={4}
               placeholder="lampa.mx&#10;kinopoisk.ru"
-              style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+              style={{ width: '100%', minHeight: 84, lineHeight: 1.4, fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
             />
           </div>
         </div>
@@ -668,7 +706,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="plus"
           title="Импорт .conf, vpn://, vless://, hy2://, trojan://, ss://, vmess://, JSON"
           subtitle="Автоматическое распознавание протокола · ключи не попадают в ZIP-архивы профиля"
-          statusNode={<UiBadge tone="emerald">Multi-Proto</UiBadge>}
+          statusNode={<UiBadge tone="emerald">Мульти</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, width: '100%', alignItems: 'center' }}>
@@ -843,7 +881,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           statusNode={<UiBadge tone={bridgeCount > 0 ? 'accent' : 'default'}>{bridgeCount} шт.</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <UiButton
                 size="xs"
                 onClick={async () => {
