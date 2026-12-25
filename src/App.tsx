@@ -245,7 +245,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.23');
+  const [appVersion, setAppVersion] = useState<string>('1.5.24');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -356,7 +356,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.23',
+            version: '1.5.24',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -483,6 +483,22 @@ export default function App() {
         }
         if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
           const normalized = normalizePerTabTableStore(tStore);
+          if (normalized.activeReleasePlaylist) {
+            const savedPl = normalized.activeReleasePlaylist;
+            const validSaved =
+              savedPl === 'Все' ||
+              !plState ||
+              plState.playlists.length === 0 ||
+              plState.playlists.some((p) => p.name === savedPl);
+            if (validSaved) {
+              setReleasePlaylist(savedPl);
+              try {
+                window.localStorage.setItem('asrx_release_playlist_v1', savedPl);
+              } catch {
+                // ignore storage errors
+              }
+            }
+          }
           setTableStore(normalized);
           const rawVer = (tStore as { schemaVersion?: number }).schemaVersion;
           if (typeof rawVer !== 'number' || rawVer < 3) {
@@ -972,38 +988,54 @@ export default function App() {
       }
       if (name === 'Все') {
         setReleaseSort((cur) => (cur === 'manual' ? 'new' : cur));
+        setTableStore((prev) => {
+          if (prev.activeReleasePlaylist === 'Все') return prev;
+          const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: 'Все' };
+          tableStoreRef.current = nextStore;
+          void tauriBridge.saveTableTabs(nextStore);
+          return nextStore;
+        });
       } else {
         const pl = playlistsState.playlists.find((p) => p.name === name);
         const mode = pl?.sort_mode || 'new';
         setReleaseSort(mode);
-        if (pl && mode !== 'manual') {
-          const mappedCol =
-            mode === 'name'
-              ? 'title'
-              : mode === 'new' || mode === 'date'
-                ? 'added_at'
-                : mode;
-          const desc = lampaTvPrefs.playlist_sort_dirs[pl.id] ?? mode !== 'name';
-          const scopeKey = `releases::pl:${pl.id}`;
-          setTableStore((prev) => {
+        setTableStore((prev) => {
+          if (pl && mode !== 'manual') {
+            const mappedCol =
+              mode === 'name'
+                ? 'title'
+                : mode === 'new' || mode === 'date'
+                  ? 'added_at'
+                  : mode;
+            const desc = lampaTvPrefs.playlist_sort_dirs[pl.id] ?? mode !== 'name';
+            const scopeKey = `releases::pl:${pl.id}`;
             const baseCfg =
               prev.perTab[scopeKey] ||
               prev.perTab.releases ||
               defaultTableV2ForTab('releases');
             const curTop = baseCfg.sortStack[0];
-            if (curTop?.colId === mappedCol && curTop?.desc === desc) return prev;
+            const sortChanged = curTop?.colId !== mappedCol || curTop?.desc !== desc;
+            if (!sortChanged && prev.activeReleasePlaylist === name) return prev;
             const nextStore: PerTabTableStore = {
               ...prev,
-              perTab: {
-                ...prev.perTab,
-                [scopeKey]: { ...baseCfg, sortStack: [{ colId: mappedCol, desc }] },
-              },
+              activeReleasePlaylist: name,
+              perTab: sortChanged
+                ? {
+                    ...prev.perTab,
+                    [scopeKey]: { ...baseCfg, sortStack: [{ colId: mappedCol, desc }] },
+                  }
+                : prev.perTab,
             };
             tableStoreRef.current = nextStore;
             void tauriBridge.saveTableTabs(nextStore);
             return nextStore;
-          });
-        }
+          }
+          if (prev.activeReleasePlaylist === name) return prev;
+          const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: name };
+          tableStoreRef.current = nextStore;
+          void tauriBridge.saveTableTabs(nextStore);
+          return nextStore;
+        });
       }
     },
     [playlistsState.playlists, lampaTvPrefs.playlist_sort_dirs]
@@ -3356,6 +3388,7 @@ export default function App() {
                       settings={settings}
                       events={events}
                       highlightTraceId={highlightTraceId}
+                      onClearHighlightTraceId={() => setHighlightTraceId(undefined)}
                       onUpdateDesign={updateDesign}
                       onUpdateLayout={updateLayout}
                       onUpdateSettings={updateSettings}
@@ -4378,6 +4411,12 @@ export default function App() {
                 } catch {
                   // ignore storage errors
                 }
+                setTableStore((prev) => {
+                  const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: 'Все' };
+                  tableStoreRef.current = nextStore;
+                  void tauriBridge.saveTableTabs(nextStore);
+                  return nextStore;
+                });
               }
               if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
               await refreshPlaylists();

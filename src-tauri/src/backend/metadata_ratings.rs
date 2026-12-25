@@ -17,11 +17,11 @@ use torrserver_core::percent_encode_basic;
 use crate::backend::metadata_cascade::ResolvedMetadata;
 use crate::backend::metadata_match::{
     extract_clean_variants, fetch_rutor_topic_ratings, has_cyrillic, has_latin_word,
-    is_bogus_poster_url, title_match_score, year_matches,
+    is_bogus_poster_url, title_match_score, year_matches, BROWSER_UA, WIKIDATA_UA,
 };
 
 const RATINGS_HIT_TTL_SECS: i64 = 14 * 86_400;
-const RATINGS_MISS_TTL_SECS: i64 = 6 * 3_600;
+const RATINGS_MISS_TTL_SECS: i64 = 20 * 60;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct CachedRatings {
@@ -31,6 +31,8 @@ struct CachedRatings {
     pub imdb_id: Option<String>,
     pub poster_url: Option<String>,
     pub fetched_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diag: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -113,7 +115,7 @@ async fn lookup_wikidata(
         "https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&limit=8&format=json",
         percent_encode_basic(term)
     );
-    let resp = http.get(&search_url).timeout(Duration::from_secs(6)).send().await.ok()?;
+    let resp = http.get(&search_url).header("User-Agent", WIKIDATA_UA).timeout(Duration::from_secs(6)).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -141,7 +143,7 @@ async fn lookup_wikidata(
     let ent_url = format!(
         "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={ids_param}&props=claims|labels&languages=en|ru&format=json"
     );
-    let ent_resp = http.get(&ent_url).timeout(Duration::from_secs(6)).send().await.ok()?;
+    let ent_resp = http.get(&ent_url).header("User-Agent", WIKIDATA_UA).timeout(Duration::from_secs(6)).send().await.ok()?;
     if !ent_resp.status().is_success() {
         return None;
     }
@@ -190,7 +192,7 @@ async fn lookup_wikidata(
 
 async fn fetch_kp_xml_ratings(http: &Client, kp_id: u64) -> (Option<f64>, Option<f64>) {
     let url = format!("https://rating.kinopoisk.ru/{kp_id}.xml");
-    let Ok(resp) = http.get(&url).timeout(Duration::from_secs(6)).send().await else {
+    let Ok(resp) = http.get(&url).header("User-Agent", BROWSER_UA).timeout(Duration::from_secs(6)).send().await else {
         return (None, None);
     };
     if !resp.status().is_success() {
@@ -213,7 +215,7 @@ async fn lookup_imdb_id_suggest(http: &Client, term: &str, year_hint: Option<u16
     let first = trimmed.chars().next()?;
     let encoded = trimmed.replace(' ', "_");
     let url = format!("https://v3.sg.media-imdb.com/suggestion/{first}/{encoded}.json");
-    let resp = http.get(&url).timeout(Duration::from_secs(5)).send().await.ok()?;
+    let resp = http.get(&url).header("User-Agent", BROWSER_UA).timeout(Duration::from_secs(5)).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -253,7 +255,7 @@ async fn fetch_cinemeta_by_id(http: &Client, imdb_id: &str, is_series: bool) -> 
     let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
     for kind in kinds {
         let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json");
-        let Ok(resp) = http.get(&url).timeout(Duration::from_secs(5)).send().await else { continue; };
+        let Ok(resp) = http.get(&url).header("User-Agent", BROWSER_UA).timeout(Duration::from_secs(5)).send().await else { continue; };
         if !resp.status().is_success() { continue; }
         let Ok(val) = resp.json::<Value>().await else { continue; };
         let Some(obj) = val.get("meta") else { continue; };
@@ -283,7 +285,7 @@ async fn search_cinemeta_rating(
             "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={}.json",
             percent_encode_basic(term)
         );
-        let Ok(resp) = http.get(&url).timeout(Duration::from_secs(5)).send().await else { continue; };
+        let Ok(resp) = http.get(&url).header("User-Agent", BROWSER_UA).timeout(Duration::from_secs(5)).send().await else { continue; };
         if !resp.status().is_success() { continue; }
         let Ok(val) = resp.json::<Value>().await else { continue; };
         let Some(arr) = val.get("metas").and_then(Value::as_array) else { continue; };
@@ -347,7 +349,7 @@ pub async fn enrich_metadata_with_ratings(
         return existing;
     }
     let y_hint = year_hint.or(parsed_year);
-    let key = format!("v2|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let key = format!("v3|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
 
     let ratings = if !force_refresh {
         if let Some(c) = read_cache(userdata_dir, &key) {
@@ -402,9 +404,11 @@ async fn fetch_ratings_fresh(
         ..Default::default()
     };
 
+    let mut diag_parts: Vec<String> = Vec::new();
     // 0. Direct RuTor topic page yields exact kp_id / imdb_id / ratings even for 2026 releases.
     if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
         let rt = fetch_rutor_topic_ratings(http, url).await;
+        if let Some(d) = rt.diag { diag_parts.push(d); }
         if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
         if out.imdb_id.is_none() { out.imdb_id = rt.imdb_id; }
         if out.kp_rating.is_none() { out.kp_rating = rt.kp_rating; }
@@ -481,6 +485,12 @@ async fn fetch_ratings_fresh(
         }
     }
 
+    if out.kp_rating.is_none() && out.imdb_rating.is_none() {
+        diag_parts.push(format!("v={}", variants.join("/")));
+        if let Some(k) = out.kp_id { diag_parts.push(format!("kp_id={k}:empty")); }
+        if let Some(ref tt) = out.imdb_id { diag_parts.push(format!("imdb_id={tt}:empty")); }
+        if !diag_parts.is_empty() { out.diag = Some(diag_parts.join("; ")); }
+    }
     write_cache(userdata_dir, cache_key, &out);
     out
 }

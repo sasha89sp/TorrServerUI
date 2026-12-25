@@ -6,6 +6,9 @@ use std::time::Duration;
 use reqwest::Client;
 use torrserver_core::split_media_title_variants;
 
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.24 (https://github.com/sasha89sp/TorrServerUI; media metadata)";
+
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
     pub kp_id: Option<u64>,
@@ -13,6 +16,7 @@ pub struct RutorTopicMeta {
     pub kp_rating: Option<f64>,
     pub imdb_rating: Option<f64>,
     pub poster_url: Option<String>,
+    pub diag: Option<String>,
 }
 
 const NOISE_TAIL_WORDS: &[&str] = &[
@@ -232,20 +236,31 @@ pub async fn fetch_rutor_topic_ratings(http: &Client, topic_url: &str) -> RutorT
     } else if topic_url.contains("rutor.is") {
         urls.push(topic_url.replace("rutor.is", "rutor.info"));
     }
+    let mut last_err: Option<String> = None;
     for url in urls {
-        let Ok(resp) = http
+        let resp = match http
             .get(&url)
-            .timeout(Duration::from_secs(6))
+            .timeout(Duration::from_secs(7))
+            .header("User-Agent", BROWSER_UA)
+            .header("Accept", "text/html,application/xhtml+xml")
             .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
             .send()
             .await
-        else {
-            continue;
+        {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = Some(format!("rutor:{e}"));
+                continue;
+            }
         };
         if !resp.status().is_success() {
+            last_err = Some(format!("rutor:HTTP {}", resp.status()));
             continue;
         }
-        let Ok(html) = resp.text().await else { continue; };
+        let Ok(html) = resp.text().await else {
+            last_err = Some("rutor:body".to_string());
+            continue;
+        };
         let parsed = parse_rutor_html_meta(&html);
         if parsed.kp_id.is_some()
             || parsed.imdb_id.is_some()
@@ -254,6 +269,7 @@ pub async fn fetch_rutor_topic_ratings(http: &Client, topic_url: &str) -> RutorT
         {
             return parsed;
         }
+        last_err = Some("rutor:no_ids".to_string());
     }
-    RutorTopicMeta::default()
+    RutorTopicMeta { diag: last_err, ..Default::default() }
 }

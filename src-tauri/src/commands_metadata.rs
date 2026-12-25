@@ -1,11 +1,14 @@
 //! IPC commands for Module 1: Metadata settings, poster cache maintenance, key status, and live probe.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use torrserver_core::metadata_settings::MetadataSettings;
 
 use crate::backend::activity::emit_activity;
+
+static META_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 use crate::backend::metadata::{
     clear_cache, get_cache_stats, get_keys_status, load_metadata_settings, probe_metadata_cascade,
     save_keys, save_metadata_settings, MetadataCacheStats, MetadataKeysStatus, MetadataProbeResult,
@@ -153,6 +156,7 @@ pub async fn test_metadata_lookup(
 
 #[tauri::command]
 pub async fn resolve_media_metadata(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     title: String,
     year_hint: Option<u16>,
@@ -163,6 +167,7 @@ pub async fn resolve_media_metadata(
 ) -> Result<Option<ResolvedMetadata>, String> {
     let series = is_series.unwrap_or(false);
     let force = force_refresh.unwrap_or(false);
+    let t0 = std::time::Instant::now();
     let base = resolve_cascade(
         &backend.http,
         &backend.userdata_dir,
@@ -183,6 +188,46 @@ pub async fn resolve_media_metadata(
         base,
     )
     .await;
+    let has_rating = res
+        .as_ref()
+        .map(|m| m.kp_rating.is_some() || m.imdb_rating.is_some())
+        .unwrap_or(false);
+    let should_log = force || (!has_rating && META_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15);
+    if should_log {
+        let short_t: String = title.chars().take(52).collect();
+        let (status, msg, src) = match &res {
+            Some(m) if has_rating => (
+                "ok",
+                format!(
+                    "«{short_t}» → КП {} / IMDb {}",
+                    m.kp_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into()),
+                    m.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into())
+                ),
+                m.source.clone(),
+            ),
+            Some(m) => (
+                "warn",
+                format!("«{short_t}» → без оценок (постер: {}, год: {:?})", if m.poster_url.is_some() { "да" } else { "нет" }, m.year),
+                m.source.clone(),
+            ),
+            None => (
+                "warn",
+                format!("«{short_t}» → не найдено (topic={})", if topic_url.is_some() { "да" } else { "нет" }),
+                "RatingsCascade".to_string(),
+            ),
+        };
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Рейтинги",
+            status,
+            "Поиск КП / IMDb",
+            &msg,
+            &src,
+            t0.elapsed().as_millis() as u64,
+            None,
+        );
+    }
     if let (Some(meta), Some(hash)) = (&res, infohash.as_deref()) {
         let cfg = load_metadata_settings(&backend.userdata_dir);
         if cfg.sync_posters_to_matrix {

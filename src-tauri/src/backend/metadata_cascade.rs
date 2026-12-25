@@ -16,6 +16,7 @@ use crate::backend::metadata::{load_metadata_settings, read_local_keys};
 use crate::backend::metadata_cache::CACHE_TTL_SECS;
 use crate::backend::metadata_match::{
     extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
+    BROWSER_UA, WIKIDATA_UA,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -264,7 +265,7 @@ async fn try_imdb_suggest(http: &Client, term: &str, year_hint: Option<u16>) -> 
     let q_first = latin_query.chars().next()?;
     let encoded = latin_query.replace(' ', "_");
     let url_str = format!("https://v3.sg.media-imdb.com/suggestion/{q_first}/{encoded}.json");
-    let resp = http.get(&url_str).timeout(Duration::from_secs(6)).send().await.ok()?;
+    let resp = http.get(&url_str).header("User-Agent", BROWSER_UA).timeout(Duration::from_secs(6)).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -367,6 +368,7 @@ async fn try_ruwiki(http: &Client, term: &str) -> Option<ResolvedMetadata> {
     let url_str = format!("https://ru.wikipedia.org/api/rest_v1/page/summary/{encoded}");
     let resp = http
         .get(&url_str)
+        .header("User-Agent", WIKIDATA_UA)
         .timeout(Duration::from_secs(6))
         .send()
         .await
@@ -438,7 +440,7 @@ pub async fn resolve_media_metadata(
         return None;
     }
     let y_hint = year_hint.or(parsed_year);
-    let cache_key = format!("v2|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let cache_key = format!("v3|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);

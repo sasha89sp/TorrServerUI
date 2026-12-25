@@ -40,6 +40,7 @@ function saveDiagHistory(points: HistoryPoint[]): void {
 interface DiagnosticsPanelProps {
   events: ActivityEvent[];
   highlightTraceId?: string;
+  onClearHighlightTraceId?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -52,6 +53,7 @@ function fmtBps(bps: number): string {
 export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   events,
   highlightTraceId,
+  onClearHighlightTraceId,
   onToast,
 }) => {
   const [filter, setFilter] = useState<'all' | 'running' | 'retry' | 'warn' | 'error' | 'ok'>('all');
@@ -237,6 +239,14 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const copyText = (text: string, msg: string) => {
     if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
     onToast(msg);
+  };
+
+  const formatEventLine = (e: ActivityEvent): string => {
+    const dt = new Date(e.timestamp_ms);
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    const stamp = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}.${pad(dt.getMilliseconds(), 3)}`;
+    const det = e.details ? ` | ${e.details.replace(/\s+/g, ' ').trim()}` : '';
+    return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
   };
 
   const handleOneClickFix = async () => {
@@ -739,12 +749,22 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           <UiBadge>Буфер: {activeEvents.length} / 10 000</UiBadge>
           <UiBadge>По фильтру: {filteredEvents.length}</UiBadge>
         </div>
+        {highlightTraceId && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 12px', background: 'rgba(var(--accent-rgb), 0.14)', borderBottom: '1px solid rgba(var(--accent-rgb), 0.35)', fontSize: 11.2 }}>
+            <span>
+              Активен фильтр по одной цепочке: <span className="mono">{highlightTraceId}</span> (остальные события сессии скрыты)
+            </span>
+            <UiButton size="xs" variant="primary" onClick={() => onClearHighlightTraceId?.()}>
+              Показать всю сессию
+            </UiButton>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
           <UiButton size="xs" variant={scope === 'session' ? 'primary' : 'default'} onClick={() => setScope('session')}>
-            Текущая сессия
+            Текущая сессия ({scopedEvents.length})
           </UiButton>
           <UiButton size="xs" variant={scope === 'all' ? 'primary' : 'default'} onClick={() => setScope('all')}>
-            Вся история
+            Вся история ({activeEvents.length})
           </UiButton>
           {([
             ['all', 'Все'],
@@ -762,22 +782,26 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           <UiButton size="xs" variant={autoscroll ? 'accent' : 'default'} onClick={() => setAutoscroll((v) => !v)}>Автоскролл</UiButton>
           <UiButton
             size="xs"
+            variant="primary"
             onClick={() =>
               copyText(
-                filteredEvents
-                  .map((e) => {
-                    const dt = new Date(e.timestamp_ms);
-                    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-                    const stamp = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}.${pad(dt.getMilliseconds(), 3)}`;
-                    const det = e.details ? ` | ${e.details.replace(/\s+/g, ' ').trim()}` : '';
-                    return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
-                  })
-                  .join('\n'),
+                scopedEvents.map(formatEventLine).join('\n'),
+                `Текущая сессия скопирована (${scopedEvents.length} строк)`
+              )
+            }
+          >
+            Копировать сессию
+          </UiButton>
+          <UiButton
+            size="xs"
+            onClick={() =>
+              copyText(
+                filteredEvents.map(formatEventLine).join('\n'),
                 `Лог монитора скопирован (${filteredEvents.length} строк)`
               )
             }
           >
-            Копировать лог
+            Копировать фильтр
           </UiButton>
           <UiButton size="xs" onClick={() => tauriBridge.clearActivity()}>Очистить</UiButton>
         </div>

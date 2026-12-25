@@ -317,6 +317,10 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
     schemaVersion: 3,
     shared: normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull),
     perTab: Object.keys(perTab).length ? perTab : fallback.perTab,
+    activeReleasePlaylist:
+      typeof src.activeReleasePlaylist === 'string' && src.activeReleasePlaylist.trim()
+        ? src.activeReleasePlaylist.trim()
+        : undefined,
   };
 }
 

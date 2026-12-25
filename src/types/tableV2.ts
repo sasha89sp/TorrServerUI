@@ -107,6 +107,7 @@ export interface PerTabTableStore {
   schemaVersion: 2 | 3;
   shared: TableV2Config;
   perTab: Record<string, TableV2Config>;
+  activeReleasePlaylist?: string;
 }
 
 export interface SummaryMetricSpec {

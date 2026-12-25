@@ -198,14 +198,15 @@ export function useHumPlayer(
     };
     const onError = () => {
       const currentSrc = audio.getAttribute('src') || '';
-      if (currentSrc) {
-        if (activeTrackIdRef.current) {
-          prefetchRef.current.delete(activeTrackIdRef.current);
-        }
-        logUiAction('Hum', 'error', 'Ошибка аудиопотока Hum', `${activeTrackIdRef.current || 'track'} (code=${audio.error?.code ?? '?'})`, { source: 'WebAudio' });
-        onToast('Hum: не удалось воспроизвести поток (проверьте AWG/Tor или переключите движок)');
-        setIsPlaying(false);
+      const errCode = audio.error?.code;
+      if (!currentSrc || errCode === 1) return;
+      if (activeUrlRef.current && currentSrc !== activeUrlRef.current) return;
+      if (activeTrackIdRef.current) {
+        prefetchRef.current.delete(activeTrackIdRef.current);
       }
+      logUiAction('Hum', 'error', 'Ошибка аудиопотока Hum', `${activeTrackIdRef.current || 'track'} (code=${errCode ?? '?'})`, { source: 'WebAudio' });
+      onToast('Hum: не удалось воспроизвести поток (проверьте AWG/Tor или переключите движок)');
+      setIsPlaying(false);
     };
 
     audio.addEventListener('loadedmetadata', onMeta);
@@ -443,12 +444,20 @@ export function useHumPlayer(
 
   const startPlaybackForTrack = useCallback(
     async (track: HumTrack) => {
+      if (loadingStream && activeTrackIdRef.current === track.video_id) {
+        return;
+      }
       const reqId = ++playReqSeqRef.current;
       eofHandledRef.current = false;
       mpvFallbackDoneRef.current = false;
       mpvLoadAtRef.current = 0;
       activeTrackIdRef.current = track.video_id;
       activeUrlRef.current = '';
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+      }
       setLoadingStream(true);
       setProgressSec(0);
       setRealDurSec(track.duration_sec || 0);
@@ -535,7 +544,7 @@ export function useHumPlayer(
         if (playReqSeqRef.current === reqId) setLoadingStream(false);
       }
     },
-    [engineMode, effectiveVolume, normalize, onLibraryChanged, onToast]
+    [engineMode, effectiveVolume, loadingStream, normalize, onLibraryChanged, onToast]
   );
 
   const playTrack = useCallback(

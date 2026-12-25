@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
-use crate::backend::activity::emit_activity;
+use crate::backend::activity::{emit_activity, emit_activity_detailed, read_log_source_lines};
 use crate::backend::aria2_client::{
     add_aria2_uri, control_aria2, list_aria2_active, probe_aria2, set_aria2_speed_limit,
 };
@@ -201,7 +201,28 @@ pub async fn vpn_check_external_ip(
             .clone()
             .unwrap_or_else(|| format!("Прокси {} недоступен", res.host_port))
     };
-    emit_activity(
+    let details = if !res.reachable {
+        let mut sections = Vec::new();
+        if mod_name == "Tor" {
+            let tail = read_log_source_lines(&backend.userdata_dir, "tor", 12);
+            if !tail.is_empty() {
+                sections.push(format!("tor.log: {}", tail.join(" / ")));
+            }
+        } else {
+            let tail = read_log_source_lines(&backend.userdata_dir, "vpn", 12);
+            if !tail.is_empty() {
+                sections.push(format!("amnezia-box.log: {}", tail.join(" / ")));
+            }
+            let chk = read_log_source_lines(&backend.userdata_dir, "vpn_check", 8);
+            if !chk.is_empty() {
+                sections.push(format!("check: {}", chk.join(" / ")));
+            }
+        }
+        if sections.is_empty() { None } else { Some(sections.join(" | ")) }
+    } else {
+        None
+    };
+    emit_activity_detailed(
         &app,
         &backend.userdata_dir,
         mod_name,
@@ -210,6 +231,8 @@ pub async fn vpn_check_external_ip(
         &msg,
         "ipify/probe",
         t0.elapsed().as_millis() as u64,
+        None,
+        details,
         None,
     );
     Ok(res)

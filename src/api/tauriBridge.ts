@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.23-tauri-preview',
+      version: '1.5.24-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.23 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.24 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.23',
-      latest_version: 'v1.5.23',
+      current_version: '1.5.24',
+      latest_version: 'v1.5.24',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.23',
-      changelog: '## [1.5.23]\n- Исправлена ошибка компиляции `E0277` в `search_rutor.rs` (`split(" | ").skip(1)` теперь собирается в `Vec` перед `.rev()`).\n\n## [1.5.22]\n- Оценки КП/IMDb и постеры: `metadata_match.rs` (разбиение `RU / EN`, строгий скоринг по названию и году, фильтр брендированных карточек IMDb), прямой парсинг со страницы RuTor, ключ кэша `v2|`, исходный `raw_name`, фильтр `SDR`/`HDR`/`Proxies` в студии.',
+      version: '1.5.24',
+      changelog: '## [1.5.24]\n- Плейлист сохраняется в `UserData/table_tabs.json` (переживает перезапуск и обновления).\n- Монитор: «Монитор ↗» больше не фильтрует на 1 клик, добавлена плашка сброса фильтра и кнопка «Копировать сессию».\n- VPN (`vpn_check.rs`, `commands_rest.rs`): полная цепочка `source()`, HTTP-прокси fallback и хвост `amnezia-box.log`/`tor.log` прямо в `details` события.\n- Рейтинги (`metadata_match.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `commands_metadata.rs`): корректные `User-Agent` (Wikidata / Browser), ключ кэша `v3|`, TTL промахов 20 мин и логирование в Монитор.\n- Hum: защита от `WebAudio error code=4` при двойном клике и переключении треков.\n\n## [1.5.23]\n- Исправлена ошибка компиляции `E0277` в `search_rutor.rs` (`split(" | ").skip(1)` теперь собирается в `Vec` перед `.rev()`).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

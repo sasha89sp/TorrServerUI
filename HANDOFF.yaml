@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.5.23"
+version: "1.5.24"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.24 (фиксация плейлиста, Монитор сессии, диагностика VPN/Tor, заголовки/логи рейтингов и защита Hum):
+  (1) `tableV2.ts`/`tablePresets.ts`/`App.tsx`: `activeReleasePlaylist` теперь сохраняется на диск в `UserData/table_tabs.json` (а не только `localStorage`), восстанавливается при старте и очищается при удалении.
+  (2) `ActivityTracePopover.tsx`/`SettingsView.tsx`/`DiagnosticsPanel.tsx`/`App.tsx`: кнопка «Монитор ↗» открывает всю текущую сессию (без скрытого `highlightTraceId`), добавлен заметный баннер сброса фильтра по `trace_id`, кнопки «Копировать сессию» / «Копировать фильтр» и копирование из поповера.
+  (3) `vpn_check.rs`/`commands_rest.rs`: полная цепочка ошибок `source()`, fallback-проверки через `http://127.0.0.1:<port>` (`mixed` inbound) и `http://api.ipify.org`, автоматическое прикрепление хвостов `amnezia-box.log`/`amnezia-box-check.log`/`tor.log` в `details` Монитора.
+  (4) `metadata_match.rs`/`metadata_ratings.rs`/`metadata_cascade.rs`/`commands_metadata.rs`: добавлены `WIKIDATA_UA` и `BROWSER_UA`, ключ кэша поднят до `v3|`, сокращён TTL промахов (`6ч -> 20мин`), добавлена компактная телеметрия поиска КП/IMDb в Монитор (первые 15 промахов + ручное обновление).
+  (5) `useHumPlayer.ts`: очистка предыдущего `src`, игнорирование `MEDIA_ERR_ABORTED (code=1)` / устаревших событий и защита от двойного клика во время загрузки того же трека.
+  Следующий шаг: выполнить push для сборки v1.5.24 и прислать лог проверки IP (`amnezia-box.log` + цепочка ошибок) и лог раздела «Рейтинги» из Монитора.
   Выполнен фикс v1.5.23: устранена единственная ошибка компиляции Rust `E0277` в `search_rutor.rs` (`title_raw.split(" | ").skip(1).collect::<Vec<_>>().into_iter().rev()`).
   Следующий шаг: выполнить push для зелёной сборки v1.5.23 по всем платформам.
   Выполнена задача v1.5.22 (исправление оценок КП/IMDb, постеров, студии SDR и заголовка описания):

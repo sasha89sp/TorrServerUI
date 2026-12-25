@@ -2,6 +2,22 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.24] - 2026-12-25
+- **Фиксация выбранного плейлиста в `UserData/table_tabs.json` (`tableV2.ts`, `tablePresets.ts`, `App.tsx`):**
+  - Активный плейлист вкладки «Раздачи» теперь записывается на диск в `UserData/table_tabs.json` (`activeReleasePlaylist`), а не только в `localStorage` WebView2 — выбор гарантированно сохраняется после закрытия и обновления portable-сборки.
+- **Монитор текущей сессии (`ActivityTracePopover.tsx`, `SettingsView.tsx`, `DiagnosticsPanel.tsx`, `App.tsx`):**
+  - Кнопка «Монитор ↗» больше не фильтрует весь монитор по одному последнему клику (`latestTraceId`).
+  - При активном фильтре по `trace_id` отображается плашка с кнопкой «Показать всю сессию».
+  - Добавлена кнопка «Копировать сессию» (все события с последнего `=== Старт AsrX ===`) и «Копировать» прямо в поповере журнала.
+- **Диагностика VPN и Tor (`vpn_check.rs`, `commands_rest.rs`):**
+  - Проверка внешнего IP теперь выводит полную цепочку ошибок `std::error::Error::source()`, пробует резервные режимы `http://127.0.0.1:<port>` (`mixed` inbound) и `http://api.ipify.org`, и прикрепляет хвост `amnezia-box.log` / `amnezia-box-check.log` / `tor.log` в `details` события в Мониторе.
+- **Рейтинги КП / IMDb (`metadata_match.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `commands_metadata.rs`):**
+  - Добавлены корректные `User-Agent` (`WIKIDATA_UA` для Wikidata/RuWikipedia и `BROWSER_UA` для RuTor / rating.kinopoisk.ru / IMDb / Cinemeta).
+  - Ключ кэша поднят до `v3|`, TTL пустых ответов сокращён с `6 ч` до `20 мин`, добавлен компактный вывод результатов/причин промахов в Монитор (модуль «Рейтинги»).
+- **Hum (`useHumPlayer.ts`):**
+  - Добавлена очистка старого `src`, фильтрация `code=1` / устаревших событий ошибок и защита от повторного запуска того же трека во время загрузки.
+- **Версия (`1.5.23 → 1.5.24`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.23] - 2026-12-25
 - **Исправление сборки Rust (`E0277`) на Windows, Android, macOS и Linux (`search_rutor.rs`):**
   - В `extract_release_group` вызов `title_raw.split(" | ").skip(1).rev()` заменён на сбор в `Vec<&str>` перед `.into_iter().rev()`, так как `std::str::Split<'_, &str>` не реализует `DoubleEndedIterator` / `ExactSizeIterator`.

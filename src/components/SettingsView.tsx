@@ -46,6 +46,7 @@ interface SettingsViewProps {
   settings: AppSettingsSplit;
   events: ActivityEvent[];
   highlightTraceId?: string;
+  onClearHighlightTraceId?: () => void;
   onUpdateDesign: (next: DesignConfig) => void;
   onUpdateLayout: (next: LayoutConfig) => void;
   onUpdateSettings: (next: AppSettingsSplit) => void;
@@ -81,6 +82,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   events,
   highlightTraceId,
+  onClearHighlightTraceId,
   onUpdateDesign,
   onUpdateLayout,
   onUpdateSettings,
@@ -709,7 +711,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </>
         )}
 
-        {activeSubTab === 'diagnostics' && <DiagnosticsPanel events={events} highlightTraceId={highlightTraceId} onToast={onToast} />}
+        {activeSubTab === 'diagnostics' && (
+          <DiagnosticsPanel
+            events={events}
+            highlightTraceId={highlightTraceId}
+            onClearHighlightTraceId={onClearHighlightTraceId}
+            onToast={onToast}
+          />
+        )}
         {activeSubTab === 'about' && <AboutUpdatesPanel design={design} onToast={onToast} />}
 
         {activeSubTab === 'system' && (
