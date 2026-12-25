@@ -7,6 +7,10 @@ import { UiSelect } from '../primitives/UiControl';
 interface SearchPresetBarProps {
   activePreset: SearchPresetId;
   onSelectPreset: (preset: SearchPresetId) => void;
+  isTopMode: boolean;
+  onToggleTopMode: () => void;
+  topPeriod: string;
+  onTopPeriodChange: (period: string) => void;
   searchQuery: string;
   searchBusy: boolean;
   resultCount: number;
@@ -16,34 +20,38 @@ interface SearchPresetBarProps {
   onMusicSourceFilterChange: (filter: SearchMusicSourceFilter) => void;
   qualityFilter: string;
   onQualityFilterChange: (quality: string) => void;
-  onRefreshTop24: () => void;
+  onRefreshTop: () => void;
   onRunPresetSearch: (preset: SearchPresetId) => void;
 }
 
 const PRESETS: { id: SearchPresetId; label: string; icon: string; title: string }[] = [
   {
     id: 'movies',
-    label: 'Кино и Сериалы',
+    label: 'Видео',
     icon: 'film',
-    title: 'Поиск фильмов и сериалов (RuTor + JacRed + RuTracker, оценки КП/IMDb и постеры)',
-  },
-  {
-    id: 'all_torrents',
-    label: 'Все торренты · Без ограничений',
-    icon: 'layers',
-    title: 'Игры, программы, образы и любые файлы (RuTracker + RuTor + JacRed)',
+    title: 'Кино и сериалы (RuTor + JacRed + RuTracker, оценки КП/IMDb и постеры)',
   },
   {
     id: 'music',
-    label: 'Музыка и Аудио',
+    label: 'Музыка',
     icon: 'music',
-    title: 'Одновременно онлайн-парсеры (треки сразу в плеере) и музыкальные торренты (FLAC/MP3)',
+    title: 'Онлайн-парсеры и музыкальные торренты (FLAC / MP3)',
+  },
+  {
+    id: 'all_torrents',
+    label: 'Торренты · Всё',
+    icon: 'layers',
+    title: 'Все торренты без ограничений: игры, программы, образы и любые файлы',
   },
 ];
 
 export const SearchPresetBar: React.FC<SearchPresetBarProps> = ({
   activePreset,
   onSelectPreset,
+  isTopMode,
+  onToggleTopMode,
+  topPeriod,
+  onTopPeriodChange,
   searchQuery,
   searchBusy,
   resultCount,
@@ -53,9 +61,11 @@ export const SearchPresetBar: React.FC<SearchPresetBarProps> = ({
   onMusicSourceFilterChange,
   qualityFilter,
   onQualityFilterChange,
-  onRefreshTop24,
+  onRefreshTop,
   onRunPresetSearch,
 }) => {
+  const supportsTop = activePreset !== 'all_torrents';
+
   return (
     <div
       style={{
@@ -70,103 +80,128 @@ export const SearchPresetBar: React.FC<SearchPresetBarProps> = ({
         flexShrink: 0,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-        {PRESETS.map((p) => {
-          const active = activePreset === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              data-log-action={`Пресет поиска: ${p.label}`}
-              className={`argus-btn xs${active ? ' accent' : ''}`}
-              style={{ whiteSpace: 'nowrap', fontWeight: active ? 600 : 400 }}
-              title={p.title}
-              disabled={searchBusy && active}
-              onClick={() => onSelectPreset(p.id)}
-            >
-              <ArgusIcon name={p.icon} size={11} />
-              <span>{p.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {activePreset === 'movies' && (
+      {/* Left: Top toggle + Period dropdown (hidden for unrestricted torrents) */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', minHeight: 24 }}>
+        {supportsTop ? (
           <>
             <button
               type="button"
-              className="argus-btn xs"
-              data-log-action="Загрузить Топ-24 RuTor"
+              data-log-action={`Тумблер Топ (${activePreset})`}
+              className={`argus-btn xs${isTopMode ? ' accent' : ''}`}
+              style={{ fontWeight: isTopMode ? 600 : 400, whiteSpace: 'nowrap' }}
               disabled={searchBusy}
-              onClick={onRefreshTop24}
-              title="Показать свежий Топ-24 релизов с RuTor"
+              onClick={onToggleTopMode}
+              title={
+                activePreset === 'music'
+                  ? 'Показать Топ музыки за выбранный период'
+                  : 'Показать Топ видео за выбранный период'
+              }
             >
               <ArgusIcon name="flame" size={11} />
-              <span>Топ-24 RuTor</span>
+              <span>Топ</span>
             </button>
-            <span style={{ fontSize: 10.6, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
-              {resultCount > 0 ? `Показано: ${resultCount}` : 'Фильмы и сериалы'}
-            </span>
-          </>
-        )}
-
-        {activePreset === 'all_torrents' && (
-          <>
             <UiSelect
               compact
-              value={downloadBackend}
-              onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
+              value={topPeriod}
+              onChange={(v) => {
+                onTopPeriodChange(v);
+              }}
               options={[
-                { value: 'hybrid', label: 'Движок: Гибрид (rqbit+aria2)' },
-                { value: 'rqbit', label: 'Движок: librqbit' },
-                { value: 'aria2', label: 'Движок: aria2c' },
-                { value: 'matrix', label: 'Движок: MatriX' },
+                { value: 'day', label: '24 часа' },
+                { value: 'month', label: 'Месяц' },
+                { value: 'year', label: 'Год' },
               ]}
             />
-            <span style={{ fontSize: 10.6, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
-              Игры, софт, файлы → ↓ в «Загрузки (Офлайн)»
-            </span>
+            {isTopMode && (
+              <button
+                type="button"
+                className="btn-icon"
+                style={{ width: 22, height: 22 }}
+                disabled={searchBusy}
+                onClick={onRefreshTop}
+                title="Обновить Топ"
+              >
+                <ArgusIcon name="refresh" size={11} />
+              </button>
+            )}
           </>
+        ) : (
+          <UiSelect
+            compact
+            value={downloadBackend}
+            onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
+            options={[
+              { value: 'hybrid', label: 'Движок: Гибрид' },
+              { value: 'rqbit', label: 'Движок: librqbit' },
+              { value: 'aria2', label: 'Движок: aria2c' },
+              { value: 'matrix', label: 'Движок: MatriX' },
+            ]}
+          />
         )}
 
         {activePreset === 'music' && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              {([
-                ['all', 'Все'],
-                ['parsers', 'Парсеры'],
-                ['trackers', 'Трекеры'],
-              ] as const).map(([id, label]) => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+            {([
+              ['all', 'Все'],
+              ['parsers', 'Онлайн'],
+              ['trackers', 'Трекеры'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`argus-btn xs${musicSourceFilter === id ? ' accent' : ''}`}
+                onClick={() => onMusicSourceFilterChange(id)}
+              >
+                {label}
+              </button>
+            ))}
+            {(['Все', 'FLAC', 'MP3'] as const).map((fmt) => {
+              const active =
+                (fmt === 'Все' && qualityFilter !== 'FLAC' && qualityFilter !== 'MP3') ||
+                qualityFilter === fmt;
+              return (
                 <button
-                  key={id}
+                  key={fmt}
                   type="button"
-                  className={`argus-btn xs${musicSourceFilter === id ? ' accent' : ''}`}
-                  onClick={() => onMusicSourceFilterChange(id)}
+                  className={`argus-btn xs${active ? ' accent' : ''}`}
+                  onClick={() => onQualityFilterChange(fmt)}
                 >
-                  {label}
+                  {fmt}
                 </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              {(['Все', 'FLAC', 'MP3'] as const).map((fmt) => {
-                const active =
-                  (fmt === 'Все' && qualityFilter !== 'FLAC' && qualityFilter !== 'MP3') ||
-                  qualityFilter === fmt;
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    className={`argus-btn xs${active ? ' accent' : ''}`}
-                    onClick={() => onQualityFilterChange(fmt)}
-                  >
-                    {fmt}
-                  </button>
-                );
-              })}
-            </div>
-          </>
+              );
+            })}
+          </div>
         )}
+
+        {!searchBusy && resultCount > 0 && (
+          <span style={{ fontSize: 10.4, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+            {resultCount}
+          </span>
+        )}
+      </div>
+
+      {/* Right: Three compact mode toggles */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginLeft: 'auto' }}>
+        <div className="seg-row" style={{ width: 'auto' }}>
+          {PRESETS.map((p) => {
+            const active = activePreset === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                data-log-action={`Пресет поиска: ${p.label}`}
+                className={`seg-btn${active ? ' active' : ''}`}
+                style={{ padding: '0 9px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                title={p.title}
+                disabled={searchBusy && active}
+                onClick={() => onSelectPreset(p.id)}
+              >
+                <ArgusIcon name={p.icon} size={11} />
+                <span>{p.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
         {searchQuery.trim() && (
           <button
@@ -174,10 +209,9 @@ export const SearchPresetBar: React.FC<SearchPresetBarProps> = ({
             className="argus-btn xs"
             disabled={searchBusy}
             onClick={() => onRunPresetSearch(activePreset)}
-            title="Повторить поиск в выбранном пресете"
+            title="Повторить поиск"
           >
             <ArgusIcon name="refresh" size={11} />
-            <span>{searchBusy ? 'Поиск…' : 'Искать'}</span>
           </button>
         )}
       </div>

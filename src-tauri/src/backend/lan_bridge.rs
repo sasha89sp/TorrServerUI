@@ -22,7 +22,7 @@ use crate::backend::lan_bridge_http::{
 };
 use crate::backend::net_lan::detect_lan_ip as detect_lan_ip_smart;
 use crate::backend::sidecars::find_binary_on_disk;
-use crate::backend::tv_remux::build_legacy_tv_remux_args;
+use crate::backend::tv_remux::build_legacy_tv_remux_args_ex;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LanBridgeStatus {
@@ -157,12 +157,16 @@ async fn stream_ffmpeg_remux(
     let mut media_url = String::new();
     let mut seek_secs = 0u64;
     let mut audio_idx = 0usize;
+    let mut sub_idx: Option<usize> = None;
+    let mut aspect_mode = "fit".to_string();
     if let Ok(parsed) = url::Url::parse(&format!("http://localhost/?{query_str}")) {
         for (k, v) in parsed.query_pairs() {
             match k.as_ref() {
                 "url" => media_url = v.into_owned(),
                 "ss" => seek_secs = v.parse::<u64>().unwrap_or(0),
                 "audio" => audio_idx = v.parse::<usize>().unwrap_or(0),
+                "sub" => sub_idx = v.parse::<usize>().ok(),
+                "aspect" => aspect_mode = v.into_owned(),
                 _ => {}
             }
         }
@@ -188,7 +192,7 @@ async fn stream_ffmpeg_remux(
         return stream.flush().await;
     }
 
-    let args = build_legacy_tv_remux_args(&media_url, seek_secs, audio_idx);
+    let args = build_legacy_tv_remux_args_ex(&media_url, seek_secs, audio_idx, sub_idx, &aspect_mode);
     let mut cmd = Command::new(bin_path);
     cmd.args(args)
         .stdin(Stdio::null())

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { modulesBridge } from '../../api/modulesBridge';
 import {
+  getDlnaRemoteEnabled,
   getLegacyTvRemuxMode,
   getPreferredDlnaTv,
   parityBridge,
+  setDlnaRemoteEnabled,
   setLegacyTvRemuxMode,
   setPreferredDlnaTv,
   type DlnaTvDevice,
@@ -35,6 +37,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
   const [selectedTvUrl, setSelectedTvUrl] = useState(() => getPreferredDlnaTv() || 'auto');
   const [legacyMode, setLegacyMode] = useState<LegacyTvRemuxMode>(() => getLegacyTvRemuxMode());
+  const [dlnaRemoteOn, setDlnaRemoteOn] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
@@ -381,6 +384,24 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
               onChange={(v) => {
                 patch('dlna_server_enabled', v);
                 onToast(v ? 'DLNA MediaServer включён (:8091/dlna/device.xml)' : 'DLNA MediaServer выключен');
+              }}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="Пульт управления DLNA при отправке на ТВ"
+          subtitle="Мини-пульт без картинки: пауза, перемотка, дорожки, субтитры, размер экрана и память позиции"
+          statusNode={<UiBadge tone={dlnaRemoteOn ? 'emerald' : 'default'}>{dlnaRemoteOn ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={dlnaRemoteOn}
+              onChange={(v) => {
+                setDlnaRemoteOn(v);
+                setDlnaRemoteEnabled(v);
+                window.dispatchEvent(new CustomEvent('asrx:dlna-remote-changed', { detail: v }));
+                onToast(v ? 'Пульт DLNA включён' : 'Пульт DLNA выключен');
               }}
               label="Вкл"
             />

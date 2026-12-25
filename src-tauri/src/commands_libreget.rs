@@ -379,3 +379,92 @@ pub async fn libreget_search_media(
     };
     res
 }
+
+#[tauri::command]
+pub async fn libreget_resolve_audio(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: String,
+    title: Option<String>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let trimmed = url.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Пустая ссылка для воспроизведения аудио".to_string());
+    }
+    let ytdlp_bin = crate::backend::sidecars::find_binary_on_disk(&backend.userdata_dir, &["yt-dlp.exe", "yt-dlp"])
+        .map(|(p, _)| p)
+        .ok_or_else(|| "yt-dlp не найден — установите его в LibreGet".to_string())?;
+
+    let mut args = vec![
+        "--no-playlist".to_string(),
+        "--no-warnings".to_string(),
+        "-f".to_string(),
+        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best".to_string(),
+        "-g".to_string(),
+    ];
+    let cfg = load_libreget_config(&backend.userdata_dir);
+    if cfg.prefer_proxy {
+        if let Some(proxy_url) = crate::backend::libreget_probe::resolve_libreget_proxy(&backend) {
+            args.push("--proxy".to_string());
+            args.push(proxy_url);
+        }
+    }
+    args.push(trimmed.clone());
+
+    let mut cmd = tokio::process::Command::new(&ytdlp_bin);
+    cmd.args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output())
+        .await
+        .map_err(|_| "Таймаут извлечения аудиопотока yt-dlp (20с)".to_string())?
+        .map_err(|e| format!("Ошибка запуска yt-dlp: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stream_url = stdout
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("http://") || line.starts_with("https://"))
+        .map(str::to_string);
+    let dur = t0.elapsed().as_millis() as u64;
+    let label = title.unwrap_or_else(|| trimmed.clone());
+
+    if let Some(found) = stream_url {
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "LibreGet",
+            "ok",
+            "Аудиопоток LibreGet извлечён",
+            &label,
+            "yt-dlp",
+            dur,
+            None,
+        );
+        Ok(found)
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let err_tail = stderr.lines().last().unwrap_or("пустой ответ yt-dlp").to_string();
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "LibreGet",
+            "error",
+            "Не удалось извлечь аудиопоток LibreGet",
+            &format!("{label}: {err_tail}"),
+            "yt-dlp",
+            dur,
+            None,
+        );
+        Err(format!("Не удалось извлечь аудио: {err_tail}"))
+    }
+}

@@ -464,26 +464,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               </div>
             )}
 
-            {isVisibleAt('mode_switch', 'row1_left') && !isMusic && activeTab !== 'offline_downloads' && activeTab !== 'history' && activeTab !== 'favorites' && activeTab !== 'releases' && activeTab !== 'trash' && (
-              <div className="seg-row" style={{ width: 'auto' }}>
-                <button
-                  type="button"
-                  className={`seg-btn${activeTab !== 'top' ? ' active' : ''}`}
-                  style={{ padding: '0 10px' }}
-                  onClick={() => onSelectTab('search_and_top')}
-                >
-                  Поиск
-                </button>
-                <button
-                  type="button"
-                  className={`seg-btn${activeTab === 'top' ? ' active' : ''}`}
-                  style={{ padding: '0 10px' }}
-                  onClick={() => onSelectTab('top')}
-                >
-                  Топ
-                </button>
-              </div>
-            )}
+            {/* Duplicate Поиск/Топ toggle removed per minimalist UI standard — Top lives inside SearchPresetBar */}
 
             {isVisibleAt('playlist_chip', 'row1_left') && activeTab === 'releases' && (
               <UiSelect

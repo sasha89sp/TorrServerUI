@@ -41,16 +41,25 @@ const AddTorrentModal = lazy(() =>
 const PlaylistsManagerModal = lazy(() =>
   import('./components/modals/PlaylistsManagerModal').then((m) => ({ default: m.PlaylistsManagerModal }))
 );
+import { DlnaRemoteBar } from './components/workspace/DlnaRemoteBar';
 import { DownloadsControlBar, type DlFilterKey } from './components/workspace/DownloadsControlBar';
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { SearchPresetBar } from './components/workspace/SearchPresetBar';
+import { UnifiedMiniAudioBar } from './components/workspace/UnifiedMiniAudioBar';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
-import { getLegacyTvRemuxMode, getPreferredDlnaTv, parityBridge, type LampaTvPrefs } from './api/parityBridge';
+import {
+  getDlnaRemoteEnabled,
+  getLegacyTvRemuxMode,
+  getPreferredDlnaTv,
+  parityBridge,
+  type DlnaRemoteSession,
+  type LampaTvPrefs,
+} from './api/parityBridge';
 import { libregetBridge } from './api/libregetBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
@@ -166,6 +175,27 @@ export default function App() {
   const [searchMusicSourceFilter, setSearchMusicSourceFilter] = useState<SearchMusicSourceFilter>('all');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
+  const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
+  const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
+  const [libreAudio, setLibreAudio] = useState<{
+    title: string;
+    subtitle?: string;
+    streamUrl: string;
+    isPlaying: boolean;
+    isResolving: boolean;
+    progressSec: number;
+    durationSec: number;
+  } | null>(null);
+  const libreAudioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const onRemoteChange = (e: Event) => {
+      const enabled = Boolean((e as CustomEvent<boolean>).detail);
+      setDlnaRemoteEnabledState(enabled);
+      if (!enabled) setDlnaSession(null);
+    };
+    window.addEventListener('asrx:dlna-remote-changed', onRemoteChange);
+    return () => window.removeEventListener('asrx:dlna-remote-changed', onRemoteChange);
+  }, []);
   const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
   const posterInFlightRef = useRef<Set<string>>(new Set());
@@ -283,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.35');
+  const [appVersion, setAppVersion] = useState<string>('1.5.36');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -486,7 +516,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.35',
+            version: '1.5.36',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2819,6 +2849,17 @@ export default function App() {
                   posterUrl: r.poster_url,
                   remuxLegacy,
                 });
+                if (dlnaRemoteEnabled) {
+                  setDlnaSession({
+                    controlUrl: savedCtrl,
+                    renderingControlUrl: '',
+                    tvName: 'Smart TV',
+                    mediaUrl: url,
+                    title: r.title,
+                    posterUrl: r.poster_url,
+                    startedAt: Date.now(),
+                  });
+                }
                 pushToast(`Отправлено на ТВ: ${r.title}`);
                 return;
               } catch {
@@ -2831,6 +2872,17 @@ export default function App() {
                 posterUrl: r.poster_url,
                 remuxLegacy,
               });
+              if (dlnaRemoteEnabled) {
+                setDlnaSession({
+                  controlUrl: tvs[0].control_url,
+                  renderingControlUrl: tvs[0].rendering_control_url || '',
+                  tvName: tvs[0].name,
+                  mediaUrl: url,
+                  title: r.title,
+                  posterUrl: r.poster_url,
+                  startedAt: Date.now(),
+                });
+              }
               pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
               return;
             }
@@ -2857,6 +2909,17 @@ export default function App() {
                 posterUrl,
                 remuxLegacy,
               });
+              if (dlnaRemoteEnabled) {
+                setDlnaSession({
+                  controlUrl: savedCtrl,
+                  renderingControlUrl: '',
+                  tvName: 'Smart TV',
+                  mediaUrl: url,
+                  title,
+                  posterUrl,
+                  startedAt: Date.now(),
+                });
+              }
               pushToast(`Отправлено на ТВ: ${title}`);
               return;
             } catch {
@@ -2869,6 +2932,17 @@ export default function App() {
               posterUrl,
               remuxLegacy,
             });
+            if (dlnaRemoteEnabled) {
+              setDlnaSession({
+                controlUrl: tvs[0].control_url,
+                renderingControlUrl: tvs[0].rendering_control_url || '',
+                tvName: tvs[0].name,
+                mediaUrl: url,
+                title,
+                posterUrl,
+                startedAt: Date.now(),
+              });
+            }
             pushToast(`Отправлено на ${tvs[0].name}: ${title}`);
             return;
           }
@@ -2880,6 +2954,46 @@ export default function App() {
       }
     },
     [isTauri, pushToast]
+  );
+
+  const handlePlayLibreGetAudio = useCallback(
+    async (url: string, title: string, subtitle?: string) => {
+      deck.stop();
+      setLibreAudio({
+        title,
+        subtitle,
+        streamUrl: '',
+        isPlaying: false,
+        isResolving: true,
+        progressSec: 0,
+        durationSec: 0,
+      });
+      try {
+        const directUrl = await libregetBridge.resolveAudioUrl(url, title);
+        setLibreAudio({
+          title,
+          subtitle,
+          streamUrl: directUrl,
+          isPlaying: true,
+          isResolving: false,
+          progressSec: 0,
+          durationSec: 0,
+        });
+        window.setTimeout(() => {
+          const el = libreAudioRef.current;
+          if (!el) return;
+          el.src = directUrl;
+          void el.play().catch((err) => {
+            pushToast(`Ошибка воспроизведения аудио: ${err instanceof Error ? err.message : String(err)}`);
+          });
+        }, 40);
+        pushToast(`Аудио: ${title}`);
+      } catch (err) {
+        setLibreAudio(null);
+        pushToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [deck, pushToast]
   );
 
   const handleToggleCheck = useCallback((id: string) => {
@@ -3809,6 +3923,46 @@ export default function App() {
                   telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box'),
                 ]}
                 onToast={pushToast}
+                miniAudio={
+                  libreAudio
+                    ? {
+                        title: libreAudio.title,
+                        isPlaying: libreAudio.isPlaying,
+                        isResolving: libreAudio.isResolving,
+                        progressSec: libreAudio.progressSec,
+                        durationSec: libreAudio.durationSec,
+                        onTogglePlay: () => {
+                          const el = libreAudioRef.current;
+                          if (!el) return;
+                          if (libreAudio.isPlaying) {
+                            el.pause();
+                            setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
+                          } else {
+                            void el.play().catch(() => undefined);
+                            setLibreAudio((prev) => (prev ? { ...prev, isPlaying: true } : null));
+                          }
+                        },
+                        onStop: () => {
+                          const el = libreAudioRef.current;
+                          if (el) {
+                            el.pause();
+                            el.currentTime = 0;
+                          }
+                          setLibreAudio(null);
+                        },
+                      }
+                    : deck.currentTrack
+                      ? {
+                          title: deck.currentTrack.title,
+                          isPlaying: deck.isPlaying,
+                          isResolving: deck.isResolving,
+                          progressSec: deck.progressSec,
+                          durationSec: deck.durationSec,
+                          onTogglePlay: deck.togglePlay,
+                          onStop: deck.stop,
+                        }
+                      : null
+                }
                 onTogglePower={(idx, lbl) => {
                   if (idx === 4) {
                     if (!isTauri) {
@@ -4102,7 +4256,11 @@ export default function App() {
                   </Suspense>
                 ) : activeTab === 'libreget' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка LibreGet…</div>}>
-                    <LibreGetView onToast={pushToast} onCastUrlToTv={handleCastUrlToTv} />
+                    <LibreGetView
+                      onToast={pushToast}
+                      onCastUrlToTv={handleCastUrlToTv}
+                      onPlayAudio={handlePlayLibreGetAudio}
+                    />
                   </Suspense>
                 ) : activeTab === 'community' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка сообщества…</div>}>
@@ -4542,8 +4700,55 @@ export default function App() {
                           setQualityFilter('Все');
                           if (searchTabQuery.trim()) {
                             runSearchQuery(searchTabQuery, nextPreset);
-                          } else if (nextPreset === 'movies' && searchFeedMode !== 'top24') {
-                            void loadTop24Feed('24h', false);
+                          } else if (nextPreset === 'movies') {
+                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', false);
+                          } else if (nextPreset === 'music' && isTauri) {
+                            setSearchFeedMode('top24');
+                            setSearchBusy(true);
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
+                              .then((rows) => setSearchRows(mergeDbStates(rows)))
+                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                              .finally(() => setSearchBusy(false));
+                          }
+                        }}
+                        isTopMode={searchFeedMode === 'top24'}
+                        onToggleTopMode={() => {
+                          if (searchFeedMode === 'top24') {
+                            setSearchFeedMode('query');
+                            return;
+                          }
+                          if (searchPreset === 'music' && isTauri) {
+                            setSearchFeedMode('top24');
+                            setSearchBusy(true);
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
+                              .then((rows) => {
+                                setSearchRows(mergeDbStates(rows));
+                                pushToast(`Топ музыки: ${rows.length}`);
+                              })
+                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                              .finally(() => setSearchBusy(false));
+                          } else {
+                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', true);
+                          }
+                        }}
+                        topPeriod={topPeriod}
+                        onTopPeriodChange={(p) => {
+                          setTopPeriod(p);
+                          if (searchPreset === 'movies') {
+                            void loadTop24Feed(p === 'month' ? 'month' : p === 'year' ? 'year' : '24h', true);
+                          } else if (searchPreset === 'music' && isTauri) {
+                            setSearchFeedMode('top24');
+                            setSearchBusy(true);
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
+                              .then((rows) => {
+                                setSearchRows(mergeDbStates(rows));
+                                pushToast(`Топ музыки (${p === 'month' ? 'Месяц' : p === 'year' ? 'Год' : '24 часа'}): ${rows.length}`);
+                              })
+                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                              .finally(() => setSearchBusy(false));
                           }
                         }}
                         searchQuery={searchTabQuery}
@@ -4560,7 +4765,17 @@ export default function App() {
                         onMusicSourceFilterChange={setSearchMusicSourceFilter}
                         qualityFilter={qualityFilter}
                         onQualityFilterChange={setQualityFilter}
-                        onRefreshTop24={() => void loadTop24Feed('24h', true)}
+                        onRefreshTop={() => {
+                          if (searchPreset === 'music' && isTauri) {
+                            setSearchBusy(true);
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
+                              .then((rows) => setSearchRows(mergeDbStates(rows)))
+                              .finally(() => setSearchBusy(false));
+                          } else {
+                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', true);
+                          }
+                        }}
                         onRunPresetSearch={(preset) => runSearchQuery(searchTabQuery, preset)}
                       />
                     )}
@@ -5010,6 +5225,89 @@ export default function App() {
                       onChangeWidgets={handleChangeTelemetryWidgets}
                     />
                   )}
+                  {dlnaSession && dlnaRemoteEnabled && (
+                    <DlnaRemoteBar
+                      session={dlnaSession}
+                      onClose={() => setDlnaSession(null)}
+                      onToast={pushToast}
+                    />
+                  )}
+                  <audio
+                    ref={libreAudioRef}
+                    style={{ display: 'none' }}
+                    onTimeUpdate={(e) => {
+                      const el = e.currentTarget;
+                      setLibreAudio((prev) =>
+                        prev ? { ...prev, progressSec: el.currentTime || 0, durationSec: Number.isFinite(el.duration) ? el.duration : prev.durationSec } : null
+                      );
+                    }}
+                    onLoadedMetadata={(e) => {
+                      const el = e.currentTarget;
+                      setLibreAudio((prev) =>
+                        prev ? { ...prev, durationSec: Number.isFinite(el.duration) ? el.duration : 0 } : null
+                      );
+                    }}
+                    onEnded={() => setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false, progressSec: 0 } : null))}
+                    onError={() => {
+                      setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false, isResolving: false } : null));
+                      pushToast('Ошибка воспроизведения аудиопотока LibreGet');
+                    }}
+                  />
+                  {libreAudio ? (
+                    <UnifiedMiniAudioBar
+                      title={libreAudio.title}
+                      subtitle={libreAudio.subtitle}
+                      isPlaying={libreAudio.isPlaying}
+                      isResolving={libreAudio.isResolving}
+                      progressSec={libreAudio.progressSec}
+                      durationSec={libreAudio.durationSec}
+                      onTogglePlay={() => {
+                        const el = libreAudioRef.current;
+                        if (!el) return;
+                        if (libreAudio.isPlaying) {
+                          el.pause();
+                          setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
+                        } else {
+                          void el.play().catch(() => undefined);
+                          setLibreAudio((prev) => (prev ? { ...prev, isPlaying: true } : null));
+                        }
+                      }}
+                      onStop={() => {
+                        const el = libreAudioRef.current;
+                        if (el) {
+                          el.pause();
+                          el.currentTime = 0;
+                        }
+                        setLibreAudio(null);
+                      }}
+                      onSeek={(sec) => {
+                        const el = libreAudioRef.current;
+                        if (el) el.currentTime = sec;
+                        setLibreAudio((prev) => (prev ? { ...prev, progressSec: sec } : null));
+                      }}
+                      onClose={() => {
+                        const el = libreAudioRef.current;
+                        if (el) {
+                          el.pause();
+                          el.currentTime = 0;
+                        }
+                        setLibreAudio(null);
+                      }}
+                    />
+                  ) : !isMusic && deck.currentTrack && (deck.isPlaying || deck.isResolving) ? (
+                    <UnifiedMiniAudioBar
+                      title={deck.currentTrack.title}
+                      subtitle={deck.currentTrack.artist}
+                      isPlaying={deck.isPlaying}
+                      isResolving={deck.isResolving}
+                      progressSec={deck.progressSec}
+                      durationSec={deck.durationSec}
+                      onTogglePlay={deck.togglePlay}
+                      onStop={deck.stop}
+                      onSeek={deck.setProgressSec}
+                      onClose={deck.stop}
+                    />
+                  ) : null}
                   <BottomStatusBar
                     isTauri={isTauri}
                     appVersion={appVersion}

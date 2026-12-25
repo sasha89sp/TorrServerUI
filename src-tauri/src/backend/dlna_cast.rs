@@ -239,7 +239,7 @@ pub async fn discover_tvs(_http: &Client, timeout_ms: u64) -> Result<Vec<DlnaTvD
     Ok(devices)
 }
 
-async fn soap_call(control_url: &str, service_urn: &str, action: &str, body_xml: String, timeout_ms: u64) -> Result<String, String> {
+pub(super) async fn soap_call(control_url: &str, service_urn: &str, action: &str, body_xml: String, timeout_ms: u64) -> Result<String, String> {
     let envelope = format!(
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
          <s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
@@ -284,7 +284,7 @@ async fn soap_avt_retry(control_url: &str, action: &str, body_xml: String, timeo
     }
 }
 
-async fn send_set_uri_and_play(
+pub(super) async fn send_set_uri_and_play(
     control_url: &str,
     stream_url: &str,
     title: &str,

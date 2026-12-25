@@ -31,6 +31,15 @@ interface LeftSidebarProps {
   powerModes?: boolean[];
   onTogglePower?: (index: number, label: string) => void;
   onToast?: (msg: string) => void;
+  miniAudio?: {
+    title: string;
+    isPlaying: boolean;
+    isResolving?: boolean;
+    progressSec: number;
+    durationSec: number;
+    onTogglePlay: () => void;
+    onStop: () => void;
+  } | null;
 }
 
 const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
@@ -59,6 +68,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   powerModes: powerModesProp,
   onTogglePower,
   onToast,
+  miniAudio,
 }) => {
   const [powerExpanded, setPowerExpanded] = useState(false);
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
@@ -220,6 +230,79 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           });
         })()}
       </div>
+
+      {miniAudio && (
+        <div
+          style={{
+            margin: isRail ? '4px 4px 2px' : '4px 6px 2px',
+            padding: isRail ? '4px 2px' : '5px 7px',
+            borderRadius: 'var(--radius)',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-soft)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 3,
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: isRail ? 'center' : 'space-between' }}>
+            {!isRail && (
+              <span
+                style={{
+                  fontSize: 10.6,
+                  fontWeight: 600,
+                  color: 'var(--text)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  flex: 1,
+                  minWidth: 0,
+                }}
+                title={miniAudio.title}
+              >
+                {miniAudio.title}
+              </span>
+            )}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn-icon"
+                style={{ width: 20, height: 20, color: miniAudio.isPlaying ? 'var(--accent)' : undefined }}
+                onClick={miniAudio.onTogglePlay}
+                title={miniAudio.isPlaying ? 'Пауза' : 'Воспроизвести'}
+              >
+                <ArgusIcon name={miniAudio.isResolving ? 'clock' : miniAudio.isPlaying ? 'pause' : 'play'} size={11} />
+              </button>
+              {!isRail && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 18, height: 18 }}
+                  onClick={miniAudio.onStop}
+                  title="Остановить"
+                >
+                  <ArgusIcon name="square" size={9} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div style={{ height: 2, borderRadius: 2, background: 'var(--border)', overflow: 'hidden' }}>
+            <div
+              style={{
+                height: '100%',
+                width: `${
+                  miniAudio.durationSec > 0
+                    ? Math.max(0, Math.min(100, (miniAudio.progressSec / miniAudio.durationSec) * 100))
+                    : miniAudio.isPlaying
+                      ? 30
+                      : 0
+                }%`,
+                background: 'var(--accent)',
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {layout.zones.quick_settings.visible && (
         <UiSurface className="z2-wrap" gridMode={z2Grid} editable={editMode}>

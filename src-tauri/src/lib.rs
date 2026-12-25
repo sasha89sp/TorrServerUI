@@ -421,6 +421,12 @@ pub fn run() {
             commands_tv::dlna_discover_tvs,
             commands_tv::dlna_cast_url,
             commands_tv::dlna_control_tv,
+            commands_tv::dlna_get_position,
+            commands_tv::dlna_seek,
+            commands_tv::dlna_get_volume,
+            commands_tv::dlna_set_volume,
+            commands_tv::dlna_set_mute,
+            commands_tv::dlna_recast_remux,
             commands_tv::load_lampa_tv_prefs,
             commands_tv::save_lampa_tv_prefs,
             commands_tv::refresh_torrent_seeds,
@@ -469,6 +475,7 @@ pub fn run() {
             commands_libreget::libreget_export_extension,
             commands_libreget::libreget_import_cookies,
             commands_libreget::libreget_search_media,
+            commands_libreget::libreget_resolve_audio,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

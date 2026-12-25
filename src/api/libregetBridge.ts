@@ -458,6 +458,16 @@ export const libregetBridge = {
     ];
   },
 
+  async resolveAudioUrl(url: string, title?: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('libreget_resolve_audio', {
+        url,
+        title: title ?? null,
+      });
+    }
+    return url;
+  },
+
   subscribeProgress(handler: (task: LibreGetTask) => void): () => void {
     if (isTauriRuntime()) {
       return listenTauriEvent<LibreGetTask>('asrx://libreget-progress', handler);

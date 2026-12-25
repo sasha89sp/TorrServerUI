@@ -17,6 +17,7 @@ import { ArgusIcon } from '../ArgusIcon';
 interface LibreGetViewProps {
   onToast: (msg: string) => void;
   onCastUrlToTv: (url: string, title: string, thumbUrl?: string) => Promise<void>;
+  onPlayAudio?: (url: string, title: string, subtitle?: string) => Promise<void>;
 }
 
 const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
@@ -56,7 +57,7 @@ function statusBadge(status: string): { label: string; color: string; bg: string
   }
 }
 
-export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlToTv }) => {
+export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlToTv, onPlayAudio }) => {
   const [urlInput, setUrlInput] = useState('');
   const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>('auto');
   const [quality, setQuality] = useState<LibreGetQualityPreset>('best');
@@ -224,6 +225,18 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     try {
       await libregetBridge.playFile(item.url);
       onToast(`Запуск воспроизведения в плеере: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handlePlayAudioSearchResult = async (item: LibreGetSearchResult) => {
+    if (!onPlayAudio) {
+      await handlePlaySearchResult(item);
+      return;
+    }
+    try {
+      await onPlayAudio(item.url, item.title, item.uploader || item.provider);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
@@ -1229,8 +1242,17 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
                     <button
                       type="button"
                       className="argus-btn xs"
+                      onClick={() => void handlePlayAudioSearchResult(item)}
+                      title="Слушать только аудио в мини-плеере"
+                    >
+                      <ArgusIcon name="music" size={11} />
+                      Аудио
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
                       onClick={() => void handlePlaySearchResult(item)}
-                      title="Воспроизвести в плеере"
+                      title="Воспроизвести видео в плеере"
                     >
                       <ArgusIcon name="play" size={11} />
                       В плеер

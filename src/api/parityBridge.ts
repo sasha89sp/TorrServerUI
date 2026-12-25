@@ -27,6 +27,83 @@ export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
 const LEGACY_TV_MODE_KEY = 'asrx.dlna.legacy_remux.v1';
+const DLNA_REMOTE_ENABLED_KEY = 'asrx.dlna.remote_enabled.v1';
+const DLNA_POSITIONS_KEY = 'asrx.dlna.positions.v1';
+
+export interface DlnaPositionInfo {
+  transport_state: string;
+  rel_time_secs: number;
+  duration_secs: number;
+  rel_time_text: string;
+  duration_text: string;
+  track_uri: string;
+}
+
+export interface DlnaVolumeInfo {
+  supported: boolean;
+  volume: number;
+  muted: boolean;
+}
+
+export type DlnaAspectMode = 'fit' | '16:9' | 'crop_16_9' | '4:3';
+
+export interface DlnaRemoteSession {
+  controlUrl: string;
+  renderingControlUrl: string;
+  tvName: string;
+  mediaUrl: string;
+  title: string;
+  posterUrl?: string;
+  startedAt: number;
+}
+
+export interface DlnaSavedPosition {
+  title: string;
+  positionSecs: number;
+  durationSecs: number;
+  updatedAt: number;
+}
+
+export function getDlnaRemoteEnabled(): boolean {
+  try {
+    const v = localStorage.getItem(DLNA_REMOTE_ENABLED_KEY);
+    return v === null ? true : v === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function setDlnaRemoteEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(DLNA_REMOTE_ENABLED_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getSavedDlnaPosition(mediaKey: string): DlnaSavedPosition | null {
+  try {
+    const raw = localStorage.getItem(DLNA_POSITIONS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, DlnaSavedPosition>;
+    return map[mediaKey] || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDlnaPosition(mediaKey: string, title: string, positionSecs: number, durationSecs: number): void {
+  if (!mediaKey || positionSecs < 5) return;
+  try {
+    const raw = localStorage.getItem(DLNA_POSITIONS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, DlnaSavedPosition>) : {};
+    map[mediaKey] = { title, positionSecs: Math.floor(positionSecs), durationSecs: Math.floor(durationSecs), updatedAt: Date.now() };
+    const entries = Object.entries(map).sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 120);
+    localStorage.setItem(DLNA_POSITIONS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getPreferredDlnaTv(): string {
   try {
@@ -121,6 +198,42 @@ export const parityBridge = {
   },
   async controlTv(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
     await invokeTauri('dlna_control_tv', { controlUrl, action });
+  },
+  async dlnaGetPosition(controlUrl: string): Promise<DlnaPositionInfo> {
+    return invokeTauri<DlnaPositionInfo>('dlna_get_position', { controlUrl });
+  },
+  async dlnaSeek(controlUrl: string, targetSecs: number): Promise<void> {
+    await invokeTauri('dlna_seek', { controlUrl, targetSecs: Math.max(0, Math.floor(targetSecs)) });
+  },
+  async dlnaGetVolume(renderingControlUrl: string): Promise<DlnaVolumeInfo> {
+    return invokeTauri<DlnaVolumeInfo>('dlna_get_volume', { renderingControlUrl });
+  },
+  async dlnaSetVolume(renderingControlUrl: string, volume: number): Promise<void> {
+    await invokeTauri('dlna_set_volume', { renderingControlUrl, volume: Math.max(0, Math.min(100, Math.round(volume))) });
+  },
+  async dlnaSetMute(renderingControlUrl: string, muted: boolean): Promise<void> {
+    await invokeTauri('dlna_set_mute', { renderingControlUrl, muted });
+  },
+  async dlnaRecastRemux(opts: {
+    controlUrl: string;
+    mediaUrl: string;
+    title: string;
+    posterUrl?: string;
+    seekSecs: number;
+    audioIdx: number;
+    subIdx: number | null;
+    aspectMode: DlnaAspectMode;
+  }): Promise<string> {
+    return invokeTauri<string>('dlna_recast_remux', {
+      controlUrl: opts.controlUrl,
+      mediaUrl: opts.mediaUrl,
+      title: opts.title,
+      posterUrl: opts.posterUrl ?? null,
+      seekSecs: Math.max(0, Math.floor(opts.seekSecs)),
+      audioIdx: opts.audioIdx,
+      subIdx: opts.subIdx,
+      aspectMode: opts.aspectMode,
+    });
   },
   async scanStorageCategories(): Promise<StorageCategoryItem[]> {
     if (!isTauriRuntime()) return [];
