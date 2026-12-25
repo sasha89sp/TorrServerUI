@@ -74,15 +74,11 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
     } else if cfg!(target_os = "android") {
         vec![
             ("matrix", "TorrServer MatriX", &["libtorrserver.so", "TorrServer"]),
-            ("mpv", "Плеер libmpv / mpv", &["libmpv.so", "mpv"]),
             ("rqbit", "Офлайн-загрузчик rqbit", &["librqbit_bin.so", "rqbit"]),
             ("aria2c", "HTTP/Hybrid aria2c", &["libaria2c.so", "aria2c"]),
             ("tor", "Сеть Tor", &["libtor.so", "tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
             ("amnezia_box", "VPN amnezia-box", &["libamneziabox.so", "amnezia-box"]),
-            ("ffmpeg", "Медиа-инструмент ffmpeg", &["libffmpeg.so", "ffmpeg"]),
-            ("ytdlp", "Видео/Аудио yt-dlp", &["libytdlp.so", "yt-dlp"]),
-            ("gallerydl", "Галереи gallery-dl", &["libgallerydl.so", "gallery-dl"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["libasrx_p2p.so", "asrx-p2p"]),
         ]
     } else {

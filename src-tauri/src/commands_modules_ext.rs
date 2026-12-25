@@ -225,7 +225,7 @@ pub async fn vpn_start_tor(
     match &res {
         Ok(msg) => emit_activity_detailed(&app, &backend.userdata_dir, "Tor", "ok", "Запуск Tor", msg, "tor", dur, None, details, None),
         Err(err) => emit_activity_detailed(&app, &backend.userdata_dir, "Tor", "error", "Ошибка запуска Tor", err, "tor", dur, None, details, None),
-    }
+    };
     res
 }
 
@@ -261,7 +261,7 @@ pub async fn vpn_tor_newnym(
     match &res {
         Ok(msg) => emit_activity(&app, &backend.userdata_dir, "Tor", "ok", "Смена цепочки Tor (NEWNYM)", msg, "ControlPort", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Tor", "error", "Ошибка NEWNYM Tor", err, "ControlPort", dur, None),
-    }
+    };
     res
 }
 

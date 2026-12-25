@@ -13,6 +13,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -48,6 +49,25 @@ def download_file(url: str, dest: Path, min_bytes: int = 50_000) -> bool:
 def make_executable(path: Path) -> None:
     mode = path.stat().st_mode
     path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    if sys.platform == "darwin" and path.is_file():
+        try:
+            with path.open("rb") as f:
+                magic = f.read(4)
+            # Ad-hoc sign Mach-O binaries only (skip Python zipapps / shell scripts)
+            if magic in (
+                b"\xcf\xfa\xed\xfe",
+                b"\xfe\xed\xfa\xcf",
+                b"\xca\xfe\xba\xbe",
+                b"\xbe\xba\xfe\xca",
+            ):
+                subprocess.run(
+                    ["codesign", "--force", "--sign", "-", str(path)],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+        except Exception:
+            pass
 
 
 def extract_binary(archive: Path, out_dir: Path, names: list[str]) -> Path | None:
@@ -185,16 +205,7 @@ def bundle_arch(arch: str, app: Path) -> None:
             )
             bundle_from_github("ikatson/rqbit", arch_pats, ["rqbit"], rqbit_dst, tmp, 1_000_000)
 
-        # 3. AmneziaWG / wireproxy
-        wp_pats = (
-            [r"darwin.*arm64", r"macos.*arm64"]
-            if arch == "arm64"
-            else [r"darwin.*(amd64|x86_64)", r"macos.*(amd64|x86_64)"]
-        )
-        if not bundle_from_github("bropines/awg-wireproxy", wp_pats, ["wireproxy"], macos_dir / "wireproxy", tmp, 500_000):
-            bundle_from_github("windtf/wireproxy", wp_pats, ["wireproxy"], macos_dir / "wireproxy", tmp, 500_000)
-
-        # 4. Tor + lyrebird
+        # 3. Tor + lyrebird (amnezia-box replaces legacy wireproxy)
         bundle_tor(arch, macos_dir, res_dir, tmp)
 
         # 5. yt-dlp (universal macOS binary)
@@ -255,7 +266,7 @@ def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:
     x64_m = x64_app / "Contents" / "MacOS"
     uni_m = uni_app / "Contents" / "MacOS"
     uni_m.mkdir(parents=True, exist_ok=True)
-    for name in ("rqbit", "wireproxy", "tor", "lyrebird", "yt-dlp", "gallery-dl", "asrx-p2p", "ffmpeg"):
+    for name in ("rqbit", "tor", "lyrebird", "yt-dlp", "gallery-dl", "asrx-p2p", "ffmpeg"):
         a = arm_m / name
         x = x64_m / name
         dst = uni_m / name

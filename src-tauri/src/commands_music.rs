@@ -113,7 +113,7 @@ pub async fn music_fetch_charts(
     match &res {
         Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Загрузка чартов", &format!("Загружено {} треков", rows.len()), "Charts/Providers", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка загрузки чартов", err, "Charts/Providers", dur, None),
-    }
+    };
     res
 }
 
@@ -135,7 +135,7 @@ pub async fn music_search_tracks(
     match &res {
         Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Поиск музыки", &format!("«{query}»: найдено {}", rows.len()), "Providers", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка поиска музыки", &format!("«{query}»: {err}"), "Providers", dur, None),
-    }
+    };
     res
 }
 
@@ -217,8 +217,10 @@ pub async fn music_resolve_stream_url(
             let kind = if resolved.starts_with("http://127.0.0.1:") { "локальный прокси" } else { "прямой URL" };
             emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Резолв потока трека", &format!("{label} → {kind}"), "MusicPlay", dur, None);
         }
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка резолва трека", &format!("{label}: {err}"), "MusicPlay", dur, None),
-    }
+        Err(err) => {
+            emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка резолва трека", &format!("{label}: {err}"), "MusicPlay", dur, None);
+        }
+    };
     res
 }
 

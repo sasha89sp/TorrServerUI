@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Builds amnezia-box (sing-box fork with with_awg) from source for the target platform.
 # Usage: bash .github/scripts/build_amnezia_box.sh <target> <output_path>
-# Targets: windows-amd64 | linux-amd64 | darwin-universal | android-arm64
+# Targets: windows-amd64 | linux-amd64 | darwin-arm64 | darwin-amd64 | darwin-universal | android-arm64
 set -euo pipefail
 
 TARGET="${1:-}"
 OUT_PATH="${2:-}"
 if [ -z "${TARGET}" ] || [ -z "${OUT_PATH}" ]; then
-  echo "Usage: $0 <windows-amd64|linux-amd64|darwin-universal|android-arm64> <output_path>" >&2
+  echo "Usage: $0 <windows-amd64|linux-amd64|darwin-arm64|darwin-amd64|darwin-universal|android-arm64> <output_path>" >&2
   exit 1
 fi
 
@@ -36,6 +36,16 @@ case "${TARGET}" in
     ;;
   linux-amd64)
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+      go build -v -trimpath -ldflags="-s -w -buildid=" -tags "${TAGS}" -o "${OUT_ABS}" ./cmd/sing-box
+    chmod +x "${OUT_ABS}"
+    ;;
+  darwin-arm64)
+    CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 \
+      go build -v -trimpath -ldflags="-s -w -buildid=" -tags "${TAGS}" -o "${OUT_ABS}" ./cmd/sing-box
+    chmod +x "${OUT_ABS}"
+    ;;
+  darwin-amd64)
+    CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 \
       go build -v -trimpath -ldflags="-s -w -buildid=" -tags "${TAGS}" -o "${OUT_ABS}" ./cmd/sing-box
     chmod +x "${OUT_ABS}"
     ;;

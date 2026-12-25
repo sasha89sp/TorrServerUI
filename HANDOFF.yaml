@@ -1,8 +1,18 @@
 project: AsrX
-version: "1.5.17"
+version: "1.5.19"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.19 (исправление всех ошибок компиляции Rust из логов GitHub Actions):
+  (1) Устранена 21 ошибка `E0308` (`expected (), found TauriActivityEvent`) в `commands_hum.rs` (5), `commands_libreget.rs` (10), `commands_modules_ext.rs` (2), `commands_music.rs` (3) и `commands_rest.rs` (1) — добавлены `;` после `match &res` и выровнены ветки `Ok`/`Err` в `libreget_export_extension` и `music_resolve_stream_url`.
+  (2) Устранены 3 предупреждения `unused_imports`: удалён `Connection` в `webdav_db.rs`, добавлен `#[cfg(not(target_os = "android"))]` на `Value` и `find_binary_on_disk` в `sidecars_update.rs`.
+  (3) Сбой macOS `Unknown target: darwin-arm64` уже был исправлен в v1.5.18 (`.github/scripts/build_amnezia_box.sh`).
+  Следующий шаг: выполнить push для проверки зелёной сборки v1.5.19 по всем 4 платформам в GitHub Actions.
+  Выполнена задача v1.5.18 (аудит и фикс сборок по 4 платформам, чистка таблиц и быстрый CI check):
+  (1) CI / сайдкары: добавлены `darwin-arm64`/`darwin-amd64` в `build_amnezia_box.sh`, убран `wireproxy` и добавлена ad-hoc подпись Mach-O + `signingIdentity: "-"` на macOS, строгие проверки `libamneziabox.so`/`libtorrserver.so` и предупреждение по debug keystore на Android, убран непереносимый host `mpv` и добавлен обязательный `TorrServer-linux-amd64` на Linux, еженедельная ротация кэша и флаг `refresh_sidecars` в `build-tauri.yml`, очищен Android `sidecar_specs()` в `sidecars.rs`.
+  (2) Таблицы: убраны фейковые значения и захардкоженный IP `192.168.1.24` в `tableCellValue.ts`, типизированы `seeds_updated_at`/`finished_at` в `MediaRow`, исправлена автоширина `title`, сохранение индекса `track_no`, добавлен живой `lanBaseUrl` и кнопка «Сбросить фильтры» в пустом состоянии.
+  (3) Добавлен `.github/workflows/ci-check.yml` (`tsc`, `vite build`, проверка скриптов и `cargo check`).
+  Следующий шаг: выполнить push для проверки зелёного `ci-check.yml` и сборки v1.5.18 по всем 4 платформам.
   Выполнена задача v1.5.17 (вариант A — внешний хот-апдейт CLI-движков и строгие проверки CI):
   (1) `sidecars_update.rs` + `commands_libreget.rs` + `libregetBridge.ts` + `LibreGetView.tsx`: проверка `--version` vs GitHub Releases и атомарное обновление `yt-dlp`/`gallery-dl` в `UserData/Bin/` в один клик с логированием в «Реальный монитор».
   (2) `libreget_probe.rs`: исправлена загрузка Linux `gallery-dl.bin` на macOS (pure-Python zipapp), запись через `.tmp` + `chmod 0o755` + `rename`.

@@ -110,10 +110,9 @@ if [ ! -f "${SDIR}/asrx-p2p" ]; then
     || echo "::warning::asrx-p2p-linux-x64 not available in release asrx-p2p-latest"
 fi
 
-# 10. mpv (use system AppImage/prebuilt only if present; warn cleanly otherwise)
-if [ ! -f "${SDIR}/mpv" ] && command -v mpv >/dev/null 2>&1; then
-  MPV_SYS="$(command -v mpv)"
-  cp "${MPV_SYS}" "${SDIR}/mpv" && chmod +x "${SDIR}/mpv" || true
+# 10. mpv is not copied from host (unportable without shared libraries); rely on system mpv or AppImage package
+if [ ! -f "${SDIR}/mpv" ]; then
+  echo "::notice::Linux AppImage uses system mpv (host /usr/bin/mpv is not portable without its shared libraries)"
 fi
 
 # Summary report + fail if amnezia-box is missing
@@ -134,7 +133,7 @@ MISSING=0
   done
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-for req in amnezia-box gallery-dl yt-dlp; do
+for req in amnezia-box TorrServer-linux-amd64 gallery-dl yt-dlp; do
   [ -f "${SDIR}/${req}" ] || { echo "::error::Missing required Linux sidecar: ${req}"; exit 1; }
 done
 echo "Linux sidecars bundled (missing optional: ${MISSING})"

@@ -61,7 +61,7 @@ pub async fn hum_home_picks(
     match &res {
         Ok(r) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Подборка Hum", &format!("Треков: {}, маршрут: {}", r.tracks.len(), r.proxy_used), "YTM", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка подборки Hum", err, "YTM", dur, None),
-    }
+    };
     res
 }
 
@@ -88,7 +88,7 @@ pub async fn hum_search(
     match &res {
         Ok(r) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Поиск Hum", &format!("«{query}» ({flt}): {} треков", r.tracks.len()), "YTM", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка поиска Hum", &format!("«{query}»: {err}"), "YTM", dur, None),
-    }
+    };
     res
 }
 
@@ -130,7 +130,7 @@ pub async fn hum_get_radio(
     match &res {
         Ok(tracks) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Радио Hum", &format!("{video_id}: {} треков", tracks.len()), "YTM", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка радио Hum", &format!("{video_id}: {err}"), "YTM", dur, None),
-    }
+    };
     res
 }
 
@@ -152,7 +152,7 @@ pub async fn hum_resolve_stream(
     match &res {
         Ok(s) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Play/резолв Hum", &format!("{video_id} → {} ({} bps, {}, {})", s.mime_type, s.bitrate, s.client_used, s.proxy_used), "Stream", dur, Some(format!("hum-{video_id}"))),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка резолва Hum", &format!("{video_id}: {err}"), "Stream", dur, Some(format!("hum-{video_id}"))),
-    }
+    };
     res
 }
 
@@ -276,7 +276,7 @@ pub fn hum_mpv_play(
     match &res {
         Ok(pid) => emit_activity(&app, &backend.userdata_dir, "Hum", "ok", "Воспроизведение Hum (mpv)", &format!("{title} (PID {pid})"), "mpv", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Hum", "error", "Ошибка mpv Hum", &format!("{title}: {err}"), "mpv", 0, None),
-    }
+    };
     res
 }
 

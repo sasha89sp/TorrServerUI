@@ -1,0 +1,73 @@
+name: CI Quick Check (TS + Scripts + Cargo)
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - ".github/scripts/**"
+      - ".github/workflows/build-tauri.yml"
+      - ".github/workflows/ci-check.yml"
+  push:
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - ".github/scripts/**"
+      - ".github/workflows/build-tauri.yml"
+      - ".github/workflows/ci-check.yml"
+  workflow_dispatch:
+
+jobs:
+  frontend-and-scripts:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript check (tsc --noEmit)
+        run: npx tsc --noEmit
+
+      - name: Frontend production build
+        run: npm run build
+
+      - name: Validate CI scripts (bash -n & python py_compile)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sh in .github/scripts/*.sh; do
+            bash -n "$sh"
+          done
+          python3 -m py_compile .github/scripts/*.py
+
+  rust-check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri v2 Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-linux-check
+
+      - name: Cargo check (src-tauri)
+        run: cargo check --manifest-path src-tauri/Cargo.toml

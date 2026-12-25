@@ -231,7 +231,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.17');
+  const [appVersion, setAppVersion] = useState<string>('1.5.19');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -342,7 +342,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.17',
+            version: '1.5.19',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4089,6 +4089,21 @@ export default function App() {
                         onRowAction={handleRowAction}
                         onUpdateConfig={handleUpdateTableConfig}
                         onOpenTableConfig={handleOpenTableModal}
+                        lanBaseUrl={
+                          lanInfo.lanIp && lanInfo.lanIp !== '127.0.0.1' && lanInfo.lanIp !== 'localhost'
+                            ? `http://${lanInfo.lanIp}:${lanInfo.port}`
+                            : ''
+                        }
+                        emptyActionLabel={
+                          searchQuery.trim() || releaseFilter !== 'all' || !showMissingPlaylistRows
+                            ? 'Сбросить фильтры'
+                            : undefined
+                        }
+                        onEmptyAction={() => {
+                          setSearchQuery('');
+                          setReleaseFilter('all');
+                          setShowMissingPlaylistRows(true);
+                        }}
                       />
                     </div>
                   </>

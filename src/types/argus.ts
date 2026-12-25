@@ -330,6 +330,8 @@ export interface MediaRow {
   description: string;
   output_folder?: string;
   rqbit_id?: number;
+  seeds_updated_at?: number;
+  finished_at?: number;
 }
 
 export interface ServiceItem {

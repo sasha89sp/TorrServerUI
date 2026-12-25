@@ -6,8 +6,10 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+#[cfg(not(target_os = "android"))]
 use serde_json::Value;
 
+#[cfg(not(target_os = "android"))]
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::BackendState;
 

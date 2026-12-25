@@ -2,6 +2,27 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.19] - 2026-12-25
+- **Исправление сборки Rust (`E0308`) на Windows, Android, macOS и Linux:**
+  - Добавлены точки с запятой `;` после всех 21 выражений `match &res { ... }` с вызовами `emit_activity` / `emit_activity_detailed` (возвращающих `TauriActivityEvent`, а не `()`), в файлах `commands_hum.rs` (5), `commands_libreget.rs` (10), `commands_modules_ext.rs` (2), `commands_music.rs` (3) и `commands_rest.rs` (1); в `libreget_export_extension` и `music_resolve_stream_url` ветка `Err` обёрнута в `{ ...; }` для единого типа веток `()`.
+- **Устранение предупреждений компилятора (`unused_imports`):**
+  - В `src-tauri/src/backend/webdav_db.rs` удалён неиспользуемый импорт `Connection`.
+  - В `src-tauri/src/backend/sidecars_update.rs` импорты `serde_json::Value` и `find_binary_on_disk` закрыты условием `#[cfg(not(target_os = "android"))]`.
+- **Версия (`1.5.18 → 1.5.19`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
+## [1.5.18] - 2026-12-25
+- **Исправление кроссплатформенных сборок (`build_amnezia_box.sh`, `bundle_sidecars_macos.py`, `bundle_sidecars_linux.sh`, `build-tauri.yml`, `sidecars.rs`):**
+  - **macOS:** в `build_amnezia_box.sh` добавлены таргеты `darwin-arm64` и `darwin-amd64` (устранён гарантированный сбой сборки `Unknown target: darwin-arm64`); убран устаревший `wireproxy` из скриптов и сводки; добавлена ad-hoc подпись `codesign --force --sign -` для Mach-O сайдкаров и `bundle.macOS.signingIdentity = "-"` для `.app`/`.dmg`.
+  - **Android:** добавлена строгая проверка наличия `libamneziabox.so` и `libtorrserver.so`, предупреждение о `INSTALL_FAILED_UPDATE_INCOMPATIBLE` при отсутствии `ANDROID_KEYSTORE_BASE64`, а из `sidecars.rs` для Android убраны десктопные `mpv`/`ffmpeg`/`ytdlp`/`gallerydl`.
+  - **Linux:** убрано копирование непереносимого системного `/usr/bin/mpv`, добавлена обязательная проверка `TorrServer-linux-amd64`.
+  - **Кэш сайдкаров:** на всех 4 платформах введена автоматическая еженедельная ротация ключа (`YYYY-Www`) и ручной флаг `refresh_sidecars`.
+- **Чистка и полировка таблиц (`src/types/argus.ts`, `tableCellValue.ts`, `UnifiedTableV2.tsx`, `TableCellRenderer.tsx`, `RightInspector.tsx`, `App.tsx`):**
+  - Убраны выдуманные значения необязательных столбцов (`duration`, `country`, `genre`, `age_rating`, `season_episodes`, `audio_tracks`, `subtitles`, `video_codec`, `video_bitrate`, `bpm`, `music_key`, `mood`, `curator`, `completed_count`, `ram`, `devices`, `has_cover`, `finished_at`) и жёстко зашитый IP `192.168.1.24` (для `lan_url` теперь подставляется живой `lanBaseUrl`).
+  - Типизированы `seeds_updated_at` и `finished_at` в `MediaRow` (убраны приведения типов); автоширина `title` учитывает размер постера и ручку перетаскивания; сохранён исходный индекс при сортировке по `track_no`; добавлена кнопка «Сбросить фильтры» в пустом состоянии таблицы.
+- **Быстрый CI pre-check (`.github/workflows/ci-check.yml`):**
+  - Добавлен лёгкий workflow на push/PR: `tsc --noEmit`, `npm run build`, `bash -n`, `python3 -m py_compile` и `cargo check`.
+- **Версия (`1.5.17 → 1.5.18`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.17] - 2026-12-25
 - **Хот-апдейт CLI-движков `yt-dlp` и `gallery-dl` (вариант A — `sidecars_update.rs`, `commands_libreget.rs`, `libregetBridge.ts`, `LibreGetView.tsx`):**
   - Добавлена проверка локальной версии (`--version`) против последнего релиза GitHub (`libreget_check_tool_update`) и атомарное обновление бинарников в `UserData/Bin/` (временный файл `.tmp` → `chmod +x` → `rename`) прямо из верхней панели LibreGet.

@@ -33,7 +33,13 @@ export function formatDateV2(tsRaw: number, fmt: DateFormatKindV2): string {
   return `${dd}.${mm}.${yy}`;
 }
 
-export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, dateFmt: DateFormatKindV2): string | number | boolean {
+export function getCellRawValue(
+  row: MediaRow,
+  rowIdx: number,
+  colId: string,
+  dateFmt: DateFormatKindV2,
+  lanBaseUrl?: string
+): string | number | boolean {
   switch (colId) {
     case 'position':
     case 'queue_pos': return rowIdx + 1;
@@ -49,11 +55,11 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
     case 'file_modified':
     case 'last_played':
       return formatDateV2(row.date_ts, dateFmt);
-    case 'finished_at': return row.progress >= 100 ? formatDateV2(row.date_ts, dateFmt) : '—';
-    case 'duration': return row.duration || (row.type === 'Сериал' ? '48:00' : '2:18:00');
+    case 'finished_at': return row.finished_at ? formatDateV2(row.finished_at, dateFmt) : '—';
+    case 'duration': return row.duration || '—';
     case 'time_left': return row.eta || '—';
     case 'playlist': return row.playlist || '—';
-    case 'user_tags': return row.hdr !== '—' ? row.hdr : '—';
+    case 'user_tags': return row.hdr && row.hdr !== '—' ? row.hdr : '—';
     case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
     case 'note': return row.note || '—';
     case 'raw_filename': return row.raw_name;
@@ -62,26 +68,26 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
       return m ? m[1].toUpperCase() : '—';
     }
     case 'edition': return row.studio || '—';
-    case 'has_cover': return true;
+    case 'has_cover': return Boolean(row.poster_url);
     case 'duplicate_flag': return '—';
     case 'integrity': return row.progress >= 100 ? 'OK' : 'Ожидание';
     case 'webdav_sync': return row.in_lib ? 'Синхр.' : '—';
-    case 'devices': return 'ПК, ТВ';
+    case 'devices': return '—';
     case 'error_message': return '—';
     case 'release': return row.studio || '—';
     case 'orig_title': return row.raw_name.split('.')[0] || row.title;
     case 'director': return row.artist || '—';
     case 'year': return row.year || 0;
-    case 'country': return row.type === 'Трек' ? '—' : 'США';
-    case 'genre': return row.type === 'Трек' ? 'Электроника' : 'Фантастика';
-    case 'age_rating': return row.type === 'Трек' ? '—' : '16+';
-    case 'season_episodes': return row.type === 'Сериал' ? 'S02E01–E08' : '—';
-    case 'audio_tracks': return row.type === 'Трек' ? 'Stereo' : 'RU 5.1, EN';
-    case 'subtitles': return row.type === 'Трек' ? '—' : 'RU, EN';
+    case 'country': return '—';
+    case 'genre': return '—';
+    case 'age_rating': return '—';
+    case 'season_episodes': return '—';
+    case 'audio_tracks': return '—';
+    case 'subtitles': return '—';
     case 'quality': return row.quality || '—';
     case 'hdr_profile': return row.hdr || '—';
-    case 'video_codec': return row.quality === '2160p' ? 'HEVC' : row.type === 'Трек' ? '—' : 'H.264';
-    case 'video_bitrate': return row.quality === '2160p' ? 24.5 : row.type === 'Трек' ? 0 : 8.2;
+    case 'video_codec': return '—';
+    case 'video_bitrate': return 0;
     case 'kp': return row.kp ?? -1;
     case 'imdb': return row.imdb ?? -1;
     case 'library': return row.in_lib;
@@ -94,19 +100,19 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
     case 'artist': return row.artist || '—';
     case 'album': return row.album || '—';
     case 'track_no': return row.type === 'Трек' ? `${rowIdx + 1}` : '—';
-    case 'audio_codec': return row.format || (row.type === 'Трек' ? 'MP3' : 'AC3');
-    case 'audio_bitrate': return row.bitrate || (row.type === 'Трек' ? 320 : 640);
-    case 'sample_rate': return row.format === 'FLAC' ? '48 kHz / 24b' : '44.1 kHz';
+    case 'audio_codec': return row.format || '—';
+    case 'audio_bitrate': return row.bitrate || 0;
+    case 'sample_rate': return '—';
     case 'audio_source': return row.source || row.tracker;
     case 'replay_gain': return row.rgain || '—';
-    case 'bpm': return row.type === 'Трек' ? 112 + (rowIdx * 9) % 34 : 0;
-    case 'music_key': return row.type === 'Трек' ? 'Am' : '—';
-    case 'mood': return row.type === 'Трек' ? 'Вечер' : '—';
+    case 'bpm': return 0;
+    case 'music_key': return '—';
+    case 'mood': return '—';
     case 'reaction': return row.liked ? 'Лайк' : '—';
     case 'play_count': return row.opens;
     case 'audio_cache': return row.offline_state === 'offline' ? 'Офлайн' : row.offline_state === 'cached' ? 'В кэше' : 'Онлайн';
-    case 'has_lyrics': return row.type === 'Трек';
-    case 'curator': return 'Редакция';
+    case 'has_lyrics': return false;
+    case 'curator': return '—';
     case 'tracker': return row.tracker;
     case 'tracker_cat': return row.type === 'Сериал' ? 'Сериалы' : row.type === 'Трек' ? 'Музыка' : 'Кино';
     case 'uploader': return row.studio;
@@ -114,7 +120,7 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
     case 'leechers': return row.leechers;
     case 'peers': return `${row.seeds}/${row.leechers}`;
     case 'p2p_active_peers': return row.peers;
-    case 'completed_count': return row.seeds * 4 + row.opens * 3;
+    case 'completed_count': return 0;
     case 'availability': return row.seeds > 0 ? 100 : row.progress;
     case 'speed_dl': return row.speed_dl_mb;
     case 'speed_ul': return row.speed_ul_mb;
@@ -128,17 +134,17 @@ export function getCellRawValue(row: MediaRow, rowIdx: number, colId: string, da
     case 'eta': return row.eta;
     case 'ratio': return row.ratio;
     case 'engine': return row.offline_state === 'offline' ? 'librqbit' : row.status === 'Загрузка' ? 'aria2c' : 'MatriX';
-    case 'ram': return row.status === 'Загрузка' ? '128 MB' : row.in_lib ? '32 MB' : '0 MB';
+    case 'ram': return '—';
     case 'priority': return row.speed_dl_mb > 0 ? 'Высокий' : 'Обычный';
-    case 'hash_status': return 'OK';
-    case 'seed_limit': return '1.00';
-    case 'activity_time': return `${row.opens * 18}м`;
-    case 'announce_status': return row.seeds > 0 ? 'OK (3)' : '—';
+    case 'hash_status': return row.progress >= 100 ? 'OK' : '—';
+    case 'seed_limit': return '—';
+    case 'activity_time': return '—';
+    case 'announce_status': return row.seeds > 0 ? 'OK' : '—';
     case 'privacy_mode': return row.has_p2p ? 'DHT+PEX' : 'Public';
-    case 'lan_url': return `http://192.168.1.24:8091/play/${row.infohash.slice(0, 8)}`;
-    case 'infohash': return row.infohash.slice(0, 10);
-    case 'magnet_url': return `magnet:?xt=urn:btih:${row.infohash}`;
-    case 'disk_path': return `UserData/Downloads/${row.raw_name}`;
+    case 'lan_url': return lanBaseUrl && row.infohash ? `${lanBaseUrl}/play/${row.infohash.slice(0, 8)}` : '—';
+    case 'infohash': return row.infohash ? row.infohash.slice(0, 10) : '—';
+    case 'magnet_url': return row.infohash ? `magnet:?xt=urn:btih:${row.infohash}` : '—';
+    case 'disk_path': return row.output_folder || '—';
     default: return '—';
   }
 }
@@ -200,21 +206,21 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
     case 'updated_at':
     case 'file_modified':
     case 'last_played': return normalizeTsMs(row.date_ts);
-    case 'finished_at': return row.progress >= 100 ? normalizeTsMs(row.date_ts) : 0;
+    case 'finished_at': return row.finished_at ? normalizeTsMs(row.finished_at) : 0;
     case 'quality': return qualityRank(row.quality);
-    case 'duration': return parseDurationSeconds(row.duration || (row.type === 'Сериал' ? '48:00' : '2:18:00'));
+    case 'duration': return parseDurationSeconds(row.duration);
     case 'seeds': return row.seeds || 0;
     case 'leechers': return row.leechers || 0;
     case 'peers': return (row.seeds || 0) * 1_000_000 + (row.leechers || 0);
     case 'p2p_active_peers': return row.peers || 0;
-    case 'completed_count': return (row.seeds || 0) * 4 + (row.opens || 0) * 3;
+    case 'completed_count': return 0;
     case 'availability': return row.seeds > 0 ? 100 : (row.progress || 0);
     case 'kp': return row.kp != null && Number.isFinite(row.kp) ? row.kp : -1;
     case 'imdb': return row.imdb != null && Number.isFinite(row.imdb) ? row.imdb : -1;
     case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
-    case 'video_bitrate': return row.quality === '2160p' ? 24.5 : row.type === 'Трек' ? 0 : 8.2;
+    case 'video_bitrate': return 0;
     case 'files_count': return row.files.length;
-    case 'bpm': return row.type === 'Трек' ? 112 + (rowIdx * 9) % 34 : 0;
+    case 'bpm': return 0;
     case 'speed_dl': return row.speed_dl_mb || 0;
     case 'speed_ul': return row.speed_ul_mb || 0;
     case 'progress': return row.progress || 0;
@@ -225,9 +231,9 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
     case 'audio_bitrate': return row.bitrate || 0;
     case 'library': return row.in_lib ? 1 : 0;
     case 'watched': return row.watched ? 1 : 0;
-    case 'has_cover': return 1;
-    case 'has_lyrics': return row.type === 'Трек' ? 1 : 0;
-    case 'ram': return row.status === 'Загрузка' ? 128 : row.in_lib ? 32 : 0;
+    case 'has_cover': return row.poster_url ? 1 : 0;
+    case 'has_lyrics': return 0;
+    case 'ram': return 0;
     default:
       return String(getCellRawValue(row, rowIdx, colId, 'dd.mm.yy')).toLowerCase();
   }

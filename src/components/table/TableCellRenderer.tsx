@@ -19,6 +19,7 @@ interface TableCellRendererProps {
   showSparklines: boolean;
   inPlaylist?: boolean;
   showRowDragGrip?: boolean;
+  lanBaseUrl?: string;
   onStartRowDrag?: (e: React.PointerEvent, row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
@@ -65,6 +66,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   showSparklines,
   inPlaylist = false,
   showRowDragGrip = false,
+  lanBaseUrl,
   onStartRowDrag,
   onToggleCheck,
   onRowAction,
@@ -137,7 +139,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
     );
   }
 
-  const raw = getCellRawValue(row, rowIdx, spec.id, dateFormat);
+  const raw = getCellRawValue(row, rowIdx, spec.id, dateFormat, lanBaseUrl);
 
   if (spec.dataType === 'bool_icon') {
     const val = Boolean(raw);
@@ -217,10 +219,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   if (typeof raw === 'number') {
-    const seedsUnchecked =
-      spec.id === 'seeds' &&
-      raw === 0 &&
-      !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at;
+    const seedsUnchecked = spec.id === 'seeds' && raw === 0 && !row.seeds_updated_at;
     return (raw === 0 && spec.id !== 'position' && spec.id !== 'queue_pos' && spec.id !== 'seeds') ||
       seedsUnchecked ? (
       <span style={{ color: 'var(--text-dim)' }}>—</span>
@@ -230,11 +229,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   }
 
   const str = String(raw);
-  const peersUnchecked =
-    spec.id === 'peers' &&
-    row.seeds === 0 &&
-    row.leechers === 0 &&
-    !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at;
+  const peersUnchecked = spec.id === 'peers' && row.seeds === 0 && row.leechers === 0 && !row.seeds_updated_at;
   if (peersUnchecked) return <span style={{ color: 'var(--text-dim)' }}>—</span>;
   return <span className={spec.mono ? 'mono tnum' : ''}>{str || '—'}</span>;
 };

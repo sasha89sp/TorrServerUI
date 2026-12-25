@@ -245,7 +245,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.17-tauri-preview',
+      version: '1.5.19-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -988,13 +988,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.17 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.19 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.17',
-      latest_version: 'v1.5.17',
+      current_version: '1.5.19',
+      latest_version: 'v1.5.19',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1040,8 +1040,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.17',
-      changelog: '## [1.5.17]\n- Хот-апдейт CLI-движков `yt-dlp` и `gallery-dl` (вариант A): проверка локальной версии (`--version`) vs GitHub Releases и атомарное обновление в `UserData/Bin/` прямо из панели LibreGet.\n- Исправлен баг скачивания Linux `gallery-dl.bin` на macOS внутри `libreget_probe.rs` (заменён на pure-Python zipapp), запись идёт через `.tmp` + `rename`.\n- Усилена отказоустойчивость Hum: автоматический откат поиска `hum_search` на обновляемый `yt-dlp`, если InnerTube недоступен.\n- Строгая проверка сайдкаров в CI (`build-tauri.yml`, `bundle_sidecars_linux.sh`): Windows требует все 7 базовых бинарников (`TorrServer`, `mpv`, `rqbit`, `amnezia-box`, `gallery-dl`, `yt-dlp`, `ffmpeg`), macOS/Linux — `amnezia-box`, `gallery-dl`, `yt-dlp`.\n- Дополированы таблица и инспектор: `—` вместо непроверенных `0/0` пиров и аккуратная подпись вкладки `Файлы` до загрузки списка из MatriX.\n\n## [1.5.16]\n- Исправлена «Моя волна», таблица «Раздачи» и кроссплатформенная сборка сайдкаров.',
+      version: '1.5.19',
+      changelog: '## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` в `commands_hum.rs`, `commands_libreget.rs`, `commands_modules_ext.rs`, `commands_music.rs` и `commands_rest.rs` (добавлены `;` после `match &res` с вызовами `emit_activity`/`emit_activity_detailed` и выровнены типы веток `Ok`/`Err`).\n- Устранены 3 предупреждения компилятора (`unused_imports` в `webdav_db.rs` и Android-ограничение импортов `Value`/`find_binary_on_disk` в `sidecars_update.rs`).\n\n## [1.5.18]\n- Исправлен критический сбой сборки macOS (`darwin-arm64`/`darwin-amd64` в `build_amnezia_box.sh`, ad-hoc подпись), усилены сборки Android/Linux, очищены таблицы и добавлен `ci-check.yml`.\n\n## [1.5.17]\n- Хот-апдейт `yt-dlp`/`gallery-dl` в `UserData/Bin/`, откат Hum на `yt-dlp`, строгие проверки CI и полировка пиров/файлов.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

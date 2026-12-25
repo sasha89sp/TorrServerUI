@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: "all"
+      refresh_sidecars:
+        description: "Force fresh download/build of all sidecar caches"
+        required: false
+        type: boolean
+        default: false
   push:
     paths:
       - "src-tauri/**"
@@ -66,11 +71,16 @@ jobs:
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
 
+      - name: Compute sidecar cache epoch (weekly rotation)
+        id: win_epoch
+        shell: bash
+        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Cache core bundled sidecars (MatriX, mpv, rqbit, amnezia-box)
         uses: actions/cache@v4
         with:
           path: tauri-sidecars-win-x64
-          key: tauri-win-core-sidecars-v5-amneziabox
+          key: tauri-win-core-sidecars-v6-${{ steps.win_epoch.outputs.key }}
 
       - name: Build bundled amnezia-box.exe (sing-box + with_awg)
         shell: bash
@@ -381,11 +391,16 @@ jobs:
           cp src-tauri/tauri.android.conf.json src-tauri/tauri.conf.json
           npx --yes @tauri-apps/cli@^2 android init --ci
 
+      - name: Compute sidecar cache epoch (weekly rotation)
+        id: and_epoch
+        shell: bash
+        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Cache amnezia-box Android arm64 binary
         uses: actions/cache@v4
         with:
           path: tauri-amneziabox-android-arm64
-          key: tauri-amneziabox-android-arm64-v1
+          key: tauri-amneziabox-android-arm64-v2-${{ steps.and_epoch.outputs.key }}
 
       - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, amnezia-box, aria2c, asrx-p2p)
         shell: bash
@@ -427,6 +442,9 @@ jobs:
             echo "> Note: \`yt-dlp\` and \`gallery-dl\` require a Python runtime on Android and remain desktop-only CLI tools."
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           echo "::notice::Android APK bundles native .so sidecars; yt-dlp/gallery-dl require a Python runtime and remain desktop-only."
+          for req_so in libamneziabox.so libtorrserver.so; do
+            [ -f "${JNI_DIR}/${req_so}" ] || { echo "::error::Missing required Android sidecar: ${req_so}"; exit 1; }
+          done
           ls -lh "${JNI_DIR}"
 
       - name: Patch AndroidManifest.xml, build.gradle.kts and MainActivity.kt (cleartext, useLegacyPackaging, nativeLibraryDir)
@@ -524,6 +542,7 @@ jobs:
                 /tmp/asrx-aligned.apk
               rm -f /tmp/release.jks
             else
+              echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured — signing with a temporary debug keystore. Updating over an older APK will fail with INSTALL_FAILED_UPDATE_INCOMPATIBLE."
               keytool -genkeypair -v -keystore /tmp/debug.keystore \
                 -storepass android -alias androiddebugkey -keypass android \
                 -keyalg RSA -keysize 2048 -validity 10000 \
@@ -650,11 +669,16 @@ jobs:
           workspaces: "src-tauri -> target"
           key: tauri-v2-macos
 
+      - name: Compute sidecar cache epoch (weekly rotation)
+        id: mac_epoch
+        shell: bash
+        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Cache macOS arm64 sidecars
         uses: actions/cache@v4
         with:
           path: src-tauri/sidecars
-          key: tauri-sidecars-macos-arm64-v2
+          key: tauri-sidecars-macos-arm64-v3-${{ steps.mac_epoch.outputs.key }}
 
       - name: Build & attach all macOS arm64 sidecars
         shell: bash
@@ -664,7 +688,7 @@ jobs:
           if [ ! -f src-tauri/sidecars/amnezia-box ]; then
             bash .github/scripts/build_amnezia_box.sh darwin-arm64 src-tauri/sidecars/amnezia-box
           fi
-          # Bundle TorrServer, rqbit, wireproxy, tor, lyrebird, yt-dlp, asrx-p2p, ffmpeg, and pure-Python gallery-dl zipapp
+          # Bundle TorrServer, rqbit, tor, lyrebird, yt-dlp, asrx-p2p, ffmpeg, and pure-Python gallery-dl zipapp
           python3 .github/scripts/bundle_sidecars_macos.py bundle --arch arm64 --app /tmp/asrx-sidecars-arm64
           if [ -d /tmp/asrx-sidecars-arm64/Contents/MacOS ]; then
             cp -f /tmp/asrx-sidecars-arm64/Contents/MacOS/* src-tauri/sidecars/ || true
@@ -674,7 +698,7 @@ jobs:
             echo "### Sidecars Summary — macOS arm64"
             echo "| Binary | Status | Size |"
             echo "| --- | :---: | ---: |"
-            for name in amnezia-box TorrServer-darwin-arm64 rqbit wireproxy tor lyrebird yt-dlp gallery-dl asrx-p2p ffmpeg aria2c mpv; do
+            for name in amnezia-box TorrServer-darwin-arm64 rqbit tor lyrebird yt-dlp gallery-dl asrx-p2p ffmpeg aria2c mpv; do
               if [ -f "src-tauri/sidecars/${name}" ]; then
                 echo "| \`${name}\` | OK | $(du -h "src-tauri/sidecars/${name}" | cut -f1) |"
                 echo "[OK] ${name}" >&2
@@ -688,10 +712,13 @@ jobs:
           import json, pathlib
           p = pathlib.Path("src-tauri/tauri.conf.json")
           d = json.loads(p.read_text(encoding="utf-8"))
-          res = d.setdefault("bundle", {}).setdefault("resources", {})
+          bundle = d.setdefault("bundle", {})
+          res = bundle.setdefault("resources", {})
           for f in sorted(pathlib.Path("src-tauri/sidecars").iterdir()):
               if f.is_file():
                   res[f"sidecars/{f.name}"] = f"sidecars/{f.name}"
+          # Ad-hoc sign bundled .app/.dmg so Gatekeeper accepts local execution without Apple Developer ID
+          bundle.setdefault("macOS", {})["signingIdentity"] = "-"
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
           for req in amnezia-box gallery-dl yt-dlp; do
@@ -767,11 +794,16 @@ jobs:
           workspaces: "src-tauri -> target"
           key: tauri-v2-linux
 
+      - name: Compute sidecar cache epoch (weekly rotation)
+        id: lin_epoch
+        shell: bash
+        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
       - name: Cache Linux x64 sidecars
         uses: actions/cache@v4
         with:
           path: src-tauri/sidecars
-          key: tauri-sidecars-linux-amd64-v2
+          key: tauri-sidecars-linux-amd64-v3-${{ steps.lin_epoch.outputs.key }}
 
       - name: Build & attach all Linux x64 sidecars
         shell: bash

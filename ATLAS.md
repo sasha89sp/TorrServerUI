@@ -17,7 +17,8 @@
 - `.github/scripts/bundle_sidecars_win.ps1` — предупаковка готовых sidecar-бинарников Windows x64 (`TorrServer`, `aria2c`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`, `asrx-p2p` из `asrx-p2p-latest`).
 - `.github/scripts/bundle_sidecars_macos.py` — предупаковка готовых sidecar-бинарников macOS (`arm64` / `x64` / `universal` с `lipo`, включая `asrx-p2p` из `asrx-p2p-latest`).
 - `.github/scripts/bundle_sidecars_android.sh` — предупаковка Android W^X AArch64 sidecar-бинарников (`libtor.so`, `liblyrebird.so`, опц. `librqbit_bin.so`, `libwireproxy.so`, `libaria2c.so`, `libasrx_p2p.so` из `asrx-p2p-latest`) в `jniLibs/arm64-v8a/`.
-- `.github/scripts/bundle_sidecars_linux.sh` — предупаковка Linux x86_64 sidecar-бинарников (`amnezia-box`, `TorrServer`, `rqbit`, `aria2c`, `ffmpeg`, `yt-dlp`, `gallery-dl`, `tor`, `lyrebird`, `asrx-p2p`, `mpv`) со сводкой `[OK]/[MISSING]` в `GITHUB_STEP_SUMMARY`.
+- `.github/scripts/bundle_sidecars_linux.sh` — предупаковка Linux x86_64 sidecar-бинарников (`amnezia-box`, `TorrServer`, `rqbit`, `aria2c`, `ffmpeg`, `yt-dlp`, `gallery-dl`, `tor`, `lyrebird`, `asrx-p2p`) со сводкой `[OK]/[MISSING]` в `GITHUB_STEP_SUMMARY`.
+- `.github/workflows/ci-check.yml` — лёгкая проверка на push/PR (`tsc --noEmit`, `npm run build`, `bash -n`, `python3 -m py_compile`, `cargo check`).
 - `crates/rqbit/src/sidecar.rs`, `crates/rqbit/src/sidecar_http.rs` — менеджер процесса внешнего бинарника `rqbit` (default) и минимальный HTTP/1.1 loopback-клиент REST API.
 - `crates/infra/src/vpn/external_tor.rs` — менеджер внешнего процесса `tor` (+ `lyrebird`) с `torrc`, парсингом `Bootstrapped N%` и `SIGNAL NEWNYM` через `ControlPort`.
 - `crates/platform/src/audio_player_mpv.rs` — десктопный аудиоплеер поверх бандлированного `libmpv` (`vid=no`, `vo=null`, crossfade), заменяющий `rodio`/`symphonia-all` по умолчанию.

@@ -33,6 +33,9 @@ interface UnifiedTableV2Props {
   onRowAction: (actionId: string, row: MediaRow) => void;
   onUpdateConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: () => void;
+  lanBaseUrl?: string;
+  emptyActionLabel?: string;
+  onEmptyAction?: () => void;
 }
 
 const OVERSCAN = 6;
@@ -82,6 +85,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   onRowAction,
   onUpdateConfig,
   onOpenTableConfig,
+  lanBaseUrl,
+  emptyActionLabel,
+  onEmptyAction,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -208,7 +214,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     rows.forEach((r, i) => origIdxMap.set(r.id, i));
     const sorted = manualSortActive ? rows : sortMediaRows(rows, config.sortStack);
     const preserveOrigIdx =
-      config.sortStack[0]?.colId === 'position' || config.sortStack[0]?.colId === 'queue_pos';
+      config.sortStack[0]?.colId === 'position' ||
+      config.sortStack[0]?.colId === 'queue_pos' ||
+      config.sortStack[0]?.colId === 'track_no';
     if (!config.groupBy) {
       return sorted.map((row, idx) => ({
         kind: 'row',
@@ -639,16 +647,20 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       if (!spec) return;
       let maxLen = spec.label.length;
       for (let i = 0; i < Math.min(rows.length, 40); i++) {
-        const val = String(getCellRawValue(rows[i], i, colId, config.dateFormat));
+        const val = String(getCellRawValue(rows[i], i, colId, config.dateFormat, lanBaseUrl));
         if (val.length > maxLen) maxLen = val.length;
       }
-      const nextW = Math.max(spec.minWidth, Math.min(480, Math.round(maxLen * 7.6 + 26)));
+      const extraPx =
+        colId === 'title'
+          ? (design.sizes.poster_px || 28) + 12 + (manualSortActive && onReorderRows ? 18 : 0)
+          : 0;
+      const nextW = Math.max(spec.minWidth, Math.min(520, Math.round(maxLen * 7.6 + 26 + extraPx)));
       onUpdateConfig({
         ...config,
         columns: config.columns.map((c) => (c.id === colId ? { ...c, widthPx: nextW } : c)),
       });
     },
-    [config, onUpdateConfig, rows]
+    [config, design.sizes.poster_px, lanBaseUrl, manualSortActive, onReorderRows, onUpdateConfig, rows]
   );
 
   const handlePinCol = useCallback(
@@ -911,7 +923,14 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
               ) : windowEntries.length === 0 ? (
                 <tr>
                   <td colSpan={visibleCols.length + 2} style={{ textAlign: 'center', padding: 36, color: 'var(--text-dim)' }}>
-                    Ничего не найдено. Измените запрос или сбросьте фильтры.
+                    <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                      <span>Ничего не найдено. Измените запрос или сбросьте фильтры.</span>
+                      {emptyActionLabel && onEmptyAction && (
+                        <button type="button" className="argus-btn xs" onClick={onEmptyAction}>
+                          {emptyActionLabel}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -1015,6 +1034,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               showSparklines={config.showSparklines || design.decorators.cell_sparklines}
                               inPlaylist={inPlaylist}
                               showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
+                              lanBaseUrl={lanBaseUrl}
                               onStartRowDrag={startRowDrag}
                               onToggleCheck={onToggleCheck}
                               onRowAction={(aid, r, e) => {

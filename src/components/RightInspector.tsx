@@ -158,10 +158,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     : 0;
   const progressPct = row ? Math.max(0, Math.min(100, Math.round(row.progress))) : 0;
   const peersUnchecked = Boolean(
-    row &&
-      row.seeds === 0 &&
-      row.leechers === 0 &&
-      !(row as MediaRow & { seeds_updated_at?: number }).seeds_updated_at
+    row && row.seeds === 0 && row.leechers === 0 && !row.seeds_updated_at
   );
 
   const toggleFile = (file: string) => {

@@ -79,7 +79,7 @@ pub async fn libreget_check_tool_update(
     match &res {
         Ok(info) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Проверка обновления инструмента", &format!("{tool_id}: {}", info.note), "SidecarUpdater", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка проверки инструмента", &format!("{tool_id}: {err}"), "SidecarUpdater", dur, None),
-    }
+    };
     res
 }
 
@@ -95,7 +95,7 @@ pub async fn libreget_install_tool(
     match &res {
         Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Установка/обновление инструмента", &format!("{tool_id}: {msg}"), "Installer", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка установки инструмента", &format!("{tool_id}: {err}"), "Installer", dur, None),
-    }
+    };
     res
 }
 
@@ -112,7 +112,7 @@ pub async fn libreget_probe_url(
     match &res {
         Ok(info) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Анализ ссылки LibreGet", &format!("{} ({} · {} вариантов)", info.title, info.tool, info.formats.len()), "Probe", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка анализа LibreGet", err, "Probe", dur, None),
-    }
+    };
     res
 }
 
@@ -127,7 +127,7 @@ pub async fn libreget_start_download(
     match &res {
         Ok(task) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Старт загрузки LibreGet", &format!("{} ({})", task.title, task.tool), "Runner", 0, Some(format!("lg-{}", task.id))),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка старта LibreGet", &format!("{label}: {err}"), "Runner", 0, None),
-    }
+    };
     res
 }
 
@@ -180,7 +180,7 @@ pub async fn libreget_retry_task(
     match &res {
         Ok(task) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id))),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка повтора LibreGet", err, "Runner", 0, None),
-    }
+    };
     res
 }
 
@@ -255,7 +255,7 @@ pub fn libreget_play_file(
     match &res {
         Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Воспроизведение файла LibreGet", msg, "Player", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка запуска плеера LibreGet", err, "Player", 0, None),
-    }
+    };
     res
 }
 
@@ -309,7 +309,7 @@ pub async fn libreget_toggle_bridge(
     match &res {
         Ok(st) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Мост браузера LibreGet", &format!("running={} port={}", st.running, st.port), "Bridge", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка моста LibreGet", err, "Bridge", 0, None),
-    }
+    };
     res
 }
 
@@ -327,8 +327,10 @@ pub fn libreget_export_extension(
             }
             emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Экспорт расширения браузера", dir, "Bridge", 0, None);
         }
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка экспорта расширения", err, "Bridge", 0, None),
-    }
+        Err(err) => {
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка экспорта расширения", err, "Bridge", 0, None);
+        }
+    };
     res
 }
 
@@ -349,7 +351,7 @@ pub fn libreget_import_cookies(
     match &res {
         Ok(_) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Импорт cookies", &format!("domain={domain} ({} байт, значения скрыты)", trimmed.len()), "Cookies", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка импорта cookies", &format!("domain={domain}: {err}"), "Cookies", 0, None),
-    }
+    };
     res.map(|p| p.to_string_lossy().to_string())
 }
 
@@ -374,6 +376,6 @@ pub async fn libreget_search_media(
     match &res {
         Ok(items) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Поиск медиа LibreGet", &format!("«{query}» ({prov_label}): найдено {}", items.len()), "yt-dlp", dur, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка поиска LibreGet", &format!("«{query}» ({prov_label}): {err}"), "yt-dlp", dur, None),
-    }
+    };
     res
 }

@@ -227,7 +227,7 @@ pub fn mpv_launch_ipc(
     match &res {
         Ok(pid) => emit_activity(&app, &backend.userdata_dir, "Плеер", "ok", "Запуск mpv IPC", &format!("{title} (PID {pid})"), "mpv", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Плеер", "error", "Ошибка запуска mpv IPC", &format!("{title}: {err}"), "mpv", 0, None),
-    }
+    };
     res
 }
 
