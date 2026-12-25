@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.55"
+version: "1.5.56"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.56 (фикс TS2554 в HumView + комплексное исправление загрузки и кэширования постеров):
+  (1) `HumView.tsx`: `runSearch(nextFilter, overrideQuery)` — убрана ошибка TS2554 на кнопке «Русская».
+  (2) `metadata_ratings.rs`, `metadata_cascade.rs`, `metadata_match.rs`, `metadata_translit.rs`: Cinemeta/IMDb/`metahub.space` запускаются и при отсутствии постера (не только рейтинга), добавлены split смешанных `RU+EN` и транслит Latin→RU, кэш `v6` с TTL 6 ч при `poster_url: None`.
+  (3) `poster_proxy.rs` + `lan_bridge.rs` (`/api/poster-proxy`, `AWG -> Tor -> Direct`, `UserData/cache/posters/thumbs/`) + `posterFallback.ts` + `TableCellRenderer.tsx` + `RightInspector.tsx` (`referrerPolicy="no-referrer"`, логирование ошибок в «Реальный монитор», кнопка «Переискать постер») + `App.tsx` (`imdb_id` + автоповтор при поднятии VPN/Tor).
+  (4) Версия синхронно повышена `1.5.55 → 1.5.56` и отправлена в GitHub (`v1.5.56: ...`).
   Выполнена задача v1.5.55 (единый мини-плеер в сайдбаре для «Волна»/«Hum»/«LG» + 8 подборок в LibreGet):
   (1) `LeftSidebar.tsx` + `App.tsx`: `source` бейдж (`Волна`/`Hum`/`LG`), выбор по `lastAudioOwner`, взаимная пауза при Play из мини-плеера.
   (2) `LibreGetView.tsx`: 8 адаптивных чипов подборок («Топ русские», «Топ иностранные», «Новинки РФ», «Русский рок», «Ремикс / Спорт», «Чилл / Lo-Fi», «Саундтреки», «Подкасты»).

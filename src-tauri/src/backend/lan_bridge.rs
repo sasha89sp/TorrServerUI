@@ -289,6 +289,10 @@ async fn handle_conn(
         return Ok(());
     }
 
+    if crate::backend::poster_proxy::handle_poster_proxy_route(&mut stream, userdata_dir, http, &req, head_only).await? {
+        return Ok(true);
+    }
+
     let smart_prefs = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
     let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
     if req.path == "/lampa-sync.js" {

@@ -55,7 +55,8 @@ fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: ResolvedMetadata = serde_json::from_str(&raw).ok()?;
     let now = Utc::now().timestamp();
-    if now - meta.fetched_at > CACHE_TTL_SECS {
+    let max_age = if meta.poster_url.is_none() { 6 * 3600 } else { CACHE_TTL_SECS };
+    if now - meta.fetched_at > max_age {
         return None;
     }
     meta.cached = true;
@@ -356,7 +357,7 @@ pub async fn resolve_media_metadata(
     }
     let strict_year = parsed_year.is_some();
     let y_hint = parsed_year.or(year_hint);
-    let cache_key = format!("v5|{}|{}|{}", primary, parsed_year.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let cache_key = format!("v6|{}|{}|{}", primary, parsed_year.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -392,6 +393,16 @@ pub async fn resolve_media_metadata(
     }
     if result.is_none() && cfg.enable_ruwiki && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
         result = try_ruwiki(&clients, best_ru).await;
+    }
+    if result.is_none() && ru_term.is_none() {
+        if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(best_en) {
+            if cfg.enable_itunes {
+                result = try_itunes_ru(&clients, &tr_ru).await;
+            }
+            if result.is_none() && cfg.enable_ruwiki {
+                result = try_ruwiki(&clients, &tr_ru).await;
+            }
+        }
     }
 
     if let Some(mut meta) = result {

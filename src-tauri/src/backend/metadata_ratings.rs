@@ -28,6 +28,7 @@ use crate::backend::metadata_wikidata::{lookup_ruwiki_en_title, lookup_wikidata}
 use crate::backend::process_mgr::ProcessManager;
 
 const RATINGS_HIT_TTL_SECS: i64 = 14 * 86_400;
+const RATINGS_NO_POSTER_TTL_SECS: i64 = 6 * 3600;
 const RATINGS_MISS_TTL_SECS: i64 = 20 * 60;
 
 static INFLIGHT_RATINGS: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
@@ -53,8 +54,10 @@ fn cache_path(userdata_dir: &Path, key: &str) -> PathBuf {
 
 fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
     let c: CachedRatings = serde_json::from_str(&fs::read_to_string(cache_path(userdata_dir, key)).ok()?).ok()?;
-    let ttl = if c.kp_rating.is_some() || c.imdb_rating.is_some() {
+    let ttl = if (c.kp_rating.is_some() || c.imdb_rating.is_some()) && c.poster_url.is_some() {
         RATINGS_HIT_TTL_SECS
+    } else if c.kp_rating.is_some() || c.imdb_rating.is_some() {
+        RATINGS_NO_POSTER_TTL_SECS
     } else {
         RATINGS_MISS_TTL_SECS
     };
@@ -155,7 +158,8 @@ pub async fn enrich_metadata_with_ratings(
     existing: Option<ResolvedMetadata>,
 ) -> Option<ResolvedMetadata> {
     if let Some(ref m) = existing {
-        if m.kp_rating.is_some() && m.imdb_rating.is_some() {
+        let has_valid_poster = m.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false);
+        if m.kp_rating.is_some() && m.imdb_rating.is_some() && has_valid_poster {
             return existing;
         }
     }
@@ -175,7 +179,7 @@ pub async fn enrich_metadata_with_ratings(
         u8::from(cfg.enable_imdb),
     );
     let key = format!(
-        "v5|{flags_mask}|{}|{}|{}",
+        "v6|{flags_mask}|{}|{}|{}",
         primary,
         parsed_year.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
@@ -274,6 +278,7 @@ async fn fetch_ratings_fresh(
         kp_rating: existing.and_then(|m| m.kp_rating),
         imdb_rating: existing.and_then(|m| m.imdb_rating),
         imdb_id: existing.and_then(|m| m.imdb_id.clone()),
+        poster_url: existing.and_then(|m| m.poster_url.clone()).filter(|u| !is_bogus_poster_url(u)),
         fetched_at: Utc::now().timestamp(),
         ..Default::default()
     };
@@ -328,6 +333,26 @@ async fn fetch_ratings_fresh(
                 if let Some(hit) = hit_opt {
                     if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
                     if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+                }
+            }
+        }
+    }
+
+    // 1c. Fallback reverse transliteration for pure-Latin Russian releases (e.g. "Chernoe Zerkalo" -> "черное зеркало").
+    if cfg.enable_ruwiki
+        && out.kp_id.is_none()
+        && out.imdb_id.is_none()
+        && !variants.iter().any(|v| has_cyrillic(v))
+    {
+        if let Some(first_v) = variants.first() {
+            if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(first_v) {
+                diag.push(format!("tr_ru:{tr_ru}"));
+                let (hit_opt, wd_diag) = lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await;
+                diag.push(wd_diag);
+                if let Some(hit) = hit_opt {
+                    if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
+                    if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+                    if en_query.is_none() { en_query = hit.en_label; }
                 }
             }
         }
@@ -388,34 +413,34 @@ async fn fetch_ratings_fresh(
             }
         }
 
-        // 4. Stremio Cinemeta direct lookup by IMDb ID (proxy-aware).
-        if out.imdb_rating.is_none() {
+        // 4. Stremio Cinemeta direct lookup by IMDb ID (also fetches poster even when TSV already gave rating).
+        if out.imdb_rating.is_none() || out.poster_url.is_none() {
             if let Some(ref tt) = out.imdb_id {
                 let (r, poster, cin_diag) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
                 diag.push(cin_diag);
-                out.imdb_rating = r;
+                if out.imdb_rating.is_none() { out.imdb_rating = r; }
                 if out.poster_url.is_none() { out.poster_url = poster; }
             }
         }
 
         // 5. Open IMDb title page JSON-LD fallback.
-        if out.imdb_rating.is_none() {
+        if out.imdb_rating.is_none() || out.poster_url.is_none() {
             if let Some(ref tt) = out.imdb_id {
                 let (r, poster, pg_diag) = fetch_imdb_page_rating(&clients, tt).await;
                 diag.push(pg_diag);
-                out.imdb_rating = r;
+                if out.imdb_rating.is_none() { out.imdb_rating = r; }
                 if out.poster_url.is_none() { out.poster_url = poster; }
             }
         }
 
         // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD only for a NEW tt ID.
-        if out.imdb_rating.is_none() {
+        if out.imdb_rating.is_none() || out.poster_url.is_none() {
             let already_tried_tt = out.imdb_id.clone();
             for q in &latin_candidates {
                 let (r, tt, poster, cs_diag) =
                     search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
                 diag.push(cs_diag);
-                if r.is_some() || tt.is_some() {
+                if r.is_some() || tt.is_some() || poster.is_some() {
                     if out.imdb_rating.is_none() { out.imdb_rating = r; }
                     let is_new_tt = match (&tt, &already_tried_tt) {
                         (Some(found), Some(prev)) => !found.eq_ignore_ascii_case(prev),
@@ -431,7 +456,7 @@ async fn fetch_ratings_fresh(
                             if tr.is_some() { out.imdb_rating = tr; }
                         }
                     }
-                    if out.imdb_rating.is_none() && is_new_tt {
+                    if (out.imdb_rating.is_none() || out.poster_url.is_none()) && is_new_tt {
                         if let Some(ref found_tt) = tt {
                             let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
                             diag.push(pd);
@@ -439,7 +464,17 @@ async fn fetch_ratings_fresh(
                             if out.poster_url.is_none() { out.poster_url = pp; }
                         }
                     }
-                    if out.imdb_rating.is_some() { break; }
+                    if out.imdb_rating.is_some() && out.poster_url.is_some() { break; }
+                }
+            }
+        }
+
+        // 7. Guaranteed keyless poster CDN fallback by IMDb ID (Stremio Metahub).
+        if out.poster_url.is_none() {
+            if let Some(ref tt) = out.imdb_id {
+                if tt.starts_with("tt") && tt.len() >= 6 {
+                    out.poster_url = Some(format!("https://images.metahub.space/poster/medium/{tt}/img"));
+                    diag.push(format!("poster_fb=metahub({tt})"));
                 }
             }
         }

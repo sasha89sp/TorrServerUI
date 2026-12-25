@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.55-tauri-preview',
+      version: '1.5.56-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.55 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.56 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.55',
-      latest_version: 'v1.5.55',
+      current_version: '1.5.56',
+      latest_version: 'v1.5.56',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.55',
-      changelog: '## [1.5.55]\n- Единый мини-плеер в левом меню теперь выводит все 3 источника («Волна», «Hum», «LG») по последнему активному владельцу с коротким бейджем источника и строгой взаимной паузой при нажатии Play прямо в сайдбаре.\n- LibreGet: добавлена адаптивная панель быстрых подборок («Топ русские», «Топ иностранные», «Новинки РФ», «Русский рок», «Ремикс / Спорт», «Чилл / Lo-Fi», «Саундтреки», «Подкасты»).',
+      version: '1.5.56',
+      changelog: '## [1.5.56]\n- Исправлена ошибка TS2554 в HumView.tsx (runSearch теперь принимает необязательный overrideQuery).\n- Надёжная загрузка постеров: поиск постера больше не пропускается после попадания в imdb_tsv, разделение смешанных RU+EN названий без `/`, обратная транслитерация Latin->RU, кэш TTL 6 ч для записей без постера, локальный прокси-кэш /api/poster-proxy (AWG -> Tor -> Direct, UserData/cache/posters/thumbs/), referrerPolicy="no-referrer", логирование ошибок загрузки в «Реальный монитор», фоллбэки film_iphone <-> film_big <-> metahub.space, кнопка «Переискать постер» и автоповтор при поднятии VPN/Tor.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

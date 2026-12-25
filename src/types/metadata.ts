@@ -83,5 +83,6 @@ export interface ResolvedMetadata {
   cached: boolean;
   latency_ms: number;
   fetched_at: number;
+  imdb_id?: string | null;
   diag?: string | null;
 }

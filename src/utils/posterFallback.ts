@@ -1,0 +1,60 @@
+import { logUiAction } from './activityLogger';
+
+const MAX_POSTER_ERR_LOGS = 40;
+let posterErrLogged = 0;
+
+/**
+ * Builds an ordered list of poster URLs to try in WebView2:
+ * primary -> Kinopoisk alternate size -> Stremio Metahub by tt-ID -> local backend proxy/cache.
+ */
+export function buildPosterCandidates(
+  primaryUrl?: string | null,
+  imdbId?: string | null,
+  localProxyBase?: string | null
+): string[] {
+  const out: string[] = [];
+  const push = (u?: string | null) => {
+    const t = (u || '').trim();
+    if (!t || (!t.startsWith('http://') && !t.startsWith('https://'))) return;
+    if (!out.includes(t)) out.push(t);
+  };
+
+  const primary = (primaryUrl || '').trim();
+  const tt = (imdbId || '').trim();
+  const validTt = /^tt\d{6,}$/i.test(tt) ? tt : '';
+
+  push(primary);
+  if (primary.includes('st.kp.yandex.net/images/film_iphone/iphone360_')) {
+    push(primary.replace('/film_iphone/iphone360_', '/film_big/'));
+  } else if (primary.includes('st.kp.yandex.net/images/film_big/')) {
+    push(primary.replace('/film_big/', '/film_iphone/iphone360_'));
+  }
+  if (validTt) {
+    push(`https://images.metahub.space/poster/medium/${validTt}/img`);
+  }
+
+  const base = (localProxyBase || '').trim().replace(/\/+$/, '');
+  if (base && (primary || validTt)) {
+    const qp = new URLSearchParams();
+    if (primary) qp.set('url', primary);
+    if (validTt) qp.set('imdb', validTt);
+    push(`${base}/api/poster-proxy?${qp.toString()}`);
+  }
+
+  return out;
+}
+
+export function logPosterLoadFailure(url: string, title?: string): void {
+  if (posterErrLogged >= MAX_POSTER_ERR_LOGS) return;
+  posterErrLogged += 1;
+  logUiAction(
+    'Метаданные',
+    'warn',
+    'Ошибка загрузки постера',
+    title ? `Не загрузился постер для «${title.slice(0, 48)}»` : 'Не загрузился постер',
+    {
+      source: 'PosterThumb',
+      details: url.slice(0, 180),
+    }
+  );
+}

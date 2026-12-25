@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.55 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.56 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -64,21 +64,12 @@ fn strip_parenthetical_tags(input: &str) -> String {
         if ch == '(' {
             if let Some(end_rel) = input[idx..].find(')') {
                 let inner = input[idx + 1..idx + end_rel].to_lowercase();
-                if inner.contains("фильм")
-                    || inner.contains("сериал")
-                    || inner.contains("мультфильм")
-                    || inner.contains("мини-сериал")
-                    || inner.contains("сезон")
-                    || inner.contains("202")
-                    || inner.contains("201")
-                    || inner.contains("199")
+                if ["фильм", "сериал", "мультфильм", "мини-сериал", "сезон", "202", "201", "199"]
+                    .iter()
+                    .any(|k| inner.contains(k))
                 {
                     while let Some(&(nidx, _)) = chars.peek() {
-                        if nidx <= idx + end_rel {
-                            chars.next();
-                        } else {
-                            break;
-                        }
+                        if nidx <= idx + end_rel { chars.next(); } else { break; }
                     }
                     out.push(' ');
                     continue;
@@ -119,6 +110,13 @@ pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
         let candidate = if cleaned.len() >= 2 { cleaned } else { v };
         if candidate.len() >= 2 && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&candidate)) {
             out.push(candidate);
+        }
+    }
+    for v in out.clone() {
+        for part in crate::backend::metadata_translit::split_mixed_ru_en(&v) {
+            if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&part)) {
+                out.push(part);
+            }
         }
     }
     (out, year.or(v_year))

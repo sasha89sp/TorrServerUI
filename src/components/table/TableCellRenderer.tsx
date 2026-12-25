@@ -5,6 +5,7 @@ import type {
   ColumnSpec,
   DateFormatKindV2,
 } from '../../types/tableV2';
+import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
 import { getCellRawValue } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
 
@@ -27,11 +28,31 @@ interface TableCellRendererProps {
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
 
-const PosterThumb: React.FC<{ url?: string; code: string; tint: string }> = ({ url, code, tint }) => {
-  const [failed, setFailed] = React.useState(false);
+const PosterThumb: React.FC<{
+  url?: string;
+  imdbId?: string;
+  title?: string;
+  lanBaseUrl?: string;
+  code: string;
+  tint: string;
+}> = ({ url, imdbId, title, lanBaseUrl, code, tint }) => {
+  const candidates = React.useMemo(() => {
+    let proxyBase = '';
+    if (lanBaseUrl) {
+      try {
+        const parsed = new URL(lanBaseUrl);
+        proxyBase = `http://127.0.0.1:${parsed.port || '8091'}`;
+      } catch {
+        proxyBase = '';
+      }
+    }
+    return buildPosterCandidates(url, imdbId, proxyBase);
+  }, [url, imdbId, lanBaseUrl]);
+  const [candIdx, setCandIdx] = React.useState(0);
   React.useEffect(() => {
-    setFailed(false);
-  }, [url]);
+    setCandIdx(0);
+  }, [url, imdbId]);
+  const activeUrl = candidates[candIdx];
   return (
     <div
       className="poster-badge"
@@ -40,12 +61,18 @@ const PosterThumb: React.FC<{ url?: string; code: string; tint: string }> = ({ u
         overflow: 'hidden',
       }}
     >
-      {url && !failed ? (
+      {activeUrl ? (
         <img
-          src={url}
+          src={activeUrl}
           alt=""
           loading="lazy"
-          onError={() => setFailed(true)}
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (candIdx + 1 >= candidates.length) {
+              logPosterLoadFailure(url || activeUrl, title);
+            }
+            setCandIdx((prev) => prev + 1);
+          }}
           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
         />
       ) : (
@@ -128,7 +155,14 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
             <ArgusIcon name="grip" size={12} />
           </span>
         )}
-        <PosterThumb url={row.poster_url} code={row.poster_code} tint={row.poster_tint} />
+        <PosterThumb
+          url={row.poster_url}
+          imdbId={row.imdb_id}
+          title={row.title}
+          lanBaseUrl={lanBaseUrl}
+          code={row.poster_code}
+          tint={row.poster_tint}
+        />
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>
             {row.title}

@@ -121,8 +121,8 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   }, [loadExplore, refreshLibrary]);
 
   const runSearch = useCallback(
-    async (nextFilter = filter) => {
-      const q = query.trim();
+    async (nextFilter = filter, overrideQuery?: string) => {
+      const q = (overrideQuery ?? query).trim();
       if (!q) {
         setSubView('explore');
         return;
@@ -579,7 +579,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               title="Подобрать свежие русские треки через YouTube Music / yt-dlp"
               onClick={() => {
                 setQuery('русские хиты новинки');
-                void runSearch('русские хиты новинки', 'songs');
+                void runSearch('songs', 'русские хиты новинки');
               }}
             >
               <ArgusIcon name="music" size={13} />

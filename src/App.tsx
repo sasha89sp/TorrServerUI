@@ -311,9 +311,10 @@ export default function App() {
   const undoTimerRef = useRef<number | null>(null);
   const lastSeenClipRef = useRef<string>('');
   const prevOnlineRef = useRef<boolean>(false);
+  const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.55');
+  const [appVersion, setAppVersion] = useState<string>('1.5.56');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +519,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.55',
+            version: '1.5.56',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -845,6 +846,31 @@ export default function App() {
     }
     prevOnlineRef.current = telemetry.online;
   }, [isTauri, telemetry.online]);
+
+  // Retry missing posters automatically once AWG/Tor comes online after boot.
+  useEffect(() => {
+    if (!isTauri) return;
+    const proxyUp =
+      telemetry.awg_mode === 'on' ||
+      telemetry.tor_on ||
+      runningSidecars.includes('amnezia_box') ||
+      runningSidecars.includes('tor');
+    if (proxyUp && !prevProxyUpRef.current) {
+      const noPosterKeys = new Set<string>();
+      for (const r of [...mediaRows, ...searchRows, ...historyRows, ...rqbitRows]) {
+        if (!r.poster_url) {
+          noPosterKeys.add(`${r.title.toLowerCase()}|${r.topic_url || ''}`);
+        }
+      }
+      if (noPosterKeys.size > 0) {
+        for (const k of noPosterKeys) {
+          posterAttemptedRef.current.delete(k);
+        }
+        setPosterBackfillTick((t) => t + 1);
+      }
+    }
+    prevProxyUpRef.current = proxyUp;
+  }, [isTauri, telemetry.awg_mode, telemetry.tor_on, runningSidecars, mediaRows, searchRows, historyRows, rqbitRows]);
 
   // Real clipboard monitor (paused while window is hidden; also checks on focus).
   useEffect(() => {
@@ -1184,11 +1210,13 @@ export default function App() {
         prev.map((row) => {
           if (row.title.toLowerCase() !== matchTitle && row.id !== orig.id) return row;
           const nextPoster = row.poster_url || res.poster_url || undefined;
+          const nextImdbId = row.imdb_id || res.imdb_id || undefined;
           const nextKp = row.kp ?? res.kp_rating ?? null;
           const nextImdb = row.imdb ?? res.imdb_rating ?? null;
           const nextYear = row.year > 1900 ? row.year : res.year || row.year;
           if (
             nextPoster === row.poster_url &&
+            nextImdbId === row.imdb_id &&
             nextKp === row.kp &&
             nextImdb === row.imdb &&
             nextYear === row.year
@@ -1198,6 +1226,7 @@ export default function App() {
           return {
             ...row,
             poster_url: nextPoster,
+            imdb_id: nextImdbId,
             kp: nextKp,
             imdb: nextImdb,
             year: nextYear,

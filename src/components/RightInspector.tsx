@@ -5,6 +5,7 @@ import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig, type ResolvedMe
 import type { PlaylistRecord } from '../types/stage3';
 import type { DownloadSettingsConfig } from '../types/modules234';
 import { ArgusIcon } from './ArgusIcon';
+import { buildPosterCandidates, logPosterLoadFailure } from '../utils/posterFallback';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
 import { UiSurface } from './primitives/UiSurface';
@@ -95,8 +96,49 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
   const [resolvedMeta, setResolvedMeta] = useState<ResolvedMetadata | null>(null);
-  const [posterErr, setPosterErr] = useState(false);
+  const [posterCandIdx, setPosterCandIdx] = useState(0);
+  const [posterRefreshing, setPosterRefreshing] = useState(false);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
+
+  const posterProxyBase = lanBridgeRunning ? `http://127.0.0.1:${lanInfo?.port || 8091}` : '';
+  const posterCandidates = React.useMemo(
+    () =>
+      buildPosterCandidates(
+        resolvedMeta?.poster_url || row?.poster_url,
+        resolvedMeta?.imdb_id || row?.imdb_id,
+        posterProxyBase
+      ),
+    [resolvedMeta?.poster_url, row?.poster_url, resolvedMeta?.imdb_id, row?.imdb_id, posterProxyBase]
+  );
+  const activePosterUrl = posterCandidates[posterCandIdx];
+
+  const handleForceRefreshPoster = () => {
+    if (!row || posterRefreshing) return;
+    setPosterRefreshing(true);
+    setPosterCandIdx(0);
+    const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+    const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
+    void metadataBridge
+      .resolveMediaMetadata(
+        row.raw_name || row.title,
+        row.year > 1900 ? row.year : null,
+        row.type === 'Сериал',
+        true,
+        row.infohash,
+        topicUrl
+      )
+      .then((res) => {
+        if (res) {
+          setResolvedMeta(res);
+          setPosterCandIdx(0);
+          onMetadataResolved?.(row, res);
+          onToast(res.poster_url ? 'Постер обновлён' : 'Постер не найден в открытых источниках');
+        } else {
+          onToast('Метаданные не найдены');
+        }
+      })
+      .finally(() => setPosterRefreshing(false));
+  };
 
   useEffect(() => {
     let alive = true;
@@ -115,7 +157,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   }, []);
 
   useEffect(() => {
-    setPosterErr(false);
+    setPosterCandIdx(0);
     setResolvedMeta(null);
     if (!row) {
       setSelectedFiles(new Set());
@@ -306,11 +348,17 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       color: '#f8fafc',
                     }}
                   >
-                    {!posterErr && (resolvedMeta?.poster_url || row.poster_url) ? (
+                    {activePosterUrl ? (
                       <img
-                        src={resolvedMeta?.poster_url || row.poster_url}
+                        src={activePosterUrl}
                         alt={row.title}
-                        onError={() => setPosterErr(true)}
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          if (posterCandIdx + 1 >= posterCandidates.length) {
+                            logPosterLoadFailure(resolvedMeta?.poster_url || row.poster_url || activePosterUrl, row.title);
+                          }
+                          setPosterCandIdx((prev) => prev + 1);
+                        }}
                         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
                     ) : (
@@ -677,7 +725,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
                     Постер и кадры
                   </div>
-                  {!posterErr && (resolvedMeta?.poster_url || row.poster_url) ? (
+                  {activePosterUrl ? (
                     <div
                       style={{
                         borderRadius: 6,
@@ -688,9 +736,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       }}
                     >
                       <img
-                        src={resolvedMeta?.poster_url || row.poster_url}
+                        src={activePosterUrl}
                         alt={row.title}
-                        onError={() => setPosterErr(true)}
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          if (posterCandIdx + 1 >= posterCandidates.length) {
+                            logPosterLoadFailure(resolvedMeta?.poster_url || row.poster_url || activePosterUrl, row.title);
+                          }
+                          setPosterCandIdx((prev) => prev + 1);
+                        }}
                         style={{ width: '100%', height: 'auto', maxHeight: 260, objectFit: 'contain', display: 'block' }}
                       />
                     </div>
@@ -709,6 +763,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       Обложка и превью-кадры ещё не загружены.
                     </div>
                   )}
+                  <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <UiButton size="xs" onClick={handleForceRefreshPoster} disabled={posterRefreshing}>
+                      <ArgusIcon name="refresh" size={11} />
+                      {posterRefreshing ? 'Поиск…' : 'Переискать постер'}
+                    </UiButton>
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 10, lineHeight: 1.4 }}>
                     Источники обложек настраиваются в «Настройки → Метаданные» (iTunes / RuWikipedia / TVMaze / IMDb / TMDB / Кинопоиск).
                   </div>
