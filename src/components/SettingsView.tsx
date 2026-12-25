@@ -516,26 +516,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <section className="set-group">
               <div className="set-group-head">
                 <span>Язык и внешний вид</span>
-                <UiBadge tone="accent">Режим B · Argus</UiBadge>
               </div>
               <UiSettingsRow
                 icon="globe"
                 title="Язык интерфейса"
-                subtitle="Переносимая секция portable в settings.json"
-                statusNode={<UiBadge>{settings.portable.language === 'ru' ? 'Русский' : 'English'}</UiBadge>}
+                subtitle="Основной язык интерфейса (полный перевод EN в разработке)"
+                statusNode={
+                  <UiBadge tone={settings.portable.language === 'en' ? 'amber' : 'default'}>
+                    {settings.portable.language === 'ru' ? 'Только RU' : 'EN (скоро)'}
+                  </UiBadge>
+                }
                 controlNode={
                   <UiSelect
                     value={settings.portable.language}
-                    options={[{ value: 'ru', label: 'Русский (RU)' }, { value: 'en', label: 'English (EN)' }]}
-                    onChange={(v) => patchPortable('language', v as 'ru' | 'en')}
+                    options={[{ value: 'ru', label: 'Русский (RU)' }, { value: 'en', label: 'English (скоро)' }]}
+                    onChange={(v) => {
+                      patchPortable('language', v as 'ru' | 'en');
+                      if (v === 'en') {
+                        onToast('Английский перевод интерфейса ещё в разработке — пока отображается RU');
+                      }
+                    }}
                   />
                 }
               />
               <UiSettingsRow
                 icon="sparkles"
                 title="Тема оформления"
-                subtitle="6 встроенных палитр Argus"
-                statusNode={<UiBadge tone="accent">{ARGUS_THEMES[design.theme].name}</UiBadge>}
+                subtitle="6 встроенных цветовых палитр"
+                statusNode={<UiBadge tone="accent">Палитра</UiBadge>}
                 controlNode={
                   <UiSelect
                     value={design.theme}
@@ -547,7 +555,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow
                 icon="bolt"
                 title="Режим Лайт (минимум ОЗУ и эффектов)"
-                subtitle="Отключает тяжелые фоны, свечения и анимации для слабых ПК/ТВ"
+                subtitle="Отключает тяжёлые фоны, свечения и анимации для слабых ПК/ТВ"
                 statusNode={<UiBadge tone={layout.active_device_profile === 'lite' ? 'amber' : 'default'}>{layout.active_device_profile === 'lite' ? 'Лайт' : 'Стандарт'}</UiBadge>}
                 controlNode={
                   <UiSwitch
@@ -566,8 +574,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow
                 icon="layout"
                 title="Положение навигации"
-                subtitle="Боковое меню (Зона 1) или верхняя полоса"
-                statusNode={<UiBadge>{layout.nav_position === 'left' ? 'Сбоку' : 'Сверху'}</UiBadge>}
+                subtitle="Боковое меню слева или верхняя полоса"
+                statusNode={<UiBadge>{layout.nav_position === 'left' ? 'Слева' : 'Сверху'}</UiBadge>}
                 controlNode={
                   <UiSelect
                     value={layout.nav_position}
@@ -579,15 +587,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow
                 icon="sliders"
                 title="Размер шрифта"
-                subtitle="Глобальный масштаб интерфейса"
-                statusNode={<span className="tnum mono">{design.sizes.font_px} px</span>}
+                subtitle="Глобальный масштаб интерфейса (10–22 px)"
+                statusNode={<UiBadge tone="default">Масштаб</UiBadge>}
                 controlNode={
                   <UiSlider value={design.sizes.font_px} min={10} max={22} unit="px" onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, font_px: v } })} />
                 }
               />
               <UiSettingsRow
                 icon="wrench"
-                title="Панель разработчика (Argus Studio)"
+                title="Панель разработчика"
                 subtitle="Верхняя полоса конструктора, ширины окна и стресс-теста (Ctrl+Shift+D)"
                 statusNode={
                   <UiBadge tone={(layout.show_dev_toolbar ?? !isTauri) ? 'accent' : 'default'}>
@@ -599,57 +607,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     checked={layout.show_dev_toolbar ?? !isTauri}
                     onChange={(v) => {
                       onUpdateLayout({ ...layout, show_dev_toolbar: v });
-                      onToast(v ? 'Панель Argus Studio показана' : 'Панель Argus Studio скрыта');
+                      onToast(v ? 'Панель разработчика показана' : 'Панель разработчика скрыта');
                     }}
-                    label="Показать"
+                    label="Вкл"
                   />
                 }
               />
             </section>
 
             <section className="set-group">
-              <div className="set-group-head"><span>Декораторы таблиц Argus</span></div>
+              <div className="set-group-head"><span>Декораторы таблиц</span></div>
               <UiSettingsRow
                 icon="sparkles"
-                title="Ambient Poster Tint"
-                subtitle="Мягкий оттенок инспектора по палитре постера"
+                title="Оттенок по постеру"
+                subtitle="Мягкая подсветка инспектора в цвет обложки (Ambient Poster Tint)"
                 statusNode={<UiBadge tone={design.decorators.ambient_poster_tint ? 'emerald' : 'default'}>{design.decorators.ambient_poster_tint ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.decorators.ambient_poster_tint} onChange={(v) => patchDec('ambient_poster_tint', v)} label="Tint" />}
+                controlNode={<UiSwitch checked={design.decorators.ambient_poster_tint} onChange={(v) => patchDec('ambient_poster_tint', v)} label="Вкл" />}
               />
               <UiSettingsRow
                 icon="activity"
-                title="Active Row Pulse"
-                subtitle="Плавная подсветка активных загрузок и стримов"
+                title="Пульсация активной строки"
+                subtitle="Плавная подсветка активных загрузок и стримов (Active Row Pulse)"
                 statusNode={<UiBadge tone={design.decorators.active_row_pulse ? 'emerald' : 'default'}>{design.decorators.active_row_pulse ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.decorators.active_row_pulse} onChange={(v) => patchDec('active_row_pulse', v)} label="Pulse" />}
+                controlNode={<UiSwitch checked={design.decorators.active_row_pulse} onChange={(v) => patchDec('active_row_pulse', v)} label="Вкл" />}
               />
               <UiSettingsRow
                 icon="bolt"
-                title="Cell Sparklines"
-                subtitle="Мини-графики скорости внутри ячеек таблицы"
+                title="Мини-графики скорости"
+                subtitle="Компактные спарклайны скорости внутри ячеек таблицы (Cell Sparklines)"
                 statusNode={<UiBadge tone={design.decorators.cell_sparklines ? 'emerald' : 'default'}>{design.decorators.cell_sparklines ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.decorators.cell_sparklines} onChange={(v) => patchDec('cell_sparklines', v)} label="Spark" />}
+                controlNode={<UiSwitch checked={design.decorators.cell_sparklines} onChange={(v) => patchDec('cell_sparklines', v)} label="Вкл" />}
               />
               <UiSettingsRow
                 icon="gear"
                 title="Скрыть кнопки «⚙» в зонах"
                 subtitle="Режим чистого экрана без шестерёнок конструктора"
                 statusNode={<UiBadge tone={design.hide_gear_buttons ? 'amber' : 'default'}>{design.hide_gear_buttons ? 'Скрыты' : 'Видны'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.hide_gear_buttons} onChange={(v) => onUpdateDesign({ ...design, hide_gear_buttons: v })} label="Скрыть" />}
+                controlNode={<UiSwitch checked={design.hide_gear_buttons} onChange={(v) => onUpdateDesign({ ...design, hide_gear_buttons: v })} label="Вкл" />}
               />
               <UiSettingsRow
                 icon="zap"
-                title="Тепловая подсветка (Heatmaps)"
-                subtitle="Цветовой градиент сидов, пиров и задержек в мс"
+                title="Тепловая подсветка"
+                subtitle="Цветовой градиент сидов, пиров и задержек в мс (Heatmaps)"
                 statusNode={<UiBadge tone={design.decorators.heatmaps ? 'emerald' : 'default'}>{design.decorators.heatmaps ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.decorators.heatmaps} onChange={(v) => patchDec('heatmaps', v)} label="Heatmap" />}
+                controlNode={<UiSwitch checked={design.decorators.heatmaps} onChange={(v) => patchDec('heatmaps', v)} label="Вкл" />}
               />
               <UiSettingsRow
                 icon="minus"
                 title="Линия прогресса 2 px"
                 subtitle="Тонкая полоса загрузки внизу строки таблицы"
                 statusNode={<UiBadge tone={design.decorators.progress_underline ? 'emerald' : 'default'}>{design.decorators.progress_underline ? 'Вкл' : 'Выкл'}</UiBadge>}
-                controlNode={<UiSwitch checked={design.decorators.progress_underline} onChange={(v) => patchDec('progress_underline', v)} label="2 px" />}
+                controlNode={<UiSwitch checked={design.decorators.progress_underline} onChange={(v) => patchDec('progress_underline', v)} label="Вкл" />}
               />
             </section>
           </>
