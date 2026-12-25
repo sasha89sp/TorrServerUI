@@ -276,10 +276,16 @@ async fn handle_conn(
         return Ok(());
     }
 
-    if crate::backend::lan_bridge_playback::handle_playback_position_route(&mut stream, userdata_dir, &req, head_only).await? {
+    if crate::backend::lan_bridge_playback::handle_playback_position_route(&mut stream, userdata_dir, &req, head_only)
+        .await
+        .map_err(std::io::Error::other)?
+    {
         return Ok(());
     }
-    if crate::backend::browser_bar::handle_browser_api_route(&mut stream, userdata_dir, &req, head_only).await? {
+    if crate::backend::browser_bar::handle_browser_api_route(&mut stream, userdata_dir, &req, head_only)
+        .await
+        .map_err(std::io::Error::other)?
+    {
         return Ok(());
     }
 
