@@ -4,10 +4,11 @@
 use std::time::Duration;
 
 use reqwest::Client;
-use torrserver_core::{extract_release_year, split_media_title_variants};
+use torrserver_core::split_media_title_variants;
+use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.33 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.34 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {

@@ -130,12 +130,16 @@ fn normalize_all_torrents_rows(rows: Vec<Value>) -> Vec<Value> {
                 .to_string();
             let raw_low = raw_name.to_lowercase();
             let inferred = infer_unrestricted_type(&raw_low);
-            let cur_title = row.get("title").and_then(Value::as_str).unwrap_or("");
+            let cur_title_short = row
+                .get("title")
+                .and_then(Value::as_str)
+                .map(|s| s.chars().count() < 3)
+                .unwrap_or(true);
             let readable = readable_raw_title(&raw_name);
             if let Some(obj) = row.as_object_mut() {
                 obj.insert("type".to_string(), json!(inferred));
                 if !readable.is_empty()
-                    && (!matches!(inferred, "Фильм" | "Сериал") || cur_title.chars().count() < 3)
+                    && (!matches!(inferred, "Фильм" | "Сериал") || cur_title_short)
                 {
                     obj.insert("title".to_string(), json!(readable));
                 }
@@ -214,21 +218,27 @@ pub async fn run_search_with_preset(
 
             let mut out: Vec<Value> = Vec::new();
             let mut sources: Vec<String> = Vec::new();
+            let mut parsers_err: Option<String> = None;
 
-            if let Ok(mut tracks) = parsers_res {
-                if !tracks.is_empty() {
-                    for t in &mut tracks {
-                        if let Some(obj) = t.as_object_mut() {
-                            if obj.get("source").and_then(Value::as_str).unwrap_or("").is_empty() {
-                                obj.insert("source".to_string(), json!("parser"));
-                            }
-                            if obj.get("format").and_then(Value::as_str).unwrap_or("").is_empty() {
-                                obj.insert("format".to_string(), json!("MP3"));
+            match parsers_res {
+                Ok(mut tracks) => {
+                    if !tracks.is_empty() {
+                        for t in &mut tracks {
+                            if let Some(obj) = t.as_object_mut() {
+                                if obj.get("source").and_then(Value::as_str).unwrap_or("").is_empty() {
+                                    obj.insert("source".to_string(), json!("parser"));
+                                }
+                                if obj.get("format").and_then(Value::as_str).unwrap_or("").is_empty() {
+                                    obj.insert("format".to_string(), json!("MP3"));
+                                }
                             }
                         }
+                        sources.push(format!("Музыка онлайн ({})", tracks.len()));
+                        out.append(&mut tracks);
                     }
-                    sources.push(format!("Музыка онлайн ({})", tracks.len()));
-                    out.append(&mut tracks);
+                }
+                Err(err) => {
+                    parsers_err = Some(err);
                 }
             }
 
@@ -259,7 +269,7 @@ pub async fn run_search_with_preset(
             if !out.is_empty() {
                 return Ok((out, sources.join(" + ")));
             }
-            if let Err(err) = parsers_res {
+            if let Some(err) = parsers_err {
                 return Err(err);
             }
             Ok((Vec::new(), "Музыка + Трекеры".to_string()))

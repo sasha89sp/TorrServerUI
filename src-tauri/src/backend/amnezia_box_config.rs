@@ -19,7 +19,6 @@ use crate::backend::amnezia_box_builder::{
 use crate::backend::awg_config::{
     decode_amnezia_vpn_payload, load_vpn_entries, resolve_endpoint_via_doh_blocking, vpn_log_path,
 };
-use crate::backend::settings_modules::load_section;
 use crate::backend::vpn_parsers::{
     parse_hy2_uri_to_outbound, parse_ss_uri_to_outbound, parse_trojan_uri_to_outbound,
     parse_vless_uri_to_outbound, parse_vmess_uri_to_outbound, xray_json_to_singbox_outbound,

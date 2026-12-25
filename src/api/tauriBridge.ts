@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.33-tauri-preview',
+      version: '1.5.34-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.33 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.34 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.33',
-      latest_version: 'v1.5.33',
+      current_version: '1.5.34',
+      latest_version: 'v1.5.34',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.33',
-      changelog: '## [1.5.33]\n- Единый «Поиск» с 3 пресетами («Кино и Сериалы», «Все торренты · Без ограничений», «Музыка и Аудио») и кросс-вкладочной маршрутизацией из «Раздач», «Загрузок» и «Моей волны».\n- Визуальные разделители блоков в навигации, поиск по названию в LibreGet и фикс горизонтальной прокрутки в окне «Журнал активности».\n- Исправлены обрыв Hum после ~1 МБ (yt-dlp + 1 MiB проба), сбой старта Tor (дублирующийся Log в torrc), прокси-осведомлённая загрузка рейтингов КП/IMDb и неблокирующая догрузка постеров.',
+      version: '1.5.34',
+      changelog: '## [1.5.34]\n- Исправлены ошибки сборки Rust для Windows x64 и Android (`extract_release_year`, borrow/move в `search_presets.rs`, предупреждения импортов в `amnezia_box_config.rs` и `screenshot.rs`).\n- В `AGENTS.md` (Правило 11) зафиксирован обязательный адаптивный кроссплатформенный UI для больших экранов Windows и маленьких экранов Android.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

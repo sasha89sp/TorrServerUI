@@ -7,7 +7,7 @@ use std::sync::{Mutex, OnceLock};
 
 use chrono::{Local, TimeZone};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use crate::backend::activity::{emit_activity_detailed, emit_activity_with_screenshot};
 use crate::backend::screenshot_png::{decode_png_to_rgba, encode_rgba_to_png, stitch_rgba_vertical};
@@ -106,6 +106,7 @@ pub fn is_frame_blank_or_black(rgba: &[u8], w: u32, h: u32) -> bool {
 #[cfg(target_os = "windows")]
 fn capture_window_with_fallback(app: &AppHandle) -> Result<(u32, u32, Vec<u8>, &'static str), String> {
     use std::ffi::c_void;
+    use tauri::Manager;
     use windows_sys::Win32::Foundation::{BOOL, HWND, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
