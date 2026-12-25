@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.53-tauri-preview',
+      version: '1.5.54-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.53 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.54 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.53',
-      latest_version: 'v1.5.53',
+      current_version: '1.5.54',
+      latest_version: 'v1.5.54',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.53',
-      changelog: '## [1.5.53]\n- Фикс Tor (код 1) при кириллице в пути: GetShortPathNameW ASCII 8.3 в torrc без новых крейтов.\n- Панель навигации, закладок SQLite и статуса сети (Прямое/VPN/Tor) теперь подключается и к окну «Браузер (AWG/Tor)».\n- Взаимная блокировка 3 аудиоплееров (Hum / Моя волна / LibreGet) — больше не играют одновременно.\n- «Моя волна» параллельно смешивает русские треки 320 kbps с чартами; в Hum добавлена кнопка «Русская» подборка.\n- Исправлен чужой фильм в правом инспекторе на пустой вкладке «Загрузки (Офлайн)».',
+      version: '1.5.54',
+      changelog: '## [1.5.54]\n- Панель встроенного браузера (browser_bar.rs): защита от дублирования внутри iframe, автообновление адресной строки и закладки на SPA-переходах, верхний отступ 40px чтобы не перекрывать шапки сайтов (работает во всех окнах браузера AsrX).\n- Настройки VPN/Tor: разделены «Управление процессом Tor» и «Мосты Tor», убран дубль «15 мин», увеличен textarea мостов и выровнены все кнопки профилей.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

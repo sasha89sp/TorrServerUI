@@ -783,7 +783,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 </UiBadge>
               }
               controlNode={
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <UiButton
                     size="xs"
                     disabled={idx === 0}
@@ -859,7 +859,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           icon="clock"
           title="Автозасыпание при простое"
           subtitle="Освобождает память, когда запросы через Tor не выполняются"
-          statusNode={<span className="mono tnum">{cfg.tor.idle_sleep_minutes === 0 ? '∞' : `${cfg.tor.idle_sleep_minutes} мин`}</span>}
+          statusNode={<UiBadge>{cfg.tor.idle_sleep_minutes === 0 ? 'Выкл' : 'Простой'}</UiBadge>}
           controlNode={
             <UiSelect
               value={String(cfg.tor.idle_sleep_minutes)}
@@ -875,32 +875,13 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
         />
 
         <UiSettingsRow
-          icon="layers"
-          title="Мосты Tor (obfs4 / snowflake / webtunnel)"
-          subtitle="По одной строке или через точку с запятой · lyrebird ✓"
-          statusNode={<UiBadge tone={bridgeCount > 0 ? 'accent' : 'default'}>{bridgeCount} шт.</UiBadge>}
+          icon="activity"
+          title="Управление процессом Tor"
+          subtitle="Запуск, остановка, смена выходной цепочки, проверка IP и просмотр лога"
+          statusNode={<UiBadge tone="default">:{torPortText}</UiBadge>}
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              <UiButton
-                size="xs"
-                onClick={async () => {
-                  try {
-                    const txt = await tauriBridge.readClipboardText();
-                    if (!txt.trim()) {
-                      onToast('Буфер обмена пуст');
-                      return;
-                    }
-                    setBridgesDraft(txt.trim());
-                    patchTor('bridges_text', txt.trim());
-                    onToast('Мосты вставлены из буфера и сохранены');
-                  } catch (err) {
-                    onToast(`Буфер: ${err instanceof Error ? err.message : String(err)}`);
-                  }
-                }}
-              >
-                Вставить и проверить
-              </UiButton>
               <UiButton
                 size="xs"
                 variant="primary"
@@ -976,6 +957,37 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               >
                 Лог Tor
               </UiButton>
+            </div>
+          }
+        />
+
+        <UiSettingsRow
+          icon="layers"
+          title="Мосты Tor (obfs4 / snowflake / webtunnel)"
+          subtitle="По одной строке или через точку с запятой · lyrebird ✓"
+          statusNode={<UiBadge tone={bridgeCount > 0 ? 'accent' : 'default'}>{bridgeCount > 0 ? `${bridgeCount} шт.` : 'Не заданы'}</UiBadge>}
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  try {
+                    const txt = await tauriBridge.readClipboardText();
+                    if (!txt.trim()) {
+                      onToast('Буфер обмена пуст');
+                      return;
+                    }
+                    setBridgesDraft(txt.trim());
+                    patchTor('bridges_text', txt.trim());
+                    onToast('Мосты вставлены из буфера и сохранены');
+                  } catch (err) {
+                    onToast(`Буфер: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Из буфера
+              </UiButton>
               <UiButton
                 size="xs"
                 variant="primary"
@@ -996,7 +1008,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
             onChange={(e) => setBridgesDraft(e.target.value)}
             rows={3}
             placeholder="obfs4 IP:PORT ..."
-            style={{ width: '100%', fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
+            style={{ width: '100%', minHeight: 74, lineHeight: 1.4, fontSize: 11, padding: '6px 8px', resize: 'vertical' }}
           />
         </div>
         {torLogTail !== null && (

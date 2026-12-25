@@ -118,11 +118,16 @@ pub fn build_browser_toolbar_script(
     let net_label = initial_net_label.replace('"', "");
     format!(
         r#"(function(){{
+  if (window.top !== window.self) return;
   const LG_API = 'http://127.0.0.1:{libreget_port}';
   const BR_API = 'http://127.0.0.1:8091';
   const BAR_ID = 'asrx-browser-toolbar-host';
   function mountBar() {{
     if (!document.body || document.getElementById(BAR_ID)) return;
+    if (!document.body.dataset.asrxPadTop) {{
+      document.body.dataset.asrxPadTop = document.body.style.paddingTop || '0px';
+      document.body.style.paddingTop = '40px';
+    }}
     const host = document.createElement('div');
     host.id = BAR_ID;
     host.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;pointer-events:none;font-family:system-ui,-apple-system,sans-serif;';
@@ -265,9 +270,19 @@ pub fn build_browser_toolbar_script(
       collapsed = !collapsed;
       bar.classList.toggle('mini', collapsed);
       dd.classList.remove('open');
+      document.body.style.paddingTop = collapsed ? (document.body.dataset.asrxPadTop || '0px') : '40px';
       [backBtn, fwdBtn, relBtn, addr, starBtn, listBtn, lgBtn].forEach(el => {{ el.style.display = collapsed ? 'none' : ''; }});
       toggleBtn.textContent = collapsed ? '☰' : '−';
     }});
+    const syncAddr = () => {{
+      if (document.activeElement !== addr && shadow.activeElement !== addr && addr.value !== location.href) {{
+        addr.value = location.href;
+        renderBookmarks();
+      }}
+    }};
+    window.addEventListener('popstate', syncAddr);
+    window.addEventListener('hashchange', syncAddr);
+    setInterval(syncAddr, 1000);
     const backBtn = mkBtn('←', 'Назад', () => history.back());
     const fwdBtn = mkBtn('→', 'Вперёд', () => history.forward());
     const relBtn = mkBtn('↻', 'Обновить', () => location.reload());
