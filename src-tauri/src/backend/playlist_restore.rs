@@ -84,9 +84,12 @@ fn looks_like_torrent_bytes(bytes: &[u8]) -> bool {
         && (bytes.windows(6).any(|w| w == b"4:info") || bytes.windows(8).any(|w| w == b"announce"))
 }
 
-async fn fetch_itorrents_bytes(clients: &[(String, Client)], hash: &str) -> Option<(Vec<u8>, String)> {
+async fn fetch_itorrents_bytes(
+    clients: &[(String, Client, Option<String>)],
+    hash: &str,
+) -> Option<(Vec<u8>, String)> {
     let url = format!("https://itorrents.org/torrent/{}.torrent", hash.to_ascii_uppercase());
-    for (label, client) in clients {
+    for (label, client, _) in clients {
         let Ok(resp) = client
             .get(&url)
             .header(
@@ -218,7 +221,7 @@ pub async fn restore_playlist_hashes_batch(
 
     let hashes_only: Vec<String> = clean_items.iter().map(|(h, _)| h.clone()).collect();
     let history_hints = backend.db.lookup_history_hints(&hashes_only);
-    let proxy_clients = resolve_hum_clients(&backend.http, &backend.userdata_dir, &backend.process_mgr);
+    let (proxy_clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
 
     let mut rows_out: Vec<Value> = Vec::new();
     let mut resolved = 0usize;
@@ -273,7 +276,7 @@ pub async fn restore_playlist_hashes_batch(
                     )
                     .await
                     {
-                        via = if client_label == "direct" {
+                        via = if client_label == "Прямое" || client_label == "direct" {
                             "itorrents"
                         } else {
                             "itorrents+proxy"

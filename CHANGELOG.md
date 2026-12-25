@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.30] - 2026-12-25
+- **Исправление компиляции Rust (`playlist_restore.rs`):**
+  - Устранены 2 ошибки `E0308`: исправлен порядок аргументов при вызове `resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http)` и обновлён тип клиентов в `fetch_itorrents_bytes` под возвращаемый кортеж `(Vec<(String, Client, Option<String>)>, HumProxyInfo)` (с учётом метки `"Прямое"`).
+- **Версия (`1.5.29 → 1.5.30`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.29] - 2026-12-25
 - **Автоматическое восстановление недостающих раздач плейлистов (`playlist_restore.rs`, `matrix.rs`, `db.rs`, `commands_playlists.rs`, `App.tsx`):**
   - Добавлен пакетный резолвер `restore_playlist_hashes_batch` / IPC `restore_missing_playlist_torrents`: для всех связей `infohash` из SQLite, отсутствующих в MatriX, скачивает `.torrent` с `iTorrents` (напрямую и через `AWG`/`Tor`) и загружает в MatriX (`upload_torrent_bytes`), либо добавляет magnet, обогащённый публичными трекерами, чтобы подтягивались реальные названия, размеры, файлы, постеры и оценки КП/IMDb.

@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.29-tauri-preview',
+      version: '1.5.30-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.29 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.30 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.29',
-      latest_version: 'v1.5.29',
+      current_version: '1.5.30',
+      latest_version: 'v1.5.30',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.29',
-      changelog: '## [1.5.29]\n- Автоматическое и пакетное восстановление недостающих записей плейлистов (`infohash → MatriX`, модуль `playlist_restore.rs`): загрузка `.torrent` через `iTorrents` (напрямую и через `AWG`/`Tor`) или добавление magnet с публичными трекерами, сохранение реальных названий, размеров, файлов, постеров и оценок КП/IMDb без ручного клика по каждой строке.\n- Настройка «Автоматически восстанавливать недостающие раздачи плейлистов» (вкл. по умолчанию) и кнопка «Восстановить infohash плейлистов» в «Настройки → Метаданные», а также «Подгрузить в MatriX (N)» с прогрессом в панели плейлиста.\n\n## [1.5.28]\n- Исправлены 2 ошибки компиляции Rust в CI (`amnezia_box_config.rs` E0609 `protocol_tag` -> `obs.first()["type"]`; `boot.rs` E0308 несовпадающие типы веток `match` при автозапуске Tor).\n\n## [1.5.27]\n- Открытые оценки КП/IMDb без API-ключей (`metadata_match.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `metadata.rs`, `commands_metadata.rs`): переписан парсер RuTor HTML, добавлен разбор JSON-LD со страниц IMDb, удалены API-провайдеры и ключи, добавлен `topic_url` в `search_rutor.rs` и подробная трассировка в Монитор.',
+      version: '1.5.30',
+      changelog: '## [1.5.30]\n- Исправлены 2 ошибки компиляции Rust (`playlist_restore.rs` E0308: порядок аргументов `resolve_hum_clients(&userdata_dir, &process_mgr, &http)` и распаковка кортежа `(Vec<(String, Client, Option<String>)>, HumProxyInfo)`).\n\n## [1.5.29]\n- Автоматическое и пакетное восстановление недостающих записей плейлистов (`infohash → MatriX`, модуль `playlist_restore.rs`): загрузка `.torrent` через `iTorrents` (напрямую и через `AWG`/`Tor`) или добавление magnet с публичными трекерами, сохранение реальных названий, размеров, файлов, постеров и оценок КП/IMDb без ручного клика по каждой строке.\n- Настройка «Автоматически восстанавливать недостающие раздачи плейлистов» (вкл. по умолчанию) и кнопка «Восстановить infohash плейлистов» в «Настройки → Метаданные», а также «Подгрузить в MatriX (N)» с прогрессом в панели плейлиста.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
