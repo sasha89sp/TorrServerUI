@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.27-tauri-preview',
+      version: '1.5.28-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.27 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.28 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.27',
-      latest_version: 'v1.5.27',
+      current_version: '1.5.28',
+      latest_version: 'v1.5.28',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.27',
-      changelog: '## [1.5.27]\n- Открытые оценки КП/IMDb без API-ключей (`metadata_match.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `metadata.rs`, `commands_metadata.rs`): переписан парсер RuTor HTML (очистка тегов/скриптов перед чтением оценок, поддержка `series`/`kp.ru`/`alt`, прокси AWG/Tor и зеркала `rutor.info`/`rutor.is`), добавлен прямой разбор JSON-LD со страниц IMDb (`https://www.imdb.com/title/{tt}/`), удалены API-провайдеры (Кинопоиск Unofficial API, TMDB API), добавлен `topic_url` в `search_rutor.rs` и `MediaRow`, кэш поднят до `v4|`, а подробная трассировка каждого шага выведена в «Реальный монитор».\n\n## [1.5.26]\n- `AGENTS.md`: правило 9 (всегда +0.01 при любом коммите/push) и правило 10 (саморасширяющееся логирование при нехватке данных в логах пользователя).\n- VPN (`amnezia_box_builder.rs`, `amnezia_box_config.rs`, `commands_rest.rs`, `boot.rs`): добавлен pre-dial `action: "resolve"` (`ipv4_only`) и `dns-bootstrap` (устраняет `cannot marshal DNS message` на `outbound/awg`), приоритет `check:` перед `amnezia-box.log`, хвост `tor.log` при сбое старта Tor.\n- Импорт VPN-конфига из файла (`pick_and_import_vpn_config`, кнопка «Выбрать файл» в `VpnTorSettingsPanel.tsx`).\n- Hum / Музыка (`hum_audio_proxy.rs`, `hum_stream.rs`, `commands_hum.rs`, `useHumPlayer.ts`, `useMusicDeck.ts`): `Accept-Encoding: identity`, фильтр неподдерживаемых кодеков (`ac-3`/`ec-3`/`alac`/`flac`), приоритет `opus`/`mp4a.40.2`, расширение URL (`.m4a`/`.webm`), прямое логирование ошибок прокси и медиа в Монитор, `bps → kbps`, автооткат WebAudio `code=4` → `mpv`.\n\n## [1.5.25]\n- `AGENTS.md` (Правило 10) + кнопка копирования логов текущей сессии в 1 клик в `BottomStatusBar.tsx`.',
+      version: '1.5.28',
+      changelog: '## [1.5.28]\n- Исправлены 2 ошибки компиляции Rust в CI (`amnezia_box_config.rs` E0609 `protocol_tag` -> `obs.first()["type"]`; `boot.rs` E0308 несовпадающие типы веток `match` при автозапуске Tor).\n\n## [1.5.27]\n- Открытые оценки КП/IMDb без API-ключей (`metadata_match.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `metadata.rs`, `commands_metadata.rs`): переписан парсер RuTor HTML, добавлен разбор JSON-LD со страниц IMDb, удалены API-провайдеры и ключи, добавлен `topic_url` в `search_rutor.rs` и подробная трассировка в Монитор.\n\n## [1.5.26]\n- `AGENTS.md` (правила 9 и 10), DNS fix `amnezia-box`, импорт VPN из файла, фикс и логирование Hum/Музыки.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

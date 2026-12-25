@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.28] - 2026-12-25
+- **Исправление компиляции Rust (`amnezia_box_config.rs`, `boot.rs`):**
+  - Устранена ошибка `E0609` (`no field protocol_tag on &AmneziaConfigEntry`) — тип `outbound` в `amnezia-box-check.log` берётся из сгенерированного JSON (`obs.first()["type"]`).
+  - Устранена ошибка `E0308` (`match arms have incompatible types`) в автозапуске `tor` в `boot.rs` — ветка `Ok(info)` обёрнута в `{ ...; }`.
+- **Версия (`1.5.27 → 1.5.28`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.27] - 2026-12-25
 - **Открытые оценки КП / IMDb без API-ключей (`metadata_match.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`):**
   - Полностью переписан парсер страниц **RuTor**: перед поиском оценок удаляются `<script>`, `<style>` и HTML-теги (чтобы атрибуты вроде `width="80"` и `font-size: 12px` не сбивали парсер), добавлена поддержка ссылок `/series/`, `/level/1/film/`, `kp.ru`, `<img alt=...>`, зеркал `rutor.info`/`rutor.is` и автоматического проксирования через `AWG`/`Tor`.

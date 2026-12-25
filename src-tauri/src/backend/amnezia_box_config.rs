@@ -372,11 +372,16 @@ pub fn prepare_amnezia_box_conf(
 
     if let Some(ob) = outbound_opt {
         let obs = vec![ob];
+        let ob_type = obs
+            .first()
+            .and_then(|v| v.get("type"))
+            .and_then(Value::as_str)
+            .unwrap_or("custom");
         let res_mode = validate_resolve_modes(bin_path, &conf_path, &cfg, userdata_dir, &[], &obs, socks_port)
             .map_err(|e| format!("Ошибка проверки amnezia-box.json: {e}"))?;
         append_check_log(
             userdata_dir,
-            &[format!("[OK] outbound={} (dns={}, {})", entry.protocol_tag, cfg.dns_mode, res_mode.label())],
+            &[format!("[OK] outbound={ob_type} (dns={}, {})", cfg.dns_mode, res_mode.label())],
         );
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }

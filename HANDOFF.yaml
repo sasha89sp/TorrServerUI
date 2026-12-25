@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.27"
+version: "1.5.28"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнен фикс компиляции Rust v1.5.28:
+  (1) `src-tauri/src/backend/amnezia_box_config.rs`: удалено несуществующее поле `entry.protocol_tag` (E0609), тип исходящего прокси читается напрямую из `obs.first().and_then(|v| v.get("type"))`.
+  (2) `src-tauri/src/backend/boot.rs`: ветка `Ok(info)` при автозапуске Tor обёрнута в блок `{ emit_activity(...); }` с точкой с запятой (E0308), выровнены типы обеих веток `match`.
+  Следующий шаг: выполнить push для зелёной сборки v1.5.28 по всем платформам.
   Выполнена задача v1.5.27 (открытые оценки КП/IMDb без API-ключей, фикс RuTor HTML, IMDb JSON-LD и полная трассировка в Монитор):
   (1) `search_rutor.rs`/`src/types/argus.ts`/`App.tsx`/`RightInspector.tsx`: `topic_url` пробрасывается явным полем на каждой строке RuTor; `posterAttemptedRef` учитывает `title|topic_url`.
   (2) `metadata_match.rs`: переписан парсер RuTor HTML — удаляет `<script>`/`<style>`/теги (`to_ascii_lowercase` для безопасности UTF-8), извлекает `kp_id` (`film`/`series`/`level/1/film`/`rating.kinopoisk.ru`/`kp.ru`) и `imdb_id`, читает оценки из видимого текста (`кинопоиск`, `кп`, `imdb`) и `<img alt=...>`, использует зеркала `rutor.info`/`rutor.is` и прокси AWG/Tor с подробным `diag`.
