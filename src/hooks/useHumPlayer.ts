@@ -248,12 +248,15 @@ export function useHumPlayer(
   // Poll headless mpv IPC status when engineMode === 'mpv' (with auto fallback to WebAudio if mpv stalls/fails)
   useEffect(() => {
     if (engineMode !== 'mpv' || !isTauriRuntime() || !currentTrack || !isPlaying) return;
+    const polledTrackId = currentTrack.video_id;
+    let cancelled = false;
     const id = window.setInterval(() => {
       void humBridge
         .mpvStatus()
         .then((st) => {
+          if (cancelled || activeTrackIdRef.current !== polledTrackId) return;
           const fallbackToWebAudio = (reason: string) => {
-            if (mpvFallbackDoneRef.current) return;
+            if (mpvFallbackDoneRef.current || activeTrackIdRef.current !== polledTrackId) return;
             const audio = audioRef.current;
             const fallbackUrl = activeUrlRef.current;
             if (!audio || !fallbackUrl) {
@@ -262,7 +265,7 @@ export function useHumPlayer(
               return;
             }
             mpvFallbackDoneRef.current = true;
-            logUiAction('Hum', 'retry', 'Откат mpv → WebAudio', `${reason} (${activeTrackIdRef.current || ''})`, { source: 'mpv' });
+            logUiAction('Hum', 'retry', 'Откат mpv → WebAudio', `${reason} (${polledTrackId})`, { source: 'mpv' });
             audio.src = fallbackUrl;
             audio.volume = effectiveVolume(1.0);
             void audio.play().then(
@@ -304,7 +307,7 @@ export function useHumPlayer(
             st.idle_active &&
             !loadingStream &&
             mpvLoadAtRef.current > 0 &&
-            Date.now() - mpvLoadAtRef.current > 1500 &&
+            Date.now() - mpvLoadAtRef.current > 4500 &&
             (st.position_secs || 0) < 2
           ) {
             fallbackToWebAudio('mpv не открыл поток — переключено на WebAudio');
@@ -312,7 +315,10 @@ export function useHumPlayer(
         })
         .catch(() => undefined);
     }, 450);
-    return () => window.clearInterval(id);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
   }, [engineMode, currentTrack, isPlaying, loadingStream, effectiveVolume, onToast]);
 
   // Sleep timer countdown with 5s smooth fade-out
@@ -440,6 +446,7 @@ export function useHumPlayer(
       const reqId = ++playReqSeqRef.current;
       eofHandledRef.current = false;
       mpvFallbackDoneRef.current = false;
+      mpvLoadAtRef.current = 0;
       activeTrackIdRef.current = track.video_id;
       activeUrlRef.current = '';
       setLoadingStream(true);

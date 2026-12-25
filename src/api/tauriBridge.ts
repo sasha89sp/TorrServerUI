@@ -180,6 +180,32 @@ function pushTauriActivityEvent(ev: ActivityEvent): void {
   emitTauriActivity();
 }
 
+function hydrateTauriActivityEvents(items: ActivityEvent[]): void {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const byKey = new Map<string, number>();
+  for (let i = 0; i < tauriActivityList.length; i += 1) {
+    const x = tauriActivityList[i];
+    byKey.set(`id:${x.id}`, i);
+    if (x.update_key) byKey.set(`uk:${x.update_key}:${x.trace_id}`, i);
+  }
+  for (const ev of items) {
+    const uk = ev.update_key ? `uk:${ev.update_key}:${ev.trace_id}` : '';
+    const existing = (uk ? byKey.get(uk) : undefined) ?? byKey.get(`id:${ev.id}`);
+    if (existing !== undefined) {
+      tauriActivityList[existing] = ev;
+    } else {
+      const idx = tauriActivityList.push(ev) - 1;
+      byKey.set(`id:${ev.id}`, idx);
+      if (uk) byKey.set(uk, idx);
+    }
+  }
+  tauriActivityList.sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id - b.id);
+  if (tauriActivityList.length > MAX_TAURI_ACTIVITY) {
+    tauriActivityList.splice(0, tauriActivityList.length - MAX_TAURI_ACTIVITY);
+  }
+  emitTauriActivity();
+}
+
 export type BrowserOpenMode = 'internal' | 'external';
 const BROWSER_OPEN_MODE_KEY = 'asrx_browser_open_mode_v1';
 
@@ -245,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.20-tauri-preview',
+      version: '1.5.21-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -472,9 +498,7 @@ export const tauriBridge = {
       tauriActivityHydrated = true;
       void invokeTauri<ActivityEvent[]>('get_activity_log')
         .then((initial) => {
-          for (const item of initial) {
-            pushTauriActivityEvent(item);
-          }
+          hydrateTauriActivityEvents(initial);
         })
         .catch(() => undefined);
     }
@@ -988,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.20 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.21 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.20',
-      latest_version: 'v1.5.20',
+      current_version: '1.5.21',
+      latest_version: 'v1.5.21',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1040,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.20',
-      changelog: '## [1.5.20]\n- Исправлена ошибка `HTTP 404` при скачивании и обновлении `gallery-dl` на Windows, Linux и в приложении: проект переехал с GitHub на Codeberg (`codeberg.org/mikf/gallery-dl`). Обновлены `build-tauri.yml`, `bundle_sidecars_win.ps1`, `bundle_sidecars_linux.sh`, `sidecars_update.rs`, `libreget_probe.rs` и `updater.rs` — теперь релиз определяется через Codeberg API с автооткатом на `gdl-org/builds` и сборку pure-Python zipapp из PyPI (Linux).\n\n## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` и 3 предупреждения `unused_imports`.\n\n## [1.5.18]\n- Исправлена сборка macOS (`darwin-arm64`/`darwin-amd64`), усилены сборки Android/Linux, очищены таблицы и добавлен `ci-check.yml`.',
+      version: '1.5.21',
+      changelog: '## [1.5.21]\n- Музыка («Моя волна» и Hum): добавлена директива `media-src` в CSP (`tauri.conf.json`, `tauri.android.conf.json`) для устранения `HTML5 Audio error code=4`; защищён опрос `mpv` в `useHumPlayer.ts` от гонки переключения треков.\n- VPN (`amnezia-box`): поддержка нативного поля `preshared_key` в `endpoint:awg` с автооткатом на `pre_shared_key`, очистка ANSI-кодов в `amnezia-box-check.log`.\n- Реальный монитор: пакетная гидратация `get_activity_log`, маркер старта `=== Старт AsrX ===`, переключатель «Текущая сессия» / «Вся история», шаг `+500` / «Показать все» и полная дата + `details` при копировании.\n- Таблица и плейлисты: запоминание выбранного плейлиста между запусками, скрытие отсутствующих в MatriX записей SQLite по умолчанию (Вариант А), кэширование метаданных для них (Вариант Б) и кнопка «Очистить».\n\n## [1.5.20]\n- Исправлена ошибка `HTTP 404` при скачивании и обновлении `gallery-dl` (миграция на Codeberg).\n\n## [1.5.19]\n- Исправлена 21 ошибка компиляции Rust `E0308` и 3 предупреждения `unused_imports`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

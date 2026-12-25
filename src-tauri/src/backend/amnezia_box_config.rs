@@ -128,7 +128,7 @@ fn insert_awg_fields(
     }
 }
 
-fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind) -> Result<(Vec<Value>, Vec<Value>), String> {
+fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind, psk_field: &str) -> Result<(Vec<Value>, Vec<Value>), String> {
     let (iface, peer) = parse_ini_sections(ini);
     let priv_key = iface.get("privatekey").ok_or("AWG: отсутствует PrivateKey")?;
     let pub_key = peer.get("publickey").ok_or("AWG: отсутствует PublicKey")?;
@@ -160,32 +160,22 @@ fn ini_to_singbox_target(ini: &str, schema: AwgSchemaKind) -> Result<(Vec<Value>
             ob.insert("peer_public_key".into(), json!(pub_key));
             ob.insert("mtu".into(), json!(mtu));
             if let Some(psk) = peer.get("presharedkey").filter(|s| !s.is_empty()) {
-                ob.insert("pre_shared_key".into(), json!(psk));
+                ob.insert(psk_field.into(), json!(psk));
             }
-            insert_awg_fields(
-                &mut ob,
-                &iface,
-                matches!(schema, AwgSchemaKind::OutboundAwgFull),
-                false,
-            );
+            insert_awg_fields(&mut ob, &iface, matches!(schema, AwgSchemaKind::OutboundAwgFull), false);
             Ok((Vec::new(), vec![Value::Object(ob)]))
         }
         _ => {
             let kind = match schema {
-                AwgSchemaKind::EndpointWireGuardPlain | AwgSchemaKind::EndpointWireGuardWithAwg => {
-                    "wireguard"
-                }
+                AwgSchemaKind::EndpointWireGuardPlain | AwgSchemaKind::EndpointWireGuardWithAwg => "wireguard",
                 _ => "awg",
             };
             let mut peer_obj = json!({
-                "address": host,
-                "port": port,
-                "public_key": pub_key,
-                "allowed_ips": allowed,
-                "persistent_keepalive_interval": keepalive,
+                "address": host, "port": port, "public_key": pub_key,
+                "allowed_ips": allowed, "persistent_keepalive_interval": keepalive,
             });
             if let Some(psk) = peer.get("presharedkey").filter(|s| !s.is_empty()) {
-                peer_obj["pre_shared_key"] = json!(psk);
+                peer_obj[psk_field] = json!(psk);
             }
             let mut ep_obj = Map::new();
             ep_obj.insert("type".into(), json!(kind));
@@ -326,8 +316,24 @@ fn validate_with_binary(bin_path: &Path, conf_path: &Path) -> Result<(), String>
     }
     let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let msg = if !stderr.is_empty() { stderr } else { stdout };
+    let msg = strip_ansi(if !stderr.is_empty() { &stderr } else { &stdout });
     Err(msg.chars().take(280).collect())
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for nc in chars.by_ref() {
+                if ('@'..='~').contains(&nc) { break; }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 fn append_check_log(userdata_dir: &Path, lines: &[String]) {
@@ -413,8 +419,10 @@ pub fn prepare_amnezia_box_conf(
                 ini = replace_endpoint_in_config(&ini, &resolved);
             }
         }
-        let (iface, _) = parse_ini_sections(&ini);
+        let (iface, peer) = parse_ini_sections(&ini);
         let is_awg = has_awg_params(&iface);
+        let has_psk = peer.get("presharedkey").map(|s| !s.trim().is_empty()).unwrap_or(false);
+        let psk_fields: &[&str] = if has_psk { &["preshared_key", "pre_shared_key"] } else { &["preshared_key"] };
         let candidates: &[AwgSchemaKind] = if is_awg {
             &[
                 AwgSchemaKind::EndpointAwgFull,
@@ -431,18 +439,23 @@ pub fn prepare_amnezia_box_conf(
 
         let mut check_log = Vec::new();
         for schema in candidates {
-            let (eps, obs) = ini_to_singbox_target(&ini, *schema)?;
-            let doc = build_singbox_config(&cfg, userdata_dir, eps, obs, socks_port);
-            fs::write(&conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
-                .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
-            match validate_with_binary(bin_path, &conf_path) {
-                Ok(()) => {
-                    check_log.push(format!("[OK] selected schema {}", schema.label()));
-                    append_check_log(userdata_dir, &check_log);
-                    return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
-                }
-                Err(reason) => {
-                    check_log.push(format!("[FAIL] {}: {reason}", schema.label()));
+            for psk_field in psk_fields {
+                let (eps, obs) = ini_to_singbox_target(&ini, *schema, psk_field)?;
+                let doc = build_singbox_config(&cfg, userdata_dir, eps, obs, socks_port);
+                fs::write(&conf_path, serde_json::to_string_pretty(&doc).unwrap_or_default())
+                    .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
+                match validate_with_binary(bin_path, &conf_path) {
+                    Ok(()) => {
+                        check_log.push(format!("[OK] selected schema {} (psk={psk_field})", schema.label()));
+                        append_check_log(userdata_dir, &check_log);
+                        return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
+                    }
+                    Err(reason) => {
+                        check_log.push(format!("[FAIL] {} (psk={psk_field}): {reason}", schema.label()));
+                        if !reason.contains("unknown field") || !reason.contains("shared_key") {
+                            break;
+                        }
+                    }
                 }
             }
         }

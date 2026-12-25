@@ -225,6 +225,17 @@ pub fn run() {
                 boot_progress: AtomicU8::new(10),
             });
             app.manage(backend.clone());
+            crate::backend::activity::emit_activity(
+                app.handle(),
+                &backend.userdata_dir,
+                "Система",
+                "ok",
+                "=== Старт AsrX ===",
+                &format!("AsrX v{} запущен (portable={})", env!("CARGO_PKG_VERSION"), portable_mode),
+                "Boot",
+                0,
+                None,
+            );
             if !started_minimized {
                 if let Some(main_win) = app.get_webview_window("main") {
                     let _ = main_win.show();

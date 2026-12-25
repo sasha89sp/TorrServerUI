@@ -2,6 +2,23 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.21] - 2026-12-25
+- **Музыка («Моя волна» и Hum) — устранение `HTML5 Audio error code=4` и гонки треков (`tauri.conf.json`, `tauri.android.conf.json`, `useHumPlayer.ts`):**
+  - В `security.csp` добавлена директива `media-src 'self' data: blob: http://127.0.0.1:* http://localhost:* https: http:;` — WebView2 и Android WebView ранее блокировали локальный аудиопрокси и прямые потоки.
+  - В `useHumPlayer.ts` добавлена проверка `polledTrackId` / `cancelled` при опросе `mpvStatus`, сброс `mpvLoadAtRef` при смене трека и увеличен таймаут `idle_active` с `1.5` с до `4.5` с.
+- **VPN (`amnezia-box`) — поддержка `preshared_key` и чистый лог проверки (`amnezia_box_config.rs`):**
+  - Для `endpoint:awg` используется нативное поле `preshared_key` с автоматическим откатом на `pre_shared_key` при ошибке `unknown field` (PSK никогда не отбрасывается).
+  - Добавлена очистка ANSI-последовательностей (`strip_ansi`) из вывода `amnezia-box check`.
+- **Реальный монитор (`tauriBridge.ts`, `lib.rs`, `DiagnosticsPanel.tsx`):**
+  - Пакетная гидратация `get_activity_log` (`hydrateTauriActivityEvents`) с одним обновлением UI вместо пошагового рендера.
+  - При запуске бэкенда записывается маркер `=== Старт AsrX ===`.
+  - В `DiagnosticsPanel.tsx` добавлен переключатель **«Текущая сессия» / «Вся история»**, шаг увеличен до `+500` (+ «Показать все»), а «Копировать лог» теперь включает полную дату с миллисекундами и `details`.
+- **Таблица раздач и плейлисты (`releaseHelpers.ts`, `ReleasesControlBar.tsx`, `App.tsx`):**
+  - Выбранный плейлист сохраняется в `localStorage` (`asrx_release_playlist_v1`) и восстанавливается после перезапуска (с откатом на «Все» при удалении плейлиста).
+  - **Вариант А:** записи SQLite, которых нет в MatriX, скрыты по умолчанию (`showMissingPlaylistRows = false`); при раскрытии через `Только SQLite (N)` доступна кнопка «Очистить».
+  - **Вариант Б:** добавлен локальный кэш метаданных (`asrx_playlist_meta_cache_v1`) из живых строк `mediaRows`/`searchRows`, чтобы отсутствующие в MatriX записи показывали реальные названия, постеры, размеры и качество.
+- **Версия (`1.5.20 → 1.5.21`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.20] - 2026-12-25
 - **Исправление `gallery-dl` HTTP 404 на Windows, Linux и в приложении (миграция на Codeberg):**
   - `mikf/gallery-dl` переехал с GitHub на Codeberg (`https://codeberg.org/mikf/gallery-dl`), из-за чего старые ссылки возвращали `404` и блокировали сборку Windows (`Required Windows core sidecar missing: gallery-dl.exe`) и Linux (`Missing required Linux sidecar: gallery-dl`).

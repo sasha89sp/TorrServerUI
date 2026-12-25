@@ -64,7 +64,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [logSource, setLogSource] = useState<'app' | 'vpn' | 'vpn_check' | 'tor' | 'crash'>('app');
   const [sourceLines, setSourceLines] = useState<string[]>([]);
   const [showLogViewer, setShowLogViewer] = useState(false);
-  const [visibleLimit, setVisibleLimit] = useState(250);
+  const [visibleLimit, setVisibleLimit] = useState(500);
+  const [scope, setScope] = useState<'session' | 'all'>('session');
 
   const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>(() => loadDiagHistory());
@@ -144,12 +145,32 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
   const activeEvents = paused && pausedSnapshot ? pausedSnapshot : events;
 
-  const errorCount = activeEvents.filter((e) => e.status === 'error').length;
-  const warnCount = activeEvents.filter((e) => e.status === 'warn' || e.status === 'retry').length;
-  const runningCount = activeEvents.filter((e) => e.status === 'running').length;
+  const lastBootIndex = useMemo(() => {
+    for (let i = activeEvents.length - 1; i >= 0; i -= 1) {
+      const ev = activeEvents[i];
+      if (
+        (ev.action_title && ev.action_title.includes('=== Старт AsrX')) ||
+        (ev.message && ev.message.includes('=== Старт AsrX'))
+      ) {
+        return i;
+      }
+    }
+    return -1;
+  }, [activeEvents]);
+
+  const scopedEvents = useMemo(() => {
+    if (scope === 'session' && lastBootIndex >= 0) {
+      return activeEvents.slice(lastBootIndex);
+    }
+    return activeEvents;
+  }, [activeEvents, lastBootIndex, scope]);
+
+  const errorCount = scopedEvents.filter((e) => e.status === 'error').length;
+  const warnCount = scopedEvents.filter((e) => e.status === 'warn' || e.status === 'retry').length;
+  const runningCount = scopedEvents.filter((e) => e.status === 'running').length;
 
   const filteredEvents = useMemo(() => {
-    return activeEvents.filter((e) => {
+    return scopedEvents.filter((e) => {
       if (highlightTraceId && e.trace_id !== highlightTraceId) return false;
       if (filter === 'running' && e.status !== 'running') return false;
       if (filter === 'retry' && e.status !== 'retry') return false;
@@ -168,7 +189,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       }
       return true;
     });
-  }, [activeEvents, highlightTraceId, filter, search]);
+  }, [scopedEvents, highlightTraceId, filter, search]);
 
   const displayEvents = useMemo(() => {
     const list = filteredEvents.slice().reverse();
@@ -719,6 +740,12 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           <UiBadge>По фильтру: {filteredEvents.length}</UiBadge>
         </div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
+          <UiButton size="xs" variant={scope === 'session' ? 'primary' : 'default'} onClick={() => setScope('session')}>
+            Текущая сессия
+          </UiButton>
+          <UiButton size="xs" variant={scope === 'all' ? 'primary' : 'default'} onClick={() => setScope('all')}>
+            Вся история
+          </UiButton>
           {([
             ['all', 'Все'],
             ['running', 'В работе'],
@@ -738,9 +765,15 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             onClick={() =>
               copyText(
                 filteredEvents
-                  .map((e) => `${new Date(e.timestamp_ms).toLocaleTimeString('ru-RU')} [${e.module}] ${e.status} ${e.message} (${e.source})`)
+                  .map((e) => {
+                    const dt = new Date(e.timestamp_ms);
+                    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+                    const stamp = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}.${pad(dt.getMilliseconds(), 3)}`;
+                    const det = e.details ? ` | ${e.details.replace(/\s+/g, ' ').trim()}` : '';
+                    return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
+                  })
                   .join('\n'),
-                'Лог монитора скопирован'
+                `Лог монитора скопирован (${filteredEvents.length} строк)`
               )
             }
           >
@@ -808,8 +841,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           )}
           {displayEvents.length > visibleLimit && (
             <div style={{ display: 'flex', justifyContent: 'center', gap: 8, padding: 8, borderTop: '1px solid var(--border-soft)' }}>
-              <UiButton size="xs" onClick={() => setVisibleLimit((v) => v + 250)}>
-                Показать ещё 250 ({displayEvents.length - visibleLimit} скрыто)
+              <UiButton size="xs" onClick={() => setVisibleLimit((v) => v + 500)}>
+                Показать ещё 500 ({displayEvents.length - visibleLimit} скрыто)
               </UiButton>
               <UiButton size="xs" onClick={() => setVisibleLimit(displayEvents.length)}>
                 Показать все ({displayEvents.length})

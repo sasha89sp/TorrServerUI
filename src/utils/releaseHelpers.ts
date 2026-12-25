@@ -1,13 +1,101 @@
 import type { MediaRow } from '../types/argus';
 
+export interface CachedPlaylistMeta {
+  title: string;
+  year: number;
+  type: MediaRow['type'];
+  studio: string;
+  quality: string;
+  hdr: string;
+  size_gb: number;
+  poster_url?: string;
+  poster_code: string;
+  poster_tint: string;
+  kp: number | null;
+  imdb: number | null;
+  tracker?: string;
+  description?: string;
+}
+
+const PLAYLIST_META_CACHE_KEY = 'asrx_playlist_meta_cache_v1';
+const MAX_CACHED_META = 1500;
+
+export function loadPlaylistMetaCache(): Record<string, CachedPlaylistMeta> {
+  try {
+    const raw = window.localStorage.getItem(PLAYLIST_META_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, CachedPlaylistMeta>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function updatePlaylistMetaCache(
+  prev: Record<string, CachedPlaylistMeta>,
+  rows: MediaRow[]
+): Record<string, CachedPlaylistMeta> {
+  let changed = false;
+  let next: Record<string, CachedPlaylistMeta> | null = null;
+  for (const r of rows) {
+    if (r.not_in_matrix || !r.infohash) continue;
+    const key = r.infohash.toLowerCase();
+    const t = (r.title || '').trim();
+    if (!t || t.endsWith('…') && /^[0-9a-f]{10,}…$/i.test(t)) continue;
+    const old = (next ?? prev)[key];
+    const hasBetter =
+      !old ||
+      old.title !== t ||
+      (r.poster_url && r.poster_url !== old.poster_url) ||
+      (r.size_gb > 0 && r.size_gb !== old.size_gb) ||
+      (r.quality && r.quality !== '—' && r.quality !== old.quality) ||
+      (r.year > 0 && r.year !== old.year);
+    if (!hasBetter) continue;
+    if (!next) next = { ...prev };
+    next[key] = {
+      title: t,
+      year: r.year || old?.year || 0,
+      type: r.type || old?.type || 'Фильм',
+      studio: r.studio && r.studio !== 'Плейлист' ? r.studio : old?.studio || 'MatriX',
+      quality: r.quality && r.quality !== '—' ? r.quality : old?.quality || '—',
+      hdr: r.hdr && r.hdr !== '—' ? r.hdr : old?.hdr || '—',
+      size_gb: r.size_gb > 0 ? r.size_gb : old?.size_gb || 0,
+      poster_url: r.poster_url || old?.poster_url,
+      poster_code: r.poster_code && r.poster_code !== 'PL' ? r.poster_code : old?.poster_code || 'PL',
+      poster_tint: r.poster_tint || old?.poster_tint || '148, 163, 184',
+      kp: r.kp ?? old?.kp ?? null,
+      imdb: r.imdb ?? old?.imdb ?? null,
+      tracker: r.tracker && r.tracker !== 'SQLite' ? r.tracker : old?.tracker,
+      description: r.description || old?.description,
+    };
+    changed = true;
+  }
+  if (!changed || !next) return prev;
+  const keys = Object.keys(next);
+  if (keys.length > MAX_CACHED_META) {
+    const trimmed: Record<string, CachedPlaylistMeta> = {};
+    for (const k of keys.slice(keys.length - MAX_CACHED_META)) {
+      trimmed[k] = next[k];
+    }
+    next = trimmed;
+  }
+  try {
+    window.localStorage.setItem(PLAYLIST_META_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}
+
 /**
- * Merges live MatriX `mediaRows` with placeholder rows for any SQLite playlist infohashes
- * that are not yet present in MatriX, so imported/assigned playlists are always visible.
+ * Merges live MatriX `mediaRows` with rows for any SQLite playlist infohashes
+ * that are not yet present in MatriX, using cached metadata when available.
  */
 export function mergePlaylistRowsWithMissing(
   mediaRows: MediaRow[],
   playlistName: string,
-  orderedHashes: string[]
+  orderedHashes: string[],
+  metaCache?: Record<string, CachedPlaylistMeta>
 ): MediaRow[] {
   if (!playlistName || orderedHashes.length === 0) return mediaRows;
   const byHash = new Map(mediaRows.map((r) => [r.infohash.toLowerCase(), r]));
@@ -15,23 +103,24 @@ export function mergePlaylistRowsWithMissing(
   for (const h of orderedHashes) {
     const low = h.toLowerCase();
     if (!byHash.has(low)) {
+      const m = metaCache?.[low];
       missing.push({
         id: `pl-missing-${low}`,
-        title: `${h.slice(0, 12)}…`,
-        year: 0,
-        type: 'Фильм',
-        raw_name: h,
-        studio: 'Плейлист',
-        tracker: 'SQLite',
+        title: m?.title || `${h.slice(0, 12)}…`,
+        year: m?.year || 0,
+        type: m?.type || 'Фильм',
+        raw_name: m?.title || h,
+        studio: m?.studio || 'Плейлист',
+        tracker: m?.tracker || 'SQLite',
         playlist: playlistName,
-        quality: '—',
-        hdr: '—',
-        kp: null,
-        imdb: null,
+        quality: m?.quality || '—',
+        hdr: m?.hdr || '—',
+        kp: m?.kp ?? null,
+        imdb: m?.imdb ?? null,
         seeds: 0,
         leechers: 0,
         peers: 0,
-        size_gb: 0,
+        size_gb: m?.size_gb || 0,
         downloaded_gb: 0,
         speed_dl_mb: 0,
         speed_ul_mb: 0,
@@ -44,14 +133,17 @@ export function mergePlaylistRowsWithMissing(
         watched: false,
         resume: '—',
         opens: 0,
-        poster_tint: '148, 163, 184',
-        poster_code: 'PL',
+        poster_url: m?.poster_url,
+        poster_tint: m?.poster_tint || '148, 163, 184',
+        poster_code: m?.poster_code || 'PL',
         not_in_matrix: true,
         infohash: low,
         magnet: `magnet:?xt=urn:btih:${low}`,
         note: '',
         files: [],
-        description: `Раздача есть в плейлисте «${playlistName}», но ещё не добавлена в MatriX. Нажмите «Воспроизвести» или «Скачать», чтобы подгрузить её.`,
+        description:
+          m?.description ||
+          `Раздача есть в плейлисте «${playlistName}», но ещё не добавлена в MatriX. Нажмите «Воспроизвести» или «Скачать», чтобы подгрузить её.`,
       });
     }
   }

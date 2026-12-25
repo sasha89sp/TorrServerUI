@@ -99,7 +99,12 @@ import type {
 } from './types/tableV2';
 import type { PlaylistsStatePayload, ProfileSnapshotMeta } from './types/stage3';
 import { applyDesignToDocument } from './utils/applyDesignVars';
-import { mergePlaylistRowsWithMissing } from './utils/releaseHelpers';
+import {
+  loadPlaylistMetaCache,
+  mergePlaylistRowsWithMissing,
+  updatePlaylistMetaCache,
+  type CachedPlaylistMeta,
+} from './utils/releaseHelpers';
 import { generateStressRows } from './utils/tableCellValue';
 
 const INITIAL_TELEMETRY: LiveTelemetry = {
@@ -198,8 +203,17 @@ export default function App() {
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
-  const [releasePlaylist, setReleasePlaylist] = useState<string>('Все');
-  const [showMissingPlaylistRows, setShowMissingPlaylistRows] = useState<boolean>(true);
+  const [releasePlaylist, setReleasePlaylist] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('asrx_release_playlist_v1') || 'Все';
+    } catch {
+      return 'Все';
+    }
+  });
+  const [showMissingPlaylistRows, setShowMissingPlaylistRows] = useState<boolean>(false);
+  const [playlistMetaCache, setPlaylistMetaCache] = useState<Record<string, CachedPlaylistMeta>>(
+    () => loadPlaylistMetaCache()
+  );
   const [releaseSort, setReleaseSort] = useState<string>('new');
   const [searchType, setSearchType] = useState<string>('all');
   const [searchTracker, setSearchTracker] = useState<string>('all');
@@ -231,7 +245,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.20');
+  const [appVersion, setAppVersion] = useState<string>('1.5.21');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -342,7 +356,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.20',
+            version: '1.5.21',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -412,7 +426,21 @@ export default function App() {
         }
         setMusicRows(mergeDbStates(muRows));
         setServices(svcs);
-        if (plState) setPlaylistsState(plState);
+        if (plState) {
+          setPlaylistsState(plState);
+          setReleasePlaylist((cur) => {
+            if (cur === 'Все') return cur;
+            if (plState.playlists.length > 0 && !plState.playlists.some((p) => p.name === cur)) {
+              try {
+                window.localStorage.setItem('asrx_release_playlist_v1', 'Все');
+              } catch {
+                // ignore storage errors
+              }
+              return 'Все';
+            }
+            return cur;
+          });
+        }
         void (async () => {
           setSearchBusy(true);
           try {
@@ -924,9 +952,22 @@ export default function App() {
     };
   }, [isTauri, activeTab, mediaRows.length, searchRows.length, rqbitRows.length, historyRows.length, favoritesPool.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick]);
 
+  useEffect(() => {
+    if (mediaRows.length === 0 && searchRows.length === 0) return;
+    setPlaylistMetaCache((prev) => {
+      const next = updatePlaylistMetaCache(prev, mediaRows);
+      return searchRows.length > 0 ? updatePlaylistMetaCache(next, searchRows) : next;
+    });
+  }, [mediaRows, searchRows]);
+
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {
       setReleasePlaylist(name);
+      try {
+        window.localStorage.setItem('asrx_release_playlist_v1', name);
+      } catch {
+        // ignore storage errors
+      }
       if (name === 'Все') {
         setReleaseSort((cur) => (cur === 'manual' ? 'new' : cur));
       } else {
@@ -989,6 +1030,32 @@ export default function App() {
     },
     [playlistsState.playlists, pushToast, refreshPlaylists]
   );
+
+  const handleClearMissingPlaylistRows = useCallback(async () => {
+    const activePl = playlistsState.playlists.find((p) => p.name === releasePlaylist);
+    if (!activePl) return;
+    const hashes = playlistsState.links[activePl.id] || [];
+    const live = new Set(mediaRows.map((r) => r.infohash.toLowerCase()));
+    const missingHashes = hashes.filter((h) => !live.has(h.toLowerCase()));
+    if (missingHashes.length === 0) return;
+    const kept = hashes.filter((h) => live.has(h.toLowerCase()));
+    setPlaylistsState((prev) => ({
+      ...prev,
+      links: { ...prev.links, [activePl.id]: kept },
+      playlists: prev.playlists.map((p) => (p.id === activePl.id ? { ...p, count: kept.length } : p)),
+    }));
+    let removed = 0;
+    for (const h of missingHashes) {
+      try {
+        await tauriBridge.toggleTorrentPlaylist(activePl.id, h, false);
+        removed += 1;
+      } catch {
+        // continue cleaning remaining hashes
+      }
+    }
+    await refreshPlaylists();
+    pushToast(`Очищено ${removed} отсутствующих записей из «${activePl.name}»`);
+  }, [mediaRows, playlistsState.links, playlistsState.playlists, pushToast, refreshPlaylists, releasePlaylist]);
 
   const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
     setLampaTvPrefs((prev) => {
@@ -1576,7 +1643,12 @@ export default function App() {
               ? dlCombinedPool
               : activePl
                 ? showMissingPlaylistRows
-                  ? mergePlaylistRowsWithMissing(enrichedMatrixRows, activePl.name, activePlOrder)
+                  ? mergePlaylistRowsWithMissing(
+                      enrichedMatrixRows,
+                      activePl.name,
+                      activePlOrder,
+                      playlistMetaCache
+                    )
                   : enrichedMatrixRows
                 : enrichedMatrixRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
@@ -1687,6 +1759,7 @@ export default function App() {
     mediaRows,
     musicRows,
     onlyMine,
+    playlistMetaCache,
     playlistsState,
     qualityFilter,
     releaseFilter,
@@ -3972,6 +4045,7 @@ export default function App() {
                         missingPlaylistCount={missingPlaylistCount}
                         showMissingPlaylistRows={showMissingPlaylistRows}
                         onToggleMissingPlaylistRows={() => setShowMissingPlaylistRows((v) => !v)}
+                        onClearMissingPlaylistRows={() => void handleClearMissingPlaylistRows()}
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {
@@ -4295,7 +4369,14 @@ export default function App() {
             try {
               const target = playlistsState.playlists.find((p) => p.id === id);
               await tauriBridge.deletePlaylist(id);
-              if (target && releasePlaylist === target.name) setReleasePlaylist('Все');
+              if (target && releasePlaylist === target.name) {
+                setReleasePlaylist('Все');
+                try {
+                  window.localStorage.setItem('asrx_release_playlist_v1', 'Все');
+                } catch {
+                  // ignore storage errors
+                }
+              }
               if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
               await refreshPlaylists();
               pushToast(`Удалён плейлист «${target?.name || id}»`);

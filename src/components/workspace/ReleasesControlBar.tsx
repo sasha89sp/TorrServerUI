@@ -42,6 +42,7 @@ interface ReleasesControlBarProps {
   missingPlaylistCount?: number;
   showMissingPlaylistRows?: boolean;
   onToggleMissingPlaylistRows?: () => void;
+  onClearMissingPlaylistRows?: () => void;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -84,8 +85,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   lampaPlaylistId = '',
   onToggleLampaPlaylist,
   missingPlaylistCount = 0,
-  showMissingPlaylistRows = true,
+  showMissingPlaylistRows = false,
   onToggleMissingPlaylistRows,
+  onClearMissingPlaylistRows,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -231,17 +233,30 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             );
           })}
           {missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
-            <button
-              type="button"
-              className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
-              onClick={onToggleMissingPlaylistRows}
-              title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
-            >
-              <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
-              <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
-                ({missingPlaylistCount})
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
+                onClick={onToggleMissingPlaylistRows}
+                title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
+              >
+                <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+                <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
+                  ({missingPlaylistCount})
+                </span>
+              </button>
+              {showMissingPlaylistRows && onClearMissingPlaylistRows && (
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  onClick={onClearMissingPlaylistRows}
+                  title="Удалить из этого плейлиста записи, которых больше нет в MatriX"
+                >
+                  <ArgusIcon name="trash" size={11} />
+                  <span>Очистить</span>
+                </button>
+              )}
+            </>
           )}
         </div>
 

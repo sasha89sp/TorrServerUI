@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.20"
+version: "1.5.21"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.21 (музыка CSP/Hum, VPN preshared_key, Реальный монитор, память плейлиста и очистка таблицы):
+  (1) Добавлен `media-src` в CSP (`tauri.conf.json`, `tauri.android.conf.json`) для устранения `HTML5 Audio error code=4`; защищён опрос `mpv` в `useHumPlayer.ts` от гонки переключения треков (`polledTrackId`, сброс `mpvLoadAtRef`, таймаут `4500` мс).
+  (2) В `amnezia_box_config.rs` (`<= 500` строк) добавлен `preshared_key` с откатом на `pre_shared_key` и очистка ANSI-кодов (`strip_ansi`).
+  (3) В `tauriBridge.ts`/`lib.rs`/`DiagnosticsPanel.tsx`: пакетная гидратация `get_activity_log`, маркер `=== Старт AsrX ===`, переключатель «Текущая сессия» / «Вся история», шаг `+500` / «Показать все» и полная дата + `details` при копировании.
+  (4) В `releaseHelpers.ts`/`ReleasesControlBar.tsx`/`App.tsx`: сохранение выбранного плейлиста (`asrx_release_playlist_v1`), `showMissingPlaylistRows = false` по умолчанию + кнопка «Очистить» (Вариант А) и кэш метаданных `asrx_playlist_meta_cache_v1` (Вариант Б).
+  Следующий шаг: выполнить push для сборки v1.5.21 и проверить на Windows музыку, запуск AWG, монитор и плейлист.
   Выполнена задача v1.5.20 (исправление HTTP 404 при загрузке gallery-dl на Windows, Linux и в приложении):
   (1) `mikf/gallery-dl` переехал с GitHub на Codeberg (`codeberg.org/mikf/gallery-dl`). Обновлены `build-tauri.yml`, `bundle_sidecars_win.ps1`, `bundle_sidecars_linux.sh` на Codeberg API с автооткатом на `gdl-org/builds`, плюс pure-Python zipapp из PyPI на Linux.
   (2) В `sidecars_update.rs` добавлен `resolve_gallerydl_download`, в `check_tool_update` подключены Codeberg API и `gdl-org/builds`, `libreget_probe.rs` переведён на общий резолвер, в `updater.rs`/`tauriBridge.ts` обновлён URL на Codeberg.
