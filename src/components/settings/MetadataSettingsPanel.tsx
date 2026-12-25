@@ -121,8 +121,8 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         />
         <UiSettingsRow
           icon="refresh"
-          title="Автоматически восстанавливать недостающие раздачи плейлистов (infohash → MatriX)"
-          subtitle="Догружает записи SQLite (где виден только infohash) в MatriX по трекерам/DHT, чтобы подтянулись названия, размер, постеры и оценки"
+          title="Автоматически подгружать инфо для записей SQLite (infohash → постеры и оценки)"
+          subtitle="Получает названия, размеры и постеры из iTorrents/Torrage в SQLite без добавления в MatriX и загрузки"
           statusNode={
             <UiBadge tone={cfg.auto_restore_playlist_hashes ? 'emerald' : 'default'}>
               {cfg.auto_restore_playlist_hashes ? 'Вкл' : 'Выкл'}
@@ -302,10 +302,10 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
                 variant="primary"
                 onClick={() => {
                   window.dispatchEvent(new CustomEvent('asrx:restore-missing-playlist-hashes'));
-                  onToast('Запущено восстановление infohash плейлистов в MatriX');
+                  onToast('Запущено обновление инфо SQLite-плейлистов (без добавления в MatriX)');
                 }}
               >
-                Восстановить infohash плейлистов
+                Обновить инфо плейлистов SQLite
               </UiButton>
               <UiButton
                 size="xs"

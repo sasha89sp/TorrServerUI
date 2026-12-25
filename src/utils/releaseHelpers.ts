@@ -15,6 +15,7 @@ export interface CachedPlaylistMeta {
   imdb: number | null;
   tracker?: string;
   description?: string;
+  files?: string[];
 }
 
 const PLAYLIST_META_CACHE_KEY = 'asrx_playlist_meta_cache_v1';
@@ -38,25 +39,31 @@ export function updatePlaylistMetaCache(
   let changed = false;
   let next: Record<string, CachedPlaylistMeta> | null = null;
   for (const r of rows) {
-    if (r.not_in_matrix || !r.infohash) continue;
+    if (!r.infohash) continue;
     const key = r.infohash.toLowerCase();
     const t = (r.title || '').trim();
-    if (!t || t.endsWith('…') && /^[0-9a-f]{10,}…$/i.test(t)) continue;
+    if (!t || (t.endsWith('…') && /^[0-9a-f]{10,}…$/i.test(t))) continue;
+    if (r.not_in_matrix && !r.poster_url && r.size_gb <= 0 && r.kp == null && r.imdb == null && !(r.files && r.files.length > 0)) {
+      continue;
+    }
     const old = (next ?? prev)[key];
     const hasBetter =
       !old ||
       old.title !== t ||
       (r.poster_url && r.poster_url !== old.poster_url) ||
+      (r.kp != null && r.kp !== old.kp) ||
+      (r.imdb != null && r.imdb !== old.imdb) ||
       (r.size_gb > 0 && r.size_gb !== old.size_gb) ||
       (r.quality && r.quality !== '—' && r.quality !== old.quality) ||
-      (r.year > 0 && r.year !== old.year);
+      (r.year > 0 && r.year !== old.year) ||
+      ((r.files?.length ?? 0) > (old.files?.length ?? 0));
     if (!hasBetter) continue;
     if (!next) next = { ...prev };
     next[key] = {
       title: t,
       year: r.year || old?.year || 0,
       type: r.type || old?.type || 'Фильм',
-      studio: r.studio && r.studio !== 'Плейлист' ? r.studio : old?.studio || 'MatriX',
+      studio: r.studio && r.studio !== 'Плейлист' ? r.studio : old?.studio || (r.not_in_matrix ? 'Плейлист' : 'MatriX'),
       quality: r.quality && r.quality !== '—' ? r.quality : old?.quality || '—',
       hdr: r.hdr && r.hdr !== '—' ? r.hdr : old?.hdr || '—',
       size_gb: r.size_gb > 0 ? r.size_gb : old?.size_gb || 0,
@@ -67,6 +74,7 @@ export function updatePlaylistMetaCache(
       imdb: r.imdb ?? old?.imdb ?? null,
       tracker: r.tracker && r.tracker !== 'SQLite' ? r.tracker : old?.tracker,
       description: r.description || old?.description,
+      files: r.files && r.files.length > 0 ? r.files : old?.files,
     };
     changed = true;
   }
@@ -95,7 +103,8 @@ export function mergePlaylistRowsWithMissing(
   mediaRows: MediaRow[],
   playlistName: string,
   orderedHashes: string[],
-  metaCache?: Record<string, CachedPlaylistMeta>
+  metaCache?: Record<string, CachedPlaylistMeta>,
+  linkDates?: Record<string, number>
 ): MediaRow[] {
   if (!playlistName || orderedHashes.length === 0) return mediaRows;
   const byHash = new Map(mediaRows.map((r) => [r.infohash.toLowerCase(), r]));
@@ -104,6 +113,7 @@ export function mergePlaylistRowsWithMissing(
     const low = h.toLowerCase();
     if (!byHash.has(low)) {
       const m = metaCache?.[low];
+      const addedSec = linkDates?.[low] || 0;
       missing.push({
         id: `pl-missing-${low}`,
         title: m?.title || `${h.slice(0, 12)}…`,
@@ -128,7 +138,7 @@ export function mergePlaylistRowsWithMissing(
         ratio: 0,
         eta: '—',
         status: 'Не в MatriX',
-        date_ts: 0,
+        date_ts: addedSec > 0 ? addedSec * 1000 : 0,
         in_lib: false,
         watched: false,
         resume: '—',
@@ -140,7 +150,7 @@ export function mergePlaylistRowsWithMissing(
         infohash: low,
         magnet: `magnet:?xt=urn:btih:${low}`,
         note: '',
-        files: [],
+        files: m?.files || [],
         description:
           m?.description ||
           `Раздача есть в плейлисте «${playlistName}», но ещё не добавлена в MatriX. Нажмите «Воспроизвести» или «Скачать», чтобы подгрузить её.`,

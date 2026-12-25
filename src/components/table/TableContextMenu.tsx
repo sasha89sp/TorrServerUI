@@ -18,6 +18,7 @@ interface TableContextMenuProps {
   onHideCol: (colId: string) => void;
   onResetColWidth: (colId: string) => void;
   onOpenTableConfig: () => void;
+  isTrashTab?: boolean;
 }
 
 export const TableContextMenu: React.FC<TableContextMenuProps> = ({
@@ -30,6 +31,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   onHideCol,
   onResetColWidth,
   onOpenTableConfig,
+  isTrashTab = false,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
 
@@ -88,6 +90,22 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           )}
           <button type="button" className="vt-ctx-item" onClick={() => { onOpenTableConfig(); onClose(); }}>
             <ArgusIcon name="settings" size={13} /> Настроить таблицу…
+          </button>
+        </>
+      ) : isTrashTab ? (
+        <>
+          <div style={{ padding: '4px 9px', fontSize: 10.5, color: 'var(--text-dim)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {menu.row.title}
+          </div>
+          <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_readd', menu.row); onClose(); }}>
+            <ArgusIcon name="refresh" size={13} /> Восстановить из корзины
+          </button>
+          <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_copy_hash', menu.row); onClose(); }}>
+            <ArgusIcon name="copy" size={13} /> Копировать Infohash
+          </button>
+          <div className="vt-ctx-sep" />
+          <button type="button" className="vt-ctx-item danger" onClick={() => { onRowAction('act_delete_disk', menu.row); onClose(); }}>
+            <ArgusIcon name="trash" size={13} /> Удалить навсегда
           </button>
         </>
       ) : (

@@ -131,6 +131,8 @@ impl AppDb {
         .map_err(|e| format!("SQLite schema init error: {e}"))?;
 
         crate::backend::db_playlists::ensure_playlist_tables(&conn)?;
+        crate::backend::db_playlist_meta::ensure_playlist_meta_table(&conn)?;
+        crate::backend::db_trash::ensure_trash_table(&conn)?;
         crate::backend::db_hum::ensure_hum_tables(&conn)?;
         crate::backend::db_libreget::ensure_libreget_tables(&conn)?;
 

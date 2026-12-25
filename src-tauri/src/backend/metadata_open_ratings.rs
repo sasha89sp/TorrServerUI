@@ -123,6 +123,10 @@ pub async fn fetch_imdb_page_rating(
             }
         };
         let code = resp.status().as_u16();
+        if code == 202 {
+            notes.push(format!("{label}:waf_202"));
+            continue;
+        }
         if !resp.status().is_success() {
             notes.push(format!("{label}:HTTP {code}"));
             continue;

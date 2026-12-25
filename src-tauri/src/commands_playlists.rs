@@ -319,3 +319,18 @@ pub async fn restore_missing_playlist_torrents(
 ) -> Result<crate::backend::playlist_restore::RestorePlaylistBatchResult, String> {
     crate::backend::playlist_restore::restore_playlist_hashes_batch(&app, &backend, items).await
 }
+
+#[tauri::command]
+pub fn load_playlist_meta_cache(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<std::collections::HashMap<String, Value>, String> {
+    backend.db.export_playlist_meta_for_ui()
+}
+
+#[tauri::command]
+pub fn save_playlist_meta_entry(
+    backend: State<'_, Arc<BackendState>>,
+    record: crate::backend::db_playlist_meta::PlaylistMetaRecord,
+) -> Result<usize, String> {
+    backend.db.upsert_playlist_meta_batch(&[record])
+}

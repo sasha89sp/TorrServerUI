@@ -17,10 +17,10 @@ export const PLACEMENT_LABELS: Record<WidgetPlacement, string> = {
 };
 
 const ALL_TABS: string[] = [];
-const MEDIA_TABS = ['search', 'search_and_top', 'top', 'torrents', 'releases', 'downloads', 'offline_downloads', 'history', 'favorites'];
+const MEDIA_TABS = ['search', 'search_and_top', 'top', 'torrents', 'releases', 'downloads', 'offline_downloads', 'history', 'favorites', 'trash'];
 
 export const HEADER_WIDGET_CATALOG: HeaderWidgetSpec[] = [
-  { id: 'mode_switch', label: 'Режимы (Поиск / Топ)', group: 'Навигация', relevantTabs: ['search', 'search_and_top', 'top', 'music', 'my_wave', 'my_tracks', 'queue', 'music_playlists', 'history', 'favorites'], defaultVisible: true, defaultPlacement: 'row1_left', defaultOrder: 10, primaryAccent: false, estWidthPx: 136 },
+  { id: 'mode_switch', label: 'Режимы (Поиск / Топ)', group: 'Навигация', relevantTabs: ['search', 'search_and_top', 'top', 'music', 'my_wave', 'my_tracks', 'queue', 'music_playlists', 'history', 'favorites', 'trash'], defaultVisible: true, defaultPlacement: 'row1_left', defaultOrder: 10, primaryAccent: false, estWidthPx: 136 },
   { id: 'playlist_chip', label: 'Плейлист («Мой» / «Общее»)', group: 'Навигация', relevantTabs: ['torrents', 'releases', 'music', 'music_playlists'], defaultVisible: true, defaultPlacement: 'row1_left', defaultOrder: 20, primaryAccent: false, estWidthPx: 118 },
   { id: 'engine_disk_eco', label: 'Движок / Диск / Эко', group: 'Статус', relevantTabs: ['downloads', 'offline_downloads', 'torrents', 'releases'], defaultVisible: true, defaultPlacement: 'row1_left', defaultOrder: 30, primaryAccent: false, estWidthPx: 162 },
   { id: 'unified_search', label: 'Единое поле поиска / magnet:', group: 'Поиск', relevantTabs: ALL_TABS, defaultVisible: true, defaultPlacement: 'row1_center', defaultOrder: 10, primaryAccent: false, estWidthPx: 420 },

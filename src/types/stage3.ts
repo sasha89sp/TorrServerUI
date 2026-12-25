@@ -194,6 +194,7 @@ export interface MusicPlaylistRecord {
 export interface PlaylistsStatePayload {
   playlists: PlaylistRecord[];
   links: Record<string, string[]>;
+  link_dates?: Record<string, Record<string, number>>;
   music_playlists: MusicPlaylistRecord[];
 }
 

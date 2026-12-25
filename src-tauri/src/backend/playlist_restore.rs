@@ -1,6 +1,7 @@
-//! Batch restoration of missing SQLite playlist infohashes into TorrServer MatriX.
-//! Resolves `.torrent` bytes via iTorrents cache (direct + AWG/Tor fallback) or adds
-//! tracker-enriched magnet links to MatriX so real titles, sizes, files, posters, and ratings appear.
+//! Batch metadata resolution for missing SQLite playlist infohashes WITHOUT adding them to MatriX.
+//! Resolves `.torrent` bytes via iTorrents/Torrage (direct + AWG/Tor fallback), parses bencode
+//! with `torrent_bencode`, caches results in SQLite `asrx_playlist_meta`, and preserves original
+//! `playlist_torrents.added_at` timestamps so items never jump to the top or enter Offline Downloads.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -11,24 +12,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::AppHandle;
 use tokio::task::JoinSet;
-use torrserver_core::percent_encode_basic;
 
 use crate::backend::activity::emit_activity_detailed;
+use crate::backend::db_playlist_meta::PlaylistMetaRecord;
 use crate::backend::hum_ytm::resolve_hum_clients;
-use crate::backend::matrix::{
-    add_torrent, get_torrent_info, list_torrents, probe_matrix, upload_torrent_bytes,
-};
+use crate::backend::matrix::{list_torrents, probe_matrix};
+use crate::backend::torrent_bencode::parse_torrent_bytes;
 use crate::backend::BackendState;
-
-const RESTORE_TRACKERS: &[&str] = &[
-    "udp://tracker.opentrackr.org:1337/announce",
-    "udp://open.stealth.si:80/announce",
-    "udp://tracker.torrent.eu.org:451/announce",
-    "udp://tracker.dler.org:6969/announce",
-    "udp://exodus.desync.com:6969/announce",
-    "http://tracker.opentrackr.org:1337/announce",
-    "http://retracker.local/announce",
-];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RestoreHashInput {
@@ -63,20 +53,6 @@ fn is_real_title(title: &str, hash: &str) -> bool {
     !(t.ends_with('…') && t.len() >= 11)
 }
 
-fn build_rich_magnet(hash: &str, title_hint: &str) -> String {
-    let clean_hash = hash.trim().to_ascii_lowercase();
-    let mut uri = format!("magnet:?xt=urn:btih:{clean_hash}");
-    if is_real_title(title_hint, &clean_hash) {
-        uri.push_str("&dn=");
-        uri.push_str(&percent_encode_basic(title_hint.trim()));
-    }
-    for tr in RESTORE_TRACKERS {
-        uri.push_str("&tr=");
-        uri.push_str(&percent_encode_basic(tr));
-    }
-    uri
-}
-
 fn looks_like_torrent_bytes(bytes: &[u8]) -> bool {
     bytes.len() > 80
         && bytes.starts_with(b"d")
@@ -84,68 +60,107 @@ fn looks_like_torrent_bytes(bytes: &[u8]) -> bool {
         && (bytes.windows(6).any(|w| w == b"4:info") || bytes.windows(8).any(|w| w == b"announce"))
 }
 
-async fn fetch_itorrents_bytes(
+async fn fetch_torrent_cache_bytes(
     clients: &[(String, Client, Option<String>)],
     hash: &str,
-) -> Option<(Vec<u8>, String)> {
-    let url = format!("https://itorrents.org/torrent/{}.torrent", hash.to_ascii_uppercase());
-    for (label, client, _) in clients {
-        let Ok(resp) = client
-            .get(&url)
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            )
-            .timeout(Duration::from_secs(4))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(bytes) = resp.bytes().await else {
-            continue;
-        };
-        if looks_like_torrent_bytes(&bytes) {
-            return Some((bytes.to_vec(), label.clone()));
+) -> Option<(Vec<u8>, String, &'static str)> {
+    let upper = hash.to_ascii_uppercase();
+    let sources = [
+        ("iTorrents", format!("https://itorrents.org/torrent/{upper}.torrent")),
+        ("Torrage", format!("https://torrage.info/torrent.php?h={upper}")),
+    ];
+    for (src_name, url) in sources {
+        for (label, client, _) in clients {
+            let Ok(resp) = client
+                .get(&url)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                )
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            else {
+                continue;
+            };
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(bytes) = resp.bytes().await else {
+                continue;
+            };
+            if looks_like_torrent_bytes(&bytes) {
+                return Some((bytes.to_vec(), label.clone(), src_name));
+            }
         }
     }
     None
 }
 
-fn enrich_row_metadata(
-    mut row: Value,
+fn meta_record_to_missing_row(
+    rec: &PlaylistMetaRecord,
     playlist_name: &str,
+    added_at_sec: i64,
     states_map: Option<&serde_json::Map<String, Value>>,
     seeds_cache: &HashMap<String, (u64, u64, i64)>,
 ) -> Value {
-    if let Some(obj) = row.as_object_mut() {
-        obj.insert("not_in_matrix".to_string(), Value::Bool(false));
-        if !playlist_name.trim().is_empty() {
-            obj.insert("playlist".to_string(), Value::String(playlist_name.trim().to_string()));
-        }
-        let hash = obj
-            .get("infohash")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_lowercase();
-        if let Some(st) = states_map.and_then(|m| m.get(&hash)).and_then(|v| v.as_object()) {
+    let hash = rec.infohash.to_lowercase();
+    let poster_code: String = rec
+        .title
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    let (seeds, leechers, updated_at) = seeds_cache.get(&hash).copied().unwrap_or((0, 0, 0));
+    let mut row = json!({
+        "id": format!("pl-missing-{hash}"),
+        "title": rec.title,
+        "year": rec.year,
+        "type": if rec.media_type.is_empty() { "Фильм" } else { rec.media_type.as_str() },
+        "raw_name": rec.title,
+        "studio": if rec.studio.is_empty() { "Плейлист" } else { rec.studio.as_str() },
+        "tracker": if rec.tracker.is_empty() { "SQLite" } else { rec.tracker.as_str() },
+        "playlist": playlist_name,
+        "quality": if rec.quality.is_empty() { "—" } else { rec.quality.as_str() },
+        "hdr": if rec.hdr.is_empty() { "—" } else { rec.hdr.as_str() },
+        "kp": rec.kp,
+        "imdb": rec.imdb,
+        "seeds": seeds,
+        "leechers": leechers,
+        "peers": seeds + leechers,
+        "seeds_updated_at": updated_at,
+        "size_gb": rec.size_gb,
+        "downloaded_gb": 0.0,
+        "speed_dl_mb": 0.0,
+        "speed_ul_mb": 0.0,
+        "progress": 0.0,
+        "ratio": 0.0,
+        "eta": "—",
+        "status": "Не в MatriX",
+        "date_ts": added_at_sec.max(0).saturating_mul(1000),
+        "in_lib": false,
+        "watched": false,
+        "resume": "—",
+        "opens": 0,
+        "poster_tint": "148, 163, 184",
+        "poster_code": if poster_code.is_empty() { "PL" } else { poster_code.as_str() },
+        "poster_url": rec.poster_url,
+        "not_in_matrix": true,
+        "infohash": hash,
+        "magnet": format!("magnet:?xt=urn:btih:{hash}"),
+        "note": "",
+        "files": rec.files,
+        "description": rec.description.clone().unwrap_or_else(|| {
+            format!("Раздача из плейлиста «{playlist_name}» (инфо восстановлено из {}, без загрузки в MatriX).", rec.tracker)
+        }),
+    });
+    if let Some(st) = states_map.and_then(|m| m.get(&hash)).and_then(|v| v.as_object()) {
+        if let Some(obj) = row.as_object_mut() {
             for k in ["in_lib", "watched", "liked", "opens", "note"] {
                 if let Some(val) = st.get(k) {
                     obj.insert(k.to_string(), val.clone());
                 }
-            }
-        }
-        let live_seeds = obj.get("seeds").and_then(|v| v.as_u64()).unwrap_or(0);
-        if let Some(&(cs, cl, updated_at)) = seeds_cache.get(&hash) {
-            obj.insert("seeds_updated_at".to_string(), json!(updated_at));
-            if live_seeds == 0 && (cs > 0 || cl > 0) {
-                obj.insert("seeds".to_string(), json!(cs));
-                obj.insert("leechers".to_string(), json!(cl));
-                obj.insert("peers".to_string(), json!(cs + cl));
             }
         }
     }
@@ -160,29 +175,6 @@ pub async fn restore_playlist_hashes_batch(
     let t0 = Instant::now();
     let matrix_url = backend.matrix_url.read().await.clone();
     let probe = probe_matrix(&backend.http, &matrix_url).await;
-    if !probe.online {
-        let msg = probe.error.unwrap_or_else(|| "MatriX offline".to_string());
-        emit_activity_detailed(
-            app,
-            &backend.userdata_dir,
-            "Плейлисты",
-            "warn",
-            "Восстановление infohash отложено",
-            &format!("MatriX недоступен: {msg}"),
-            &matrix_url,
-            t0.elapsed().as_millis() as u64,
-            None,
-            None,
-            None,
-        );
-        return Ok(RestorePlaylistBatchResult {
-            rows: Vec::new(),
-            resolved: 0,
-            pending: 0,
-            failed: items.len(),
-            matrix_online: false,
-        });
-    }
 
     let mut seen = HashSet::new();
     let mut clean_items = Vec::new();
@@ -197,7 +189,7 @@ pub async fn restore_playlist_hashes_batch(
             item.playlist_name.trim().to_string()
         };
         clean_items.push((h, pl));
-        if clean_items.len() >= 8 {
+        if clean_items.len() >= 12 {
             break;
         }
     }
@@ -207,20 +199,27 @@ pub async fn restore_playlist_hashes_batch(
             resolved: 0,
             pending: 0,
             failed: 0,
-            matrix_online: true,
+            matrix_online: probe.online,
         });
     }
 
-    let existing_list = list_torrents(&backend.http, &matrix_url).await.unwrap_or_default();
     let mut existing_map: HashMap<String, Value> = HashMap::new();
-    for row in existing_list {
-        if let Some(h) = row.get("infohash").and_then(|v| v.as_str()) {
-            existing_map.insert(h.trim().to_lowercase(), row);
+    if probe.online {
+        let existing_list = list_torrents(&backend.http, &matrix_url).await.unwrap_or_default();
+        for row in existing_list {
+            if let Some(h) = row.get("infohash").and_then(|v| v.as_str()) {
+                existing_map.insert(h.trim().to_lowercase(), row);
+            }
         }
     }
 
+    let saved_meta = backend.db.get_playlist_meta_map().unwrap_or_default();
+    let link_dates = backend.db.list_playlist_link_dates();
     let hashes_only: Vec<String> = clean_items.iter().map(|(h, _)| h.clone()).collect();
     let history_hints = backend.db.lookup_history_hints(&hashes_only);
+    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
+    let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
+    let states_map = states.as_object();
     let (proxy_clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
 
     let mut rows_out: Vec<Value> = Vec::new();
@@ -228,100 +227,111 @@ pub async fn restore_playlist_hashes_batch(
     let mut pending = 0usize;
     let mut failed = 0usize;
     let mut trace_notes: Vec<String> = Vec::new();
-
+    let mut to_save: Vec<PlaylistMetaRecord> = Vec::new();
     let mut to_fetch: Vec<(String, String)> = Vec::new();
+
     for (hash, pl_name) in clean_items {
         if let Some(mut ex) = existing_map.remove(&hash) {
             let t = ex.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            if ex
-                .get("playlist")
-                .and_then(|v| v.as_str())
-                .map(|s| s.trim().is_empty())
-                .unwrap_or(true)
-            {
-                if let Some(obj) = ex.as_object_mut() {
+            if let Some(obj) = ex.as_object_mut() {
+                if obj.get("playlist").and_then(|v| v.as_str()).map(|s| s.trim().is_empty()).unwrap_or(true) {
                     obj.insert("playlist".to_string(), Value::String(pl_name));
                 }
+                obj.insert("not_in_matrix".to_string(), Value::Bool(false));
             }
             if is_real_title(&t, &hash) {
                 resolved += 1;
-                trace_notes.push(format!("{} -> уже в MatriX ({t})", &hash[..10]));
+                trace_notes.push(format!("{} -> MatriX ({t})", &hash[..10]));
             } else {
                 pending += 1;
-                trace_notes.push(format!("{} -> в MatriX (без названия)", &hash[..10]));
             }
             rows_out.push(ex);
-        } else {
-            to_fetch.push((hash, pl_name));
+            continue;
         }
+        if let Some(rec) = saved_meta.get(&hash) {
+            if is_real_title(&rec.title, &hash) {
+                let added_at = link_dates.get(&hash).copied().unwrap_or(0);
+                rows_out.push(meta_record_to_missing_row(rec, &pl_name, added_at, states_map, &seeds_cache));
+                resolved += 1;
+                trace_notes.push(format!("{} -> SQLite кеш ({})", &hash[..10], rec.title));
+                continue;
+            }
+        }
+        to_fetch.push((hash, pl_name));
     }
 
-    for chunk in to_fetch.chunks(4) {
+    for chunk in to_fetch.chunks(6) {
         let mut set = JoinSet::new();
         for (hash, pl_name) in chunk.iter().cloned() {
-            let http = backend.http.clone();
-            let mtx = matrix_url.clone();
             let clients = proxy_clients.clone();
-            let (title_hint, poster_hint) = history_hints.get(&hash).cloned().unwrap_or_default();
+            let hint = history_hints.get(&hash).cloned();
             set.spawn(async move {
-                let mut via = "dht";
-                if let Some((torrent_bytes, client_label)) = fetch_itorrents_bytes(&clients, &hash).await {
-                    if let Ok(uploaded) = upload_torrent_bytes(
-                        &http,
-                        &mtx,
-                        &torrent_bytes,
-                        &format!("{hash}.torrent"),
-                        &title_hint,
-                        &pl_name,
-                    )
-                    .await
-                    {
-                        via = if client_label == "Прямое" || client_label == "direct" {
-                            "itorrents"
+                if let Some((torrent_bytes, client_label, src_name)) = fetch_torrent_cache_bytes(&clients, &hash).await {
+                    if let Some(parsed) = parse_torrent_bytes(&torrent_bytes) {
+                        let via = if client_label == "Прямое" || client_label == "direct" {
+                            src_name.to_string()
                         } else {
-                            "itorrents+proxy"
+                            format!("{src_name}+{client_label}")
                         };
-                        return (hash, pl_name, via, Ok(uploaded));
+                        let rec = PlaylistMetaRecord {
+                            infohash: hash.clone(),
+                            title: parsed.title,
+                            year: parsed.year,
+                            media_type: parsed.media_type,
+                            studio: "Плейлист".to_string(),
+                            tracker: src_name.to_string(),
+                            quality: parsed.quality,
+                            hdr: parsed.hdr,
+                            size_gb: parsed.size_gb,
+                            files: parsed.files,
+                            poster_url: hint.as_ref().and_then(|(_, p)| if p.is_empty() { None } else { Some(p.clone()) }),
+                            kp: None,
+                            imdb: None,
+                            description: None,
+                            source: via.clone(),
+                        };
+                        return (hash, pl_name, via, Ok(rec));
+                    }
+                    return (hash, pl_name, src_name.to_string(), Err("Ошибка разбора .torrent bencode".to_string()));
+                }
+                if let Some((title_hint, poster_hint)) = hint {
+                    if is_real_title(&title_hint, &hash) {
+                        let rec = PlaylistMetaRecord {
+                            infohash: hash.clone(),
+                            title: title_hint,
+                            year: 0,
+                            media_type: "Фильм".to_string(),
+                            studio: "История".to_string(),
+                            tracker: "История".to_string(),
+                            quality: "—".to_string(),
+                            hdr: "—".to_string(),
+                            size_gb: 0.0,
+                            files: Vec::new(),
+                            poster_url: if poster_hint.is_empty() { None } else { Some(poster_hint) },
+                            kp: None,
+                            imdb: None,
+                            description: None,
+                            source: "history".to_string(),
+                        };
+                        return (hash, pl_name, "history".to_string(), Ok(rec));
                     }
                 }
-
-                let magnet = build_rich_magnet(&hash, &title_hint);
-                let res = add_torrent(&http, &mtx, &magnet, &title_hint, &poster_hint, &pl_name).await;
-                let final_res = match res {
-                    Ok(row) => {
-                        let cur_title = row.get("title").and_then(|v| v.as_str()).unwrap_or("");
-                        if !is_real_title(cur_title, &hash) {
-                            tokio::time::sleep(Duration::from_millis(1400)).await;
-                            get_torrent_info(&http, &mtx, &hash).await.or(Ok(row))
-                        } else {
-                            Ok(row)
-                        }
-                    }
-                    Err(err) => Err(err),
-                };
-                (hash, pl_name, via, final_res)
+                (hash, pl_name, "torrents-cache".to_string(), Err("Не найден в iTorrents/Torrage".to_string()))
             });
         }
 
         while let Some(joined) = set.join_next().await {
             match joined {
-                Ok((hash, pl_name, via, Ok(mut row))) => {
-                    if let Some(obj) = row.as_object_mut() {
-                        obj.insert("playlist".to_string(), Value::String(pl_name.clone()));
-                    }
-                    let title = row.get("title").and_then(|v| v.as_str()).unwrap_or("");
-                    if is_real_title(title, &hash) {
-                        resolved += 1;
-                        trace_notes.push(format!("{} -> {via}: {title}", &hash[..10]));
-                    } else {
-                        pending += 1;
-                        trace_notes.push(format!("{} -> {via}: ждёт DHT", &hash[..10]));
-                    }
-                    rows_out.push(row);
+                Ok((hash, pl_name, via, Ok(rec))) => {
+                    let added_at = link_dates.get(&hash).copied().unwrap_or(0);
+                    trace_notes.push(format!("{} -> {via}: {}", &hash[..10], rec.title));
+                    rows_out.push(meta_record_to_missing_row(&rec, &pl_name, added_at, states_map, &seeds_cache));
+                    to_save.push(rec);
+                    resolved += 1;
                 }
                 Ok((hash, _pl_name, via, Err(err))) => {
                     failed += 1;
-                    trace_notes.push(format!("{} -> {via} err: {err}", &hash[..10]));
+                    trace_notes.push(format!("{} -> {via}: {err}", &hash[..10]));
                 }
                 Err(err) => {
                     failed += 1;
@@ -331,20 +341,9 @@ pub async fn restore_playlist_hashes_batch(
         }
     }
 
-    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
-    let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
-    let states_map = states.as_object();
-    let final_rows: Vec<Value> = rows_out
-        .into_iter()
-        .map(|row| {
-            let pl = row
-                .get("playlist")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            enrich_row_metadata(row, &pl, states_map, &seeds_cache)
-        })
-        .collect();
+    if !to_save.is_empty() {
+        let _ = backend.db.upsert_playlist_meta_batch(&to_save);
+    }
 
     let total_batch = resolved + pending + failed;
     let status = if failed > 0 && resolved == 0 && pending == 0 {
@@ -357,24 +356,20 @@ pub async fn restore_playlist_hashes_batch(
         &backend.userdata_dir,
         "Плейлисты",
         status,
-        "Восстановление infohash → MatriX",
-        &format!("Пакет {total_batch}: готово {resolved}, в ожидании DHT {pending}, ошибок {failed}"),
-        "iTorrents / MatriX",
+        "Восстановление инфо SQLite",
+        &format!("Пакет {total_batch}: найдено {resolved}, недоступно {failed} (без добавления в MatriX)"),
+        "iTorrents / Torrage / SQLite",
         t0.elapsed().as_millis() as u64,
         None,
-        if trace_notes.is_empty() {
-            None
-        } else {
-            Some(trace_notes.join(" | "))
-        },
+        if trace_notes.is_empty() { None } else { Some(trace_notes.join(" | ")) },
         None,
     );
 
     Ok(RestorePlaylistBatchResult {
-        rows: final_rows,
+        rows: rows_out,
         resolved,
         pending,
         failed,
-        matrix_online: true,
+        matrix_online: probe.online,
     })
 }

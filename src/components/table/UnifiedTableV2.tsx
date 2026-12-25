@@ -36,6 +36,7 @@ interface UnifiedTableV2Props {
   lanBaseUrl?: string;
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
+  isTrashTab?: boolean;
 }
 
 const OVERSCAN = 6;
@@ -88,6 +89,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   lanBaseUrl,
   emptyActionLabel,
   onEmptyAction,
+  isTrashTab = false,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -1082,6 +1084,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         onHideCol={handleHideCol}
         onResetColWidth={handleResetWidth}
         onOpenTableConfig={onOpenTableConfig}
+        isTrashTab={isTrashTab}
       />
     </UiSurface>
   );

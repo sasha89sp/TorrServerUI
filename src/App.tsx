@@ -144,6 +144,7 @@ export default function App() {
   mediaRowsRef.current = mediaRows;
   const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
   const [historyRows, setHistoryRows] = useState<MediaRow[]>([]);
+  const [trashRows, setTrashRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
@@ -254,7 +255,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.30');
+  const [appVersion, setAppVersion] = useState<string>('1.5.31');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
@@ -365,7 +366,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.30',
+            version: '1.5.31',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -470,7 +471,22 @@ export default function App() {
             if (alive) setSearchBusy(false);
           }
         })();
+        void tauriBridge.listTrashItems().then((tRows) => {
+          if (alive) setTrashRows(tRows);
+        });
         if (info.is_tauri) {
+          void tauriBridge.loadPlaylistMetaCache().then((cachedMeta) => {
+            if (!alive || !cachedMeta || Object.keys(cachedMeta).length === 0) return;
+            setPlaylistMetaCache((prev) => {
+              const merged = { ...prev, ...cachedMeta };
+              try {
+                window.localStorage.setItem('asrx_playlist_meta_cache_v1', JSON.stringify(merged));
+              } catch {
+                // ignore storage quota errors
+              }
+              return merged;
+            });
+          });
           void tauriBridge.rqbitListTorrents().then((list) => {
             if (alive) setRqbitRows(mergeDbStates(list));
           });
@@ -900,6 +916,8 @@ export default function App() {
     return out;
   }, [historyRows, mediaRows, searchRows]);
 
+  const missingPlaylistRowsRef = useRef<MediaRow[]>([]);
+
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch) return;
     const isRel = activeTab === 'releases';
@@ -909,13 +927,24 @@ export default function App() {
     const isFav = activeTab === 'favorites';
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
     if (isSrch && metaCfg.search_preview_scope === 'selected_only') return;
-    const list = isRel ? mediaRows : isSrch ? searchRows : isDl ? rqbitRows : isHist ? historyRows : favoritesPool;
+    const list = isRel
+      ? showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
+        ? missingPlaylistRowsRef.current
+        : mediaRows
+      : isSrch
+        ? searchRows
+        : isDl
+          ? rqbitRows
+          : isHist
+            ? historyRows
+            : favoritesPool;
     const batchSize = posterBackfillTick > 0 ? 8 : 5;
+    const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
     const attemptKey = (r: MediaRow) => `${r.title.toLowerCase()}|${r.topic_url || ''}`;
     const needsMeta = (r: MediaRow) =>
       (!r.poster_url || r.kp == null || r.imdb == null) &&
-      !r.not_in_matrix &&
       Boolean(r.title) &&
+      !isHexPlaceholder(r.title) &&
       !posterAttemptedRef.current.has(attemptKey(r));
     const pending = list.filter(needsMeta).slice(0, batchSize);
     if (pending.length === 0) return;
@@ -955,8 +984,44 @@ export default function App() {
               year: row.year > 1900 ? row.year : hit.year || row.year,
             };
           });
-        if (isRel) setMediaRows(apply);
-        else if (isSrch) setSearchRows(apply);
+        if (isRel) {
+          setMediaRows(apply);
+          const enrichedSqlRows: MediaRow[] = [];
+          for (const orig of pending) {
+            const hit = byTitle.get(orig.title.toLowerCase());
+            if (!hit) continue;
+            const updated: MediaRow = {
+              ...orig,
+              poster_url: orig.poster_url || hit.poster_url || undefined,
+              kp: orig.kp ?? hit.kp_rating ?? null,
+              imdb: orig.imdb ?? hit.imdb_rating ?? null,
+              year: orig.year > 1900 ? orig.year : hit.year || orig.year,
+            };
+            enrichedSqlRows.push(updated);
+            if (orig.not_in_matrix && orig.infohash) {
+              void tauriBridge.savePlaylistMetaEntry({
+                infohash: orig.infohash,
+                title: updated.title,
+                year: updated.year,
+                type: updated.type,
+                studio: updated.studio,
+                tracker: updated.tracker,
+                quality: updated.quality,
+                hdr: updated.hdr,
+                size_gb: updated.size_gb,
+                files: updated.files,
+                poster_url: updated.poster_url ?? null,
+                kp: updated.kp,
+                imdb: updated.imdb,
+                description: updated.description ?? null,
+                source: 'meta_backfill',
+              });
+            }
+          }
+          if (enrichedSqlRows.length > 0) {
+            setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, enrichedSqlRows));
+          }
+        } else if (isSrch) setSearchRows(apply);
         else if (isDl) setRqbitRows(apply);
         else if (isHist) {
           setHistoryRows(apply);
@@ -979,7 +1044,7 @@ export default function App() {
       alive = false;
       if (nextTimer !== null) window.clearTimeout(nextTimer);
     };
-  }, [isTauri, activeTab, mediaRows.length, searchRows.length, rqbitRows.length, historyRows.length, favoritesPool.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick]);
+  }, [isTauri, activeTab, mediaRows.length, searchRows.length, rqbitRows.length, historyRows.length, favoritesPool.length, metaCfg.auto_fetch, metaCfg.search_preview_scope, posterBackfillTick, showMissingPlaylistRows, releasePlaylist, Object.keys(playlistMetaCache).length]);
 
   useEffect(() => {
     if (mediaRows.length === 0 && searchRows.length === 0) return;
@@ -1076,6 +1141,93 @@ export default function App() {
     [playlistsState.playlists, pushToast, refreshPlaylists]
   );
 
+  const refreshTrash = useCallback(async () => {
+    try {
+      const items = await tauriBridge.listTrashItems();
+      setTrashRows(items);
+    } catch {
+      // ignore trash refresh errors
+    }
+  }, []);
+
+  const sendRowsToTrash = useCallback(
+    async (items: MediaRow[], sourceTab: string, playlistId = '') => {
+      const payload = items
+        .filter((r) => Boolean(r.title))
+        .map((r) => ({
+          item_key: `${sourceTab}:${(r.infohash || r.id).toLowerCase()}`,
+          source_tab: sourceTab,
+          playlist_id: playlistId,
+          title: r.title,
+          infohash: r.infohash || '',
+          row: r,
+        }));
+      if (payload.length === 0) return;
+      await tauriBridge.moveToTrash(payload).catch(() => 0);
+      await refreshTrash();
+    },
+    [refreshTrash]
+  );
+
+  const handleRestoreTrashKeys = useCallback(
+    async (keys: string[]) => {
+      if (keys.length === 0) return;
+      try {
+        const restored = await tauriBridge.restoreTrashItems(keys);
+        if (restored.length === 0) return;
+        const restoredSet = new Set(restored.map((e) => e.item_key));
+        setTrashRows((prev) =>
+          prev.filter((r) => !restoredSet.has(r.trash_key || r.id.replace(/^trash-/, '')))
+        );
+        const needPl = restored.some((e) => Boolean(e.playlist_id));
+        const needHist = restored.some((e) => e.source_tab === 'history');
+        const needMtx = restored.some(
+          (e) =>
+            (e.source_tab === 'releases' || e.source_tab === 'offline_downloads') &&
+            !e.row?.not_in_matrix
+        );
+        if (needPl) void refreshPlaylists();
+        if (needHist && isTauri) {
+          void tauriBridge.listHistoryRows(150).then((rows) => setHistoryRows(mergeDbStates(rows)));
+        } else if (needHist && !isTauri) {
+          setHistoryRows((prev) => [
+            ...restored.filter((e) => e.source_tab === 'history').map((e) => e.row),
+            ...prev,
+          ]);
+        }
+        if (needMtx && isTauri) {
+          void tauriBridge.listMatrixTorrents().then((rows) => setMediaRows(mergeDbStates(rows)));
+        } else if (needMtx && !isTauri) {
+          setMediaRows((prev) => [
+            ...restored
+              .filter((e) => e.source_tab === 'releases' || e.source_tab === 'offline_downloads')
+              .map((e) => e.row),
+            ...prev,
+          ]);
+        }
+        pushToast(`Восстановлено из корзины: ${restored.length} шт.`);
+      } catch (err) {
+        pushToast(`Ошибка восстановления: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [isTauri, mergeDbStates, pushToast, refreshPlaylists]
+  );
+
+  const handleEmptyTrash = useCallback(async () => {
+    if (trashRows.length === 0) return;
+    if (!window.confirm(`Очистить корзину полностью (${trashRows.length} записей будут удалены навсегда)?`)) {
+      return;
+    }
+    try {
+      const removed = await tauriBridge.emptyTrash();
+      setTrashRows([]);
+      setCheckedIds(new Set());
+      pushToast(`Корзина очищена (удалено ${removed})`);
+    } catch (err) {
+      pushToast(`Ошибка очистки корзины: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [pushToast, trashRows.length]);
+
   const handleClearMissingPlaylistRows = useCallback(async () => {
     const activePl = playlistsState.playlists.find((p) => p.name === releasePlaylist);
     if (!activePl) return;
@@ -1083,6 +1235,14 @@ export default function App() {
     const live = new Set(mediaRows.map((r) => r.infohash.toLowerCase()));
     const missingHashes = hashes.filter((h) => !live.has(h.toLowerCase()));
     if (missingHashes.length === 0) return;
+    const missingRows = mergePlaylistRowsWithMissing(
+      [],
+      activePl.name,
+      missingHashes,
+      playlistMetaCache,
+      playlistsState.link_dates?.[activePl.id]
+    );
+    await sendRowsToTrash(missingRows, 'releases', activePl.id);
     const kept = hashes.filter((h) => live.has(h.toLowerCase()));
     setPlaylistsState((prev) => ({
       ...prev,
@@ -1099,8 +1259,8 @@ export default function App() {
       }
     }
     await refreshPlaylists();
-    pushToast(`Очищено ${removed} отсутствующих записей из «${activePl.name}»`);
-  }, [mediaRows, playlistsState.links, playlistsState.playlists, pushToast, refreshPlaylists, releasePlaylist]);
+    pushToast(`Перемещено в корзину ${removed} отсутствующих записей из «${activePl.name}»`);
+  }, [mediaRows, playlistMetaCache, playlistsState.link_dates, playlistsState.links, playlistsState.playlists, pushToast, refreshPlaylists, releasePlaylist, sendRowsToTrash]);
 
   const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
     setLampaTvPrefs((prev) => {
@@ -1181,6 +1341,9 @@ export default function App() {
     [isTauri, mediaRows]
   );
 
+  const playlistMetaCacheRef = useRef(playlistMetaCache);
+  playlistMetaCacheRef.current = playlistMetaCache;
+
   const runPlaylistRestore = useCallback(
     async (forceAll = false) => {
       if (!isTauri || restoreRunningRef.current) return;
@@ -1206,13 +1369,17 @@ export default function App() {
           const low = h.trim().toLowerCase();
           if (!low || live.has(low) || seen.has(low)) continue;
           if (!forceAll && restoreAttemptedRef.current.has(low)) continue;
+          const cached = playlistMetaCacheRef.current[low];
+          if (!forceAll && cached && cached.title && !/^[0-9a-f]{10,}…$/i.test(cached.title)) {
+            continue;
+          }
           seen.add(low);
           queue.push({ infohash: low, playlist_name: pl.name });
         }
       }
       if (queue.length === 0) {
         if (forceAll) {
-          pushToast('Все раздачи плейлистов уже загружены в MatriX');
+          pushToast('Все раздачи плейлистов уже имеют метаданные');
         }
         return;
       }
@@ -1228,26 +1395,12 @@ export default function App() {
           const chunk = queue.slice(i, i + 6);
           for (const item of chunk) restoreAttemptedRef.current.add(item.infohash);
           const res = await tauriBridge.restoreMissingPlaylistTorrents(chunk);
-          if (!res.matrix_online) {
-            if (forceAll) {
-              pushToast('MatriX ещё запускается или недоступен — восстановление отложено');
-            }
-            break;
-          }
           totalResolved += res.resolved;
           totalPending += res.pending;
           totalFailed += res.failed;
           if (res.rows.length > 0) {
             const merged = mergeDbStates(res.rows);
-            setMediaRows((prev) => {
-              const incomingByHash = new Map(
-                merged.map((r) => [r.infohash.trim().toLowerCase(), r])
-              );
-              const kept = prev.filter(
-                (r) => !incomingByHash.has(r.infohash.trim().toLowerCase())
-              );
-              return [...kept, ...merged];
-            });
+            setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, merged));
             posterAttemptedRef.current.clear();
             setPosterBackfillTick((t) => t + 1);
           }
@@ -1259,12 +1412,12 @@ export default function App() {
         }
         if (forceAll || totalResolved > 0) {
           pushToast(
-            `Плейлисты → MatriX: готово ${totalResolved}, в ожидании DHT ${totalPending}${totalFailed > 0 ? `, ошибок ${totalFailed}` : ''}`
+            `Плейлисты SQLite: обновлено инфо ${totalResolved}, без .torrent ${totalPending}${totalFailed > 0 ? `, ошибок ${totalFailed}` : ''}`
           );
         }
       } catch (err) {
         if (forceAll) {
-          pushToast(`Ошибка восстановления: ${err instanceof Error ? err.message : String(err)}`);
+          pushToast(`Ошибка обновления инфо: ${err instanceof Error ? err.message : String(err)}`);
         }
       } finally {
         restoreRunningRef.current = false;
@@ -1287,7 +1440,6 @@ export default function App() {
       !isTauri ||
       !metaCfg.auto_fetch ||
       !metaCfg.auto_restore_playlist_hashes ||
-      !telemetry.online ||
       playlistsState.playlists.length === 0
     ) {
       return;
@@ -1300,7 +1452,6 @@ export default function App() {
     isTauri,
     metaCfg.auto_fetch,
     metaCfg.auto_restore_playlist_hashes,
-    telemetry.online,
     playlistsState.playlists.length,
     releasePlaylist,
     runPlaylistRestore,
@@ -1735,17 +1886,21 @@ export default function App() {
       (r) =>
         r.id.startsWith('rq-') ||
         r.id.startsWith('a2-') ||
-        r.status.includes('Офлайн') ||
-        r.status === 'Загрузка' ||
-        r.status === 'Пауза' ||
-        r.status.startsWith('Разда') ||
-        r.progress > 0
+        (!r.not_in_matrix &&
+          (r.status.includes('Офлайн') ||
+            r.status.includes('Кэш') ||
+            r.status === 'Загрузка' ||
+            r.status === 'Пауза' ||
+            r.progress > 0 ||
+            (r.downloaded_gb ?? 0) > 0))
     );
     return {
       all: dlPool.length,
       active: dlPool.filter((r) => (r.status === 'Загрузка' || r.status === 'Пауза') && r.progress < 100).length,
       seeding: dlPool.filter((r) => r.status.startsWith('Разда')).length,
-      done: dlPool.filter((r) => r.progress >= 100 || r.status.includes('Офлайн')).length,
+      done: dlPool.filter(
+        (r) => r.progress >= 100 || r.status.includes('Офлайн') || r.status.includes('Кэш (Готово)')
+      ).length,
       watched: dlPool.filter((r) => r.watched).length,
     };
   }, [dlCombinedPool]);
@@ -1757,7 +1912,9 @@ export default function App() {
       '4k': mediaRows.filter((r) => r.quality === '2160p' || (r.hdr !== '—' && r.hdr !== 'SDR')).length,
       series: mediaRows.filter((r) => r.type === 'Сериал').length,
       cached: mediaRows.filter((r) => r.status.includes('Кэш') || r.status === 'Активна' || r.status === 'Загрузка').length,
-      done: mediaRows.filter((r) => r.progress >= 100 || r.status.includes('Офлайн')).length,
+      done: mediaRows.filter(
+        (r) => r.progress >= 100 || r.status.includes('Офлайн') || r.status.includes('Кэш (Готово)')
+      ).length,
     };
   }, [mediaRows]);
 
@@ -1814,20 +1971,28 @@ export default function App() {
         ? searchRows
         : activeTab === 'history'
           ? historyRows
-          : activeTab === 'favorites'
-            ? favoritesPool
-            : activeTab === 'offline_downloads'
-              ? dlCombinedPool
-              : activePl
-                ? showMissingPlaylistRows
-                  ? mergePlaylistRowsWithMissing(
-                      enrichedMatrixRows,
-                      activePl.name,
-                      activePlOrder,
-                      playlistMetaCache
-                    )
-                  : enrichedMatrixRows
-                : enrichedMatrixRows;
+          : activeTab === 'trash'
+            ? trashRows
+            : activeTab === 'favorites'
+              ? favoritesPool
+              : activeTab === 'offline_downloads'
+                ? dlCombinedPool
+                : activePl
+                  ? showMissingPlaylistRows
+                    ? mergePlaylistRowsWithMissing(
+                        enrichedMatrixRows,
+                        activePl.name,
+                        activePlOrder,
+                        playlistMetaCache,
+                        playlistsState.link_dates?.[activePl.id]
+                      )
+                    : enrichedMatrixRows
+                  : enrichedMatrixRows;
+    if (activeTab === 'releases' && activePl && showMissingPlaylistRows) {
+      missingPlaylistRowsRef.current = rawBase;
+    } else if (activeTab !== 'releases') {
+      missingPlaylistRowsRef.current = [];
+    }
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
@@ -1837,15 +2002,17 @@ export default function App() {
         const inDl =
           row.id.startsWith('rq-') ||
           row.id.startsWith('a2-') ||
-          row.status.includes('Офлайн') ||
-          row.status === 'Загрузка' ||
-          row.status === 'Пауза' ||
-          row.status.startsWith('Разда') ||
-          row.progress > 0;
+          (!row.not_in_matrix &&
+            (row.status.includes('Офлайн') ||
+              row.status.includes('Кэш') ||
+              row.status === 'Загрузка' ||
+              row.status === 'Пауза' ||
+              row.progress > 0 ||
+              (row.downloaded_gb ?? 0) > 0));
         if (!inDl) return false;
         if (dlFilter === 'active' && ((row.status !== 'Загрузка' && row.status !== 'Пауза') || row.progress >= 100)) return false;
         if (dlFilter === 'seeding' && !row.status.startsWith('Разда')) return false;
-        if (dlFilter === 'done' && row.progress < 100 && !row.status.includes('Офлайн')) return false;
+        if (dlFilter === 'done' && row.progress < 100 && !row.status.includes('Офлайн') && !row.status.includes('Кэш (Готово)')) return false;
         if (dlFilter === 'watched' && !row.watched) return false;
       }
       if (activeTab === 'releases') {
@@ -1853,7 +2020,7 @@ export default function App() {
         if (releaseFilter === '4k' && row.quality !== '2160p' && (row.hdr === '—' || row.hdr === 'SDR')) return false;
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
         if (releaseFilter === 'cached' && !row.status.includes('Кэш') && row.status !== 'Активна' && row.status !== 'Загрузка') return false;
-        if (releaseFilter === 'done' && row.progress < 100 && !row.status.includes('Офлайн')) return false;
+        if (releaseFilter === 'done' && row.progress < 100 && !row.status.includes('Офлайн') && !row.status.includes('Кэш (Готово)')) return false;
         if (activePlSet) {
           if (!activePlSet.has(row.infohash.toLowerCase())) return false;
         }
@@ -1952,6 +2119,7 @@ export default function App() {
     searchType,
     stressMode,
     topSource,
+    trashRows,
   ]);
 
   const selectedRow = useMemo(() => {
@@ -1961,13 +2129,15 @@ export default function App() {
         ? searchRows
         : activeTab === 'history'
           ? historyRows
-          : activeTab === 'favorites'
-            ? favoritesPool
-            : activeTab === 'offline_downloads'
-              ? dlCombinedPool
-              : mediaRows;
+          : activeTab === 'trash'
+            ? trashRows
+            : activeTab === 'favorites'
+              ? favoritesPool
+              : activeTab === 'offline_downloads'
+                ? dlCombinedPool
+                : mediaRows;
     return pool.find((r) => r.id === selectedId) || visibleRows[0] || null;
-  }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, visibleRows]);
+  }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
 
   useEffect(() => {
     let alive = true;
@@ -2088,17 +2258,22 @@ export default function App() {
         setHistoryRows(mergeDbStates(rows));
       });
     }
+    if (tab === 'trash') {
+      void refreshTrash();
+    }
     const pool = isMusicTab(tab)
       ? musicRows
       : targetIsSearch
         ? searchRows
         : tab === 'history'
           ? historyRows
-          : tab === 'favorites'
-            ? favoritesPool
-            : tab === 'offline_downloads'
-              ? dlCombinedPool
-              : mediaRows;
+          : tab === 'trash'
+            ? trashRows
+            : tab === 'favorites'
+              ? favoritesPool
+              : tab === 'offline_downloads'
+                ? dlCombinedPool
+                : mediaRows;
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
@@ -2696,6 +2871,11 @@ export default function App() {
           break;
         }
         case 'act_readd': {
+          if (activeTab === 'trash') {
+            const trashKey = row.trash_key || (row.id.startsWith('trash-') ? row.id.slice(6) : row.id);
+            void handleRestoreTrashKeys([trashKey]);
+            break;
+          }
           const link =
             row.magnet && row.magnet.trim().startsWith('magnet:')
               ? row.magnet.trim()
@@ -2747,6 +2927,19 @@ export default function App() {
           break;
         case 'act_remove_list':
         case 'act_delete_disk': {
+          if (activeTab === 'trash') {
+            const trashKey = row.trash_key || (row.id.startsWith('trash-') ? row.id.slice(6) : row.id);
+            void tauriBridge
+              .deleteTrashItems([trashKey])
+              .then(() => {
+                setTrashRows((prev) => prev.filter((r) => r.id !== row.id));
+                pushToast(`Удалено из корзины навсегда: ${row.title}`);
+              })
+              .catch((err) =>
+                pushToast(`Ошибка удаления: ${err instanceof Error ? err.message : String(err)}`)
+              );
+            break;
+          }
           if (actionId === 'act_remove_list' && activeTab === 'favorites') {
             toggleField('in_lib', 'В избранном', 'Убрано из избранного');
             break;
@@ -2754,27 +2947,35 @@ export default function App() {
           if (actionId === 'act_remove_list' && activeTab === 'history') {
             const prevHistory = historyRows;
             setHistoryRows((prev) => prev.filter((r) => r.id !== row.id));
+            void sendRowsToTrash([row], 'history');
             if (isTauri && row.infohash) {
               void tauriBridge.removeHistoryRow(row.infohash);
             }
-            showUndo(`Убрано из истории: ${row.title}`, () => {
+            showUndo(`Перемещено в корзину: ${row.title}`, () => {
               setHistoryRows(prevHistory);
-              if (isTauri && row.infohash) {
-                void tauriBridge.recordHistoryPlay(row);
-              }
+              const k = `history:${(row.infohash || row.id).toLowerCase()}`;
+              void tauriBridge.restoreTrashItems([k]).then(() => refreshTrash());
               setUndoAction(null);
             });
             break;
           }
           const isRealDelete = actionId === 'act_delete_disk' && isTauri;
-          if (isRealDelete && (row.id.startsWith('rq-') || row.id.startsWith('a2-') || activeTab === 'releases')) {
-            const ok = window.confirm(`Удалить «${row.title}» с диска / из движка? Это действие нельзя отменить.`);
+          if (isRealDelete && (row.id.startsWith('rq-') || row.id.startsWith('a2-') || (activeTab === 'releases' && !row.not_in_matrix))) {
+            const ok = window.confirm(`Удалить «${row.title}» с диска / из движка? Копия записи сохранится в Корзине.`);
             if (!ok) break;
           }
+          const activePlId =
+            activeTab === 'releases' && releasePlaylist !== 'Все'
+              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || ''
+              : '';
+          void sendRowsToTrash([row], activeTab, activePlId);
           const prevMedia = mediaRows;
           const prevMusic = musicRows;
           setMediaRows((prev) => prev.filter((r) => r.id !== row.id));
           setMusicRows((prev) => prev.filter((r) => r.id !== row.id));
+          if (row.not_in_matrix && activePlId && row.infohash) {
+            void tauriBridge.toggleTorrentPlaylist(activePlId, row.infohash, false).then(() => refreshPlaylists());
+          }
           if (isTauri && row.id.startsWith('rq-')) {
             const rqId = row.id.slice(3);
             void tauriBridge
@@ -2784,15 +2985,17 @@ export default function App() {
             void parityBridge
               .aria2Control(row.id.slice(3), 'remove', downloadCfg.aria2_rpc_port || 16800)
               .then(() => refreshAria2());
-          } else if (actionId === 'act_delete_disk' && isTauri) {
+          } else if (actionId === 'act_delete_disk' && isTauri && !row.not_in_matrix) {
             void tauriBridge.removeMatrixTorrent(row.infohash);
           }
           if (isRealDelete && (row.id.startsWith('rq-') || row.id.startsWith('a2-') || activeTab === 'releases')) {
-            pushToast(`Удалено: ${row.title}`);
+            pushToast(`Удалено (сохранено в Корзине): ${row.title}`);
           } else {
-            showUndo(`Удалено: ${row.title}`, () => {
+            showUndo(`Перемещено в корзину: ${row.title}`, () => {
               setMediaRows(prevMedia);
               setMusicRows(prevMusic);
+              const k = `${activeTab}:${(row.infohash || row.id).toLowerCase()}`;
+              void handleRestoreTrashKeys([k]);
               setUndoAction(null);
             });
           }
@@ -2811,7 +3014,7 @@ export default function App() {
           });
       }
     },
-    [activeTab, deck.currentTrack?.id, deck.nextTrack, downloadCfg.aria2_rpc_port, handleCastToTv, handlePlayRow, historyRows, isMusic, isTauri, lanInfo, mediaRows, musicRows, pushToast, refreshAria2, refreshRqbit, runSearchQuery, showUndo]
+    [activeTab, deck.currentTrack?.id, deck.nextTrack, downloadCfg.aria2_rpc_port, handleCastToTv, handlePlayRow, handleRestoreTrashKeys, historyRows, isMusic, isTauri, lanInfo, mediaRows, musicRows, playlistsState.playlists, pushToast, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, releasePlaylist, runSearchQuery, sendRowsToTrash, showUndo]
   );
 
   const handleToggleInspector = useCallback(() => {
@@ -3258,6 +3461,7 @@ export default function App() {
                 narrowHide={narrowHideLeft}
                 releasesCount={releaseCounts.all}
                 downloadsCount={dlCounts.all}
+                trashCount={trashRows.length}
                 onRight={swapped}
                 onSwapSides={handleSwapPanels}
                 powerModes={[
@@ -3915,6 +4119,13 @@ export default function App() {
                       }}
                       onOpenImportExport={() => setPlaylistsModalOpen(true)}
                       hideSpeedInRow2={(layout.telemetry_bar_position ?? 'above_table') === 'above_table'}
+                      trashCount={trashRows.length}
+                      onRestoreAllTrash={() =>
+                        void handleRestoreTrashKeys(
+                          trashRows.map((r) => r.trash_key || (r.id.startsWith('trash-') ? r.id.slice(6) : r.id))
+                        )
+                      }
+                      onEmptyTrash={() => void handleEmptyTrash()}
                       onClearHistory={() => {
                         if (isTauri) {
                           if (!window.confirm('Очистить всю историю просмотров и сбросить счётчики запусков?')) {
@@ -4070,11 +4281,13 @@ export default function App() {
                           pushToast(`Выберите загрузки rqbit для проверки файлов (${checkedIds.size} шт.)`);
                         }}
                         onBulkDelete={() => {
+                          const targets = dlCombinedPool.filter((r) => checkedIds.has(r.id));
                           const count = checkedIds.size;
                           if (count === 0) return;
-                          if (isTauri && !window.confirm(`Удалить выбранные загрузки (${count} шт.) с диска?`)) {
+                          if (isTauri && !window.confirm(`Удалить выбранные загрузки (${count} шт.) с диска? Копии сохранятся в Корзине.`)) {
                             return;
                           }
+                          void sendRowsToTrash(targets, 'offline_downloads');
                           if (isTauri) {
                             const rqIds = [...checkedIds].filter((id) => id.startsWith('rq-'));
                             const a2Ids = [...checkedIds].filter((id) => id.startsWith('a2-'));
@@ -4090,14 +4303,15 @@ export default function App() {
                             }
                             setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
                             setCheckedIds(new Set());
-                            pushToast(`Удалено загрузок: ${count}`);
+                            pushToast(`Удалено загрузок (в Корзине): ${count}`);
                             return;
                           }
                           const prev = mediaRows;
                           setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
                           setCheckedIds(new Set());
-                          showUndo('Выбранные загрузки удалены', () => {
+                          showUndo('Выбранные загрузки в корзине', () => {
                             setMediaRows(prev);
+                            void handleRestoreTrashKeys(targets.map((r) => `offline_downloads:${(r.infohash || r.id).toLowerCase()}`));
                             setUndoAction(null);
                           });
                         }}
@@ -4171,23 +4385,35 @@ export default function App() {
                           pushToast(`Скопировано magnet-ссылок: ${checkedIds.size}`);
                         }}
                         onBulkDelete={() => {
-                          const targets = mediaRows.filter((r) => checkedIds.has(r.id));
+                          const targets = visibleRows.filter((r) => checkedIds.has(r.id));
                           if (targets.length === 0) return;
-                          if (isTauri && !window.confirm(`Удалить выбранные раздачи (${targets.length} шт.) из MatriX?`)) {
+                          if (isTauri && !window.confirm(`Удалить выбранные раздачи (${targets.length} шт.)? Копии сохранятся в Корзине.`)) {
                             return;
                           }
+                          const activePlId = activeReleasePlaylist?.id || '';
+                          void sendRowsToTrash(targets, 'releases', activePlId);
                           if (isTauri) {
-                            void Promise.all(targets.map((r) => tauriBridge.removeMatrixTorrent(r.infohash)));
+                            const matrixTargets = targets.filter((r) => !r.not_in_matrix && r.infohash);
+                            const missingTargets = targets.filter((r) => r.not_in_matrix && r.infohash);
+                            if (matrixTargets.length > 0) {
+                              void Promise.all(matrixTargets.map((r) => tauriBridge.removeMatrixTorrent(r.infohash)));
+                            }
+                            if (missingTargets.length > 0 && activePlId) {
+                              void Promise.all(
+                                missingTargets.map((r) => tauriBridge.toggleTorrentPlaylist(activePlId, r.infohash, false))
+                              ).then(() => refreshPlaylists());
+                            }
                             setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
                             setCheckedIds(new Set());
-                            pushToast(`Удалено из MatriX: ${targets.length}`);
+                            pushToast(`Удалено (в Корзине): ${targets.length}`);
                             return;
                           }
                           const prev = mediaRows;
                           setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
                           setCheckedIds(new Set());
-                          showUndo('Выбранные раздачи удалены', () => {
+                          showUndo('Выбранные раздачи в корзине', () => {
                             setMediaRows(prev);
+                            void handleRestoreTrashKeys(targets.map((r) => `releases:${(r.infohash || r.id).toLowerCase()}`));
                             setUndoAction(null);
                           });
                         }}
@@ -4332,6 +4558,7 @@ export default function App() {
                         checkedIds={checkedIds}
                         skeletonMode={skeletonMode || (isSearchTab && searchBusy) || (isMusic && waveBusy)}
                         editMode={editMode}
+                        isTrashTab={activeTab === 'trash'}
                         manualSortActive={activeTab === 'releases' && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
                         playlistMemberHashes={playlistMemberHashes}
                         onOpenPlaylistPicker={handleOpenPlaylistPicker}

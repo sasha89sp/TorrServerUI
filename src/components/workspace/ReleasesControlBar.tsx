@@ -255,13 +255,13 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                   className={`argus-btn xs${restoreProgress?.active ? ' accent' : ''}`}
                   disabled={restoreProgress?.active}
                   onClick={onRestoreMissingPlaylistRows}
-                  title="Автоматически подгрузить все недостающие infohash из SQLite в MatriX (названия, постеры и оценки)"
+                  title="Подгрузить названия, постеры и оценки для записей SQLite без добавления их в MatriX и загрузки"
                 >
                   <ArgusIcon name="refresh" size={11} />
                   <span>
                     {restoreProgress?.active
-                      ? `Подгрузка ${restoreProgress.done}/${restoreProgress.total}…`
-                      : `Подгрузить в MatriX (${missingPlaylistCount})`}
+                      ? `Обновление ${restoreProgress.done}/${restoreProgress.total}…`
+                      : `Обновить инфо (${missingPlaylistCount})`}
                   </span>
                 </button>
               )}

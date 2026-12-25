@@ -13,6 +13,7 @@ export const MANAGED_TABS: { id: string; label: string }[] = [
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
   { id: 'history', label: 'История' },
   { id: 'favorites', label: 'Избранное' },
+  { id: 'trash', label: 'Корзина' },
   { id: 'all_playlists', label: 'Плейлисты' },
   { id: 'my_wave', label: 'Моя волна' },
   { id: 'my_tracks', label: 'Мои треки' },
@@ -25,6 +26,7 @@ export const BUILTIN_PRESETS: { id: string; label: string }[] = [
   { id: 'releases', label: 'Раздачи' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
   { id: 'history_favorites', label: 'История и Избранное' },
+  { id: 'trash', label: 'Корзина' },
   { id: 'all_playlists', label: 'Плейлисты' },
   { id: 'music_wave_chart', label: 'Моя волна / Чарт' },
   { id: 'music_top_trackers', label: 'Топ раздач (Трекеры музыки)' },
@@ -48,6 +50,8 @@ export function presetIdForTab(tabId: string): string {
     case 'history':
     case 'favorites':
       return 'history_favorites';
+    case 'trash':
+      return 'trash';
     case 'all_playlists':
     case 'music_playlists':
     case 'my_wave_all_playlists':
@@ -117,6 +121,15 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     sortCol: 'date',
     sortDesc: true,
     summaries: ['records', 'volume', 'total_launches', 'watched_played'],
+  },
+  trash: {
+    cols: [
+      'select_cb', 'title', 'media_type', 'playlist', 'tracker', 'quality', 'size', 'date',
+      'act_readd', 'act_delete_disk',
+    ],
+    sortCol: 'date',
+    sortDesc: true,
+    summaries: ['records', 'volume'],
   },
   music_wave_chart: {
     cols: [
@@ -336,6 +349,7 @@ export function createDefaultPerTabStore(): PerTabTableStore {
       offline_downloads: buildTableV2Preset('offline_downloads'),
       history: buildTableV2Preset('history_favorites'),
       favorites: buildTableV2Preset('history_favorites'),
+      trash: buildTableV2Preset('trash'),
       all_playlists: buildTableV2Preset('all_playlists'),
       my_wave: buildTableV2Preset('music_wave_chart'),
       my_tracks: buildTableV2Preset('my_tracks'),
@@ -372,6 +386,8 @@ export function headerContextRu(
       return `История: ${count}`;
     case 'favorites':
       return `Избранное ★: ${count}`;
+    case 'trash':
+      return `Корзина: ${count}`;
     case 'all_playlists':
     case 'music_playlists':
       return `Плейлисты: ${count}`;

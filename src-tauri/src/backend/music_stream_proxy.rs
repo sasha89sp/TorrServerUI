@@ -9,7 +9,9 @@ use reqwest::Client;
 use serde_json::Value;
 use torrserver_core::music::MusicSettings;
 
-use crate::backend::hum_audio_proxy::{probe_audio_stream, register_proxied_audio};
+use crate::backend::hum_audio_proxy::{
+    log_module_event, probe_audio_stream_detailed, register_proxied_audio_with_module,
+};
 use crate::backend::hum_ytm::{hum_resolve_stream, hum_search, resolve_hum_clients};
 use crate::backend::music::search_music_tracks;
 use crate::backend::music_providers::search_configured_providers;
@@ -74,20 +76,37 @@ pub async fn proxy_verified_http_stream(
         }
     }
 
-    for (_label, client, _) in clients {
-        if let Some(ctype) = probe_audio_stream(&client, trimmed, BROWSER_UA, referer).await {
-            return register_proxied_audio(
-                trimmed.to_string(),
-                BROWSER_UA.to_string(),
-                referer.map(ToOwned::to_owned),
-                ctype,
-                client,
-            )
-            .await;
+    let mut err_notes: Vec<String> = Vec::new();
+    for (label, client, _) in clients {
+        match probe_audio_stream_detailed(&client, trimmed, BROWSER_UA, referer).await {
+            Ok(ctype) => {
+                return register_proxied_audio_with_module(
+                    trimmed.to_string(),
+                    BROWSER_UA.to_string(),
+                    referer.map(ToOwned::to_owned),
+                    ctype,
+                    client,
+                    "Музыка",
+                )
+                .await;
+            }
+            Err(err) => err_notes.push(format!("{label}: {err}")),
         }
     }
 
-    Err("Аудиопоток недоступен или отклонил запрос (403/CORS/таймаут)".to_string())
+    let summary = if err_notes.is_empty() {
+        "таймаут".to_string()
+    } else {
+        err_notes.join(" | ")
+    };
+    log_module_event(
+        "Музыка",
+        "warn",
+        "Проба URL трека отклонена",
+        &format!("{} → поиск запасного источника", trimmed.split('/').nth(2).unwrap_or("CDN")),
+        Some(summary.clone()),
+    );
+    Err(format!("Аудиопоток недоступен ({summary})"))
 }
 
 /// Resolves a Music track's `stream_url` through `hum_audio_proxy` and falls back to searching

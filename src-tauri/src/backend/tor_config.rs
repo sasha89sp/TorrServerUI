@@ -52,14 +52,17 @@ pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
     let (tor_port, bridges) = read_tor_settings(userdata_dir);
     let ctrl_port = tor_port.saturating_add(10);
 
+    let log_file_path = tor_log_path(userdata_dir);
     let mut torrc = format!(
         "SocksPort 127.0.0.1:{tor_port}\n\
          ControlPort 127.0.0.1:{ctrl_port}\n\
          CookieAuthentication 1\n\
          DataDirectory {}\n\
+         Log notice file {}\n\
          Log notice stdout\n\
          AvoidDiskWrites 1\n",
-        format_torrc_path(&dir)
+        format_torrc_path(&dir),
+        format_torrc_path(&log_file_path)
     );
 
     let bridge_lines: Vec<&str> = bridges
@@ -111,7 +114,80 @@ pub fn open_tor_log_stdio(userdata_dir: &Path) -> (Stdio, Stdio) {
     }
 }
 
-pub fn read_last_tor_error(userdata_dir: &Path, exit_code: Option<i32>) -> String {
+fn run_tor_verify_probe(bin_path: &Path, torrc_path: &Path) -> String {
+    let mut cmd = std::process::Command::new(bin_path);
+    cmd.args(["--verify-config", "-f"])
+        .arg(torrc_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    match cmd.output() {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let combined = [stdout, stderr]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            if !combined.is_empty() {
+                return combined.chars().take(240).collect();
+            }
+            if !out.status.success() {
+                return format!("verify-config exit={:?}", out.status.code());
+            }
+            "verify-config ok (empty output)".to_string()
+        }
+        Err(e) => format!("verify-config spawn err: {e}"),
+    }
+}
+
+fn inspect_tor_env_hint(userdata_dir: &Path, bin_path: Option<&Path>, tor_port: u16) -> String {
+    let mut hints: Vec<String> = Vec::new();
+    let ctrl_port = tor_port.saturating_add(10);
+    if is_loopback_port_open(tor_port) {
+        hints.push(format!("порт {tor_port} уже занят"));
+    }
+    if is_loopback_port_open(ctrl_port) {
+        hints.push(format!("ControlPort {ctrl_port} уже занят"));
+    }
+    if let Some(bp) = bin_path {
+        let size_kb = fs::metadata(bp).map(|m| m.len() / 1024).unwrap_or(0);
+        let dir_dlls = bp
+            .parent()
+            .and_then(|d| fs::read_dir(d).ok())
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if name.to_ascii_lowercase().ends_with(".dll") { Some(name) } else { None }
+                    })
+                    .take(8)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        hints.push(format!(
+            "bin={} ({size_kb}KB, dlls=[{}])",
+            bp.file_name().and_then(|n| n.to_str()).unwrap_or("tor"),
+            if dir_dlls.is_empty() { "нет .dll".to_string() } else { dir_dlls.join(",") }
+        ));
+        let torrc = tor_dir(userdata_dir).join("torrc");
+        hints.push(run_tor_verify_probe(bp, &torrc));
+    }
+    hints.join("; ")
+}
+
+pub fn read_last_tor_error_with_bin(
+    userdata_dir: &Path,
+    bin_path: Option<&Path>,
+    tor_port: u16,
+    exit_code: Option<i32>,
+) -> String {
     let log_path = tor_log_path(userdata_dir);
     let tail = fs::read_to_string(&log_path)
         .ok()
@@ -129,15 +205,26 @@ pub fn read_last_tor_error(userdata_dir: &Path, exit_code: Option<i32>) -> Strin
         .unwrap_or_default();
     let code_str = exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".to_string());
     if tail.is_empty() {
-        format!("Tor завершился сразу (код {code_str}). Проверьте права доступа, порт и tor.log.")
+        let diag = inspect_tor_env_hint(userdata_dir, bin_path, tor_port);
+        if diag.is_empty() {
+            format!("Tor завершился сразу (код {code_str}). Проверьте права доступа, порт и tor.log.")
+        } else {
+            format!("Tor завершился сразу (код {code_str}): {diag}")
+        }
     } else {
         format!("Tor завершился (код {code_str}): {tail}")
     }
 }
 
+pub fn read_last_tor_error(userdata_dir: &Path, exit_code: Option<i32>) -> String {
+    let (tor_port, _) = read_tor_settings(userdata_dir);
+    read_last_tor_error_with_bin(userdata_dir, None, tor_port, exit_code)
+}
+
 pub fn verify_tor_child(
     child: &mut Child,
     userdata_dir: &Path,
+    bin_path: &Path,
     tor_port: u16,
 ) -> Result<(), String> {
     for _ in 0..16 {
@@ -145,12 +232,22 @@ pub fn verify_tor_child(
             return Ok(());
         }
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(read_last_tor_error(userdata_dir, status.code()));
+            return Err(read_last_tor_error_with_bin(
+                userdata_dir,
+                Some(bin_path),
+                tor_port,
+                status.code(),
+            ));
         }
         std::thread::sleep(Duration::from_millis(125));
     }
     if let Ok(Some(status)) = child.try_wait() {
-        return Err(read_last_tor_error(userdata_dir, status.code()));
+        return Err(read_last_tor_error_with_bin(
+            userdata_dir,
+            Some(bin_path),
+            tor_port,
+            status.code(),
+        ));
     }
     Ok(())
 }

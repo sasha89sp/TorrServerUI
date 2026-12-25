@@ -24,6 +24,7 @@ interface LeftSidebarProps {
   narrowHide: boolean;
   releasesCount?: number;
   downloadsCount?: number;
+  trashCount?: number;
   onRight?: boolean;
   onSwapSides?: () => void;
   powerModes?: boolean[];
@@ -50,6 +51,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   narrowHide,
   releasesCount = 154,
   downloadsCount = 7,
+  trashCount = 0,
   onRight = false,
   onSwapSides,
   powerModes: powerModesProp,
@@ -181,7 +183,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               ? String(releasesCount)
               : item.id === 'offline_downloads'
                 ? String(downloadsCount)
-                : item.badge;
+                : item.id === 'trash'
+                  ? trashCount > 0
+                    ? String(trashCount)
+                    : undefined
+                  : item.badge;
           return (
             <button
               key={item.id}

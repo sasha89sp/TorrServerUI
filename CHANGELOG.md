@@ -2,6 +2,19 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.31] - 2026-12-25
+- **Изолированное восстановление метаданных SQLite-плейлистов (`torrent_bencode.rs`, `db_playlist_meta.rs`, `playlist_restore.rs`, `commands_playlists.rs`, `App.tsx`):**
+  - Добавлен чистый Rust-парсер `.torrent`-файлов `torrent_bencode.rs` и таблица SQLite `asrx_playlist_meta` (`db_playlist_meta.rs`) — обновление отсутствующих записей (`restore_missing_playlist_torrents` / кнопка **«Обновить инфо SQLite (N)»**) скачивает `.torrent` из `iTorrents`/`Torrage` (напрямую и через `AWG`/`Tor`), сохраняет названия, год, размер, качество, файлы, постеры и оценки КП/IMDb строго в SQLite **без добавления в MatriX**, без изменения исходных дат `playlist_torrents.added_at` и без попадания в «Загрузки (Офлайн)».
+  - Исправлен фильтр вкладки «Загрузки (Офлайн)» и статус MatriX (`matrix.rs` — `"В сети"` для сетевых раздач без локального кэша): в офлайн-загрузки теперь попадают только реальные скачиваемые/кэшируемые раздачи (`Офлайн`, `Кэш`, `Загрузка`, `Пауза`, `Раздача (Кэш)`).
+- **Корзина («Корзина» под «Историей» — `db_trash.rs`, `commands_trash.rs`, `LeftSidebar.tsx`, `UnifiedHeader.tsx`, `UnifiedTableV2.tsx`, `TableContextMenu.tsx`, `App.tsx`):**
+  - Добавлена SQLite-таблица `asrx_trash` и полный набор IPC-команд (`list_trash_items`, `move_to_trash`, `restore_trash_items`, `delete_trash_items`, `empty_trash`) с логированием в «Реальный монитор».
+  - Все ручные удаления строк (одиночные, массовые, очистка отсутствующих в SQLite и истории) перемещаются в «Корзину» с восстановлением в 1 клик, кнопками **«Восстановить всё»** / **«Очистить корзину»** и исключением случайного попадания при автообновлении метаданных.
+- **Локальная база рейтингов IMDb и диагностика WAF (`imdb_dataset.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`):**
+  - Добавлен потоковый загрузчик официального архива `title.ratings.tsv.gz` в компактный 5-байтный бинарный индекс `UserData/cache/imdb_ratings_v1.bin` (`imdb_dataset.rs`, TTL 3 дня, cooldown 15 мин), работающий без API-ключей и обходящий WAF IMDb; в `metadata_open_ratings.rs` добавлено явное логирование `waf_202`.
+- **Потоковое чтение аудио Google CDN (`hum_audio_chunk.rs`, `hum_audio_proxy.rs`) и инструкция/QA (`AboutUpdatesPanel.tsx`):**
+  - Добавлена чанковая отдача `googlevideo.com` блоками по 512 КБ (`stream_googlevideo_chunked`) с устранением `HTTP 403` на открытом `Range: bytes=0-`, обновлены «Инструкция» и «Чек-лист (QA)».
+- **Версия (`1.5.30 → 1.5.31`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.30] - 2026-12-25
 - **Исправление компиляции Rust (`playlist_restore.rs`):**
   - Устранены 2 ошибки `E0308`: исправлен порядок аргументов при вызове `resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http)` и обновлён тип клиентов в `fetch_itorrents_bytes` под возвращаемый кортеж `(Vec<(String, Client, Option<String>)>, HumProxyInfo)` (с учётом метки `"Прямое"`).

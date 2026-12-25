@@ -282,6 +282,15 @@ pub async fn hum_resolve_stream(
     let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
     let (stream_opt, notes) = resolve_via_innertube_player(&clients, vid).await;
     if let Some(stream) = stream_opt {
+        if !notes.is_empty() {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Hum",
+                "retry",
+                "Подбор клиента Hum",
+                &format!("{vid}: выбран {} ({})", stream.client_used, stream.proxy_used),
+                Some(notes.join(" | ")),
+            );
+        }
         return Ok(stream);
     }
     if let Some(ytdlp) = find_ytdlp_exe(userdata_dir) {

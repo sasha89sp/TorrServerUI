@@ -255,7 +255,15 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         "progress": progress,
         "ratio": 1.0,
         "eta": if progress >= 100.0 { "Готово" } else { "Поток" },
-        "status": if seeds > 0 { "Раздача" } else { "В сети" },
+        "status": if loaded == 0 && dl_bps <= 1024.0 {
+            "В сети"
+        } else if dl_bps > 1024.0 {
+            "Загрузка"
+        } else if progress >= 99.9 {
+            if seeds > 0 || ul_bps > 1024.0 { "Раздача (Кэш)" } else { "Кэш (Готово)" }
+        } else {
+            "Кэш"
+        },
         "date_ts": date_ts_ms,
         "in_lib": false,
         "watched": false,

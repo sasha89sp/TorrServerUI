@@ -346,7 +346,7 @@ impl ProcessManager {
             }
         }
         if let Some(tor_port) = tor_verify_port {
-            crate::backend::tor_config::verify_tor_child(&mut child, userdata_dir, tor_port)?;
+            crate::backend::tor_config::verify_tor_child(&mut child, userdata_dir, &bin_path, tor_port)?;
         }
 
         let pid = child.id();

@@ -128,6 +128,7 @@ export type TabId =
   | 'offline_downloads_search'
   | 'history'
   | 'favorites'
+  | 'trash'
   | 'all_playlists'
   | 'music'
   | 'my_music'
@@ -333,6 +334,9 @@ export interface MediaRow {
   rqbit_id?: number;
   seeds_updated_at?: number;
   finished_at?: number;
+  trash_key?: string;
+  trash_source?: string;
+  trash_playlist_id?: string;
 }
 
 export interface ServiceItem {

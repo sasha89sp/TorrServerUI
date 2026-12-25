@@ -326,8 +326,31 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       audio.pause();
     }
 
+    let loggedPlayRef = false;
     const onMeta = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) setRealDurSec(audio.duration);
+    };
+    const onPlaying = () => {
+      if (!loggedPlayRef) {
+        loggedPlayRef = true;
+        logUiAction(
+          'Музыка',
+          'ok',
+          'Воспроизведение пошло (HTML5 Audio)',
+          `${currentTrack?.artist || ''} — ${currentTrack?.title || 'трек'} (dur=${Number.isFinite(audio.duration) ? Math.round(audio.duration) : '?'}s, rs=${audio.readyState})`,
+          { source: 'HTML5 Audio' }
+        );
+      }
+    };
+    const onStalled = () => {
+      if (!isPlaying) return;
+      logUiAction(
+        'Музыка',
+        'warn',
+        'Буферизация / задержка аудиопотока',
+        `${currentTrack?.title || 'трек'} (rs=${audio.readyState}, ns=${audio.networkState})`,
+        { source: 'HTML5 Audio' }
+      );
     };
     const onTime = () => {
       const cur = audio.currentTime || 0;
@@ -392,12 +415,16 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     };
     audio.addEventListener('loadedmetadata', onMeta);
     audio.addEventListener('durationchange', onMeta);
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('stalled', onStalled);
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('error', onError);
     audio.addEventListener('ended', onEnded);
     return () => {
       audio.removeEventListener('loadedmetadata', onMeta);
       audio.removeEventListener('durationchange', onMeta);
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('stalled', onStalled);
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('error', onError);
       audio.removeEventListener('ended', onEnded);

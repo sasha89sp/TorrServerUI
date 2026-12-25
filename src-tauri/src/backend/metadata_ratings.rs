@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use torrserver_core::percent_encode_basic;
 
 use crate::backend::hum_ytm::resolve_hum_clients;
+use crate::backend::imdb_dataset::lookup_imdb_rating_local;
 use crate::backend::metadata_cascade::ResolvedMetadata;
 use crate::backend::metadata_match::{
     extract_clean_variants, fetch_rutor_topic_ratings, has_cyrillic, has_latin_word,
@@ -434,6 +435,15 @@ async fn fetch_ratings_fresh(
         }
     }
 
+    // 3b. Local IMDb TSV dataset lookup (cached compact binary index, keyless & WAF-proof).
+    if out.imdb_rating.is_none() {
+        if let Some(ref tt) = out.imdb_id {
+            let (r, tsv_diag) = lookup_imdb_rating_local(userdata_dir, &clients, tt).await;
+            diag.push(tsv_diag);
+            out.imdb_rating = r;
+        }
+    }
+
     // 4. Stremio Cinemeta direct lookup by IMDb ID.
     if out.imdb_rating.is_none() {
         if let Some(ref tt) = out.imdb_id {
@@ -444,7 +454,7 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    // 5. Open IMDb title page JSON-LD fallback (works even for fresh 2025/2026 titles absent from Cinemeta).
+    // 5. Open IMDb title page JSON-LD fallback (works for fresh titles absent from Cinemeta/TSV).
     if out.imdb_rating.is_none() {
         if let Some(ref tt) = out.imdb_id {
             let (r, poster, pg_diag) = fetch_imdb_page_rating(&clients, tt).await;
@@ -454,7 +464,7 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    // 6. Verified Cinemeta search fallback + IMDb page JSON-LD if tt returned without rating.
+    // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD if tt returned without rating.
     if out.imdb_rating.is_none() {
         for q in &latin_candidates {
             let (r, tt, poster, cs_diag) = search_cinemeta_rating(http, q, y_hint, is_series).await;
@@ -463,6 +473,13 @@ async fn fetch_ratings_fresh(
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
                 if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
                 if out.poster_url.is_none() { out.poster_url = poster; }
+                if out.imdb_rating.is_none() {
+                    if let Some(ref found_tt) = tt {
+                        let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
+                        diag.push(td);
+                        if tr.is_some() { out.imdb_rating = tr; }
+                    }
+                }
                 if out.imdb_rating.is_none() {
                     if let Some(ref found_tt) = tt {
                         let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;

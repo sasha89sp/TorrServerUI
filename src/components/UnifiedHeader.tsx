@@ -64,6 +64,9 @@ interface UnifiedHeaderProps {
   onOpenImportExport?: () => void;
   hideSpeedInRow2?: boolean;
   onClearHistory?: () => void;
+  trashCount?: number;
+  onRestoreAllTrash?: () => void;
+  onEmptyTrash?: () => void;
   editMode: boolean;
   searchBusy?: boolean;
   onToast: (msg: string) => void;
@@ -125,6 +128,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onOpenImportExport,
   hideSpeedInRow2 = false,
   onClearHistory,
+  trashCount = 0,
+  onRestoreAllTrash,
+  onEmptyTrash,
   editMode,
   searchBusy = false,
   onToast,
@@ -202,6 +208,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
     !isMusic &&
     activeTab !== 'releases' &&
     activeTab !== 'offline_downloads' &&
+    activeTab !== 'trash' &&
     layout.header_rows >= 2 &&
     (isVisibleAt('filters_chips', 'row2_left') ||
       isVisibleAt('period_select', 'row2_right') ||
@@ -426,7 +433,29 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               </div>
             )}
 
-            {isVisibleAt('mode_switch', 'row1_left') && !isMusic && activeTab !== 'offline_downloads' && activeTab !== 'history' && activeTab !== 'favorites' && activeTab !== 'releases' && (
+            {isVisibleAt('mode_switch', 'row1_left') && activeTab === 'trash' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <UiBadge tone={trashCount > 0 ? 'amber' : 'default'}>
+                  Корзина ({trashCount})
+                </UiBadge>
+                <UiButton
+                  size="xs"
+                  disabled={trashCount === 0}
+                  onClick={() => onRestoreAllTrash?.()}
+                >
+                  Восстановить все
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  disabled={trashCount === 0}
+                  onClick={() => onEmptyTrash?.()}
+                >
+                  Очистить корзину
+                </UiButton>
+              </div>
+            )}
+
+            {isVisibleAt('mode_switch', 'row1_left') && !isMusic && activeTab !== 'offline_downloads' && activeTab !== 'history' && activeTab !== 'favorites' && activeTab !== 'releases' && activeTab !== 'trash' && (
               <div className="seg-row" style={{ width: 'auto' }}>
                 <button
                   type="button"
@@ -494,7 +523,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                         ? 'Поиск или вставьте magnet: / infohash…'
                         : activeTab === 'history' || activeTab === 'favorites'
                           ? 'Фильтр по истории и избранному…'
-                          : 'Поиск фильмов, музыки, трекера…'
+                          : activeTab === 'trash'
+                            ? 'Фильтр по корзине…'
+                            : 'Поиск фильмов, музыки, трекера…'
                 }
               />
               {searchQuery ? (

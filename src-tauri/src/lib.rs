@@ -15,6 +15,7 @@ pub mod commands_music;
 pub mod commands_playlists;
 pub mod commands_rest;
 pub mod commands_system;
+pub mod commands_trash;
 pub mod commands_tv;
 pub mod platform {
     pub mod os_icon;
@@ -399,6 +400,13 @@ pub fn run() {
             commands_playlists::import_playlists_json,
             commands_playlists::export_playlists_m3u,
             commands_playlists::restore_missing_playlist_torrents,
+            commands_playlists::load_playlist_meta_cache,
+            commands_playlists::save_playlist_meta_entry,
+            commands_trash::list_trash_items,
+            commands_trash::move_to_trash,
+            commands_trash::restore_trash_items,
+            commands_trash::delete_trash_items,
+            commands_trash::empty_trash,
             commands_playlists::rqbit_probe,
             commands_playlists::rqbit_list_torrents,
             commands_playlists::rqbit_add_torrent,

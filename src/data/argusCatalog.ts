@@ -200,6 +200,7 @@ export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string
   { id: 'libreget', label: 'LibreGet', icon: 'libreget' },
   { id: 'community', label: 'Сообщество', icon: 'users' },
   { id: 'history', label: 'История и Избранное', icon: 'clock' },
+  { id: 'trash', label: 'Корзина', icon: 'trash' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
 ];
 

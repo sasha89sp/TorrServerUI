@@ -11,17 +11,21 @@ pub mod boot;
 pub mod db;
 pub mod db_hum;
 pub mod db_libreget;
+pub mod db_playlist_meta;
 pub mod db_playlists;
+pub mod db_trash;
 pub mod diagnostics;
 pub mod diagnostics_procs;
 pub mod dlna_cast;
 pub mod dlna_server;
+pub mod hum_audio_chunk;
 pub mod hum_audio_proxy;
 pub mod hum_lyrics;
 pub mod hum_stream;
 pub mod hum_types;
 pub mod hum_ytm;
 pub mod hum_ytm_parse;
+pub mod imdb_dataset;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
 pub mod lan_bridge_sort;
@@ -61,6 +65,7 @@ pub mod sidecars_update;
 pub mod storage_mgr;
 pub mod telemetry;
 pub mod tor_config;
+pub mod torrent_bencode;
 pub mod tv_remux;
 pub mod updater;
 pub mod updater_net;
@@ -112,7 +117,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.30 (Tauri v2)")
+            .user_agent("AsrX/1.5.31 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

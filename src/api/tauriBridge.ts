@@ -57,6 +57,23 @@ import {
   normalizeLayoutConfig,
   normalizeSettingsSplit,
 } from '../utils/normalizeConfig';
+import type { CachedPlaylistMeta } from '../utils/releaseHelpers';
+
+export interface TrashMoveItemInput {
+  item_key: string;
+  source_tab: string;
+  playlist_id?: string;
+  title: string;
+  infohash?: string;
+  row: MediaRow;
+}
+
+export interface RestoredTrashEntry {
+  item_key: string;
+  source_tab: string;
+  playlist_id: string;
+  row: MediaRow;
+}
 
 declare global {
   interface Window {
@@ -271,7 +288,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.30-tauri-preview',
+      version: '1.5.31-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1029,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.30 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.31 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.30',
-      latest_version: 'v1.5.30',
+      current_version: '1.5.31',
+      latest_version: 'v1.5.31',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1081,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.30',
-      changelog: '## [1.5.30]\n- Исправлены 2 ошибки компиляции Rust (`playlist_restore.rs` E0308: порядок аргументов `resolve_hum_clients(&userdata_dir, &process_mgr, &http)` и распаковка кортежа `(Vec<(String, Client, Option<String>)>, HumProxyInfo)`).\n\n## [1.5.29]\n- Автоматическое и пакетное восстановление недостающих записей плейлистов (`infohash → MatriX`, модуль `playlist_restore.rs`): загрузка `.torrent` через `iTorrents` (напрямую и через `AWG`/`Tor`) или добавление magnet с публичными трекерами, сохранение реальных названий, размеров, файлов, постеров и оценок КП/IMDb без ручного клика по каждой строке.\n- Настройка «Автоматически восстанавливать недостающие раздачи плейлистов» (вкл. по умолчанию) и кнопка «Восстановить infohash плейлистов» в «Настройки → Метаданные», а также «Подгрузить в MatriX (N)» с прогрессом в панели плейлиста.',
+      version: '1.5.31',
+      changelog: '## [1.5.31]\n- Изоляция SQLite-обновления плейлистов (`playlist_restore.rs`, `torrent_bencode.rs`, `db_playlist_meta.rs`): `.torrent` с iTorrents/Torrage парсится без добавления в MatriX и без подъёма дат; исправлена фильтрация «Загрузок офлайн».\n- Добавлена «Корзина» (`db_trash.rs`, `commands_trash.rs`, левая панель под Историей) для восстановления случайно удалённых раздач и записей.\n- Локальная база оценок IMDb (`imdb_dataset.rs`: потоковая загрузка `title.ratings.tsv.gz`) и регламент версии в `AGENTS.md`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1399,6 +1416,123 @@ export const tauriBridge = {
     };
   },
 
+  async loadPlaylistMetaCache(): Promise<Record<string, CachedPlaylistMeta>> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<Record<string, CachedPlaylistMeta>>('load_playlist_meta_cache');
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  },
+
+  async savePlaylistMetaEntry(record: {
+    infohash: string;
+    title: string;
+    year?: number;
+    type?: string;
+    studio?: string;
+    tracker?: string;
+    quality?: string;
+    hdr?: string;
+    size_gb?: number;
+    files?: string[];
+    poster_url?: string | null;
+    kp?: number | null;
+    imdb?: number | null;
+    description?: string | null;
+    source?: string;
+  }): Promise<number> {
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('save_playlist_meta_entry', { record }).catch(() => 0);
+    }
+    return 1;
+  },
+
+  // --- Recycle Bin («Корзина») ---
+
+  async listTrashItems(): Promise<MediaRow[]> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<MediaRow[]>('list_trash_items');
+      } catch {
+        return [];
+      }
+    }
+    return readMockTrash().map((x) => ({
+      ...x.row,
+      id: `trash-${x.item_key}`,
+      trash_key: x.item_key,
+      trash_source: x.source_tab,
+      trash_playlist_id: x.playlist_id || '',
+      status: 'В корзине',
+    }));
+  },
+
+  async moveToTrash(items: TrashMoveItemInput[]): Promise<number> {
+    if (items.length === 0) return 0;
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('move_to_trash', { items });
+    }
+    const existing = readMockTrash();
+    const map = new Map(existing.map((e) => [e.item_key, e]));
+    for (const item of items) {
+      map.set(item.item_key, { ...item, deleted_at: Date.now() });
+    }
+    const next = [...map.values()].slice(-500);
+    saveMockTrash(next);
+    return items.length;
+  },
+
+  async restoreTrashItems(itemKeys: string[]): Promise<RestoredTrashEntry[]> {
+    const cleanKeys = itemKeys.map((k) => (k.startsWith('trash-') ? k.slice(6) : k));
+    if (cleanKeys.length === 0) return [];
+    if (isTauriRuntime()) {
+      return invokeTauri<RestoredTrashEntry[]>('restore_trash_items', { itemKeys: cleanKeys });
+    }
+    const keySet = new Set(cleanKeys);
+    const cur = readMockTrash();
+    const restored: RestoredTrashEntry[] = [];
+    const kept: MockTrashRecord[] = [];
+    for (const entry of cur) {
+      if (keySet.has(entry.item_key)) {
+        restored.push({
+          item_key: entry.item_key,
+          source_tab: entry.source_tab,
+          playlist_id: entry.playlist_id || '',
+          row: entry.row,
+        });
+      } else {
+        kept.push(entry);
+      }
+    }
+    saveMockTrash(kept);
+    return restored;
+  },
+
+  async deleteTrashItems(itemKeys: string[]): Promise<number> {
+    const cleanKeys = itemKeys.map((k) => (k.startsWith('trash-') ? k.slice(6) : k));
+    if (cleanKeys.length === 0) return 0;
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('delete_trash_items', { itemKeys: cleanKeys });
+    }
+    const keySet = new Set(cleanKeys);
+    const cur = readMockTrash();
+    const kept = cur.filter((x) => !keySet.has(x.item_key));
+    saveMockTrash(kept);
+    return cur.length - kept.length;
+  },
+
+  async emptyTrash(): Promise<number> {
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('empty_trash');
+    }
+    const cur = readMockTrash();
+    saveMockTrash([]);
+    return cur.length;
+  },
+
   // --- Built-in rqbit REST commands ---
 
   async rqbitProbe(): Promise<boolean> {
@@ -1517,6 +1651,33 @@ function readMockPlaylists(): PlaylistsStatePayload {
 function saveMockPlaylists(state: PlaylistsStatePayload): void {
   try {
     localStorage.setItem(MOCK_PLAYLISTS_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const MOCK_TRASH_KEY = 'asrx.trash.v1';
+
+interface MockTrashRecord extends TrashMoveItemInput {
+  deleted_at: number;
+}
+
+function readMockTrash(): MockTrashRecord[] {
+  try {
+    const raw = localStorage.getItem(MOCK_TRASH_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as MockTrashRecord[];
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // ignore corrupt preview cache
+  }
+  return [];
+}
+
+function saveMockTrash(items: MockTrashRecord[]): void {
+  try {
+    localStorage.setItem(MOCK_TRASH_KEY, JSON.stringify(items));
   } catch {
     // ignore storage quota errors
   }

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.30"
+version: "1.5.31"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.31 (изоляция метаданных SQLite, «Корзина», локальный индекс IMDb TSV и аудит аудио-прокси):
+  (1) `torrent_bencode.rs` + `db_playlist_meta.rs` + `playlist_restore.rs` + `commands_playlists.rs` + `matrix.rs` + `App.tsx`: восстановление недостающих infohash плейлистов теперь парсит `.torrent` через `iTorrents`/`Torrage` и сохраняет метаданные строго в `asrx_playlist_meta` (без добавления в MatriX, без изменения `playlist_torrents.added_at` и без попадания в «Загрузки офлайн»); раздачи MatriX с 0 скачанного кэша получают статус `"В сети"` и не смешиваются с «Загрузками офлайн».
+  (2) `db_trash.rs` + `commands_trash.rs` + `lib.rs` + UI (`LeftSidebar.tsx`, `UnifiedHeader.tsx`, `UnifiedTableV2.tsx`, `TableContextMenu.tsx`, `App.tsx`): добавлена SQLite-«Корзина» (`asrx_trash`) под «Историей» с восстановлением в 1 клик, массовым восстановлением/очисткой и полным логированием в «Реальный монитор».
+  (3) `imdb_dataset.rs` + `metadata_open_ratings.rs` + `metadata_ratings.rs`: потоковый `GzDecoder`-парсер `title.ratings.tsv.gz` → компактный 5-байтный индекс `imdb_ratings_v1.bin` + явный лог `waf_202`.
+  (4) `hum_audio_chunk.rs` + `hum_audio_proxy.rs`: чанковая отдача `googlevideo.com` по 512 КБ (защита от HTTP 403 при открытом `Range: bytes=0-`).
+  (5) Все изменённые/новые `.rs` файлы `<= 500` строк; фронтенд проверен `compile_applet` + `lint_applet`. Следующий шаг: выполнить push с указанием версии `v1.5.31` в коммите для кроссплатформенной сборки GitHub Actions.
   Выполнен фикс компиляции Rust v1.5.30 (`src-tauri/src/backend/playlist_restore.rs`):
   устранён конфликт типов `E0308` при вызове `resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http)` и при передаче `(Vec<(String, Client, Option<String>)>, _)` в `fetch_itorrents_bytes`.
   Следующий шаг: выполнить push для зелёной сборки v1.5.30 по всем платформам.

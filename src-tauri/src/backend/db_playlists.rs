@@ -44,6 +44,9 @@ pub struct PlaylistsStatePayload {
     pub playlists: Vec<PlaylistRecord>,
     /// Map of playlist_id -> ordered list of lowercase torrent infohashes.
     pub links: HashMap<String, Vec<String>>,
+    /// Map of playlist_id -> { infohash: added_at unix sec }.
+    #[serde(default)]
+    pub link_dates: HashMap<String, HashMap<String, i64>>,
     pub music_playlists: Vec<MusicPlaylistRecord>,
 }
 
@@ -217,22 +220,28 @@ impl AppDb {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
 
         let mut links: HashMap<String, Vec<String>> = HashMap::new();
+        let mut link_dates: HashMap<String, HashMap<String, i64>> = HashMap::new();
         {
             let mut stmt = conn
                 .prepare(
-                    "SELECT playlist_id, torrent_hash
+                    "SELECT playlist_id, torrent_hash, added_at
                      FROM playlist_torrents
                      ORDER BY position ASC, added_at DESC",
                 )
                 .map_err(|e| format!("list links prepare: {e}"))?;
             let iter = stmt
-                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2).unwrap_or(0),
+                    ))
+                })
                 .map_err(|e| format!("list links query: {e}"))?;
             for item in iter.flatten() {
-                links
-                    .entry(item.0)
-                    .or_default()
-                    .push(item.1.to_lowercase());
+                let low = item.1.to_lowercase();
+                links.entry(item.0.clone()).or_default().push(low.clone());
+                link_dates.entry(item.0).or_default().insert(low, item.2);
             }
         }
 
@@ -299,6 +308,7 @@ impl AppDb {
         Ok(PlaylistsStatePayload {
             playlists,
             links,
+            link_dates,
             music_playlists,
         })
     }

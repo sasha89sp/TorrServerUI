@@ -6,8 +6,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use reqwest::Client;
@@ -17,6 +17,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::OnceCell;
 
 use crate::backend::activity::emit_activity_detailed;
+use crate::backend::hum_audio_chunk::{is_googlevideo_url, stream_googlevideo_chunked};
 use crate::backend::lan_bridge_http::{read_http_request, write_simple_response};
 
 const MAX_RELAY_ENTRIES: usize = 160;
@@ -34,6 +35,8 @@ struct AudioRelayEntry {
     referer: Option<String>,
     mime_type: String,
     http: Client,
+    log_module: String,
+    logged_start: Arc<AtomicBool>,
 }
 
 static RELAY_MAP: OnceLock<RwLock<HashMap<String, AudioRelayEntry>>> = OnceLock::new();
@@ -46,12 +49,12 @@ pub fn init_relay_logger(app: AppHandle, userdata_dir: PathBuf) {
     let _ = RELAY_LOG.set(RelayLogCtx { app, userdata_dir });
 }
 
-fn log_relay_event(status: &str, title: &str, message: &str, details: Option<String>) {
+pub fn log_module_event(module: &str, status: &str, title: &str, message: &str, details: Option<String>) {
     if let Some(ctx) = RELAY_LOG.get() {
         emit_activity_detailed(
             &ctx.app,
             &ctx.userdata_dir,
-            "Hum",
+            module,
             status,
             title,
             message,
@@ -64,7 +67,11 @@ fn log_relay_event(status: &str, title: &str, message: &str, details: Option<Str
     }
 }
 
-fn format_err_chain(err: &(dyn Error + 'static)) -> String {
+fn log_relay_event(status: &str, title: &str, message: &str, details: Option<String>) {
+    log_module_event("Hum", status, title, message, details);
+}
+
+pub fn format_err_chain(err: &(dyn Error + 'static)) -> String {
     let mut parts = vec![err.to_string()];
     let mut cur = err.source();
     while let Some(src) = cur {
@@ -77,7 +84,7 @@ fn format_err_chain(err: &(dyn Error + 'static)) -> String {
     parts.join(" -> ")
 }
 
-fn url_host_only(url: &str) -> String {
+pub fn url_host_only(url: &str) -> String {
     url.split("://")
         .nth(1)
         .unwrap_or(url)
@@ -213,12 +220,13 @@ async fn ensure_relay_port() -> Result<u16, String> {
     Ok(*port_ref)
 }
 
-pub async fn register_proxied_audio(
+pub async fn register_proxied_audio_with_module(
     upstream_url: String,
     user_agent: String,
     referer: Option<String>,
     mime_type: String,
     http: Client,
+    log_module: &str,
 ) -> Result<String, String> {
     let port = ensure_relay_port().await?;
     let seq = TOKEN_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -231,6 +239,8 @@ pub async fn register_proxied_audio(
         referer,
         mime_type,
         http,
+        log_module: log_module.to_string(),
+        logged_start: Arc::new(AtomicBool::new(false)),
     };
 
     if let (Ok(mut map), Ok(mut order)) = (relay_map().write(), relay_order().write()) {
@@ -244,6 +254,16 @@ pub async fn register_proxied_audio(
     }
 
     Ok(format!("http://127.0.0.1:{port}/hum/{token}.{ext}"))
+}
+
+pub async fn register_proxied_audio(
+    upstream_url: String,
+    user_agent: String,
+    referer: Option<String>,
+    mime_type: String,
+    http: Client,
+) -> Result<String, String> {
+    register_proxied_audio_with_module(upstream_url, user_agent, referer, mime_type, http, "Hum").await
 }
 
 async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
@@ -268,6 +288,26 @@ async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
     };
 
     let host = url_host_only(&entry.upstream_url);
+    if is_googlevideo_url(&entry.upstream_url) {
+        if stream_googlevideo_chunked(
+            &mut stream,
+            &entry.http,
+            &entry.upstream_url,
+            &entry.user_agent,
+            entry.referer.as_deref(),
+            &entry.mime_type,
+            token,
+            &entry.log_module,
+            &entry.logged_start,
+            &req.method,
+            range_hdr.as_deref(),
+        )
+        .await?
+        {
+            return Ok(());
+        }
+    }
+
     let method = if head_only { reqwest::Method::HEAD } else { reqwest::Method::GET };
     let mut builder = entry
         .http
@@ -286,7 +326,8 @@ async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
         Ok(r) => r,
         Err(e) => {
             let chain = format_err_chain(&e);
-            log_relay_event(
+            log_module_event(
+                &entry.log_module,
                 "error",
                 "Аудио-прокси: сбой запроса к CDN",
                 &format!("{token} ({host}) → 502: {chain}"),
@@ -307,7 +348,8 @@ async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
     let cr_hdr = resp.headers().get("content-range").and_then(|v| v.to_str().ok()).map(ToOwned::to_owned);
 
     if !code.is_success() {
-        log_relay_event(
+        log_module_event(
+            &entry.log_module,
             "error",
             "Аудио-прокси: CDN отклонил поток",
             &format!("{token} ({host}) → HTTP {}", code.as_u16()),
@@ -321,11 +363,28 @@ async fn handle_relay_conn(mut stream: TcpStream) -> std::io::Result<()> {
             )),
         );
     } else if raw_ctype.to_ascii_lowercase().contains("text/") || raw_ctype.to_ascii_lowercase().contains("html") {
-        log_relay_event(
+        log_module_event(
+            &entry.log_module,
             "warn",
             "Аудио-прокси: неожиданный Content-Type",
             &format!("{token} ({host}) → HTTP {} ({raw_ctype})", code.as_u16()),
             range_hdr.as_deref().map(|r| format!("range={r}")),
+        );
+    } else if !head_only && !entry.logged_start.swap(true, Ordering::Relaxed) {
+        log_module_event(
+            &entry.log_module,
+            "ok",
+            "Аудио-прокси: поток открыт",
+            &format!(
+                "{token} ({host}) → HTTP {} ({})",
+                code.as_u16(),
+                if raw_ctype.is_empty() { &entry.mime_type } else { &raw_ctype }
+            ),
+            Some(format!(
+                "range={}, len={}",
+                range_hdr.as_deref().unwrap_or("none"),
+                cl_hdr.as_deref().unwrap_or("chunked")
+            )),
         );
     }
 
