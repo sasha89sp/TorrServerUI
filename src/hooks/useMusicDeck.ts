@@ -41,8 +41,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
   const [sleepTimerMin, setSleepTimerMin] = useState(0);
   const [replayGain, setReplayGain] = useState(true);
   const [crossfade, setCrossfade] = useState(false);
+  const [pauseOnUnplug, setPauseOnUnplug] = useState(true);
   const [tvCast, setTvCast] = useState(false);
   const [waveFilters, setWaveFilters] = useState<WaveFilterState>(DEFAULT_WAVE_FILTERS);
+  const prevAudioOutCountRef = useRef<number | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const currentAudioSrcRef = useRef<string>('');
@@ -61,12 +63,59 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       if (cfg.repeat_mode === 'off' || cfg.repeat_mode === 'queue' || cfg.repeat_mode === 'one') setRepeatMode(cfg.repeat_mode);
       if (typeof cfg.replay_gain_enabled === 'boolean') setReplayGain(cfg.replay_gain_enabled);
       if (typeof cfg.crossfade_enabled === 'boolean') setCrossfade(cfg.crossfade_enabled);
+      if (typeof cfg.pause_on_headphone_unplug === 'boolean') setPauseOnUnplug(cfg.pause_on_headphone_unplug);
       cfgLoadedRef.current = true;
     }).catch(() => {
       cfgLoadedRef.current = true;
     });
-    return () => { active = false; };
+    const onMusicCfgChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ pause_on_headphone_unplug?: boolean; replay_gain_enabled?: boolean; crossfade_enabled?: boolean }>).detail;
+      if (!detail) return;
+      if (typeof detail.pause_on_headphone_unplug === 'boolean') setPauseOnUnplug(detail.pause_on_headphone_unplug);
+      if (typeof detail.replay_gain_enabled === 'boolean') setReplayGain(detail.replay_gain_enabled);
+      if (typeof detail.crossfade_enabled === 'boolean') setCrossfade(detail.crossfade_enabled);
+    };
+    window.addEventListener('asrx:music-settings-changed', onMusicCfgChanged);
+    return () => {
+      active = false;
+      window.removeEventListener('asrx:music-settings-changed', onMusicCfgChanged);
+    };
   }, []);
+
+  // Real pause on headphone / Bluetooth audio output disconnect.
+  useEffect(() => {
+    const md = navigator.mediaDevices;
+    if (!md?.enumerateDevices || !md?.addEventListener) return;
+    let alive = true;
+    const countOutputs = async () => {
+      try {
+        const list = await md.enumerateDevices();
+        return list.filter((d) => d.kind === 'audiooutput').length;
+      } catch {
+        return null;
+      }
+    };
+    void countOutputs().then((n) => {
+      if (alive && n !== null) prevAudioOutCountRef.current = n;
+    });
+    const onDeviceChange = () => {
+      void countOutputs().then((n) => {
+        if (!alive || n === null) return;
+        const prev = prevAudioOutCountRef.current;
+        prevAudioOutCountRef.current = n;
+        if (prev !== null && n < prev && pauseOnUnplug && isPlaying) {
+          audioRef.current?.pause();
+          setIsPlaying(false);
+          onToast('Пауза: отключены наушники / аудиовыход');
+        }
+      });
+    };
+    md.addEventListener('devicechange', onDeviceChange);
+    return () => {
+      alive = false;
+      md.removeEventListener('devicechange', onDeviceChange);
+    };
+  }, [pauseOnUnplug, isPlaying, onToast]);
 
   // Persist deck settings back to music_settings.json (debounced).
   useEffect(() => {

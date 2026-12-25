@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.46-tauri-preview',
+      version: '1.5.47-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.46 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.47 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.46',
-      latest_version: 'v1.5.46',
+      current_version: '1.5.47',
+      latest_version: 'v1.5.47',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.46',
-      changelog: '## [1.5.46]\n- Убран путь userdata_dir из локального ключа SecretStore (перенос папки на том же ПК не ломает secrets.enc).\n- Явная подсказка о необходимости «Мастер-пароля» для переноса secrets.enc на другой ПК.\n- Автоматическая перепривязка старых абсолютных путей .../UserData/Downloads/... в таблицах LibreGet при старте после переноса папки.',
+      version: '1.5.47',
+      changelog: '## [1.5.47]\n- Настройки Музыки: реальный диалог выбора папки (libreget_pick_folder), встроенное обновление yt-dlp (libreget_install_tool), одна честная кнопка «Сбросить вкусы и историю», убран prefer_mp3 и дубли значений.\n- Реализованы auto_pause_on_video (пауза музыки при запуске видео), pause_on_headphone_unplug (отслеживание отключения аудиовыхода через MediaDevices) и auto_download_liked (автосохранение лайкнутых треков в офлайн).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

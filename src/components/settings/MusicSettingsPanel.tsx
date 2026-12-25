@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
-import { tauriBridge } from '../../api/tauriBridge';
+import { invokeTauri, tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MUSIC_PROVIDER_DEFAULT_ORDER,
@@ -68,6 +68,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
 
   const persist = (next: MusicSettings) => {
     setCfg(next);
+    window.dispatchEvent(new CustomEvent('asrx:music-settings-changed', { detail: next }));
     void modulesExtBridge.saveMusicConfig(next);
   };
 
@@ -112,7 +113,9 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
             <ArgusIcon name="music" size={14} />
             Аудиоплеер и поведение воспроизведения
           </span>
-          <UiBadge tone="accent">{cfg.quality_pref}</UiBadge>
+          <UiBadge tone="accent">
+            {cfg.quality_pref === 'prefer_flac' ? 'FLAC' : cfg.quality_pref === 'prefer_mp3' ? 'MP3' : 'Авто'}
+          </UiBadge>
         </div>
 
         <UiSettingsRow
@@ -144,7 +147,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           icon="sliders"
           title="Качество аудио по умолчанию"
           subtitle="Приоритет при поиске и скачивании треков"
-          statusNode={<UiBadge tone="accent">{cfg.quality_pref === 'prefer_flac' ? 'FLAC' : cfg.quality_pref === 'prefer_mp3' ? 'MP3' : 'Авто'}</UiBadge>}
+          statusNode={<UiBadge tone="accent">Качество</UiBadge>}
           controlNode={
             <UiSelect
               value={cfg.quality_pref}
@@ -162,7 +165,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           icon="sparkles"
           title="Режим рекомендаций (Волна)"
           subtitle="Доля знакомых исполнителей против открытий"
-          statusNode={<UiBadge>{cfg.discovery_level === 'familiar85' ? '85%' : cfg.discovery_level === 'explore50' ? '50%' : '75%'}</UiBadge>}
+          statusNode={<UiBadge>Открытия</UiBadge>}
           controlNode={
             <UiSelect
               value={cfg.discovery_level}
@@ -180,7 +183,11 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           icon="refresh"
           title="Повтор и громкость"
           subtitle="Режим повтора очереди и стартовый уровень звука"
-          statusNode={<span className="mono tnum">{Math.round(cfg.volume * 100)}%</span>}
+          statusNode={
+            <UiBadge>
+              {cfg.repeat_mode === 'one' ? 'Один трек' : cfg.repeat_mode === 'queue' ? 'Очередь' : 'Без повтора'}
+            </UiBadge>
+          }
           wide
           controlNode={
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%' }}>
@@ -208,10 +215,10 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           icon="pause"
           title="Автопауза и переходы"
           subtitle="Пауза при запуске видео / отключении наушников, ReplayGain и Crossfade"
-          statusNode={<UiBadge tone={cfg.replay_gain_enabled ? 'emerald' : 'default'}>RG {cfg.replay_gain_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          statusNode={<UiBadge tone={cfg.replay_gain_enabled ? 'emerald' : 'default'}>{cfg.replay_gain_enabled ? 'Активно' : 'Выкл'}</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
               <UiSwitch checked={cfg.auto_pause_on_video} onChange={(v) => patch('auto_pause_on_video', v)} label="На видео" />
               <UiSwitch checked={cfg.pause_on_headphone_unplug} onChange={(v) => patch('pause_on_headphone_unplug', v)} label="Наушники" />
               <UiSwitch checked={cfg.replay_gain_enabled} onChange={(v) => patch('replay_gain_enabled', v)} label="ReplayGain" />
@@ -224,10 +231,10 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           icon="download"
           title="Офлайн-библиотека и yt-dlp"
           subtitle="Автосохранение лайкнутых треков, раздача и фолбэк yt-dlp"
-          statusNode={<UiBadge tone={cfg.ytdlp_enabled ? 'emerald' : 'default'}>{cfg.ytdlp_enabled ? 'yt-dlp' : 'Без yt-dlp'}</UiBadge>}
+          statusNode={<UiBadge tone={cfg.ytdlp_enabled ? 'emerald' : 'default'}>{cfg.ytdlp_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
               <UiSwitch checked={cfg.auto_download_liked} onChange={(v) => patch('auto_download_liked', v)} label="Качать лайки" />
               <UiSwitch checked={cfg.auto_seed_saved_tracks} onChange={(v) => patch('auto_seed_saved_tracks', v)} label="Автораздача" />
               <UiSwitch checked={cfg.ytdlp_enabled} onChange={(v) => patch('ytdlp_enabled', v)} label="yt-dlp" />
@@ -262,7 +269,22 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
               </UiButton>
               <UiButton
                 size="xs"
-                onClick={async () => onToast(`Укажите путь к папке музыки в поле слева (${await tauriBridge.revealDownloadsFolder()})`)}
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Выбор папки доступен в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const picked = await invokeTauri<string | null>('libreget_pick_folder');
+                    if (picked && picked.trim()) {
+                      setDirDraft(picked.trim());
+                      patch('music_dir', picked.trim());
+                      onToast(`Папка музыки выбрана: ${picked.trim()}`);
+                    }
+                  } catch (err) {
+                    onToast(`Выбор папки: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
               >
                 Выбрать
               </UiButton>
@@ -283,10 +305,23 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
           statusNode={<UiBadge tone="amber">Локально</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <UiButton
                 size="xs"
-                onClick={() => void tauriBridge.openExternalUrl('https://github.com/yt-dlp/yt-dlp/releases/latest').then(() => onToast('Открыта страница релизов yt-dlp'))}
+                onClick={async () => {
+                  if (tauriBridge.isTauri()) {
+                    onToast('Обновление yt-dlp…');
+                    try {
+                      const res = await invokeTauri<{ version?: string; installed?: boolean }>('libreget_install_tool', { tool: 'ytdlp' });
+                      onToast(res?.version ? `yt-dlp обновлён (${res.version})` : 'yt-dlp обновлён');
+                      return;
+                    } catch (err) {
+                      onToast(`Ошибка обновления yt-dlp: ${err instanceof Error ? err.message : String(err)}`);
+                      return;
+                    }
+                  }
+                  void tauriBridge.openExternalUrl('https://github.com/yt-dlp/yt-dlp/releases/latest').then(() => onToast('Открыта страница релизов yt-dlp'));
+                }}
               >
                 Обновить yt-dlp
               </UiButton>
@@ -297,16 +332,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
                   onToast(msg);
                 }}
               >
-                Очистить историю
-              </UiButton>
-              <UiButton
-                size="xs"
-                onClick={async () => {
-                  const msg = await modulesExtBridge.resetMusicTasteCache();
-                  onToast(msg);
-                }}
-              >
-                Сбросить вкусы
+                Сбросить вкусы и историю
               </UiButton>
             </div>
           }

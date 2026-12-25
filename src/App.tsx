@@ -313,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.46');
+  const [appVersion, setAppVersion] = useState<string>('1.5.47');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.46',
+            version: '1.5.47',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2738,6 +2738,17 @@ export default function App() {
       }
     }
     pushToast(`Запуск: ${row.title}`);
+    if (deck.isPlaying) {
+      void modulesExtBridge
+        .loadMusicConfig()
+        .then((mc) => {
+          if (mc?.auto_pause_on_video) {
+            deck.togglePlay();
+            pushToast('Музыка поставлена на паузу (запуск видео)');
+          }
+        })
+        .catch(() => undefined);
+    }
     if (isTauri) {
       void (async () => {
         try {
@@ -3124,6 +3135,22 @@ export default function App() {
           break;
         case 'act_like':
           toggleField('liked', 'Нравится', 'Лайк снят');
+          if (isTauri && !row.liked && row.stream_url && (row.type === 'Трек' || row.type === 'Альбом')) {
+            void modulesExtBridge
+              .loadMusicConfig()
+              .then((mc) => {
+                if (!mc?.auto_download_liked) return;
+                return modulesExtBridge
+                  .saveMusicTrackOffline(row.stream_url!, row.artist || 'Unknown', row.title)
+                  .then((savedPath) => {
+                    setMusicRows((prev) =>
+                      prev.map((r) => (r.id === row.id ? { ...r, offline_state: 'offline' } : r))
+                    );
+                    pushToast(`Лайк сохранён офлайн: ${savedPath}`);
+                  });
+              })
+              .catch(() => undefined);
+          }
           break;
         case 'act_watched':
           toggleField('watched', 'Просмотрено', 'Снята отметка просмотрено');

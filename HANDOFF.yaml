@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.46"
+version: "1.5.47"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнена задача v1.5.47 (рабочие настройки Музыки: диалог папки, встроенный апдейт yt-dlp, auto-pause и auto-download лайков):
+  (1) `MusicSettingsPanel.tsx`: `libreget_pick_folder`, `libreget_install_tool('ytdlp')`, одна кнопка «Сбросить вкусы и историю», чистые русские бейджи и событие `asrx:music-settings-changed`.
+  (2) `useMusicDeck.ts` + `App.tsx`: `pause_on_headphone_unplug` (`mediaDevices.devicechange`), `auto_pause_on_video`, `auto_download_liked` (`saveMusicTrackOffline`).
+  (3) Версия синхронно повышена `1.5.46 → 1.5.47` и отправлена в GitHub (`v1.5.47: ...`).
   Выполнена задача v1.5.46 (доводка полной портативности Windows):
   (1) `smart_prefs.rs`: убран `userdata_dir` из `local_machine_key`; `WebDavSyncPanel.tsx`: явная подсказка про «Мастер-пароль» для переноса на другой ПК.
   (2) `db_libreget.rs` + `boot.rs`: авто-перепривязка старых абсолютных путей `.../UserData/Downloads/...` в таблицах LibreGet при старте.

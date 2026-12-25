@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.47] - 2026-12-25
+- **Настройки → Музыка (`MusicSettingsPanel.tsx`):** заменена заглушка «Выбрать» на реальный диалог `libreget_pick_folder`, кнопка «Обновить yt-dlp» подключена к `libreget_install_tool`, убран дубль кнопок очистки («Сбросить вкусы и историю»), убраны сырой код `prefer_mp3`, `RG Вкл` и дублирующиеся бейджи (`85%`, `MP3`, `75%`, `yt-dlp`).
+- **Поведение аудио (`useMusicDeck.ts`, `App.tsx`):** реализованы `auto_pause_on_video` (пауза музыки при запуске видео), `pause_on_headphone_unplug` (подписка на `navigator.mediaDevices.devicechange` для паузы при отключении наушников/аудиовыхода) и `auto_download_liked` (автосохранение лайкнутых треков через `saveMusicTrackOffline`).
+- **Версия (`1.5.46 → 1.5.47`):** синхронно повышена на `+0.01`.
+
 ## [1.5.46] - 2026-12-25
 - **Portable SecretStore (`smart_prefs.rs`, `WebDavSyncPanel.tsx`):** убран `userdata_dir` из `local_machine_key` (перенос папки на том же ПК больше не ломает `secrets.enc`); добавлена явная подсказка, что для переноса **на другой ПК** нужен «Мастер-пароль».
 - **Portable пути LibreGet (`db_libreget.rs`, `boot.rs`):** при старте автоматически перепривязываются устаревшие абсолютные пути `.../UserData/Downloads/...` в `asrx_libreget_tasks` и `asrx_libreget_archive` на актуальный `UserData/Downloads` (с логом в «Реальный монитор»).
