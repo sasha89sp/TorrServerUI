@@ -168,9 +168,10 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
               </UiButton>
               <UiButton
                 size="xs"
+                title="Открыть папку рядом с AsrX.exe / UserData для замены TorrServer.exe"
                 onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Замените TorrServer.exe вручную рядом с AsrX.exe (${m})`))}
               >
-                Выбрать .exe
+                Папка .exe
               </UiButton>
             </div>
           }
@@ -183,10 +184,10 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           statusNode={<UiBadge>URL</UiBadge>}
           wide
           controlNode={
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <UiButton size="xs" onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(`http://127.0.0.1:${eng.port}`); onToast('Local URL скопирован'); }}>Копир. Local</UiButton>
               <UiButton size="xs" onClick={() => { const u = `http://${lanIp}:${eng.port}`; if (navigator.clipboard) void navigator.clipboard.writeText(u); onToast(`LAN URL скопирован: ${u}`); }}>Копир. LAN</UiButton>
-              <UiButton size="xs" onClick={() => { const u = `http://${lanIp}:8091`; if (navigator.clipboard) void navigator.clipboard.writeText(u); onToast(`Lampa URL скопирован: ${u}`); }}>Копир. Lampa</UiButton>
+              <UiButton size="xs" title="Копирует адрес плагина LAN-моста Lampa (порт 8091)" onClick={() => { const u = `http://${lanIp}:8091`; if (navigator.clipboard) void navigator.clipboard.writeText(u); onToast(`Lampa URL скопирован: ${u}`); }}>Копир. Lampa</UiButton>
             </div>
           }
         />
@@ -213,7 +214,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
             icon="sliders"
             title="Локальный порт MatriX"
             subtitle={`Адрес: http://127.0.0.1:${eng.port}`}
-            statusNode={<span className="mono tnum">:{eng.port}</span>}
+            statusNode={<UiBadge>Локальный</UiBadge>}
             controlNode={
               <input
                 type="number"
@@ -303,7 +304,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="database"
           title="Кеш RAM (МБ)"
           subtitle="Объём кольцевого буфера потока"
-          statusNode={<span className="mono tnum">{eng.cache_size_mb} МБ</span>}
+          statusNode={<UiBadge>Буфер</UiBadge>}
           controlNode={
             <UiSelect
               value={String(eng.cache_size_mb)}
@@ -316,7 +317,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="activity"
           title="Предзагрузка (Preload)"
           subtitle="Доля буфера перед стартом видео"
-          statusNode={<span className="mono tnum">{eng.preload_pct}%</span>}
+          statusNode={<UiBadge>Старт</UiBadge>}
           controlNode={
             <UiSelect
               value={String(eng.preload_pct)}
@@ -329,7 +330,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="zap"
           title="Опережение (Read-ahead)"
           subtitle="Сколько буфера держать впереди позиции"
-          statusNode={<span className="mono tnum">{eng.readahead_pct}%</span>}
+          statusNode={<UiBadge>Вперёд</UiBadge>}
           controlNode={
             <UiSelect
               value={String(eng.readahead_pct)}
@@ -342,7 +343,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="layers"
           title="Лимит соединений (пиров)"
           subtitle="Максимальное число активных подключений"
-          statusNode={<span className="mono tnum">{eng.connections_limit}</span>}
+          statusNode={<UiBadge>Пиры</UiBadge>}
           controlNode={
             <UiSelect
               value={String(eng.connections_limit)}
@@ -390,7 +391,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           icon="clock"
           title="Интервал обновления сидов (сек)"
           subtitle="0 = отключить периодический опрос UDP"
-          statusNode={<span className="mono tnum">{eng.seeds_refresh_interval_secs} с</span>}
+          statusNode={<UiBadge>UDP</UiBadge>}
           controlNode={
             <input
               type="number"
