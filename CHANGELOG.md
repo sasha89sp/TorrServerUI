@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.23] - 2026-12-25
+- **Исправление сборки Rust (`E0277`) на Windows, Android, macOS и Linux (`search_rutor.rs`):**
+  - В `extract_release_group` вызов `title_raw.split(" | ").skip(1).rev()` заменён на сбор в `Vec<&str>` перед `.into_iter().rev()`, так как `std::str::Split<'_, &str>` не реализует `DoubleEndedIterator` / `ExactSizeIterator`.
+- **Версия (`1.5.22 → 1.5.23`):** синхронно повышена на `+0.01` во всех манифестах Tauri v2, `User-Agent` и fallback-значениях UI.
+
 ## [1.5.22] - 2026-12-25
 - **Оценки КП / IMDb и постеры (`metadata_match.rs`, `metadata_ratings.rs`, `metadata_cascade.rs`, `commands_metadata.rs`, `metadataBridge.ts`, `App.tsx`, `RightInspector.tsx`):**
   - Вынесен новый модуль `metadata_match.rs`: разбиение двуязычных названий (`RU / EN`) через `split_media_title_variants` с удалением мусорных хвостов (`Proxies`, `SDR`, `HDR`, кодеки), строгий скоринг совпадений (`title_match_score` + `year_matches ±1`), усиленный фильтр фейковых постеров/брендированных карточек IMDb (`m.media-amazon.com/images/G/01/imdb/`).

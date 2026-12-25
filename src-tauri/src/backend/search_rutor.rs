@@ -66,7 +66,8 @@ pub fn extract_release_group(title_raw: &str) -> String {
             return grp.chars().take(36).collect();
         }
     }
-    for part in title_raw.split(" | ").skip(1).rev() {
+    let parts: Vec<&str> = title_raw.split(" | ").skip(1).collect();
+    for part in parts.into_iter().rev() {
         let grp = part.trim();
         let len = grp.chars().count();
         if (3..=36).contains(&len) && !is_technical_group_tag(grp) {

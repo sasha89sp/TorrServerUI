@@ -275,7 +275,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.5.22',
+    version: '1.5.23',
     build_number: null,
     changelog: '',
     credits: [],

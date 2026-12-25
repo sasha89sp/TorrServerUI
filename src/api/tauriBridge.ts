@@ -271,7 +271,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.22-tauri-preview',
+      version: '1.5.23-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1012,13 +1012,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.22 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.23 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.22',
-      latest_version: 'v1.5.22',
+      current_version: '1.5.23',
+      latest_version: 'v1.5.23',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1064,8 +1064,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.22',
-      changelog: '## [1.5.22]\n- Оценки КП/IMDb и постеры: вынесен `metadata_match.rs` (разбиение `RU / EN`, строгий скоринг по названию и году, фильтр брендированных карточек IMDb), добавлен прямой парсинг `kp_id`/`imdb_id`/оценок со страницы RuTor, обновлён ключ кэша до `v2|`, в запросы передаётся исходный `raw_name`.\n- Таблица и инспектор: отфильтрованы `SDR`/`HDR`/`Proxies` из студии, исправлена подпись источника описания в правом инспекторе, уточнена подсказка кнопки-закладки.\n\n## [1.5.21]\n- Музыка CSP/Hum, VPN `preshared_key`, пакетная гидратация и сессия в «Реальном мониторе», запоминание плейлиста, скрытие отсутствующих записей SQLite по умолчанию и кэш метаданных.',
+      version: '1.5.23',
+      changelog: '## [1.5.23]\n- Исправлена ошибка компиляции `E0277` в `search_rutor.rs` (`split(" | ").skip(1)` теперь собирается в `Vec` перед `.rev()`).\n\n## [1.5.22]\n- Оценки КП/IMDb и постеры: `metadata_match.rs` (разбиение `RU / EN`, строгий скоринг по названию и году, фильтр брендированных карточек IMDb), прямой парсинг со страницы RuTor, ключ кэша `v2|`, исходный `raw_name`, фильтр `SDR`/`HDR`/`Proxies` в студии.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

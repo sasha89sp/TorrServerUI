@@ -1,8 +1,10 @@
 project: AsrX
-version: "1.5.22"
+version: "1.5.23"
 current_stage: 8
 last_updated: "2026-12-25"
 next_action: >
+  Выполнен фикс v1.5.23: устранена единственная ошибка компиляции Rust `E0277` в `search_rutor.rs` (`title_raw.split(" | ").skip(1).collect::<Vec<_>>().into_iter().rev()`).
+  Следующий шаг: выполнить push для зелёной сборки v1.5.23 по всем платформам.
   Выполнена задача v1.5.22 (исправление оценок КП/IMDb, постеров, студии SDR и заголовка описания):
   (1) Добавлен `metadata_match.rs` (чистое разбиение `RU / EN`, `title_match_score`, `year_matches ±1`, фильтр брендированных карточек IMDb и прямой парсинг `kp_id`/`imdb_id`/оценок со страницы RuTor).
   (2) Обновлены `metadata_ratings.rs` (`<= 500` строк) и `metadata_cascade.rs` (`<= 500` строк) на ключ кэша `v2|`, разделённые варианты названий и строгую сверку кандидатов.
