@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.57-tauri-preview',
+      version: '1.5.58-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.57 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.58 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.57',
-      latest_version: 'v1.5.57',
+      current_version: '1.5.58',
+      latest_version: 'v1.5.58',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.57',
-      changelog: '## [1.5.57]\n- Единая настраиваемая шапка поиска (UnifiedHeader + SearchHeaderWidgets + headerRegistry + HeaderConfigModal): по умолчанию 1 строка («Видео | Музыка | Торренты» слева, поиск в центре, «Найти», «Топ · 24ч» справа, чипы активных фильтров, единая кнопка «Фильтры», одна кнопка «Обновить», меню «Ещё» с «Настроить шапку…»).\n- Убраны дубликаты (второй ↻, повтор FLAC/MP3 в Качестве) и все 3 пресета («Компакт 1 строка», «Стандарт 2 строки», «Расшир. 3 строки») + ручное скрытие/перемещение каждого из 20 виджетов.',
+      version: '1.5.58',
+      changelog: '## [1.5.58]\n- Исправлена ошибка компиляции Rust E0308 в lan_bridge.rs:293 (return Ok(true) -> return Ok(()) внутри handle_conn).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

@@ -1,8 +1,9 @@
 project: AsrX
-version: "1.5.57"
+version: "1.5.58"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Исправлена ошибка сборки Rust E0308 в `lan_bridge.rs:293` (`Ok(true)` → `Ok(())` в `handle_conn`), версия повышена `1.5.57 → 1.5.58`.
   Выполнена задача v1.5.57 (единая настраиваемая шапка поиска — 1/2/3 строки, 20 виджетов):
   (1) `headerRegistry.ts` + `HeaderConfigModal.tsx`: добавлены `search_presets`, `top_toggle`, `music_subfilters`, `hdr_chip`, `search_count`; по умолчанию `compact` (1 строка, `Топ · 24ч` справа); пресеты `Компакт (1 строка)`, `Стандарт (2 строки)`, `Расшир. (3 строки)`.
   (2) `SearchHeaderWidgets.tsx` + `UnifiedHeader.tsx` + `App.tsx`: `SearchPresetBar` слит в `UnifiedHeader` без дублей (`↻ ×1`, без `FLAC/MP3` в `Качестве`), активные чипы + единый поповер `Фильтры ▾`, `onTopPeriodChange` реально перезагружает Топ/чарты.

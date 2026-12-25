@@ -290,7 +290,7 @@ async fn handle_conn(
     }
 
     if crate::backend::poster_proxy::handle_poster_proxy_route(&mut stream, userdata_dir, http, &req, head_only).await? {
-        return Ok(true);
+        return Ok(());
     }
 
     let smart_prefs = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
