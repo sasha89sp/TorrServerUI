@@ -150,7 +150,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   active_device_profile: 'desktop',
   sync_search_position: true,
   nav_position: 'left',
-  header_rows: 2,
+  header_rows: 1,
   width_mode: 'auto',
   date_format: 'dd.mm.yy',
   hover_freeze: true,

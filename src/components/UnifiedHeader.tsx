@@ -5,13 +5,19 @@ import {
   isWidgetRelevantForTab,
   splitRow1RightOverflow,
 } from '../data/headerRegistry';
-import type { DesignConfig, LayoutConfig, LiveTelemetry, TabId, ZoneId } from '../types/argus';
+import type { DesignConfig, LayoutConfig, LiveTelemetry, SearchMusicSourceFilter, SearchPresetId, TabId, ZoneId } from '../types/argus';
 import type { DownloadBackendKind } from '../types/modules234';
 import type { HeaderConfig } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect } from './primitives/UiControl';
 import { UiSurface } from './primitives/UiSurface';
+import {
+  ActiveSearchFilterChips,
+  MusicSubFiltersSeg,
+  SearchPresetsSeg,
+  TopPeriodToggle,
+} from './workspace/SearchHeaderWidgets';
 
 interface UnifiedHeaderProps {
   activeTab: TabId;
@@ -70,6 +76,13 @@ interface UnifiedHeaderProps {
   editMode: boolean;
   searchBusy?: boolean;
   onToast: (msg: string) => void;
+  searchPreset?: SearchPresetId;
+  onSelectSearchPreset?: (preset: SearchPresetId) => void;
+  isTopFeedMode?: boolean;
+  onToggleTopMode?: () => void;
+  musicSourceFilter?: SearchMusicSourceFilter;
+  onMusicSourceFilterChange?: (filter: SearchMusicSourceFilter) => void;
+  searchResultCount?: number;
 }
 
 function fmtSpeed(bps: number): string {
@@ -134,6 +147,13 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   editMode,
   searchBusy = false,
   onToast,
+  searchPreset = 'movies',
+  onSelectSearchPreset,
+  isTopFeedMode = false,
+  onToggleTopMode,
+  musicSourceFilter = 'all',
+  onMusicSourceFilterChange,
+  searchResultCount = 0,
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
@@ -193,6 +213,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
   if (!layout.zones.header.visible) return null;
   const isMusic = isMusicTab(activeTab);
+  const isSearchTab = activeTab === 'search' || activeTab === 'search_and_top' || activeTab === 'top';
   const isMagnet = /^magnet:\?|^[0-9a-f]{40}$/i.test(searchQuery.trim());
   const gridMode = layout.zones.header.grid === 'inherit' ? design.grid.mode : layout.zones.header.grid;
   const capStyle = layout.zones.header.capsules === 'inherit'
@@ -204,18 +225,186 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
       (w) => w.id === id && w.visible && w.placement === placement && isWidgetRelevantForTab(id, activeTab)
     );
 
-  const showRow2 =
-    !isMusic &&
-    activeTab !== 'releases' &&
-    activeTab !== 'offline_downloads' &&
-    activeTab !== 'trash' &&
-    layout.header_rows >= 2 &&
-    (isVisibleAt('filters_chips', 'row2_left') ||
-      isVisibleAt('period_select', 'row2_right') ||
-      isVisibleAt('sort_select', 'row2_right') ||
-      isVisibleAt('refresh_btn', 'row2_right'));
+  const hasRow2 = (id: string) => isVisibleAt(id, 'row2_left') || isVisibleAt(id, 'row2_right');
+  const showRow2 = isSearchTab
+    ? ['filters_chips', 'music_subfilters', 'hdr_chip', 'search_count', 'sort_select', 'period_select', 'refresh_btn'].some(hasRow2)
+    : !isMusic &&
+      activeTab !== 'releases' &&
+      activeTab !== 'offline_downloads' &&
+      activeTab !== 'trash' &&
+      layout.header_rows >= 2 &&
+      (isVisibleAt('filters_chips', 'row2_left') ||
+        isVisibleAt('period_select', 'row2_right') ||
+        isVisibleAt('sort_select', 'row2_right') ||
+        isVisibleAt('refresh_btn', 'row2_right'));
 
-  const showRow3 = layout.header_rows >= 3 || headerConfig.showRow3;
+  const showRow3 =
+    headerConfig.showRow3 ||
+    headerConfig.widgets.some((w) => w.visible && w.placement === 'row3' && isWidgetRelevantForTab(w.id, activeTab));
+
+  const extraFilterCount =
+    (searchPeriod !== 'all' ? 1 : 0) +
+    (searchType !== 'all' ? 1 : 0) +
+    (searchGenre !== 'all' ? 1 : 0) +
+    (onlyMine ? 1 : 0) +
+    (isSearchTab && isVisibleAt('filters_chips', 'row1_right')
+      ? (qualityFilter !== 'Все' ? 1 : 0) +
+        (searchTracker !== 'all' ? 1 : 0) +
+        (searchPreset === 'music' && musicSourceFilter !== 'all' ? 1 : 0) +
+        (searchPreset === 'all_torrents' && downloadBackend !== 'hybrid' ? 1 : 0)
+      : 0);
+
+  const renderFiltersPopover = (alignRight: boolean) => (
+    <div ref={filtersRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        className={`argus-btn xs${filtersOpen || extraFilterCount > 0 ? ' accent' : ''}`}
+        style={{ height: 26 }}
+        onClick={() => setFiltersOpen((v) => !v)}
+        title="Фильтры поиска"
+      >
+        <ArgusIcon name="filter" size={11} />
+        <span>Фильтры{extraFilterCount > 0 ? ` (${extraFilterCount})` : ''}</span>
+        <ArgusIcon name="chevron-down" size={11} />
+      </button>
+      {filtersOpen && (
+        <div
+          className="vt-ctx-menu"
+          style={{
+            position: 'absolute',
+            ...(alignRight ? { right: 0 } : { left: 0 }),
+            top: 'calc(100% + 4px)',
+            minWidth: 244,
+            maxWidth: 'calc(100vw - 24px)',
+            padding: 9,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 7,
+            zIndex: 60,
+          }}
+        >
+          {isSearchTab && searchPreset === 'music' && onMusicSourceFilterChange && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Тип и формат</span>
+              <MusicSubFiltersSeg
+                musicSourceFilter={musicSourceFilter}
+                onMusicSourceFilterChange={onMusicSourceFilterChange}
+                qualityFilter={qualityFilter}
+                onQualityFilterChange={onQualityFilterChange}
+              />
+            </div>
+          )}
+          {isSearchTab && searchPreset === 'movies' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Качество</span>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                <UiSelect
+                  compact
+                  value={qualityFilter}
+                  onChange={onQualityFilterChange}
+                  options={[
+                    { value: 'Все', label: 'Все' },
+                    { value: '2160p', label: '2160p (4K)' },
+                    { value: '1080p', label: '1080p' },
+                    { value: 'Офлайн', label: 'Офлайн' },
+                  ]}
+                />
+                <button
+                  type="button"
+                  className={`argus-btn xs${qualityFilter === '2160p' ? ' accent' : ''}`}
+                  onClick={() => onQualityFilterChange(qualityFilter === '2160p' ? 'Все' : '2160p')}
+                >
+                  4K HDR
+                </button>
+              </div>
+            </div>
+          )}
+          {isSearchTab && searchPreset === 'all_torrents' && onDownloadBackendChange && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Движок загрузки</span>
+              <UiSelect
+                compact
+                value={downloadBackend}
+                onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
+                options={[
+                  { value: 'hybrid', label: 'Гибрид' },
+                  { value: 'rqbit', label: 'librqbit' },
+                  { value: 'aria2', label: 'aria2c' },
+                  { value: 'matrix', label: 'MatriX' },
+                ]}
+              />
+            </div>
+          )}
+          {isSearchTab && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Источник / Трекер</span>
+              <UiSelect
+                compact
+                value={searchTracker}
+                onChange={setSearchTracker}
+                options={
+                  searchPreset === 'music'
+                    ? [
+                        { value: 'all', label: 'Все источники' },
+                        { value: 'hitmotop', label: 'Hitmotop' },
+                        { value: 'audius', label: 'Audius' },
+                        { value: 'archive', label: 'Archive' },
+                        { value: 'rutor', label: 'RuTor' },
+                        { value: 'rutracker', label: 'RuTracker' },
+                      ]
+                    : [
+                        { value: 'all', label: 'Все трекеры' },
+                        { value: 'rutor', label: 'RuTor' },
+                        { value: 'rutracker', label: 'RuTracker' },
+                        { value: 'jacred', label: 'JacRed' },
+                      ]
+                }
+              />
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Период</span>
+            <UiSelect compact value={searchPeriod} onChange={setSearchPeriod} options={[{ value: 'all', label: 'Все' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }, { value: 'year', label: 'Год' }]} />
+          </div>
+          {searchPreset !== 'music' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Тип</span>
+              <UiSelect compact value={searchType} onChange={setSearchType} options={[{ value: 'all', label: 'Все типы' }, { value: 'movie', label: 'Фильмы' }, { value: 'series', label: 'Сериалы' }, { value: 'anime', label: 'Аниме' }]} />
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Жанр (по словам)</span>
+            <UiSelect compact value={searchGenre} onChange={setSearchGenre} options={[{ value: 'all', label: 'Все жанры' }, { value: 'action', label: 'Боевик' }, { value: 'scifi', label: 'Фантастика' }, { value: 'drama', label: 'Драма' }]} />
+          </div>
+          <button
+            type="button"
+            className="vt-ctx-item"
+            onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
+          >
+            <ArgusIcon name={onlyMine ? 'check-square' : 'square'} size={13} />
+            <span>Только из «Мой»</span>
+          </button>
+          <button
+            type="button"
+            className="vt-ctx-item"
+            onClick={() => {
+              onQualityFilterChange('Все');
+              setSearchTracker('all');
+              onMusicSourceFilterChange?.('all');
+              setSearchPeriod('all');
+              setSearchType('all');
+              setSearchGenre('all');
+              if (onlyMine && onToggleOnlyMine) onToggleOnlyMine();
+              setFiltersOpen(false);
+            }}
+          >
+            <ArgusIcon name="x" size={13} />
+            <span>Сбросить фильтры</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   const renderWidget = (id: string, inMore = false) => {
     const label = HEADER_WIDGET_CATALOG.find((s) => s.id === id)?.label || id;
@@ -310,6 +499,47 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             JacRed
           </UiButton>
         );
+      case 'top_toggle':
+        return onToggleTopMode ? (
+          <TopPeriodToggle
+            key={id}
+            activePreset={searchPreset}
+            isTopMode={isTopFeedMode}
+            topPeriod={topPeriod}
+            searchBusy={searchBusy}
+            onToggleTopMode={onToggleTopMode}
+            onTopPeriodChange={setTopPeriod}
+          />
+        ) : null;
+      case 'filters_chips':
+        return isSearchTab ? (
+          <React.Fragment key={id}>
+            <ActiveSearchFilterChips
+              searchPreset={searchPreset}
+              qualityFilter={qualityFilter}
+              onQualityFilterChange={onQualityFilterChange}
+              musicSourceFilter={musicSourceFilter}
+              onMusicSourceFilterChange={onMusicSourceFilterChange ?? (() => undefined)}
+              searchTracker={searchTracker}
+              onSearchTrackerChange={setSearchTracker}
+              downloadBackend={downloadBackend}
+              onDownloadBackendChange={onDownloadBackendChange ?? (() => undefined)}
+            />
+            {renderFiltersPopover(true)}
+          </React.Fragment>
+        ) : null;
+      case 'refresh_btn':
+        return (
+          <button key={id} type="button" className="btn-icon" disabled={searchBusy} onClick={onRefresh} title="Обновить список">
+            <ArgusIcon name="refresh" size={13} />
+          </button>
+        );
+      case 'search_count':
+        return !searchBusy && searchResultCount > 0 ? (
+          <span key={id} className="tnum mono" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            {searchResultCount}
+          </span>
+        ) : null;
       default:
         return null;
     }
@@ -464,7 +694,14 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               </div>
             )}
 
-            {/* Duplicate Поиск/Топ toggle removed per minimalist UI standard — Top lives inside SearchPresetBar */}
+            {/* Unified Search preset switch (Видео | Музыка | Торренты) */}
+            {isVisibleAt('search_presets', 'row1_left') && isSearchTab && onSelectSearchPreset && (
+              <SearchPresetsSeg
+                activePreset={searchPreset}
+                searchBusy={searchBusy}
+                onSelectPreset={onSelectSearchPreset}
+              />
+            )}
 
             {isVisibleAt('playlist_chip', 'row1_left') && activeTab === 'releases' && (
               <UiSelect
@@ -542,8 +779,20 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   Ещё <ArgusIcon name="chevron-down" size={12} />
                 </UiButton>
                 {moreOpen && (
-                  <div className="vt-ctx-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 196 }}>
+                  <div className="vt-ctx-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 204, zIndex: 65 }}>
                     {moreIds.map((id) => renderWidget(id, true))}
+                    <div className="vt-ctx-sep" />
+                    <button
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenHeaderModal();
+                      }}
+                    >
+                      <ArgusIcon name="gear" size={13} />
+                      Настроить шапку…
+                    </button>
                   </div>
                 )}
               </div>
@@ -552,7 +801,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               type="button"
               className="btn-icon gear-btn"
               onClick={onOpenHeaderModal}
-              title="Настройки Единой шапки (15 виджетов)"
+              title={`Настройки Единой шапки (${HEADER_WIDGET_CATALOG.length} виджетов)`}
             >
               <ArgusIcon name="gear" size={14} />
             </button>
@@ -561,8 +810,81 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
 
         {showRow2 && (
           <div className="z3-row r2">
-            <div className="z3-slot" style={{ overflowX: 'auto', gap: 5 }}>
-              {isVisibleAt('filters_chips', 'row2_left') &&
+            <div className="z3-slot" style={{ gap: 5 }}>
+              {isSearchTab ? (
+                <>
+                  {isVisibleAt('music_subfilters', 'row2_left') && searchPreset === 'music' && onMusicSourceFilterChange && (
+                    <MusicSubFiltersSeg
+                      musicSourceFilter={musicSourceFilter}
+                      onMusicSourceFilterChange={onMusicSourceFilterChange}
+                      qualityFilter={qualityFilter}
+                      onQualityFilterChange={onQualityFilterChange}
+                    />
+                  )}
+                  {isVisibleAt('hdr_chip', 'row2_left') && searchPreset === 'movies' && (
+                    <button
+                      type="button"
+                      className={`argus-btn xs${qualityFilter === '2160p' ? ' accent' : ''}`}
+                      onClick={() => onQualityFilterChange(qualityFilter === '2160p' ? 'Все' : '2160p')}
+                    >
+                      4K HDR
+                    </button>
+                  )}
+                  {isVisibleAt('filters_chips', 'row2_left') && (
+                    <>
+                      {searchPreset === 'movies' && (
+                        <UiSelect
+                          compact
+                          value={qualityFilter}
+                          onChange={onQualityFilterChange}
+                          options={[
+                            { value: 'Все', label: 'Качество: Все' },
+                            { value: '2160p', label: '2160p (4K)' },
+                            { value: '1080p', label: '1080p' },
+                            { value: 'Офлайн', label: 'Офлайн' },
+                          ]}
+                        />
+                      )}
+                      {searchPreset === 'all_torrents' && onDownloadBackendChange && (
+                        <UiSelect
+                          compact
+                          value={downloadBackend}
+                          onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
+                          options={[
+                            { value: 'hybrid', label: 'Движок: Гибрид' },
+                            { value: 'rqbit', label: 'Движок: librqbit' },
+                            { value: 'aria2', label: 'Движок: aria2c' },
+                            { value: 'matrix', label: 'Движок: MatriX' },
+                          ]}
+                        />
+                      )}
+                      <UiSelect
+                        compact
+                        value={searchTracker}
+                        onChange={setSearchTracker}
+                        options={
+                          searchPreset === 'music'
+                            ? [
+                                { value: 'all', label: 'Источник: Все' },
+                                { value: 'hitmotop', label: 'Hitmotop' },
+                                { value: 'audius', label: 'Audius' },
+                                { value: 'archive', label: 'Archive' },
+                                { value: 'rutor', label: 'RuTor' },
+                                { value: 'rutracker', label: 'RuTracker' },
+                              ]
+                            : [
+                                { value: 'all', label: 'Трекер: Все' },
+                                { value: 'rutor', label: 'RuTor' },
+                                { value: 'rutracker', label: 'RuTracker' },
+                                { value: 'jacred', label: 'JacRed' },
+                              ]
+                        }
+                      />
+                      {renderFiltersPopover(false)}
+                    </>
+                  )}
+                </>
+              ) : isVisibleAt('filters_chips', 'row2_left') &&
                 (isMusic ? (
                   <>
                     <UiButton size="xs" variant={topSource === 'chart' ? 'accent' : 'default'} onClick={() => setTopSource('chart')}>Чарт</UiButton>
@@ -688,13 +1010,32 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 ))}
             </div>
             <div className="z3-slot z3-speed-slot">
-              {!hideSpeedInRow2 && activeTab !== 'history' && activeTab !== 'favorites' && (
+              {isSearchTab && isVisibleAt('sort_select', 'row2_right') && (
+                <UiSelect
+                  compact
+                  value={searchSort}
+                  onChange={setSearchSort}
+                  options={[
+                    { value: 'seeds', label: 'Сорт.: Сиды' },
+                    { value: 'date', label: 'Новые' },
+                    { value: 'size', label: 'Размер' },
+                    { value: 'kp', label: 'Рейтинг КП' },
+                    { value: 'name', label: 'По названию' },
+                  ]}
+                />
+              )}
+              {isSearchTab && isVisibleAt('search_count', 'row2_right') && !searchBusy && searchResultCount > 0 && (
+                <span className="tnum mono" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                  {searchResultCount}
+                </span>
+              )}
+              {!isSearchTab && !hideSpeedInRow2 && activeTab !== 'history' && activeTab !== 'favorites' && (
                 <span className="tnum mono" style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                   ↓ {fmtSpeed(telemetry.dl_bps)} · ↑ {fmtSpeed(telemetry.ul_bps)} · {telemetry.ping_ms} мс
                 </span>
               )}
               {isVisibleAt('refresh_btn', 'row2_right') && (
-                <button type="button" className="btn-icon" onClick={onRefresh} title="Обновить список">
+                <button type="button" className="btn-icon" disabled={searchBusy} onClick={onRefresh} title="Обновить список">
                   <ArgusIcon name="refresh" size={13} />
                 </button>
               )}

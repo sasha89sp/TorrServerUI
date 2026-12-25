@@ -41,7 +41,9 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="sliders" size={15} />
-            <strong style={{ fontSize: 13 }}>Настройка Единой шапки (Зона 3 · 15 виджетов)</strong>
+            <strong style={{ fontSize: 13 }}>
+              Настройка Единой шапки (Зона 3 · {HEADER_WIDGET_CATALOG.length} виджетов)
+            </strong>
           </div>
           <button type="button" className="btn-icon" onClick={onClose}>
             <ArgusIcon name="x" size={14} />
@@ -51,15 +53,16 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
         <div className="modal-body">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Пресет шапки</span>
-            <div className="seg-row" style={{ width: 290 }}>
+            <div className="seg-row" style={{ width: 'auto', flexWrap: 'wrap' }}>
               {([
-                { id: 'compact' as HeaderPresetKind, label: 'Компакт' },
-                { id: 'standard' as HeaderPresetKind, label: 'Стандарт' },
-                { id: 'power' as HeaderPresetKind, label: 'Power' },
+                { id: 'compact' as HeaderPresetKind, label: 'Компакт (1 строка)' },
+                { id: 'standard' as HeaderPresetKind, label: 'Стандарт (2 строки)' },
+                { id: 'power' as HeaderPresetKind, label: 'Расшир. (3 строки)' },
               ]).map((p) => (
                 <button
                   key={p.id}
                   type="button"
+                  style={{ padding: '0 9px', whiteSpace: 'nowrap' }}
                   className={`seg-btn${config.preset === p.id ? ' active' : ''}`}
                   onClick={() => onUpdateConfig(buildHeaderPreset(p.id))}
                 >
@@ -83,7 +86,7 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
             <label className="v2-sum-card">
               <input
                 type="checkbox"

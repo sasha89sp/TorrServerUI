@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.56"
+version: "1.5.57"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.57 (единая настраиваемая шапка поиска — 1/2/3 строки, 20 виджетов):
+  (1) `headerRegistry.ts` + `HeaderConfigModal.tsx`: добавлены `search_presets`, `top_toggle`, `music_subfilters`, `hdr_chip`, `search_count`; по умолчанию `compact` (1 строка, `Топ · 24ч` справа); пресеты `Компакт (1 строка)`, `Стандарт (2 строки)`, `Расшир. (3 строки)`.
+  (2) `SearchHeaderWidgets.tsx` + `UnifiedHeader.tsx` + `App.tsx`: `SearchPresetBar` слит в `UnifiedHeader` без дублей (`↻ ×1`, без `FLAC/MP3` в `Качестве`), активные чипы + единый поповер `Фильтры ▾`, `onTopPeriodChange` реально перезагружает Топ/чарты.
+  (3) `argus-layout.css`: `.z3-row` получил `overflow: visible; flex-wrap: wrap` и адаптивный `@media (max-width: 680px)`.
+  (4) Версия синхронно повышена `1.5.56 → 1.5.57` и отправлена в GitHub (`v1.5.57: ...`).
   Выполнена задача v1.5.56 (фикс TS2554 в HumView + комплексное исправление загрузки и кэширования постеров):
   (1) `HumView.tsx`: `runSearch(nextFilter, overrideQuery)` — убрана ошибка TS2554 на кнопке «Русская».
   (2) `metadata_ratings.rs`, `metadata_cascade.rs`, `metadata_match.rs`, `metadata_translit.rs`: Cinemeta/IMDb/`metahub.space` запускаются и при отсутствии постера (не только рейтинга), добавлены split смешанных `RU+EN` и транслит Latin→RU, кэш `v6` с TTL 6 ч при `poster_url: None`.

@@ -46,7 +46,6 @@ import { DownloadsControlBar, type DlFilterKey } from './components/workspace/Do
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
-import { SearchPresetBar } from './components/workspace/SearchPresetBar';
 import { UnifiedMiniAudioBar } from './components/workspace/UnifiedMiniAudioBar';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
@@ -146,7 +145,7 @@ export default function App() {
   const [layout, setLayout] = useState<LayoutConfig>(DEFAULT_LAYOUT);
   const [settings, setSettings] = useState<AppSettingsSplit>(DEFAULT_SETTINGS);
   const [tableStore, setTableStore] = useState<PerTabTableStore>(() => createDefaultPerTabStore());
-  const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('standard'));
+  const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('compact'));
   const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
   const [showSplash, setShowSplash] = useState(true);
   const [splashReplay, setSplashReplay] = useState(false);
@@ -314,7 +313,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.56');
+  const [appVersion, setAppVersion] = useState<string>('1.5.57');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -519,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.56',
+            version: '1.5.57',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -540,7 +539,7 @@ export default function App() {
           ),
           track(tauriBridge.getServices().catch(() => [])),
           track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
-          track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('standard'))),
+          track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('compact'))),
           track(tauriBridge.getMediaStatesMap().catch(() => ({} as Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>))),
           track(tauriBridge.listPlaylistsState().catch((err) => {
             if (alive) {
@@ -4812,7 +4811,24 @@ export default function App() {
                       topPeriod={topPeriod}
                       onTopPeriodChange={(v) => {
                         setTopPeriod(v);
-                        pushToast(`Период топа: ${v === 'day' ? 'День' : v === 'week' ? 'Неделя' : 'Месяц'}`);
+                        if (isSearchTab) {
+                          if (searchPreset === 'movies') {
+                            void loadTop24Feed(v === 'month' ? 'month' : v === 'year' ? 'year' : '24h', true);
+                          } else if (searchPreset === 'music' && isTauri) {
+                            setSearchFeedMode('top24');
+                            setSearchBusy(true);
+                            void modulesExtBridge
+                              .fetchMusicCharts(35)
+                              .then((rows) => {
+                                setSearchRows(mergeDbStates(rows));
+                                pushToast(`Топ музыки (${v === 'month' ? 'Месяц' : v === 'year' ? 'Год' : '24 часа'}): ${rows.length}`);
+                              })
+                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                              .finally(() => setSearchBusy(false));
+                          }
+                        } else {
+                          pushToast(`Период топа: ${v === 'day' ? '24ч' : v === 'month' ? 'Месяц' : v === 'year' ? 'Год' : 'Неделя'}`);
+                        }
                       }}
                       onlyMine={onlyMine}
                       onToggleOnlyMine={() => setOnlyMine((v) => !v)}
@@ -4901,94 +4917,49 @@ export default function App() {
                       editMode={editMode}
                       searchBusy={searchBusy}
                       onToast={pushToast}
+                      searchPreset={searchPreset}
+                      onSelectSearchPreset={(nextPreset) => {
+                        updateSearchPreset(nextPreset);
+                        setQualityFilter('Все');
+                        if (searchTabQuery.trim()) {
+                          runSearchQuery(searchTabQuery, nextPreset);
+                        } else if (nextPreset === 'movies') {
+                          void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', false);
+                        } else if (nextPreset === 'music' && isTauri) {
+                          setSearchFeedMode('top24');
+                          setSearchBusy(true);
+                          void modulesExtBridge
+                            .fetchMusicCharts(35)
+                            .then((rows) => setSearchRows(mergeDbStates(rows)))
+                            .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                            .finally(() => setSearchBusy(false));
+                        }
+                      }}
+                      isTopFeedMode={searchFeedMode === 'top24'}
+                      onToggleTopMode={() => {
+                        if (searchFeedMode === 'top24') {
+                          setSearchFeedMode('query');
+                          return;
+                        }
+                        if (searchPreset === 'music' && isTauri) {
+                          setSearchFeedMode('top24');
+                          setSearchBusy(true);
+                          void modulesExtBridge
+                            .fetchMusicCharts(35)
+                            .then((rows) => {
+                              setSearchRows(mergeDbStates(rows));
+                              pushToast(`Топ музыки: ${rows.length}`);
+                            })
+                            .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
+                            .finally(() => setSearchBusy(false));
+                        } else {
+                          void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', true);
+                        }
+                      }}
+                      musicSourceFilter={searchMusicSourceFilter}
+                      onMusicSourceFilterChange={setSearchMusicSourceFilter}
+                      searchResultCount={visibleRows.length}
                     />
-                    {isSearchTab && (
-                      <SearchPresetBar
-                        activePreset={searchPreset}
-                        onSelectPreset={(nextPreset) => {
-                          updateSearchPreset(nextPreset);
-                          setQualityFilter('Все');
-                          if (searchTabQuery.trim()) {
-                            runSearchQuery(searchTabQuery, nextPreset);
-                          } else if (nextPreset === 'movies') {
-                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', false);
-                          } else if (nextPreset === 'music' && isTauri) {
-                            setSearchFeedMode('top24');
-                            setSearchBusy(true);
-                            void modulesExtBridge
-                              .fetchMusicCharts(35)
-                              .then((rows) => setSearchRows(mergeDbStates(rows)))
-                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
-                              .finally(() => setSearchBusy(false));
-                          }
-                        }}
-                        isTopMode={searchFeedMode === 'top24'}
-                        onToggleTopMode={() => {
-                          if (searchFeedMode === 'top24') {
-                            setSearchFeedMode('query');
-                            return;
-                          }
-                          if (searchPreset === 'music' && isTauri) {
-                            setSearchFeedMode('top24');
-                            setSearchBusy(true);
-                            void modulesExtBridge
-                              .fetchMusicCharts(35)
-                              .then((rows) => {
-                                setSearchRows(mergeDbStates(rows));
-                                pushToast(`Топ музыки: ${rows.length}`);
-                              })
-                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
-                              .finally(() => setSearchBusy(false));
-                          } else {
-                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', true);
-                          }
-                        }}
-                        topPeriod={topPeriod}
-                        onTopPeriodChange={(p) => {
-                          setTopPeriod(p);
-                          if (searchPreset === 'movies') {
-                            void loadTop24Feed(p === 'month' ? 'month' : p === 'year' ? 'year' : '24h', true);
-                          } else if (searchPreset === 'music' && isTauri) {
-                            setSearchFeedMode('top24');
-                            setSearchBusy(true);
-                            void modulesExtBridge
-                              .fetchMusicCharts(35)
-                              .then((rows) => {
-                                setSearchRows(mergeDbStates(rows));
-                                pushToast(`Топ музыки (${p === 'month' ? 'Месяц' : p === 'year' ? 'Год' : '24 часа'}): ${rows.length}`);
-                              })
-                              .catch((err) => pushToast(`Ошибка топа музыки: ${err instanceof Error ? err.message : String(err)}`))
-                              .finally(() => setSearchBusy(false));
-                          }
-                        }}
-                        searchQuery={searchTabQuery}
-                        searchBusy={searchBusy}
-                        resultCount={visibleRows.length}
-                        downloadBackend={downloadCfg.backend}
-                        onDownloadBackendChange={(backend: DownloadBackendKind) => {
-                          const next = { ...downloadCfg, backend };
-                          setDownloadCfg(next);
-                          void modulesBridge.saveDownloads(next);
-                          pushToast(`Движок загрузок: ${backend}`);
-                        }}
-                        musicSourceFilter={searchMusicSourceFilter}
-                        onMusicSourceFilterChange={setSearchMusicSourceFilter}
-                        qualityFilter={qualityFilter}
-                        onQualityFilterChange={setQualityFilter}
-                        onRefreshTop={() => {
-                          if (searchPreset === 'music' && isTauri) {
-                            setSearchBusy(true);
-                            void modulesExtBridge
-                              .fetchMusicCharts(35)
-                              .then((rows) => setSearchRows(mergeDbStates(rows)))
-                              .finally(() => setSearchBusy(false));
-                          } else {
-                            void loadTop24Feed(topPeriod === 'month' ? 'month' : topPeriod === 'year' ? 'year' : '24h', true);
-                          }
-                        }}
-                        onRunPresetSearch={(preset) => runSearchQuery(searchTabQuery, preset)}
-                      />
-                    )}
                     {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
                       <MusicWaveFilterBar
                         filters={deck.waveFilters}

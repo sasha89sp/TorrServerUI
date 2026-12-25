@@ -121,16 +121,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   min-height: var(--header-r1-h);
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--border-soft);
-  overflow: hidden;
+  flex-wrap: wrap;
+  overflow: visible;
 }
 .z3-row.r2 { min-height: var(--header-r2-h); }
 .z3-row:last-child { border-bottom: none; }
-.z3-slot { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
-.z3-center { flex: 0 1 var(--search-w); min-width: 160px; display: flex; align-items: center; gap: 5px; }
+.z3-slot { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; }
+.z3-center { flex: 1 1 200px; max-width: var(--search-w); min-width: 150px; display: flex; align-items: center; gap: 5px; }
+@media (max-width: 680px) {
+  .z3-row { padding: 4px 8px; gap: 5px; }
+  .z3-center { flex: 1 1 100%; max-width: none; order: -1; }
+  .z3-slot { max-width: 100%; }
+}
 .search-box { position: relative; width: 100%; display: flex; align-items: center; }
 .search-box .argus-inp { width: 100%; padding-left: 27px; padding-right: 48px; height: 28px; }
 .search-ico { position: absolute; left: 8px; color: var(--text-dim); pointer-events: none; display: inline-flex; }
