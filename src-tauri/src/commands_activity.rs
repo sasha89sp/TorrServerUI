@@ -10,6 +10,11 @@ use crate::backend::activity::{
     ClientActivityPayload, TauriActivityEvent,
 };
 use crate::backend::diagnostics::{collect_diagnostics_snapshot, run_system_self_check};
+use crate::backend::screenshot::{
+    capture_and_record_screenshot, copy_session_screenshots_to_clipboard,
+    list_session_screenshots, read_screenshot_data_url_safe, ScreenshotContext,
+    ScreenshotCopyResult, SessionScreenshotMeta,
+};
 use crate::backend::BackendState;
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,4 +79,44 @@ pub async fn export_unified_log_bundle(
         events_count,
         size_bytes,
     })
+}
+
+#[tauri::command]
+pub async fn capture_monitor_screenshot(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    context: Option<ScreenshotContext>,
+) -> Result<SessionScreenshotMeta, String> {
+    let ud = backend.userdata_dir.clone();
+    let ctx = context.unwrap_or_default();
+    let app_c = app.clone();
+    tokio::task::spawn_blocking(move || capture_and_record_screenshot(&app_c, &ud, ctx))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn list_session_screenshots_cmd(since_ms: Option<i64>) -> Vec<SessionScreenshotMeta> {
+    list_session_screenshots(since_ms)
+}
+
+#[tauri::command]
+pub async fn copy_session_screenshots_clipboard(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    since_ms: Option<i64>,
+) -> Result<ScreenshotCopyResult, String> {
+    let ud = backend.userdata_dir.clone();
+    let app_c = app.clone();
+    tokio::task::spawn_blocking(move || copy_session_screenshots_to_clipboard(&app_c, &ud, since_ms))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn read_screenshot_data_url(
+    backend: State<'_, Arc<BackendState>>,
+    file_path: String,
+) -> Result<String, String> {
+    read_screenshot_data_url_safe(&backend.userdata_dir, &file_path)
 }

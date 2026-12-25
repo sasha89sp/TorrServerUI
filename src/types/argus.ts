@@ -158,6 +158,7 @@ export type SettingsTabId =
   | 'storage'
   | 'music'
   | 'p2p'
+  | 'notifications'
   | 'diagnostics'
   | 'about';
 
@@ -261,6 +262,27 @@ export interface ActivityEvent {
   duration_ms: number;
   details?: string;
   update_key?: string;
+  screenshot_path?: string;
+}
+
+export type NotificationLevel = 'ok' | 'info' | 'warn' | 'error';
+
+export interface AppNotificationItem {
+  id: string;
+  module: string;
+  level: NotificationLevel;
+  title: string;
+  message: string;
+  timestamp_ms: number;
+  read?: boolean;
+}
+
+export interface NotificationPrefs {
+  show_popups: boolean;
+  popup_duration_sec: number;
+  important_only: boolean;
+  vpn_alerts: boolean;
+  max_visible_popups: number;
 }
 
 export interface LiveTelemetry {

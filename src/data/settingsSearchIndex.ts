@@ -704,9 +704,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'vpn-profiles',
     tabId: 'vpn',
     group: 'Универсальные профили VPN',
-    title: 'Импорт .conf, vpn://, vless://, hy2://, trojan://, ss://, vmess://, JSON',
-    subtitle: 'AmneziaWG, WireGuard, VLESS Reality, Hysteria2, Trojan, Shadowsocks, VMess и sing-box JSON',
-    keywords: 'conf vless reality vmess trojan shadowsocks ss hy2 hysteria2 warp wireguard json profile конфиг импорт',
+    title: 'Импорт .conf, vpn://, vless://, hy2://, trojan://, ss://, vmess://, JSON и Вкл/Выкл профилей',
+    subtitle: 'Приоритет профилей (#1 -> #2), отключение без удаления и автоперебор при отказе',
+    keywords: 'conf vless reality vmess trojan shadowsocks ss hy2 hysteria2 warp wireguard json profile failover приоритет вкл выкл автоперебор',
   },
   {
     id: 'vpn-tor',
@@ -813,7 +813,25 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'bip39 mnemonic master password 24 слова ключи восстановление',
   },
 
-  // 14. Диагностика (diagnostics)
+  // 14. Уведомления (notifications)
+  {
+    id: 'notif-center',
+    tabId: 'notifications',
+    group: 'Центр уведомлений и всплывающие карточки',
+    title: 'Журнал важных уведомлений (VPN, Скриншоты F9, Загрузки, Система)',
+    subtitle: 'События автоперебора VPN, отключения Win Прокси, прямого выхода и снимков сессии',
+    keywords: 'notifications toast alerts vpn failover winproxy f9 screenshot уведомления журнал оповещения',
+  },
+  {
+    id: 'notif-prefs',
+    tabId: 'notifications',
+    group: 'Настройки уведомлений',
+    title: 'Всплывающие уведомления в правом нижнем углу и длительность показа',
+    subtitle: 'Вертикальный стек без перекрытия, фильтр важных событий и лимит карточек',
+    keywords: 'popup stack duration right bottom corner всплывающие стек длительность',
+  },
+
+  // 15. Диагностика (diagnostics)
   {
     id: 'diag-profiler',
     tabId: 'diagnostics',

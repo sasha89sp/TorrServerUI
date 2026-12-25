@@ -279,6 +279,30 @@ impl ProcessManager {
         active
     }
 
+    pub fn start_amnezia_entry(
+        &self,
+        userdata_dir: &Path,
+        entry: Option<&torrserver_core::vpn::AmneziaConfigEntry>,
+        cfg_override: Option<&torrserver_core::vpn::AmneziaSettings>,
+    ) -> Result<RunningSidecarInfo, String> {
+        let _ = self.stop(userdata_dir, "amnezia_box");
+        let Some((_, label, names)) = sidecar_specs().into_iter().find(|(sid, _, _)| *sid == "amnezia_box") else {
+            return Err("Неизвестный сайдкар: amnezia_box".to_string());
+        };
+        let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, names) else {
+            return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
+        };
+        let (conf_path, socks_port, _, route_mode) = match (entry, cfg_override) {
+            (Some(e), Some(cfg)) => {
+                crate::backend::amnezia_box_config::prepare_amnezia_box_conf_for_entry(userdata_dir, &bin_path, cfg, e)?
+            }
+            _ => crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?,
+        };
+        let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
+        let args = vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()];
+        self.spawn_configured_child(userdata_dir, "amnezia_box", label, bin_path, args, Some((socks_port, is_sys)), None)
+    }
+
     pub fn start(&self, userdata_dir: &Path, id: &str) -> Result<RunningSidecarInfo, String> {
         let existing = self.list_running(userdata_dir);
         if let Some(found) = existing.into_iter().find(|r| r.id == id) {
@@ -307,6 +331,20 @@ impl ProcessManager {
         } else {
             Self::build_default_args(id, userdata_dir)
         };
+        self.spawn_configured_child(userdata_dir, id, label, bin_path, args, vpn_verify, tor_verify_port)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_configured_child(
+        &self,
+        userdata_dir: &Path,
+        id: &str,
+        label: &str,
+        bin_path: PathBuf,
+        args: Vec<String>,
+        vpn_verify: Option<(u16, bool)>,
+        tor_verify_port: Option<u16>,
+    ) -> Result<RunningSidecarInfo, String> {
         let (out_stdio, err_stdio) = if id == "amnezia_box" {
             crate::backend::awg_config::open_awg_log_stdio(userdata_dir)
         } else if id == "tor" {

@@ -8,6 +8,8 @@ import { UiButton } from './primitives/UiControl';
 
 interface ActivityTracePopoverProps {
   events: ActivityEvent[];
+  sessionShotCount?: number;
+  onCopySessionScreenshot?: () => void;
   onClose: () => void;
   onOpenDiagnostics: (traceId?: string) => void;
 }
@@ -19,6 +21,8 @@ function fmtTime(ms: number): string {
 
 export const ActivityTracePopover: React.FC<ActivityTracePopoverProps> = ({
   events,
+  sessionShotCount = 0,
+  onCopySessionScreenshot,
   onClose,
   onOpenDiagnostics,
 }) => {
@@ -65,6 +69,14 @@ export const ActivityTracePopover: React.FC<ActivityTracePopoverProps> = ({
             }}
           >
             Копировать сессию
+          </UiButton>
+          <UiButton
+            size="xs"
+            variant={sessionShotCount > 0 ? 'accent' : 'default'}
+            title="Скопировать скриншот(ы) текущей сессии в буфер обмена (снимок по F9)"
+            onClick={() => onCopySessionScreenshot?.()}
+          >
+            Скриншот ({sessionShotCount})
           </UiButton>
           <UiButton size="xs" onClick={() => onOpenDiagnostics(undefined)}>
             Монитор ↗

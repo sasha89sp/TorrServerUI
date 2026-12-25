@@ -81,7 +81,7 @@ fn make_entry(
     AmneziaConfigEntry {
         id,
         name,
-        priority: next_priority.clamp(1, 3),
+        priority: next_priority.max(1),
         endpoint,
         raw_config,
         source_kind: source_kind.to_string(),
@@ -233,7 +233,7 @@ fn extract_endpoint_from_json_val(v: &Value) -> Option<String> {
 }
 
 fn build_tls_from_query(q: &HashMap<String, String>, default_sni: &str, force_tls: bool) -> Option<Value> {
-    let sec = q.get("security").map(String::as_str).unwrap_or(if force_tls { "tls" } else { "none" });
+    let sec = q.get("security").map(|s| s.to_ascii_lowercase()).unwrap_or_else(|| if force_tls { "tls".into() } else { "none".into() });
     if sec == "none" || (sec.is_empty() && !force_tls) {
         return None;
     }
@@ -244,6 +244,17 @@ fn build_tls_from_query(q: &HashMap<String, String>, default_sni: &str, force_tl
     });
     if q.get("allowinsecure").or_else(|| q.get("insecure")).map(|v| v == "1" || v == "true").unwrap_or(false) {
         tls["insecure"] = json!(true);
+    }
+    if let Some(alpn_raw) = q.get("alpn").filter(|s| !s.trim().is_empty()) {
+        let list: Vec<String> = alpn_raw
+            .split([',', ';'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        if !list.is_empty() {
+            tls["alpn"] = json!(list);
+        }
     }
     if let Some(fp) = q.get("fp").filter(|s| !s.is_empty()) {
         tls["utls"] = json!({ "enabled": true, "fingerprint": fp });
@@ -285,6 +296,22 @@ fn build_transport_from_query(q: &HashMap<String, String>) -> Option<Value> {
             "host": q.get("host").map(String::as_str).unwrap_or(""),
             "path": q.get("path").map(String::as_str).unwrap_or("/"),
         })),
+        "tcp" | "http" => {
+            let header_type = q.get("headertype").map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            if kind == "http" || header_type == "http" {
+                let path = q.get("path").filter(|s| !s.is_empty()).map(String::as_str).unwrap_or("/");
+                let mut tr = json!({ "type": "http", "path": path });
+                if let Some(h) = q.get("host").filter(|s| !s.is_empty()) {
+                    let hosts: Vec<String> = h.split(',').map(str::trim).filter(|s| !s.is_empty()).map(ToOwned::to_owned).collect();
+                    if !hosts.is_empty() {
+                        tr["host"] = json!(hosts);
+                    }
+                }
+                Some(tr)
+            } else {
+                None
+            }
+        }
         _ => None,
     }
 }
@@ -298,14 +325,23 @@ pub fn parse_vless_uri_to_outbound(uri: &str) -> Result<Value, String> {
         return Err("VLESS: missing UUID".to_string());
     }
     let q = parse_query_map(&url);
+    if let Some(kind) = q.get("type").map(|s| s.to_ascii_lowercase()) {
+        if kind == "xhttp" || kind == "splithttp" {
+            return Err(format!("VLESS transport '{kind}' не поддерживается встроенным ядром sing-box/amnezia-box"));
+        }
+    }
     let mut obj = Map::new();
     obj.insert("type".into(), json!("vless"));
     obj.insert("tag".into(), json!("vpn-out"));
     obj.insert("server".into(), json!(host));
     obj.insert("server_port".into(), json!(port));
     obj.insert("uuid".into(), json!(uuid));
-    if let Some(flow) = q.get("flow").filter(|s| !s.is_empty()) {
-        obj.insert("flow".into(), json!(flow));
+    obj.insert("packet_encoding".into(), json!("xudp"));
+    if let Some(flow_raw) = q.get("flow").filter(|s| !s.trim().is_empty()) {
+        let flow = crate::backend::vpn_xray::normalize_vless_flow(flow_raw);
+        if !flow.is_empty() {
+            obj.insert("flow".into(), json!(flow));
+        }
     }
     if let Some(tls) = build_tls_from_query(&q, host, false) {
         obj.insert("tls".into(), tls);
@@ -314,6 +350,29 @@ pub fn parse_vless_uri_to_outbound(uri: &str) -> Result<Value, String> {
         obj.insert("transport".into(), tr);
     }
     Ok(Value::Object(obj))
+}
+
+pub fn summarize_outbound_diag(ob: &Value) -> String {
+    let typ = ob.get("type").and_then(Value::as_str).unwrap_or("?");
+    let srv = ob.get("server").and_then(Value::as_str).unwrap_or("?");
+    let port = ob.get("server_port").and_then(Value::as_u64).unwrap_or(0);
+    let sec = if ob.pointer("/tls/reality/enabled").and_then(Value::as_bool) == Some(true) {
+        "reality"
+    } else if ob.pointer("/tls/enabled").and_then(Value::as_bool) == Some(true) {
+        "tls"
+    } else {
+        "none"
+    };
+    let sni = ob.pointer("/tls/server_name").and_then(Value::as_str).unwrap_or("-");
+    let tr = ob.pointer("/transport/type").and_then(Value::as_str).unwrap_or("tcp");
+    let flow = ob.get("flow").and_then(Value::as_str).unwrap_or("-");
+    let alpn = ob
+        .pointer("/tls/alpn")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(","))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "-".to_string());
+    format!("type={typ}, server={srv}:{port}, sec={sec}, sni={sni}, tr={tr}, alpn={alpn}, flow={flow}")
 }
 
 pub fn parse_vmess_uri_to_outbound(uri: &str) -> Result<Value, String> {
@@ -430,54 +489,5 @@ pub fn parse_ss_uri_to_outbound(uri: &str) -> Result<Value, String> {
 }
 
 pub fn xray_json_to_singbox_outbound(xray: &Value) -> Result<Value, String> {
-    if let Some(arr) = xray.get("outbounds").and_then(Value::as_array) {
-        if let Some(first) = arr.first() {
-            if first.get("type").is_some() && first.get("server").is_some() {
-                let mut cloned = first.clone();
-                cloned["tag"] = json!("vpn-out");
-                return Ok(cloned);
-            }
-            if first.get("protocol").and_then(Value::as_str) == Some("vless") {
-                if let Some(vnext) = first.pointer("/settings/vnext/0") {
-                    let host = vnext.get("address").and_then(Value::as_str).unwrap_or("");
-                    let port = vnext.get("port").and_then(Value::as_u64).unwrap_or(443);
-                    let user = vnext.pointer("/users/0");
-                    let uuid = user.and_then(|u| u.get("id")).and_then(Value::as_str).unwrap_or("");
-                    let flow = user.and_then(|u| u.get("flow")).and_then(Value::as_str).unwrap_or("");
-                    let ss = first.get("streamSettings").unwrap_or(&Value::Null);
-                    let sec = ss.get("security").and_then(Value::as_str).unwrap_or("none");
-                    let mut ob = Map::new();
-                    ob.insert("type".into(), json!("vless"));
-                    ob.insert("tag".into(), json!("vpn-out"));
-                    ob.insert("server".into(), json!(host));
-                    ob.insert("server_port".into(), json!(port));
-                    ob.insert("uuid".into(), json!(uuid));
-                    if !flow.is_empty() {
-                        ob.insert("flow".into(), json!(flow));
-                    }
-                    if sec == "reality" {
-                        let rs = ss.get("realitySettings").unwrap_or(&Value::Null);
-                        let sni = rs.get("serverName").and_then(Value::as_str).unwrap_or(host);
-                        let fp = rs.get("fingerprint").and_then(Value::as_str).unwrap_or("chrome");
-                        ob.insert("tls".into(), json!({
-                            "enabled": true,
-                            "server_name": sni,
-                            "utls": { "enabled": true, "fingerprint": fp },
-                            "reality": {
-                                "enabled": true,
-                                "public_key": rs.get("publicKey").and_then(Value::as_str).unwrap_or(""),
-                                "short_id": rs.get("shortId").and_then(Value::as_str).unwrap_or(""),
-                            }
-                        }));
-                    } else if sec == "tls" {
-                        let ts = ss.get("tlsSettings").unwrap_or(&Value::Null);
-                        let sni = ts.get("serverName").and_then(Value::as_str).unwrap_or(host);
-                        ob.insert("tls".into(), json!({ "enabled": true, "server_name": sni }));
-                    }
-                    return Ok(Value::Object(ob));
-                }
-            }
-        }
-    }
-    Err("Не удалось конвертировать Xray JSON в outbound sing-box".to_string())
+    crate::backend::vpn_xray::xray_json_to_singbox_outbound(xray)
 }

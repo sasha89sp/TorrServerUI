@@ -37,48 +37,6 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             for id in ["aria2c", "tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
             }
-            if let Some(awg_port) = should_autostart_awg(&worker_backend.userdata_dir) {
-                if !worker_backend.process_mgr.is_running("amnezia_box") {
-                    let chk_tail = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 6);
-                    let chk_details = if chk_tail.is_empty() { None } else { Some(chk_tail.join(" / ")) };
-                    match worker_backend.process_mgr.start(&worker_backend.userdata_dir, "amnezia_box") {
-                        Ok(info) => {
-                            let chk_after = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 6);
-                            let details = if chk_after.is_empty() { chk_details } else { Some(chk_after.join(" / ")) };
-                            crate::backend::activity::emit_activity_detailed(
-                                &worker_app,
-                                &worker_backend.userdata_dir,
-                                "VPN",
-                                "ok",
-                                "amnezia-box запущен при старте",
-                                &format!("mixed 127.0.0.1:{awg_port} · PID {}", info.pid),
-                                "amnezia-box",
-                                0,
-                                None,
-                                details,
-                                None,
-                            );
-                        }
-                        Err(err) => {
-                            let chk_after = crate::backend::activity::read_log_source_lines(&worker_backend.userdata_dir, "vpn_check", 8);
-                            let details = if chk_after.is_empty() { chk_details } else { Some(chk_after.join(" / ")) };
-                            crate::backend::activity::emit_activity_detailed(
-                                &worker_app,
-                                &worker_backend.userdata_dir,
-                                "VPN",
-                                "warn",
-                                "Автозапуск amnezia-box не выполнен",
-                                &err,
-                                "amnezia-box",
-                                0,
-                                None,
-                                details,
-                                None,
-                            );
-                        }
-                    }
-                }
-            }
             if should_autostart_tor(&worker_backend.userdata_dir)
                 && !worker_backend.process_mgr.is_running("tor")
             {
@@ -121,6 +79,28 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
         })
         .await;
+
+        if should_autostart_awg(&boot_backend.userdata_dir).is_some() {
+            if !boot_backend.process_mgr.is_running("amnezia_box") {
+                let _ = crate::backend::vpn_failover::start_vpn_with_failover(
+                    Some(&boot_handle),
+                    &boot_backend.userdata_dir,
+                    &boot_backend.process_mgr,
+                    "Автозапуск при старте",
+                    false,
+                )
+                .await;
+            } else {
+                crate::backend::vpn_failover::set_vpn_expected_running(true);
+                let vpn_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(&boot_backend.userdata_dir);
+                if vpn_cfg.sys_proxy_enabled {
+                    let _ = crate::backend::os_utils::set_windows_system_proxy(
+                        true,
+                        &format!("127.0.0.1:{}", vpn_cfg.base.local_socks_port),
+                    );
+                }
+            }
+        }
 
         let dl_cfg: DownloadSettings =
             load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");

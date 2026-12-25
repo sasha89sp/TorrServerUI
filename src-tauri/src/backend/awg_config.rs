@@ -42,18 +42,19 @@ pub fn load_vpn_entries(userdata_dir: &Path) -> Vec<AmneziaConfigEntry> {
 }
 
 pub fn should_autostart_awg(userdata_dir: &Path) -> Option<u16> {
-    let cfg: AmneziaSettings = load_section(userdata_dir, VPN_SETTINGS_FILE, "amnezia");
-    if cfg.mode == AmneziaMode::Off {
+    let cfg = crate::backend::vpn_state::load_tauri_vpn_settings(userdata_dir);
+    if cfg.base.mode == AmneziaMode::Off {
         return None;
     }
     let entries = load_vpn_entries(userdata_dir);
-    if entries.is_empty() {
+    let enabled = crate::backend::vpn_state::ordered_enabled_entries(&cfg, &entries);
+    if enabled.is_empty() {
         return None;
     }
-    Some(if cfg.local_socks_port < 1024 {
+    Some(if cfg.base.local_socks_port < 1024 {
         10808
     } else {
-        cfg.local_socks_port
+        cfg.base.local_socks_port
     })
 }
 

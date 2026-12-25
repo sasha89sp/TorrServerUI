@@ -18,6 +18,7 @@ import type {
 import type { ProfileSnapshotMeta } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { IconStudioSection } from './IconStudioSection';
+import { loadNotifications, subscribeNotifications } from '../utils/notificationStore';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
@@ -30,6 +31,7 @@ const LayoutConstructorPanel = lazy(() => import('./settings/LayoutConstructorPa
 const MatrixPlayersPanel = lazy(() => import('./settings/MatrixPlayersPanel').then((m) => ({ default: m.MatrixPlayersPanel })));
 const MetadataSettingsPanel = lazy(() => import('./settings/MetadataSettingsPanel').then((m) => ({ default: m.MetadataSettingsPanel })));
 const MusicSettingsPanel = lazy(() => import('./settings/MusicSettingsPanel').then((m) => ({ default: m.MusicSettingsPanel })));
+const NotificationsPanel = lazy(() => import('./settings/NotificationsPanel').then((m) => ({ default: m.NotificationsPanel })));
 const P2pSettingsPanel = lazy(() => import('./settings/P2pSettingsPanel').then((m) => ({ default: m.P2pSettingsPanel })));
 const SearchSettingsPanel = lazy(() => import('./settings/SearchSettingsPanel').then((m) => ({ default: m.SearchSettingsPanel })));
 const SidecarHubPanel = lazy(() => import('./settings/SidecarHubPanel').then((m) => ({ default: m.SidecarHubPanel })));
@@ -63,6 +65,9 @@ interface SettingsViewProps {
   onRevealUserData?: () => Promise<void> | void;
   onRescueReset?: () => void;
   onSetSidebarCollapsed?: (collapsed: boolean) => void;
+  sessionShotCount?: number;
+  onCopySessionScreenshot?: () => void;
+  onCaptureScreenshot?: () => void;
 }
 
 const ICON_PRESETS = [
@@ -99,6 +104,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRevealUserData,
   onRescueReset,
   onSetSidebarCollapsed,
+  sessionShotCount = 0,
+  onCopySessionScreenshot,
+  onCaptureScreenshot,
 }) => {
   const [query, setQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'global' | 'tab'>('global');
@@ -124,6 +132,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [osNotif, setOsNotif] = useState(() => loadOsPrefs().osNotif ?? true);
   const [lanRefreshWake, setLanRefreshWake] = useState(() => loadOsPrefs().lanRefreshWake ?? true);
   const [browserMode, setBrowserMode] = useState<BrowserOpenMode>(() => getBrowserOpenMode());
+  const [unreadNotifications, setUnreadNotifications] = useState<number>(() =>
+    loadNotifications().filter((n) => !n.read).length
+  );
+
+  useEffect(() => {
+    return subscribeNotifications(() => {
+      setUnreadNotifications(loadNotifications().filter((n) => !n.read).length);
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -361,7 +378,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         <div className="settings-tabs-row">
           {SETTINGS_TABS.map((t) => {
-            const tabCount = trimmedQuery ? countsByTab[t.id] ?? 0 : 0;
+            const tabCount = trimmedQuery
+              ? countsByTab[t.id] ?? 0
+              : t.id === 'notifications'
+                ? unreadNotifications
+                : 0;
             return (
               <button
                 key={t.id}
@@ -711,11 +732,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </>
         )}
 
+        {activeSubTab === 'notifications' && <NotificationsPanel onToast={onToast} />}
+
         {activeSubTab === 'diagnostics' && (
           <DiagnosticsPanel
             events={events}
             highlightTraceId={highlightTraceId}
             onClearHighlightTraceId={onClearHighlightTraceId}
+            sessionShotCount={sessionShotCount}
+            onCopySessionScreenshot={onCopySessionScreenshot}
+            onCaptureScreenshot={onCaptureScreenshot}
             onToast={onToast}
           />
         )}

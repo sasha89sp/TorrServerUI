@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { resolveOrderedNavItems } from '../data/argusCatalog';
@@ -19,6 +19,7 @@ interface LeftSidebarProps {
   onServiceAction: (svc: ServiceItem) => void;
   onRefreshService?: (svc: ServiceItem) => void;
   winProxyPorts?: { awg: number; tor: number };
+  winProxyEnabled?: boolean;
   hasRunningTask: boolean;
   editMode: boolean;
   narrowHide: boolean;
@@ -46,6 +47,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onServiceAction,
   onRefreshService,
   winProxyPorts,
+  winProxyEnabled,
   hasRunningTask,
   editMode,
   narrowHide,
@@ -61,8 +63,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [powerExpanded, setPowerExpanded] = useState(false);
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
   const powerModes = powerModesProp ?? powerModesLocal;
-  const [winProxyOn, setWinProxyOn] = useState(false);
+  const [winProxyOn, setWinProxyOn] = useState(Boolean(winProxyEnabled));
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
+
+  useEffect(() => {
+    if (typeof winProxyEnabled === 'boolean') {
+      setWinProxyOn(winProxyEnabled);
+    }
+  }, [winProxyEnabled]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);

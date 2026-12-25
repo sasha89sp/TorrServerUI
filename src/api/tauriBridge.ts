@@ -5,6 +5,7 @@
  */
 import type {
   ActivityEvent,
+  AppNotificationItem,
   AppSettingsSplit,
   DesignConfig,
   IconStyleId,
@@ -73,6 +74,35 @@ export interface RestoredTrashEntry {
   source_tab: string;
   playlist_id: string;
   row: MediaRow;
+}
+
+export interface ScreenshotContextPayload {
+  active_tab?: string;
+  settings_sub_tab?: string;
+  active_playlist?: string;
+  rows_total?: number;
+  rows_visible?: number;
+  search_query?: string;
+  note?: string;
+}
+
+export interface SessionScreenshotMeta {
+  id: string;
+  path: string;
+  file_name: string;
+  timestamp_ms: number;
+  width: number;
+  height: number;
+  capture_method: string;
+  summary: string;
+}
+
+export interface ScreenshotCopyResult {
+  count: number;
+  width: number;
+  height: number;
+  stitched: boolean;
+  message: string;
 }
 
 declare global {
@@ -288,7 +318,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.31-tauri-preview',
+      version: '1.5.32-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1029,13 +1059,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.31 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.32 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.31',
-      latest_version: 'v1.5.31',
+      current_version: '1.5.32',
+      latest_version: 'v1.5.32',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1081,8 +1111,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.31',
-      changelog: '## [1.5.31]\n- Изоляция SQLite-обновления плейлистов (`playlist_restore.rs`, `torrent_bencode.rs`, `db_playlist_meta.rs`): `.torrent` с iTorrents/Torrage парсится без добавления в MatriX и без подъёма дат; исправлена фильтрация «Загрузок офлайн».\n- Добавлена «Корзина» (`db_trash.rs`, `commands_trash.rs`, левая панель под Историей) для восстановления случайно удалённых раздач и записей.\n- Локальная база оценок IMDb (`imdb_dataset.rs`: потоковая загрузка `title.ratings.tsv.gz`) и регламент версии в `AGENTS.md`.',
+      version: '1.5.32',
+      changelog: '## [1.5.32]\n- Исправление VLESS/Reality (DoH pre-resolve, flow `-udp443`, `?alpn=`, полный Xray JSON, `xudp`, диагностика) и мультипрофильный VPN-менеджер с тумблерами Вкл/Выкл, перебором по приоритету #1→#2, автоотключением Win Прокси и переходом на обычный интернет.\n- Скриншоты окна по `F9` с проверкой от чёрного кадра, привязкой к Монитору и двумя кнопками сессии (лог и снимок/вертикальная склейка в буфер обмена).\n- Центр уведомлений «Настройки → Уведомления» и неперекрывающиеся карточки уведомлений в правом нижнем углу.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1623,6 +1653,76 @@ export const tauriBridge = {
       return invokeTauri<string>('verify_rqbit_files', { rqbitId });
     }
     return `Preview: проверка файлов rqbit #${rqbitId} завершена`;
+  },
+
+  async captureMonitorScreenshot(context?: ScreenshotContextPayload): Promise<SessionScreenshotMeta> {
+    if (isTauriRuntime()) {
+      return invokeTauri<SessionScreenshotMeta>('capture_monitor_screenshot', {
+        context: context ?? {},
+      });
+    }
+    const ts = Date.now();
+    const meta: SessionScreenshotMeta = {
+      id: `shot-preview-${ts}`,
+      path: `preview://screenshot-${ts}.png`,
+      file_name: `asrx_preview_${ts}.png`,
+      timestamp_ms: ts,
+      width: 1280,
+      height: 720,
+      capture_method: 'Preview Mock',
+      summary: `Вкладка: ${context?.active_tab || 'app'} (preview)`,
+    };
+    pushMockActivity({
+      trace_id: `tr-f9-${ts}`,
+      action_title: 'Скриншот окна (F9)',
+      module: 'Скриншот',
+      status: 'ok',
+      message: `Preview: ${meta.summary}`,
+      source: 'Preview Mock',
+      duration_ms: 15,
+    });
+    return meta;
+  },
+
+  async listSessionScreenshots(sinceMs?: number): Promise<SessionScreenshotMeta[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<SessionScreenshotMeta[]>('list_session_screenshots_cmd', {
+        sinceMs: typeof sinceMs === 'number' && sinceMs > 0 ? sinceMs : null,
+      });
+    }
+    return [];
+  },
+
+  async copySessionScreenshotsClipboard(sinceMs?: number): Promise<ScreenshotCopyResult> {
+    if (isTauriRuntime()) {
+      return invokeTauri<ScreenshotCopyResult>('copy_session_screenshots_clipboard', {
+        sinceMs: typeof sinceMs === 'number' && sinceMs > 0 ? sinceMs : null,
+      });
+    }
+    return {
+      count: 0,
+      width: 0,
+      height: 0,
+      stitched: false,
+      message: 'Склейка и копирование скриншотов доступны в установленном Tauri-приложении (F9)',
+    };
+  },
+
+  async readScreenshotDataUrl(filePath: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('read_screenshot_data_url', { filePath });
+    }
+    return '';
+  },
+
+  subscribeNotifications(fn: (item: AppNotificationItem) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<AppNotificationItem>('asrx://notification', fn);
+  },
+
+  subscribeVpnStateChanged(fn: (changed: boolean) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<boolean>('asrx://vpn-state-changed', fn);
   },
 };
 

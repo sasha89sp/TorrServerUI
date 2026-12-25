@@ -209,6 +209,7 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
         let mut interval = tokio::time::interval(Duration::from_millis(5000));
         loop {
             interval.tick().await;
+            crate::backend::vpn_failover::run_watchdog_tick(&app, &backend).await;
             #[cfg(desktop)]
             {
                 let hidden = app

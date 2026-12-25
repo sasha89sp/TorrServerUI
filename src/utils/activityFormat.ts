@@ -17,6 +17,11 @@ export function getCurrentSessionEvents(events: ActivityEvent[]): ActivityEvent[
   return events;
 }
 
+export function getSessionStartMs(events: ActivityEvent[]): number {
+  const sess = getCurrentSessionEvents(events);
+  return sess[0]?.timestamp_ms ?? 0;
+}
+
 /**
  * Formats a single Real-Time Monitor event with full local timestamp and optional details.
  */

@@ -82,8 +82,29 @@ pub async fn p2p_daemon_send_message(
 }
 
 #[tauri::command]
-pub fn os_set_system_proxy(enable: bool, host_port: String) -> Result<(), String> {
-    set_windows_system_proxy(enable, &host_port)
+pub fn os_set_system_proxy(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    enable: bool,
+    host_port: String,
+) -> Result<(), String> {
+    set_windows_system_proxy(enable, &host_port)?;
+    let mut vpn_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(&backend.userdata_dir);
+    vpn_cfg.sys_proxy_enabled = enable;
+    let _ = crate::backend::vpn_state::save_tauri_vpn_settings(&backend.userdata_dir, &vpn_cfg);
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "VPN",
+        "ok",
+        if enable { "Win Прокси включён" } else { "Win Прокси выключен" },
+        if enable { &host_port } else { "direct" },
+        "OS Proxy",
+        0,
+        None,
+    );
+    crate::backend::vpn_failover::emit_vpn_state_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]

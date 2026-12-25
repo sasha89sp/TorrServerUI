@@ -3,6 +3,7 @@ import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
 import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
 import { formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
+import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
 
@@ -42,6 +43,9 @@ interface DiagnosticsPanelProps {
   events: ActivityEvent[];
   highlightTraceId?: string;
   onClearHighlightTraceId?: () => void;
+  sessionShotCount?: number;
+  onCopySessionScreenshot?: () => void;
+  onCaptureScreenshot?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -55,6 +59,9 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   events,
   highlightTraceId,
   onClearHighlightTraceId,
+  sessionShotCount = 0,
+  onCopySessionScreenshot,
+  onCaptureScreenshot,
   onToast,
 }) => {
   const [filter, setFilter] = useState<'all' | 'running' | 'retry' | 'warn' | 'error' | 'ok'>('all');
@@ -78,6 +85,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [fixing, setFixing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingBundle, setExportingBundle] = useState(false);
+  const [shotPreview, setShotPreview] = useState<{ url: string; title: string; path: string } | null>(null);
 
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -776,6 +784,21 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           </UiButton>
           <UiButton
             size="xs"
+            variant={sessionShotCount > 0 ? 'accent' : 'default'}
+            onClick={() => onCopySessionScreenshot?.()}
+            title="Скопировать все скриншоты текущей сессии в буфер обмена (если их несколько — склеиваются по вертикали)"
+          >
+            Копировать скриншот ({sessionShotCount})
+          </UiButton>
+          <UiButton
+            size="xs"
+            onClick={() => onCaptureScreenshot?.()}
+            title="Снять полный снимок окна и привязать к текущей позиции в мониторе (F9)"
+          >
+            Снимок (F9)
+          </UiButton>
+          <UiButton
+            size="xs"
             onClick={() =>
               copyText(
                 filteredEvents.map(formatEventLine).join('\n'),
@@ -801,6 +824,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                   <th style={{ width: 88 }}><div className="th-in">Модуль</div></th>
                   <th style={{ width: 78 }}><div className="th-in c">Статус</div></th>
                   <th><div className="th-in">Шаг / Сообщение</div></th>
+                  <th style={{ width: 58 }}><div className="th-in c">Кадр</div></th>
                   <th style={{ width: 120 }}><div className="th-in">Источник</div></th>
                   <th style={{ width: 72 }}><div className="th-in r">мс</div></th>
                 </tr>
@@ -829,6 +853,36 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                       </UiBadge>
                     </td>
                     <td>{ev.message}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      {ev.screenshot_path ? (
+                        <button
+                          type="button"
+                          className="btn-icon accent"
+                          title={`Открыть скриншот (${ev.screenshot_path})`}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              const url = await tauriBridge.readScreenshotDataUrl(ev.screenshot_path!);
+                              if (!url) {
+                                onToast('Файл скриншота недоступен (доступно в Tauri v2)');
+                                return;
+                              }
+                              setShotPreview({
+                                url,
+                                title: `${new Date(ev.timestamp_ms).toLocaleTimeString('ru-RU')} · ${ev.message}`,
+                                path: ev.screenshot_path!,
+                              });
+                            } catch (err) {
+                              onToast(`Скриншот: ${err instanceof Error ? err.message : String(err)}`);
+                            }
+                          }}
+                        >
+                          <ArgusIcon name="camera" size={13} />
+                        </button>
+                      ) : (
+                        <span style={{ color: 'var(--text-dim)' }}>—</span>
+                      )}
+                    </td>
                     <td className="mono" style={{ fontSize: 10.6, color: 'var(--text-muted)' }}>{ev.source}</td>
                     <td
                       className="mono tnum"
@@ -857,6 +911,34 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
           )}
         </div>
       </section>
+
+      {shotPreview && (
+        <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && setShotPreview(null)}>
+          <div className="shot-preview-modal">
+            <div className="modal-head">
+              <strong style={{ fontSize: 12.5 }}>{shotPreview.title}</strong>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <UiButton
+                  size="xs"
+                  variant="primary"
+                  onClick={() => onCopySessionScreenshot?.()}
+                >
+                  Копировать все снимки сессии ({sessionShotCount})
+                </UiButton>
+                <button type="button" className="btn-icon" onClick={() => setShotPreview(null)}>
+                  <ArgusIcon name="x" size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="modal-body" style={{ alignItems: 'center' }}>
+              <img src={shotPreview.url} alt={shotPreview.title} className="shot-preview-img" />
+              <div className="mono" style={{ fontSize: 10.6, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                {shotPreview.path}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

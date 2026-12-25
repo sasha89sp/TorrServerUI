@@ -133,6 +133,39 @@ pub fn clear_owned_system_proxy(_userdata_dir: &Path) {
     }
 }
 
+pub fn is_system_proxy_active() -> bool {
+    if SYSTEM_PROXY_OWNED.load(Ordering::Relaxed) {
+        return true;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+        if let Ok(out) = Command::new("reg")
+            .args(["query", key, "/v", "ProxyEnable"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            return text.contains("0x1");
+        }
+    }
+    false
+}
+
+pub fn disable_system_proxy_if_active(userdata_dir: &Path) -> bool {
+    let was_active = is_system_proxy_active();
+    if was_active {
+        clear_owned_system_proxy(userdata_dir);
+        let _ = set_windows_system_proxy(false, "");
+        return true;
+    }
+    false
+}
+
 pub fn set_windows_autostart(mode: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {

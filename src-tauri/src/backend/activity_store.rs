@@ -346,6 +346,28 @@ pub fn write_unified_log_bundle(
         }
     }
 
+    let shots_dir = logs_dir(userdata_dir).join("screenshots");
+    if let Ok(rd) = fs::read_dir(&shots_dir) {
+        let mut shot_names: Vec<String> = rd
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                if p.extension().and_then(|x| x.to_str()) == Some("png") {
+                    Some(e.file_name().to_string_lossy().to_string())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        shot_names.sort();
+        if !shot_names.is_empty() {
+            buf.push_str(&format!("\n=== 7. SESSION SCREENSHOTS ({}) ===\n", shot_names.len()));
+            for name in shot_names {
+                buf.push_str(&format!("  UserData/Logs/screenshots/{name}\n"));
+            }
+        }
+    }
+
     fs::write(&out_path, buf.as_bytes()).map_err(|e| format!("Write log bundle failed: {e}"))?;
     let size = buf.len() as u64;
     Ok((out_path.to_string_lossy().to_string(), events.len(), size))

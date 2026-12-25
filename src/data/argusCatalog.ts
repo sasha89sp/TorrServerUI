@@ -285,6 +285,7 @@ export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[]
   { id: 'storage', label: 'Хранилище', icon: 'folder' },
   { id: 'music', label: 'Музыка', icon: 'music' },
   { id: 'p2p', label: 'Сообщество P2P', icon: 'users' },
+  { id: 'notifications', label: 'Уведомления', icon: 'bell' },
   { id: 'diagnostics', label: 'Диагностика', icon: 'activity' },
   { id: 'about', label: 'О программе', icon: 'info' },
 ];

@@ -63,6 +63,10 @@ export const modulesExtBridge = {
       return {
         ...DEFAULT_AMNEZIA_SETTINGS,
         ...res,
+        disabled_config_ids: Array.isArray(res.disabled_config_ids) ? res.disabled_config_ids : [],
+        auto_failover: res.auto_failover ?? true,
+        last_working_config_id: res.last_working_config_id ?? '',
+        sys_proxy_enabled: Boolean(res.sys_proxy_enabled),
         tor: { ...DEFAULT_AMNEZIA_SETTINGS.tor, ...(res.tor ?? {}) },
         traffic: { ...DEFAULT_AMNEZIA_SETTINGS.traffic, ...(res.traffic ?? {}) },
       };
@@ -71,6 +75,10 @@ export const modulesExtBridge = {
     return {
       ...DEFAULT_AMNEZIA_SETTINGS,
       ...stored,
+      disabled_config_ids: Array.isArray(stored.disabled_config_ids) ? stored.disabled_config_ids : [],
+      auto_failover: stored.auto_failover ?? true,
+      last_working_config_id: stored.last_working_config_id ?? '',
+      sys_proxy_enabled: Boolean(stored.sys_proxy_enabled),
       tor: { ...DEFAULT_AMNEZIA_SETTINGS.tor, ...(stored.tor ?? {}) },
       traffic: { ...DEFAULT_AMNEZIA_SETTINGS.traffic, ...(stored.traffic ?? {}) },
     };
@@ -134,11 +142,15 @@ export const modulesExtBridge = {
     if (res) return res;
     const cur = await this.loadVpnConfig();
     const filtered = cur.configs_meta.filter((m) => m.id !== profileId);
+    const nextDisabled = (cur.disabled_config_ids ?? []).filter((id) => id !== profileId);
     const next: AmneziaSettings = {
       ...cur,
       configs_meta: filtered,
+      disabled_config_ids: nextDisabled,
       active_config_id:
-        cur.active_config_id === profileId ? filtered[0]?.id ?? '' : cur.active_config_id,
+        cur.active_config_id === profileId
+          ? filtered.find((m) => !nextDisabled.includes(m.id))?.id ?? filtered[0]?.id ?? ''
+          : cur.active_config_id,
     };
     writeJson(LS_VPN, next);
     return next;

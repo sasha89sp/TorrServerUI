@@ -42,18 +42,27 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
 
   useEffect(() => {
     let active = true;
-    void modulesExtBridge.loadVpnConfig().then((loaded) => {
-      if (!active) return;
-      setCfg(loaded);
-      setAwgPortText(String(loaded.local_socks_port));
-      setTorPortText(String(loaded.tor.local_socks_port));
-      setProxyDomainsDraft(loaded.custom_proxy_domains ?? '');
-      setDirectDomainsDraft(loaded.custom_direct_domains ?? '');
-      setBridgesDraft(loaded.tor.bridges_text);
-      setSysProxyOn(loaded.route_mode === 'system_proxy' && loaded.mode !== 'off');
+    const syncLoaded = () => {
+      void modulesExtBridge.loadVpnConfig().then((loaded) => {
+        if (!active) return;
+        setCfg(loaded);
+        setAwgPortText(String(loaded.local_socks_port));
+        setTorPortText(String(loaded.tor.local_socks_port));
+        setProxyDomainsDraft(loaded.custom_proxy_domains ?? '');
+        setDirectDomainsDraft(loaded.custom_direct_domains ?? '');
+        setBridgesDraft(loaded.tor.bridges_text);
+        setSysProxyOn(
+          Boolean(loaded.sys_proxy_enabled || (loaded.route_mode === 'system_proxy' && loaded.mode !== 'off'))
+        );
+      });
+    };
+    syncLoaded();
+    const unsub = tauriBridge.subscribeVpnStateChanged(() => {
+      syncLoaded();
     });
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 
@@ -144,6 +153,39 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
     onToast(`Профиль «${name}» удалён`);
   };
 
+  const disabledIds = cfg.disabled_config_ids ?? [];
+  const enabledProfileCount = cfg.configs_meta.filter((m) => !disabledIds.includes(m.id)).length;
+
+  const moveProfile = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= cfg.configs_meta.length) return;
+    const nextList = [...cfg.configs_meta];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(target, 0, moved);
+    const normalized = nextList.map((entry, idx) => ({ ...entry, priority: idx + 1 }));
+    persist({ ...cfg, configs_meta: normalized });
+    onToast(`Приоритет «${moved.name}»: #${target + 1}`);
+  };
+
+  const toggleProfileEnabled = (id: string, name: string) => {
+    const currentlyDisabled = disabledIds.includes(id);
+    const nextDisabled = currentlyDisabled
+      ? disabledIds.filter((item) => item !== id)
+      : [...disabledIds, id];
+    let nextActive = cfg.active_config_id;
+    if (currentlyDisabled) {
+      if (!nextActive) nextActive = id;
+    } else if (nextActive === id) {
+      nextActive = cfg.configs_meta.find((m) => m.id !== id && !nextDisabled.includes(m.id))?.id ?? '';
+    }
+    persist({
+      ...cfg,
+      disabled_config_ids: nextDisabled,
+      active_config_id: nextActive,
+    });
+    onToast(currentlyDisabled ? `Профиль «${name}» включён` : `Профиль «${name}» временно отключён`);
+  };
+
   const monthTotal = cfg.traffic.month_rx_bytes + cfg.traffic.month_tx_bytes;
   const allTotal = cfg.traffic.total_rx_bytes + cfg.traffic.total_tx_bytes;
   const bridgeCount = bridgesDraft
@@ -231,6 +273,27 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               checked={cfg.fallback_to_direct}
               onChange={(v) => patch('fallback_to_direct', v)}
               label="Откат"
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="layers"
+          title="Автоперебор профилей при отказе"
+          subtitle="При отказе первого профиля пробует следующий включённый (#1 → #2 → ...). Если все отказали — отключает Win Прокси, переходит на прямой интернет и пишет в «Уведомления»."
+          statusNode={
+            <UiBadge tone={cfg.auto_failover ? 'emerald' : 'default'}>
+              {cfg.auto_failover ? 'Перебор вкл' : 'Только активный'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={cfg.auto_failover}
+              onChange={(v) => {
+                patch('auto_failover', v);
+                onToast(v ? 'Автоперебор VPN-профилей включён' : 'Автоперебор VPN-профилей выключен');
+              }}
+              label="Перебор"
             />
           }
         />
@@ -516,6 +579,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                     try {
                       await parityBridge.setWindowsSystemProxy(next, `127.0.0.1:${port}`);
                       setSysProxyOn(next);
+                      persist({ ...cfg, sys_proxy_enabled: next });
                       onToast(
                         next
                           ? `Системный прокси ОС включён (127.0.0.1:${port})`
@@ -527,6 +591,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                     return;
                   }
                   setSysProxyOn(next);
+                  persist({ ...cfg, sys_proxy_enabled: next });
                   onToast(`Системный прокси переключён (${cfg.sys_proxy_target.toUpperCase()})`);
                 }}
               >
@@ -592,10 +657,10 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
         <div className="set-group-head">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="lock" size={14} />
-            Универсальные профили VPN ({cfg.configs_meta.length})
+            Универсальные профили VPN ({enabledProfileCount}/{cfg.configs_meta.length} вкл)
           </span>
           <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-dim)' }}>
-            Ключи хранятся локально в vpn_configs.local.json
+            Порядок #1 → #2 задаёт приоритет · отключённые сохраняются в списке
           </span>
         </div>
 
@@ -664,36 +729,67 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           />
         </div>
 
-        {cfg.configs_meta.map((item) => (
-          <UiSettingsRow
-            key={item.id}
-            icon="link"
-            title={item.name}
-            subtitle={`${item.protocol_tag} · ${item.endpoint || 'без endpoint'}`}
-            statusNode={
-              <UiBadge tone={cfg.active_config_id === item.id ? 'emerald' : 'default'}>
-                {cfg.active_config_id === item.id ? 'Активен' : item.protocol_tag}
-              </UiBadge>
-            }
-            controlNode={
-              <div style={{ display: 'flex', gap: 6 }}>
-                <UiButton
-                  size="xs"
-                  variant={cfg.active_config_id === item.id ? 'accent' : 'default'}
-                  onClick={() => {
-                    patch('active_config_id', item.id);
-                    onToast(`Выбран профиль «${item.name}»`);
-                  }}
-                >
-                  {cfg.active_config_id === item.id ? 'Выбран' : 'Выбрать'}
-                </UiButton>
-                <UiButton size="xs" onClick={() => handleRemoveProfile(item.id, item.name)}>
-                  <ArgusIcon name="trash" size={12} />
-                </UiButton>
-              </div>
-            }
-          />
-        ))}
+        {cfg.configs_meta.map((item, idx) => {
+          const isDisabled = disabledIds.includes(item.id);
+          const isActive = cfg.active_config_id === item.id && !isDisabled;
+          return (
+            <UiSettingsRow
+              key={item.id}
+              icon="link"
+              title={`#${idx + 1} · ${item.name}`}
+              subtitle={`${item.protocol_tag} · ${item.endpoint || 'без endpoint'}${isDisabled ? ' · отключён (не участвует в переборе)' : ''}`}
+              wide
+              statusNode={
+                <UiBadge tone={isDisabled ? 'amber' : isActive ? 'emerald' : 'default'}>
+                  {isDisabled ? 'Отключён' : isActive ? 'Активен' : item.protocol_tag}
+                </UiBadge>
+              }
+              controlNode={
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <UiButton
+                    size="xs"
+                    disabled={idx === 0}
+                    onClick={() => moveProfile(idx, -1)}
+                    title="Выше в приоритете"
+                  >
+                    ↑
+                  </UiButton>
+                  <UiButton
+                    size="xs"
+                    disabled={idx === cfg.configs_meta.length - 1}
+                    onClick={() => moveProfile(idx, 1)}
+                    title="Ниже в приоритете"
+                  >
+                    ↓
+                  </UiButton>
+                  <UiSwitch
+                    checked={!isDisabled}
+                    onChange={() => toggleProfileEnabled(item.id, item.name)}
+                    label={isDisabled ? 'Выкл' : 'Вкл'}
+                  />
+                  <UiButton
+                    size="xs"
+                    variant={isActive ? 'accent' : 'default'}
+                    onClick={() => {
+                      const nextDisabled = disabledIds.filter((id) => id !== item.id);
+                      persist({
+                        ...cfg,
+                        disabled_config_ids: nextDisabled,
+                        active_config_id: item.id,
+                      });
+                      onToast(`Выбран активный профиль «${item.name}»`);
+                    }}
+                  >
+                    {isActive ? 'Выбран' : 'Выбрать'}
+                  </UiButton>
+                  <UiButton size="xs" onClick={() => handleRemoveProfile(item.id, item.name)} title="Удалить профиль">
+                    <ArgusIcon name="trash" size={12} />
+                  </UiButton>
+                </div>
+              }
+            />
+          );
+        })}
       </section>
 
       <section className="set-group">

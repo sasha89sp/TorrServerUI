@@ -229,19 +229,75 @@ fn validate_resolve_modes(
     Err(last_err)
 }
 
-/// Builds and validates `UserData/vpn/amnezia-box.json` from the active VPN profile.
+/// Builds and validates `UserData/vpn/amnezia-box.json` from the preferred enabled VPN profile.
 pub fn prepare_amnezia_box_conf(
     userdata_dir: &Path,
     bin_path: &Path,
 ) -> Result<(PathBuf, u16, String, VpnRouteMode), String> {
-    let cfg: AmneziaSettings = load_section(userdata_dir, VPN_SETTINGS_FILE, "amnezia");
+    let tauri_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(userdata_dir);
     let entries = load_vpn_entries(userdata_dir);
-    let entry = entries
-        .iter()
-        .find(|e| !cfg.active_config_id.trim().is_empty() && e.id == cfg.active_config_id)
-        .or_else(|| entries.first())
-        .ok_or_else(|| "Нет VPN-профилей — добавьте конфиг в Настройки → VPN / Tor".to_string())?;
+    let enabled = crate::backend::vpn_state::ordered_enabled_entries(&tauri_cfg, &entries);
+    let entry = enabled
+        .first()
+        .ok_or_else(|| {
+            if entries.is_empty() {
+                "Нет VPN-профилей — добавьте конфиг в Настройки → VPN / Tor".to_string()
+            } else {
+                "Все VPN-профили отключены — включите хотя бы один профиль в Настройки → VPN / Tor".to_string()
+            }
+        })?;
+    prepare_amnezia_box_conf_for_entry(userdata_dir, bin_path, &tauri_cfg.base, entry)
+}
 
+fn pre_resolve_outbound_domain(ob: &mut Value) -> bool {
+    let Some(srv) = ob.get("server").and_then(Value::as_str).map(|s| s.trim().to_string()) else {
+        return false;
+    };
+    if srv.is_empty() || srv.parse::<IpAddr>().is_ok() {
+        return false;
+    }
+    let port = ob.get("server_port").and_then(Value::as_u64).unwrap_or(443);
+    let ep = format!("{srv}:{port}");
+    let Some(resolved) = resolve_endpoint_via_doh_blocking(&ep) else {
+        return false;
+    };
+    let Some((ip_str, _)) = split_host_port(&resolved) else {
+        return false;
+    };
+    if ob.pointer("/tls/enabled").and_then(Value::as_bool) == Some(true) {
+        let has_sni = ob
+            .pointer("/tls/server_name")
+            .and_then(Value::as_str)
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        if !has_sni {
+            ob["tls"]["server_name"] = json!(srv);
+        }
+    }
+    if ob.pointer("/transport/type").and_then(Value::as_str) == Some("ws") {
+        let has_host = ob
+            .pointer("/transport/headers/Host")
+            .and_then(Value::as_str)
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        if !has_host {
+            if ob.pointer("/transport/headers").is_none() {
+                ob["transport"]["headers"] = json!({});
+            }
+            ob["transport"]["headers"]["Host"] = json!(srv);
+        }
+    }
+    ob["server"] = json!(ip_str);
+    true
+}
+
+/// Builds and validates `UserData/vpn/amnezia-box.json` for a specific `AmneziaConfigEntry`.
+pub fn prepare_amnezia_box_conf_for_entry(
+    userdata_dir: &Path,
+    bin_path: &Path,
+    cfg: &AmneziaSettings,
+    entry: &torrserver_core::vpn::AmneziaConfigEntry,
+) -> Result<(PathBuf, u16, String, VpnRouteMode), String> {
     let socks_port = if cfg.local_socks_port < 1024 { 10808 } else { cfg.local_socks_port };
     let vpn_dir = userdata_dir.join("vpn");
     fs::create_dir_all(&vpn_dir).map_err(|e| format!("Не удалось создать папку vpn: {e}"))?;
@@ -296,7 +352,7 @@ pub fn prepare_amnezia_box_conf(
         }
         fs::write(&conf_path, serde_json::to_string_pretty(&full_json).unwrap_or_default())
             .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
-        append_check_log(userdata_dir, &["[OK] raw full sing-box JSON".to_string()]);
+        append_check_log(userdata_dir, &[format!("[OK] raw full sing-box JSON (profile={})", entry.name)]);
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }
 
@@ -337,10 +393,11 @@ pub fn prepare_amnezia_box_conf(
         for schema in candidates {
             for psk_field in psk_fields {
                 let (eps, obs) = ini_to_singbox_target(&ini, *schema, psk_field)?;
-                match validate_resolve_modes(bin_path, &conf_path, &cfg, userdata_dir, &eps, &obs, socks_port) {
+                match validate_resolve_modes(bin_path, &conf_path, cfg, userdata_dir, &eps, &obs, socks_port) {
                     Ok(res_mode) => {
                         check_log.push(format!(
-                            "[OK] {} (psk={psk_field}, dns={}, {}, ep_ip={}, doh={})",
+                            "[OK] profile={} {} (psk={psk_field}, dns={}, {}, ep_ip={}, doh={})",
+                            entry.name,
                             schema.label(),
                             cfg.dns_mode,
                             res_mode.label(),
@@ -370,18 +427,18 @@ pub fn prepare_amnezia_box_conf(
         return Err(format!("Ошибка проверки amnezia-box.json: {summary}"));
     }
 
-    if let Some(ob) = outbound_opt {
+    if let Some(mut ob) = outbound_opt {
+        let doh_resolved = pre_resolve_outbound_domain(&mut ob);
+        let diag = crate::backend::vpn_parsers::summarize_outbound_diag(&ob);
         let obs = vec![ob];
-        let ob_type = obs
-            .first()
-            .and_then(|v| v.get("type"))
-            .and_then(Value::as_str)
-            .unwrap_or("custom");
-        let res_mode = validate_resolve_modes(bin_path, &conf_path, &cfg, userdata_dir, &[], &obs, socks_port)
-            .map_err(|e| format!("Ошибка проверки amnezia-box.json: {e}"))?;
+        let res_mode = validate_resolve_modes(bin_path, &conf_path, cfg, userdata_dir, &[], &obs, socks_port)
+            .map_err(|e| {
+                append_check_log(userdata_dir, &[format!("[FAIL] profile={} {diag}: {e}", entry.name)]);
+                format!("Ошибка проверки amnezia-box.json ({diag}): {e}")
+            })?;
         append_check_log(
             userdata_dir,
-            &[format!("[OK] outbound={ob_type} (dns={}, {})", cfg.dns_mode, res_mode.label())],
+            &[format!("[OK] profile={} {diag}, dns={}, {}, doh={doh_resolved}", entry.name, cfg.dns_mode, res_mode.label())],
         );
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }

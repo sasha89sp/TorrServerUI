@@ -51,6 +51,8 @@ interface BottomStatusBarProps {
   onUpdateWidgets: (next: BottomStatusWidgetId[]) => void;
   onChangeTelemetryPosition: (pos: TelemetryBarPosition) => void;
   onToast?: (msg: string) => void;
+  sessionShotCount?: number;
+  onCopySessionScreenshot?: () => void;
   editMode: boolean;
 }
 
@@ -62,7 +64,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.5.31',
+  appVersion = '1.5.32',
   telemetry,
   speedHistory,
   design,
@@ -74,6 +76,8 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   onUpdateWidgets,
   onChangeTelemetryPosition,
   onToast,
+  sessionShotCount = 0,
+  onCopySessionScreenshot,
   editMode,
 }) => {
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -259,6 +263,32 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
               }}
             >
               <ArgusIcon name={copiedSession ? 'check' : 'copy'} size={12} />
+            </button>
+            <button
+              type="button"
+              className="btn-icon"
+              data-log-action="Копировать скриншот текущей сессии"
+              onClick={() => onCopySessionScreenshot?.()}
+              title={
+                sessionShotCount > 0
+                  ? `Скопировать скриншоты текущей сессии в буфер (${sessionShotCount} шт., склейка; съёмка по F9)`
+                  : 'Скопировать скриншоты текущей сессии в буфер (снимок окна по F9)'
+              }
+              style={{
+                width: sessionShotCount > 0 ? 34 : 24,
+                height: '100%',
+                borderRadius: 0,
+                borderLeft: '1px solid var(--border-soft)',
+                color: sessionShotCount > 0 ? 'var(--accent)' : 'var(--text-muted)',
+                gap: 2,
+              }}
+            >
+              <ArgusIcon name="camera" size={12} />
+              {sessionShotCount > 0 && (
+                <span className="mono tnum" style={{ fontSize: 9.5 }}>
+                  {sessionShotCount}
+                </span>
+              )}
             </button>
           </div>
         );

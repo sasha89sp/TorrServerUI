@@ -55,6 +55,8 @@ pub mod p2p_client;
 pub mod playlist_restore;
 pub mod process_mgr;
 pub mod rqbit_client;
+pub mod screenshot;
+pub mod screenshot_png;
 pub mod search;
 pub mod search_rutor;
 pub mod search_rutracker;
@@ -70,7 +72,10 @@ pub mod tv_remux;
 pub mod updater;
 pub mod updater_net;
 pub mod vpn_check;
+pub mod vpn_failover;
 pub mod vpn_parsers;
+pub mod vpn_state;
+pub mod vpn_xray;
 pub mod webdav_db;
 pub mod webdav_sync;
 pub mod webdav_worker;
@@ -117,7 +122,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.31 (Tauri v2)")
+            .user_agent("AsrX/1.5.32 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

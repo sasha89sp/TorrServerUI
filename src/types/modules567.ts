@@ -49,6 +49,10 @@ export interface AmneziaSettings {
   tun_strict_route: boolean;
   custom_proxy_domains: string;
   custom_direct_domains: string;
+  disabled_config_ids: string[];
+  auto_failover: boolean;
+  last_working_config_id: string;
+  sys_proxy_enabled: boolean;
 }
 
 export type MusicQualityPref = 'any' | 'prefer_mp3' | 'prefer_flac';
@@ -176,6 +180,10 @@ export const DEFAULT_AMNEZIA_SETTINGS: AmneziaSettings = {
   tun_strict_route: false,
   custom_proxy_domains: 'rutracker.org\nmusic.youtube.com\nyoutube.com\nyoutu.be\ngooglevideo.com',
   custom_direct_domains: 'lampa.mx\nkinopoisk.ru',
+  disabled_config_ids: [],
+  auto_failover: true,
+  last_working_config_id: '',
+  sys_proxy_enabled: false,
 };
 
 export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {

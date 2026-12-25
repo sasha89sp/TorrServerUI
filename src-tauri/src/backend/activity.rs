@@ -52,6 +52,8 @@ pub struct TauriActivityEvent {
     pub details: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screenshot_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -93,6 +95,37 @@ pub fn emit_activity_detailed(
     details: Option<String>,
     update_key: Option<String>,
 ) -> TauriActivityEvent {
+    emit_activity_with_screenshot(
+        app,
+        userdata_dir,
+        module,
+        status,
+        action_title,
+        message,
+        source,
+        duration_ms,
+        trace_id,
+        details,
+        update_key,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn emit_activity_with_screenshot(
+    app: &AppHandle,
+    userdata_dir: &Path,
+    module: &str,
+    status: &str,
+    action_title: &str,
+    message: &str,
+    source: &str,
+    duration_ms: u64,
+    trace_id: Option<String>,
+    details: Option<String>,
+    update_key: Option<String>,
+    screenshot_path: Option<String>,
+) -> TauriActivityEvent {
     let now_ms = chrono::Utc::now().timestamp_millis();
     let id = next_unique_id(now_ms);
     let tid = trace_id
@@ -113,6 +146,7 @@ pub fn emit_activity_detailed(
             .map(|d| sanitize_log_text(&d))
             .filter(|d| !d.trim().is_empty()),
         update_key: update_key.filter(|k| !k.trim().is_empty()),
+        screenshot_path: screenshot_path.filter(|p| !p.trim().is_empty()),
     };
 
     if let Ok(mut guard) = ring().lock() {

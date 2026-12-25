@@ -5,8 +5,10 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpDown,
+  Bell,
   Bolt,
   Bookmark,
+  Camera,
   Check,
   CheckSquare,
   ChevronDown,
@@ -153,6 +155,8 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'repeat': return <Repeat {...props} />;
     case 'shuffle': return <Shuffle {...props} />;
     case 'timer': return <Timer {...props} />;
+    case 'bell': return <Bell {...props} />;
+    case 'camera': return <Camera {...props} />;
     case 'libreget': return <ArrowDownToLine {...props} />;
     default: return <Info {...props} />;
   }

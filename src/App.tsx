@@ -76,6 +76,7 @@ import {
 } from './data/tablePresets';
 import type {
   ActivityEvent,
+  AppNotificationItem,
   AppSettingsSplit,
   BottomStatusWidgetId,
   DesignConfig,
@@ -83,6 +84,7 @@ import type {
   LayoutConfig,
   LiveTelemetry,
   MediaRow,
+  NotificationLevel,
   RuntimeInfo,
   ServiceItem,
   SettingsTabId,
@@ -98,7 +100,9 @@ import type {
   TableV2Config,
 } from './types/tableV2';
 import type { PlaylistsStatePayload, ProfileSnapshotMeta } from './types/stage3';
+import { getSessionStartMs } from './utils/activityFormat';
 import { applyDesignToDocument } from './utils/applyDesignVars';
+import { appendNotificationItem, loadNotificationPrefs } from './utils/notificationStore';
 import {
   loadPlaylistMetaCache,
   mergePlaylistRowsWithMissing,
@@ -203,7 +207,14 @@ export default function App() {
   const [skeletonMode, setSkeletonMode] = useState(false);
   const [stressMode, setStressMode] = useState(false);
   const [undoAction, setUndoAction] = useState<TableUndoAction | null>(null);
-  const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+  const [toasts, setToasts] = useState<{
+    id: number;
+    msg: string;
+    level: NotificationLevel;
+    module: string;
+    title: string;
+    openNotifications?: boolean;
+  }[]>([]);
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
   const [releasePlaylist, setReleasePlaylist] = useState<string>(() => {
@@ -255,8 +266,22 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.31');
+  const [appVersion, setAppVersion] = useState<string>('1.5.32');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
+  const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
+  const [sessionShotCount, setSessionShotCount] = useState<number>(0);
+  const seenNotificationIdsRef = useRef<Set<string>>(new Set());
+  const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
+  const screenshotCtxRef = useRef({
+    active_tab: 'search_and_top',
+    settings_sub_tab: 'appearance',
+    active_playlist: 'Все',
+    rows_total: 0,
+    rows_visible: 0,
+    search_query: '',
+  });
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
@@ -270,13 +295,76 @@ export default function App() {
     designRef.current = design;
   }, [design]);
 
-  const pushToast = useCallback((msg: string) => {
-    const id = toastSeq.current++;
-    setToasts((prev) => [...prev.slice(-3), { id, msg }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2800);
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const showPopupToast = useCallback(
+    (
+      msg: string,
+      opts?: {
+        level?: NotificationLevel;
+        module?: string;
+        title?: string;
+        openNotifications?: boolean;
+        forcePopup?: boolean;
+      }
+    ) => {
+      const prefs = loadNotificationPrefs();
+      if (!opts?.forcePopup && !prefs.show_popups) return;
+      const now = Date.now();
+      if (lastToastEchoRef.current.msg === msg && now - lastToastEchoRef.current.ts < 1200) {
+        return;
+      }
+      lastToastEchoRef.current = { msg, ts: now };
+      const id = toastSeq.current++;
+      const mod = opts?.module || 'Система';
+      const level = opts?.level || 'info';
+      const title = opts?.title || mod;
+      const maxKeep = Math.max(1, prefs.max_visible_popups || 5);
+      const ttlMs = Math.max(2000, Math.min(15000, (prefs.popup_duration_sec || 4) * 1000));
+      setToasts((prev) => [
+        ...prev.slice(-(maxKeep - 1)),
+        { id, msg, level, module: mod, title, openNotifications: opts?.openNotifications },
+      ]);
+      window.setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, ttlMs);
+    },
+    []
+  );
+
+  const pushToast = useCallback(
+    (
+      msg: string,
+      opts?: {
+        level?: NotificationLevel;
+        module?: string;
+        title?: string;
+        important?: boolean;
+        forcePopup?: boolean;
+      }
+    ) => {
+      const saved = appendNotificationItem({
+        message: msg,
+        level: opts?.level,
+        module: opts?.module,
+        title: opts?.title,
+        important: opts?.important,
+      });
+      const prefs = loadNotificationPrefs();
+      const isVpnMod = saved.module === 'VPN' || saved.module === 'Tor';
+      if (isVpnMod && !prefs.vpn_alerts && !opts?.forcePopup) return;
+      showPopupToast(msg, {
+        level: saved.level,
+        module: saved.module,
+        title: saved.title,
+        openNotifications: isVpnMod || saved.level === 'warn' || saved.level === 'error',
+        forcePopup: opts?.forcePopup,
+      });
+    },
+    [showPopupToast]
+  );
 
   const emptyWaveTriggerRef = useRef<(() => void) | null>(null);
   const deck = useMusicDeck(musicRows, pushToast, () => emptyWaveTriggerRef.current?.());
@@ -366,7 +454,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.31',
+            version: '1.5.32',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -504,6 +592,9 @@ export default function App() {
               awg: vpnCfg.local_socks_port || 10808,
               tor: vpnCfg.tor?.local_socks_port || 10809,
             });
+            setWinProxyEnabled(
+              Boolean(vpnCfg.sys_proxy_enabled || (vpnCfg.route_mode === 'system_proxy' && vpnCfg.mode !== 'off'))
+            );
           }).catch(() => undefined);
         }
         if (tStore && typeof tStore === 'object' && 'shared' in tStore) {
@@ -575,18 +666,69 @@ export default function App() {
       });
     });
     const unsubLibreGet = libregetBridge.subscribeBridgeEvent((ev) => {
-      pushToast(`LibreGet перехватил: ${ev.title || ev.domain || ev.url}`);
+      pushToast(`LibreGet перехватил: ${ev.title || ev.domain || ev.url}`, {
+        module: 'LibreGet',
+        level: 'info',
+      });
+    });
+    const unsubNotifications = tauriBridge.subscribeNotifications((ntf: AppNotificationItem) => {
+      if (seenNotificationIdsRef.current.has(ntf.id)) return;
+      seenNotificationIdsRef.current.add(ntf.id);
+      const saved = appendNotificationItem({
+        id: ntf.id,
+        module: ntf.module,
+        level: ntf.level,
+        title: ntf.title,
+        message: ntf.message,
+        timestamp_ms: ntf.timestamp_ms,
+        important: true,
+      });
+      const prefs = loadNotificationPrefs();
+      const isVpn = saved.module === 'VPN' || saved.module === 'Tor';
+      if (prefs.show_popups && (prefs.vpn_alerts || !isVpn)) {
+        showPopupToast(saved.message, {
+          level: saved.level,
+          module: saved.module,
+          title: saved.title,
+          openNotifications: true,
+        });
+      }
+    });
+    const unsubVpnState = tauriBridge.subscribeVpnStateChanged(() => {
+      void modulesExtBridge
+        .loadVpnConfig()
+        .then((vpnCfg) => {
+          if (!alive || !vpnCfg) return;
+          setWinProxyPorts({
+            awg: vpnCfg.local_socks_port || 10808,
+            tor: vpnCfg.tor?.local_socks_port || 10809,
+          });
+          setWinProxyEnabled(Boolean(vpnCfg.sys_proxy_enabled));
+        })
+        .catch(() => undefined);
     });
     return () => {
       alive = false;
       unsubTrace();
       unsubTel();
       unsubLibreGet();
+      unsubNotifications();
+      unsubVpnState();
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
       }
     };
-  }, [pushToast]);
+  }, [pushToast, showPopupToast]);
+
+  const sessionStartMs = useMemo(() => getSessionStartMs(events), [events]);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    void tauriBridge
+      .listSessionScreenshots(sessionStartMs)
+      .then((list) => setSessionShotCount(list.length))
+      .catch(() => undefined);
+  }, [isTauri, sessionStartMs]);
 
   useEffect(() => {
     applyDesignToDocument(design);
@@ -1838,6 +1980,60 @@ export default function App() {
     });
   }, [pushToast, updateDesign, updateLayout]);
 
+  const handleCaptureScreenshot = useCallback(async () => {
+    try {
+      const meta = await tauriBridge.captureMonitorScreenshot(screenshotCtxRef.current);
+      setSessionShotCount((n) => n + 1);
+      if (isTauri) {
+        void tauriBridge
+          .listSessionScreenshots(getSessionStartMs(eventsRef.current))
+          .then((list) => setSessionShotCount(list.length))
+          .catch(() => undefined);
+      }
+      pushToast(
+        `Скриншот (${meta.width}×${meta.height}, ${meta.capture_method}) привязан к Монитору`,
+        {
+          level: 'ok',
+          module: 'Скриншот',
+          title: 'Скриншот окна (F9)',
+          important: true,
+          forcePopup: true,
+        }
+      );
+    } catch (err) {
+      pushToast(`Ошибка скриншота (F9): ${err instanceof Error ? err.message : String(err)}`, {
+        level: 'error',
+        module: 'Скриншот',
+        important: true,
+        forcePopup: true,
+      });
+    }
+  }, [isTauri, pushToast]);
+
+  const handleCopySessionScreenshot = useCallback(async () => {
+    try {
+      const sinceMs = getSessionStartMs(eventsRef.current);
+      const res = await tauriBridge.copySessionScreenshotsClipboard(sinceMs);
+      pushToast(res.message, {
+        level: res.count > 0 ? 'ok' : 'warn',
+        module: 'Скриншот',
+        title: 'Скриншоты сессии',
+        important: true,
+        forcePopup: true,
+      });
+    } catch (err) {
+      pushToast(
+        `Ошибка копирования скриншота: ${err instanceof Error ? err.message : String(err)}`,
+        {
+          level: 'error',
+          module: 'Скриншот',
+          important: true,
+          forcePopup: true,
+        }
+      );
+    }
+  }, [pushToast]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
@@ -1854,6 +2050,9 @@ export default function App() {
           e.preventDefault();
           searchRef.current?.focus();
         }
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        void handleCaptureScreenshot();
       } else if (e.key === 'Escape') {
         setZoneModalId(null);
         setTableModalOpen(false);
@@ -1867,7 +2066,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTab, handleRescueReset, isTauri, layout, pushToast, updateLayout]);
+  }, [activeTab, handleCaptureScreenshot, handleRescueReset, isTauri, layout, pushToast, updateLayout]);
 
   const numericWidth = simWidth === '100%' ? 1440 : parseInt(simWidth, 10);
   const narrowHideLeft = numericWidth < 900;
@@ -2121,6 +2320,15 @@ export default function App() {
     topSource,
     trashRows,
   ]);
+
+  screenshotCtxRef.current = {
+    active_tab: activeTab,
+    settings_sub_tab: settingsSubTab,
+    active_playlist: releasePlaylist,
+    rows_total: mediaRows.length,
+    rows_visible: visibleRows.length,
+    search_query: searchQuery,
+  };
 
   const selectedRow = useMemo(() => {
     const pool = isMusic
@@ -3456,6 +3664,7 @@ export default function App() {
                 onServiceAction={handleServiceAction}
                 onRefreshService={handleRefreshService}
                 winProxyPorts={winProxyPorts}
+                winProxyEnabled={winProxyEnabled}
                 hasRunningTask={events.some((e) => e.status === 'running')}
                 editMode={editMode}
                 narrowHide={narrowHideLeft}
@@ -3755,6 +3964,9 @@ export default function App() {
                       onRevealUserData={handleRevealUserData}
                       onRescueReset={handleRescueReset}
                       onSetSidebarCollapsed={setLeftCollapsed}
+                      sessionShotCount={sessionShotCount}
+                      onCopySessionScreenshot={handleCopySessionScreenshot}
+                      onCaptureScreenshot={handleCaptureScreenshot}
                     />
                   </Suspense>
                 ) : activeTab === 'hum' ? (
@@ -4638,6 +4850,8 @@ export default function App() {
                     }}
                     onUpdateWidgets={handleUpdateBottomWidgets}
                     onChangeTelemetryPosition={handleChangeTelemetryPosition}
+                    sessionShotCount={sessionShotCount}
+                    onCopySessionScreenshot={handleCopySessionScreenshot}
                     editMode={editMode}
                   />
                 </div>
@@ -4881,6 +5095,8 @@ export default function App() {
       {tracePopOpen && (
         <ActivityTracePopover
           events={events}
+          sessionShotCount={sessionShotCount}
+          onCopySessionScreenshot={handleCopySessionScreenshot}
           onClose={() => setTracePopOpen(false)}
           onOpenDiagnostics={(traceId) => {
             setTracePopOpen(false);
@@ -4893,7 +5109,7 @@ export default function App() {
 
       <div className="toast-wrap">
         {undoAction && (
-          <div className="toast" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="toast level-info" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <span>{undoAction.label}</span>
             <button type="button" className="argus-btn xs primary" onClick={undoAction.restore}>
               Отменить
@@ -4901,8 +5117,46 @@ export default function App() {
           </div>
         )}
         {toasts.map((t) => (
-          <div key={t.id} className="toast">
-            {t.msg}
+          <div key={t.id} className={`toast level-${t.level}`}>
+            <div className="toast-head">
+              <span className="toast-title">
+                <span
+                  className={`dot ${
+                    t.level === 'ok'
+                      ? 'emerald'
+                      : t.level === 'warn'
+                        ? 'amber'
+                        : t.level === 'error'
+                          ? 'rose'
+                          : 'accent'
+                  }`}
+                />
+                {t.title}
+              </span>
+              <button
+                type="button"
+                className="toast-close"
+                onClick={() => dismissToast(t.id)}
+                title="Закрыть уведомление"
+                aria-label="Закрыть уведомление"
+              >
+                ×
+              </button>
+            </div>
+            <div className="toast-msg">{t.msg}</div>
+            {t.openNotifications && (
+              <button
+                type="button"
+                className="toast-link"
+                onClick={() => {
+                  dismissToast(t.id);
+                  setActiveTab('settings');
+                  setSettingsSubTab('notifications');
+                }}
+              >
+                Открыть «Уведомления» ↗
+              </button>
+            )}
           </div>
         ))}
       </div>

@@ -10,22 +10,26 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use torrserver_core::music::MusicSettings;
 use torrserver_core::p2p_settings::P2pSettings;
-use torrserver_core::vpn::{AmneziaConfigEntry, AmneziaConfigMeta, AmneziaSettings};
+use torrserver_core::vpn::{AmneziaConfigEntry, AmneziaConfigMeta, AmneziaMode};
 use torrserver_core::vpn_types::VpnRouteMode;
 
 use crate::backend::activity::{emit_activity, emit_activity_detailed, read_log_source_lines};
+use crate::backend::os_utils::disable_system_proxy_if_active;
 use crate::backend::settings_modules::{load_section, save_section};
+use crate::backend::vpn_failover::{
+    emit_vpn_state_changed, set_vpn_expected_running, start_vpn_with_failover,
+};
 use crate::backend::vpn_parsers::parse_universal_vpn_import;
+use crate::backend::vpn_state::{load_tauri_vpn_settings, save_tauri_vpn_settings, TauriVpnSettings};
 use crate::backend::BackendState;
 
 const VPN_SECRETS_FILE: &str = "vpn_configs.local.json";
-const VPN_SETTINGS_FILE: &str = "amnezia_settings.json";
 const MUSIC_SETTINGS_FILE: &str = "music_settings.json";
 const P2P_SETTINGS_FILE: &str = "p2p_settings.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VpnImportResult {
-    pub config: AmneziaSettings,
+    pub config: TauriVpnSettings,
     pub added: AmneziaConfigMeta,
 }
 
@@ -51,96 +55,103 @@ fn save_vpn_entries(userdata_dir: &Path, entries: &[AmneziaConfigEntry]) -> Resu
     fs::rename(&tmp, &path).map_err(|e| format!("Rename failed {}: {e}", path.display()))
 }
 
-fn normalize_vpn_config(mut cfg: AmneziaSettings) -> AmneziaSettings {
-    if cfg.local_socks_port < 1024 {
-        cfg.local_socks_port = 10808;
+fn sync_entry_priorities(userdata_dir: &Path, meta: &[AmneziaConfigMeta]) {
+    let mut entries = load_vpn_entries(userdata_dir);
+    if entries.is_empty() {
+        return;
     }
-    if cfg.tor.local_socks_port < 1024 {
-        cfg.tor.local_socks_port = 10809;
+    let mut changed = false;
+    for (idx, m) in meta.iter().enumerate() {
+        let p = (idx as u8).saturating_add(1);
+        if let Some(e) = entries.iter_mut().find(|x| x.id == m.id) {
+            if e.priority != p {
+                e.priority = p;
+                changed = true;
+            }
+        }
     }
-    if cfg.sys_proxy_port < 1024 {
-        cfg.sys_proxy_port = 10810;
+    if changed {
+        let _ = save_vpn_entries(userdata_dir, &entries);
     }
-    cfg
 }
 
 #[tauri::command]
-pub async fn load_vpn_config(backend: State<'_, Arc<BackendState>>) -> Result<AmneziaSettings, String> {
-    Ok(normalize_vpn_config(load_section(
-        &backend.userdata_dir,
-        VPN_SETTINGS_FILE,
-        "amnezia",
-    )))
-}
-
-fn mirror_awg_check_tail(app: &AppHandle, ud: &Path, status: &str, title: &str, fallback_msg: &str, dur_ms: u64) {
-    let tail = read_log_source_lines(ud, "vpn_check", 12);
-    let details = if tail.is_empty() { None } else { Some(tail.join("\n")) };
-    emit_activity_detailed(app, ud, "VPN", status, title, fallback_msg, "amnezia-box", dur_ms, None, details, None);
+pub async fn load_vpn_config(backend: State<'_, Arc<BackendState>>) -> Result<TauriVpnSettings, String> {
+    Ok(load_tauri_vpn_settings(&backend.userdata_dir))
 }
 
 #[tauri::command]
 pub async fn save_vpn_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: AmneziaSettings,
-) -> Result<AmneziaSettings, String> {
+    config: TauriVpnSettings,
+) -> Result<TauriVpnSettings, String> {
     let t0 = Instant::now();
-    let prev: AmneziaSettings = load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
-    let normalized = normalize_vpn_config(config);
-    save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
-    let needs_vpn_restart = prev.active_config_id != normalized.active_config_id
-        || prev.local_socks_port != normalized.local_socks_port
-        || prev.route_mode != normalized.route_mode
-        || prev.routing_scope != normalized.routing_scope
-        || prev.bypass_lan != normalized.bypass_lan
-        || prev.dns_mode != normalized.dns_mode
-        || prev.tun_stack != normalized.tun_stack
-        || prev.tun_strict_route != normalized.tun_strict_route
-        || prev.custom_proxy_domains != normalized.custom_proxy_domains
-        || prev.custom_direct_domains != normalized.custom_direct_domains;
+    let prev = load_tauri_vpn_settings(&backend.userdata_dir);
+    let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &config)?;
+    sync_entry_priorities(&backend.userdata_dir, &normalized.base.configs_meta);
+
+    let needs_vpn_restart = prev.base.active_config_id != normalized.base.active_config_id
+        || prev.disabled_config_ids != normalized.disabled_config_ids
+        || prev.base.local_socks_port != normalized.base.local_socks_port
+        || prev.base.route_mode != normalized.base.route_mode
+        || prev.base.routing_scope != normalized.base.routing_scope
+        || prev.base.bypass_lan != normalized.base.bypass_lan
+        || prev.base.dns_mode != normalized.base.dns_mode
+        || prev.base.tun_stack != normalized.base.tun_stack
+        || prev.base.tun_strict_route != normalized.base.tun_strict_route
+        || prev.base.custom_proxy_domains != normalized.base.custom_proxy_domains
+        || prev.base.custom_direct_domains != normalized.base.custom_direct_domains;
+
     let ud = backend.userdata_dir.clone();
     let pm = backend.process_mgr.clone();
-    let mode = normalized.mode;
-    let route_mode = normalized.route_mode;
-    let tor_on = normalized.tor.enabled;
-    let active_id = normalized.active_config_id.clone();
-    let socks_port = normalized.local_socks_port;
-    let res = tokio::task::spawn_blocking(move || -> (Option<String>, Option<String>) {
-        let mut vpn_err = None;
-        let mut tor_err = None;
-        if mode == torrserver_core::vpn::AmneziaMode::Off {
-            let _ = pm.stop(&ud, "amnezia_box");
-        } else {
-            if route_mode != VpnRouteMode::SystemProxy {
-                crate::backend::os_utils::clear_owned_system_proxy(&ud);
-            }
-            if !pm.is_running("amnezia_box") {
-                if let Err(e) = pm.start(&ud, "amnezia_box") {
-                    vpn_err = Some(e);
-                }
-            } else if needs_vpn_restart {
-                let _ = pm.stop(&ud, "amnezia_box");
-                if let Err(e) = pm.start(&ud, "amnezia_box") {
-                    vpn_err = Some(e);
-                }
+    let mode = normalized.base.mode;
+    let route_mode = normalized.base.route_mode;
+    let tor_on = normalized.base.tor.enabled;
+    let active_id = normalized.base.active_config_id.clone();
+    let socks_port = normalized.base.local_socks_port;
+
+    let mut vpn_err: Option<String> = None;
+    if mode == AmneziaMode::Off {
+        set_vpn_expected_running(false);
+        let ud_c = ud.clone();
+        let pm_c = pm.clone();
+        let _ = tokio::task::spawn_blocking(move || pm_c.stop(&ud_c, "amnezia_box")).await;
+    } else {
+        if route_mode != VpnRouteMode::SystemProxy && !normalized.sys_proxy_enabled {
+            crate::backend::os_utils::clear_owned_system_proxy(&ud);
+        }
+        if !pm.is_running("amnezia_box") || needs_vpn_restart {
+            if let Err(e) = start_vpn_with_failover(
+                Some(&app),
+                &ud,
+                &pm,
+                "Применение настроек VPN",
+                false,
+            )
+            .await
+            {
+                vpn_err = Some(e);
             }
         }
+    }
+
+    let tor_err = tokio::task::spawn_blocking(move || -> Option<String> {
         if tor_on && !pm.is_running("tor") {
-            if let Err(e) = pm.start(&ud, "tor") {
-                tor_err = Some(e);
-            }
+            pm.start(&ud, "tor").err()
         } else if !tor_on && pm.is_running("tor") {
             let _ = pm.stop(&ud, "tor");
+            None
+        } else {
+            None
         }
-        (vpn_err, tor_err)
     })
     .await
-    .unwrap_or((None, None));
+    .ok()
+    .flatten();
+
     let dur = t0.elapsed().as_millis() as u64;
-    if let Some(err) = res.0 {
-        mirror_awg_check_tail(&app, &backend.userdata_dir, "error", "Сохранение VPN: ошибка amnezia-box", &err, dur);
-    } else {
+    if vpn_err.is_none() {
         emit_activity(
             &app,
             &backend.userdata_dir,
@@ -153,10 +164,10 @@ pub async fn save_vpn_config(
             None,
         );
     }
-    if let Some(err) = res.1 {
+    if let Some(err) = tor_err {
         emit_activity(&app, &backend.userdata_dir, "Tor", "error", "Сохранение VPN: ошибка запуска Tor", &err, "tor", dur, None);
     }
-    Ok(normalized)
+    Ok(load_tauri_vpn_settings(&backend.userdata_dir))
 }
 
 #[tauri::command]
@@ -164,24 +175,14 @@ pub async fn vpn_start_amnezia_box(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<String, String> {
-    let t0 = Instant::now();
-    let ud = backend.userdata_dir.clone();
-    let pm = backend.process_mgr.clone();
-    let res = tokio::task::spawn_blocking(move || {
-        if pm.is_running("amnezia_box") {
-            let _ = pm.stop(&ud, "amnezia_box");
-        }
-        pm.start(&ud, "amnezia_box")
-            .map(|info| format!("amnezia-box запущен (PID {})", info.pid))
-    })
+    start_vpn_with_failover(
+        Some(&app),
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        "Ручной запуск",
+        false,
+    )
     .await
-    .map_err(|e| e.to_string())?;
-    let dur = t0.elapsed().as_millis() as u64;
-    match &res {
-        Ok(msg) => mirror_awg_check_tail(&app, &backend.userdata_dir, "ok", "Запуск amnezia-box", msg, dur),
-        Err(err) => mirror_awg_check_tail(&app, &backend.userdata_dir, "error", "Ошибка запуска amnezia-box", err, dur),
-    }
-    res
 }
 
 #[tauri::command]
@@ -190,14 +191,26 @@ pub async fn vpn_stop_amnezia_box(
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<String, String> {
     let t0 = Instant::now();
+    set_vpn_expected_running(false);
     let ud = backend.userdata_dir.clone();
     let pm = backend.process_mgr.clone();
-    let msg = tokio::task::spawn_blocking(move || {
+    let proxy_cleared = tokio::task::spawn_blocking(move || {
         let _ = pm.stop(&ud, "amnezia_box");
-        "amnezia-box остановлен".to_string()
+        disable_system_proxy_if_active(&ud)
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .unwrap_or(false);
+    if proxy_cleared {
+        let mut cfg = load_tauri_vpn_settings(&backend.userdata_dir);
+        cfg.sys_proxy_enabled = false;
+        let _ = save_tauri_vpn_settings(&backend.userdata_dir, &cfg);
+        emit_vpn_state_changed(&app);
+    }
+    let msg = if proxy_cleared {
+        "amnezia-box остановлен, Win Прокси выключен".to_string()
+    } else {
+        "amnezia-box остановлен".to_string()
+    };
     emit_activity(&app, &backend.userdata_dir, "VPN", "ok", "Остановка amnezia-box", &msg, "amnezia-box", t0.elapsed().as_millis() as u64, None);
     Ok(msg)
 }
@@ -283,8 +296,7 @@ pub async fn import_vpn_profile_text(
     raw_input: String,
     suggested_name: Option<String>,
 ) -> Result<VpnImportResult, String> {
-    let mut cfg: AmneziaSettings =
-        load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
+    let mut cfg = load_tauri_vpn_settings(&backend.userdata_dir);
     let mut entries = load_vpn_entries(&backend.userdata_dir);
     let next_priority = (entries.len() as u8).saturating_add(1);
 
@@ -299,12 +311,11 @@ pub async fn import_vpn_profile_text(
     entries.push(entry);
     save_vpn_entries(&backend.userdata_dir, &entries)?;
 
-    cfg.configs_meta.push(meta.clone());
-    if cfg.active_config_id.trim().is_empty() {
-        cfg.active_config_id = meta.id.clone();
+    cfg.base.configs_meta.push(meta.clone());
+    if cfg.base.active_config_id.trim().is_empty() {
+        cfg.base.active_config_id = meta.id.clone();
     }
-    let normalized = normalize_vpn_config(cfg);
-    save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
+    let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &cfg)?;
 
     emit_activity(
         &app,
@@ -318,20 +329,19 @@ pub async fn import_vpn_profile_text(
         None,
     );
 
-    if normalized.mode != torrserver_core::vpn::AmneziaMode::Off && !backend.process_mgr.is_running("amnezia_box") {
-        let ud = backend.userdata_dir.clone();
-        let pm = backend.process_mgr.clone();
-        if let Err(err) = tokio::task::spawn_blocking(move || pm.start(&ud, "amnezia_box"))
-            .await
-            .map_err(|e| e.to_string())
-            .and_then(|r| r.map(|_| ()))
-        {
-            mirror_awg_check_tail(&app, &backend.userdata_dir, "error", "Автозапуск после импорта VPN не удался", &err, 0);
-        }
+    if normalized.base.mode != AmneziaMode::Off && !backend.process_mgr.is_running("amnezia_box") {
+        let _ = start_vpn_with_failover(
+            Some(&app),
+            &backend.userdata_dir,
+            &backend.process_mgr,
+            "Автозапуск после импорта",
+            false,
+        )
+        .await;
     }
 
     Ok(VpnImportResult {
-        config: normalized,
+        config: load_tauri_vpn_settings(&backend.userdata_dir),
         added: meta,
     })
 }
@@ -375,23 +385,26 @@ pub async fn remove_vpn_profile(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     profile_id: String,
-) -> Result<AmneziaSettings, String> {
-    let mut cfg: AmneziaSettings =
-        load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
+) -> Result<TauriVpnSettings, String> {
+    let mut cfg = load_tauri_vpn_settings(&backend.userdata_dir);
     let mut entries = load_vpn_entries(&backend.userdata_dir);
     entries.retain(|e| e.id != profile_id);
     save_vpn_entries(&backend.userdata_dir, &entries)?;
 
-    cfg.configs_meta.retain(|m| m.id != profile_id);
-    if cfg.active_config_id == profile_id {
-        cfg.active_config_id = cfg
+    cfg.base.configs_meta.retain(|m| m.id != profile_id);
+    cfg.disabled_config_ids.retain(|id| id != &profile_id);
+    if cfg.last_working_config_id == profile_id {
+        cfg.last_working_config_id.clear();
+    }
+    if cfg.base.active_config_id == profile_id {
+        cfg.base.active_config_id = cfg
+            .base
             .configs_meta
             .first()
             .map(|m| m.id.clone())
             .unwrap_or_default();
     }
-    let normalized = normalize_vpn_config(cfg);
-    save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
+    let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &cfg)?;
     emit_activity(&app, &backend.userdata_dir, "VPN", "ok", "Удалён профиль VPN", &format!("id={profile_id}"), "VPN Config", 0, None);
     Ok(normalized)
 }
@@ -400,14 +413,12 @@ pub async fn remove_vpn_profile(
 pub async fn reset_vpn_traffic_stats(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-) -> Result<AmneziaSettings, String> {
-    let mut cfg: AmneziaSettings =
-        load_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia");
+) -> Result<TauriVpnSettings, String> {
+    let mut cfg = load_tauri_vpn_settings(&backend.userdata_dir);
     let cur_month = torrserver_core::vpn_traffic::current_month_key();
     let now_unix = chrono::Utc::now().timestamp();
-    cfg.traffic.reset(&cur_month, now_unix);
-    let normalized = normalize_vpn_config(cfg);
-    save_section(&backend.userdata_dir, VPN_SETTINGS_FILE, "amnezia", &normalized)?;
+    cfg.base.traffic.reset(&cur_month, now_unix);
+    let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &cfg)?;
     emit_activity(&app, &backend.userdata_dir, "VPN", "ok", "Сброс статистики трафика VPN", &format!("month={cur_month}"), "VPN Config", 0, None);
     Ok(normalized)
 }
