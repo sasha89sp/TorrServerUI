@@ -5,7 +5,7 @@
 //! - Offline track saving into `UserData/Downloads/Music/`
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::Utc;
@@ -391,6 +391,25 @@ pub async fn build_wave_tracks(
     }
 }
 
+fn resolve_music_save_dir(userdata_dir: &Path) -> PathBuf {
+    if let Ok(raw) = fs::read_to_string(userdata_dir.join("music_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            if let Some(custom) = val
+                .get("music_dir")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let p = PathBuf::from(custom);
+                if fs::create_dir_all(&p).is_ok() {
+                    return p;
+                }
+            }
+        }
+    }
+    userdata_dir.join("Downloads").join("Music")
+}
+
 pub async fn save_music_track_offline(
     http: &Client,
     userdata_dir: &Path,
@@ -402,7 +421,7 @@ pub async fn save_music_track_offline(
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("У трека нет прямой ссылки на аудиопоток".to_string());
     }
-    let dir = userdata_dir.join("Downloads").join("Music");
+    let dir = resolve_music_save_dir(userdata_dir);
     fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать папку Music: {e}"))?;
     let fname = format!("{} - {}.mp3", sanitize_filename(artist), sanitize_filename(title));
     let target = dir.join(fname);

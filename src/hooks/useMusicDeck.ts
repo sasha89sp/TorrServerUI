@@ -542,6 +542,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       onToast('Фильтры «Моей волны» сброшены');
     },
     playTrack,
+    pause: () => {
+      setIsPlaying(false);
+      audioRef.current?.pause();
+    },
     togglePlay: () => {
       if (!currentTrack) {
         logUiAction('Музыка', 'warn', 'Нажата кнопка Play при пустом списке', 'Запуск подбора «Моей волны»', { source: 'MusicDeck' });

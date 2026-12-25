@@ -313,7 +313,7 @@ export default function App() {
   const prevOnlineRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.49');
+  const [appVersion, setAppVersion] = useState<string>('1.5.50');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +518,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.49',
+            version: '1.5.50',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2743,7 +2743,7 @@ export default function App() {
         .loadMusicConfig()
         .then((mc) => {
           if (mc?.auto_pause_on_video) {
-            deck.togglePlay();
+            deck.pause();
             pushToast('Музыка поставлена на паузу (запуск видео)');
           }
         })
@@ -2948,6 +2948,17 @@ export default function App() {
                   });
                 }
                 pushToast(`Отправлено на ТВ: ${r.title}`);
+                if (deck.isPlaying) {
+                  void modulesExtBridge
+                    .loadMusicConfig()
+                    .then((mc) => {
+                      if (mc?.auto_pause_on_video) {
+                        deck.pause();
+                        pushToast('Музыка поставлена на паузу (отправка на ТВ)');
+                      }
+                    })
+                    .catch(() => undefined);
+                }
                 return;
               } catch {
                 if (preferredControlUrl) throw new Error('Сохранённый ТВ не отвечает — попробуйте найти ТВ заново');
@@ -2978,6 +2989,17 @@ export default function App() {
                 });
               }
               pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
+              if (deck.isPlaying) {
+                void modulesExtBridge
+                  .loadMusicConfig()
+                  .then((mc) => {
+                    if (mc?.auto_pause_on_video) {
+                      deck.pause();
+                      pushToast('Музыка поставлена на паузу (отправка на ТВ)');
+                    }
+                  })
+                  .catch(() => undefined);
+              }
               return;
             }
           }
@@ -2988,7 +3010,7 @@ export default function App() {
         }
       })();
     },
-    [activeTab, isTauri, pushToast]
+    [activeTab, deck, dlnaRemoteEnabled, isTauri, pushToast]
   );
 
   const handleCastUrlToTv = useCallback(

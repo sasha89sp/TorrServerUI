@@ -259,7 +259,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
                 checked={cfg.auto_download_liked}
                 onChange={(v) => patch('auto_download_liked', v)}
                 label="Качать лайки"
-                title="Работает с v1.5.47: автосохранение лайкнутых треков с stream_url в UserData/Downloads/Music"
+                title="Работает: автосохранение лайкнутых треков с stream_url в music_dir (по умолчанию UserData/Downloads/Music)"
               />
               <UiSwitch
                 checked={cfg.auto_seed_saved_tracks}
