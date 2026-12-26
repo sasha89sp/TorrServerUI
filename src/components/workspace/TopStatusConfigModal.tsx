@@ -136,7 +136,7 @@ export const TopStatusConfigModal: React.FC<TopStatusConfigModalProps> = ({
           {/* Section tabs */}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
             <div className="seg-row" style={{ width: 'auto', flexWrap: 'wrap' }}>
-              {(['my_wave', 'offline_downloads', 'releases', 'search'] as TopStatusSection[]).map((sec) => (
+              {(['my_wave', 'offline_downloads', 'releases', 'search', 'history', 'trash'] as TopStatusSection[]).map((sec) => (
                 <button
                   key={sec}
                   type="button"
@@ -163,6 +163,8 @@ export const TopStatusConfigModal: React.FC<TopStatusConfigModalProps> = ({
                       offline_downloads: [...activeList],
                       releases: [...activeList],
                       search: [...activeList],
+                      history: [...activeList],
+                      trash: [...activeList],
                     },
                   })
                 }

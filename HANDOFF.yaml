@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.66"
+version: "1.5.67"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.67 (62 px статус-бар в «Истории» и «Корзине» + обновлённый мини-аудиоплеер сайдбара с перемоткой и лайком):
+  (1) `topStatusRegistry.ts` + `TopStatusConfigModal.tsx`: добавлены секции `history` и `trash` со своими пресетами карточек/графиков и настройкой `⚙`; `BottomStatusBar` и весь функционал полностью сохранены.
+  (2) `SidebarMiniPlayer.tsx` + `LeftSidebar.tsx` + `App.tsx`: обложка со свечением, мини-EQ, переход к источнику по клику, рабочая перемотка с таймкодами, `Mute`, лайк `♥` (для `Волна` и `Hum`), `‹ / Play-Pause / › / ■`, rail-режим.
+  (3) Версия синхронно повышена `1.5.66 → 1.5.67` и отправлена в GitHub (`v1.5.67: ...`).
   Выполнена задача v1.5.66 (браузер: фикс закладок + Cookies + пароли, SQLite-кэш Фильмов, фикс снимка движков, центр пустой таблицы, Дерево связей + переименования меню):
   (1) `browser_vault.rs` + `browser_bar.rs` + `smart_prefs.rs` + `commands.rs`: нативный перехват `on_navigation` (`asrx-cmd://`) вместо хрупкого `:8091`, кнопка `🍪` сохранения cookies в `UserData/cookies/<domain>.txt`, `🔑` хранилище логинов под единым мастер-паролем (`UserData/browser_vault.enc`) с автозаполнением.
   (2) `commands_playback.rs` + `parityBridge.ts` + `App.tsx`: `get_playlist_meta_cache` / `save_playlist_meta_cache` подключены к `asrx_playlist_meta` для мгновенного показа и сохранения постеров, описаний и КП/IMDb.

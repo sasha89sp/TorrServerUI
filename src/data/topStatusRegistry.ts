@@ -1,7 +1,7 @@
 import type { TabId } from '../types/argus';
 import { SUMMARY_METRICS } from './summaryRegistry';
 
-export type TopStatusSection = 'my_wave' | 'offline_downloads' | 'releases' | 'search';
+export type TopStatusSection = 'my_wave' | 'offline_downloads' | 'releases' | 'search' | 'history' | 'trash';
 export type TopStatusMode = 'cards' | 'slim';
 
 export interface TopStatusWidgetMeta {
@@ -25,10 +25,12 @@ export const TOP_STATUS_CATALOG: TopStatusWidgetMeta[] = [
 ];
 
 export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
-  my_wave: 'Моя волна',
-  offline_downloads: 'Загрузки',
-  releases: 'Раздачи',
+  my_wave: 'Музыка',
+  offline_downloads: 'Торренты',
+  releases: 'Фильмы',
   search: 'Поиск',
+  history: 'История',
+  trash: 'Корзина',
 };
 
 export interface TopStatusConfig {
@@ -43,6 +45,8 @@ export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
   offline_downloads: ['speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode'],
   releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors'],
   search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library'],
+  history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration'],
+  trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy'],
 };
 
 const STORAGE_KEY = 'asrx.top_status_config.v1';
@@ -57,6 +61,8 @@ export function buildDefaultTopStatusConfig(): TopStatusConfig {
       offline_downloads: [...DEFAULT_SECTION_WIDGETS.offline_downloads],
       releases: [...DEFAULT_SECTION_WIDGETS.releases],
       search: [...DEFAULT_SECTION_WIDGETS.search],
+      history: [...DEFAULT_SECTION_WIDGETS.history],
+      trash: [...DEFAULT_SECTION_WIDGETS.trash],
     },
   };
 }
@@ -65,6 +71,8 @@ export function resolveTopStatusSection(tab: TabId): TopStatusSection | null {
   if (tab === 'offline_downloads') return 'offline_downloads';
   if (tab === 'releases') return 'releases';
   if (tab === 'search' || tab === 'search_and_top' || tab === 'top') return 'search';
+  if (tab === 'history' || tab === 'favorites') return 'history';
+  if (tab === 'trash') return 'trash';
   if (
     tab === 'my_wave' ||
     tab === 'music' ||
@@ -99,6 +107,8 @@ export function loadTopStatusConfig(): TopStatusConfig {
         offline_downloads: cleanList(parsed.perSection?.offline_downloads, def.perSection.offline_downloads),
         releases: cleanList(parsed.perSection?.releases, def.perSection.releases),
         search: cleanList(parsed.perSection?.search, def.perSection.search),
+        history: cleanList(parsed.perSection?.history, def.perSection.history),
+        trash: cleanList(parsed.perSection?.trash, def.perSection.trash),
       },
     };
   } catch {
