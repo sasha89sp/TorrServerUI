@@ -382,6 +382,54 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .prof-btn.active { background: rgba(var(--accent-rgb), 0.16); color: var(--accent); font-weight: 600; }
 
 /* Regime B Settings */
+.settings-shell { position: relative; flex: 1; display: flex; min-height: 0; overflow: hidden; }
+.settings-right-menu {
+  width: 262px;
+  min-width: 228px;
+  max-width: min(290px, 88vw);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--bg-chrome);
+  min-height: 0;
+  overflow: hidden;
+  z-index: 42;
+}
+.settings-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.9px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--trans), color var(--trans), border-color var(--trans);
+}
+.settings-nav-item:hover { background: var(--bg-row-hover); color: var(--text); }
+.settings-nav-item.active {
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+  font-weight: 500;
+}
+.settings-mobile-nav-btn { display: none; }
+.settings-nav-backdrop { display: none; }
+@media (max-width: 960px) {
+  .settings-mobile-nav-btn { display: inline-flex; }
+  .settings-right-menu { display: none; position: absolute; top: 0; right: 0; bottom: 0; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.55); }
+  .settings-right-menu.open { display: flex; }
+  .settings-nav-backdrop { display: block; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 40; }
+}
+.bp-sm .settings-mobile-nav-btn, .bp-xs .settings-mobile-nav-btn { display: inline-flex; }
+.bp-sm .settings-right-menu, .bp-xs .settings-right-menu { display: none; position: absolute; top: 0; right: 0; bottom: 0; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.55); }
+.bp-sm .settings-right-menu.open, .bp-xs .settings-right-menu.open { display: flex; }
+.bp-sm .settings-nav-backdrop, .bp-xs .settings-nav-backdrop { display: block; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 40; }
 .settings-topbar { background: var(--bg-surface); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
 .settings-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 6px; border-bottom: 1px solid var(--border-soft); }
 .settings-tabs-row { display: flex; align-items: center; gap: 2px; padding: 0 10px; height: 34px; overflow-x: auto; }

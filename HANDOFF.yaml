@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.64"
+version: "1.5.65"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.65 (редизайн «Настроек» в 3-колоночном каркасе с правым вертикальным меню и верхним 62 px статус-баром):
+  (1) `SettingsRightNav.tsx` + `argus-layout.css`: правое меню на всю высоту (Поиск + Капсулы в самом верху, ниже 16 разделов по 4 группам с живыми счётчиками, внизу Логи/F9 и О прогр.), адаптивный drawer на `< 960 px` / `bp-sm` / `bp-xs`.
+  (2) `SettingsView.tsx` + `App.tsx`: тонкая статус-строка + живой 62 px статус-бар (Сайдкары, Сеть, WebDAV, Уведомления, CPU/RAM, Раздел, Диагностика ↗) над контентом настроек; переданы 3 опциональных пропса (`appVersion`, `telemetry`, `runningSidecarsCount`); `BottomStatusBar` полностью сохранён.
+  (3) Версия синхронно повышена `1.5.64 → 1.5.65` и отправлена в GitHub (`v1.5.65: ...`).
   Выполнена задача v1.5.64 (редизайн LibreGet в 3-колоночном каркасе как Hum/Моя волна + режимы Аудио/Видео + живая очередь):
   (1) `useLibreGetAudioPlayer.ts` + `App.tsx` + `LeftSidebar.tsx`: живая очередь (`Shuffle/Prev/Play-Pause/Next/Repeat`, громкость, mute, `moveInQueue`, `removeFromQueue`, `clearQueue`, `reqSeqRef` защита от гонок), `asrx:audio-exclusive` и `‹/Play/›` в мини-плеере сайдбара `LG`; скрыт плавающий `UnifiedMiniAudioBar` на вкладке `libreget`.
   (2) `LibreGetPlayerBar.tsx`: 3-зонный плеер (`.ax-wave-player`, `.ax-eq`, градиентный скраббер, `Позиция: Снизу/Сверху`, `≡ N`, `↓`, `TV`, `⋯` со Стоп/Очистить/mpv/URL); рендерится ТОЛЬКО в режиме `Аудио` (в `Видео` полностью скрыт).

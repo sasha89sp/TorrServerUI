@@ -11,6 +11,7 @@ import type {
   DesignConfig,
   DeviceProfileId,
   LayoutConfig,
+  LiveTelemetry,
   SettingsTabId,
   ThemeId,
   ZoneId,
@@ -18,6 +19,8 @@ import type {
 import type { ProfileSnapshotMeta } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { IconStudioSection } from './IconStudioSection';
+import { SettingsRightNav } from './settings/SettingsRightNav';
+import { GaugeTile, MetricTile } from './workspace/TopStatusWidgets';
 import { loadNotifications, subscribeNotifications } from '../utils/notificationStore';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
@@ -68,6 +71,9 @@ interface SettingsViewProps {
   sessionShotCount?: number;
   onCopySessionScreenshot?: () => void;
   onCaptureScreenshot?: () => void;
+  appVersion?: string;
+  telemetry?: LiveTelemetry;
+  runningSidecarsCount?: number;
 }
 
 const ICON_PRESETS = [
@@ -107,9 +113,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sessionShotCount = 0,
   onCopySessionScreenshot,
   onCaptureScreenshot,
+  appVersion = '1.5.65',
+  telemetry,
+  runningSidecarsCount = 0,
 }) => {
   const [query, setQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'global' | 'tab'>('global');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingJump, setPendingJump] = useState<{
     tabId: SettingsTabId;
     title: string;
@@ -329,95 +339,180 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onSelectSubTab(hit.tabId);
   };
 
-  return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
-      <div className="settings-topbar">
-        <div className="settings-head-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <strong style={{ fontSize: 13.5 }}>Настройки</strong>
-            <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>Единый табличный стандарт · 3 колонки</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <input
-                ref={searchInputRef}
-                type="text"
-                className="argus-inp"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPendingJump(null);
-                  setSearchMode('global');
-                }}
-                placeholder="Поиск по всем настройкам (Ctrl+F)"
-                style={{ width: 255, height: 26, paddingRight: trimmedQuery ? 56 : 10 }}
-              />
-              {trimmedQuery && (
-                <div style={{ position: 'absolute', right: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span className="tnum" style={{ fontSize: 10.2, color: 'var(--accent)', fontWeight: 600 }}>
-                    {globalHits.length}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Очистить поиск"
-                    onClick={() => {
-                      setQuery('');
-                      setPendingJump(null);
-                      setSearchMode('global');
-                      searchInputRef.current?.focus();
-                    }}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      color: 'var(--text-muted)',
-                      cursor: 'pointer',
-                      fontSize: 13,
-                      lineHeight: 1,
-                      padding: '0 2px',
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-            </div>
-            <UiButton
-              size="xs"
-              onClick={() => onUpdateDesign({ ...design, capsules: { ...design.capsules, enabled: !design.capsules.enabled } })}
-            >
-              Капсулы: {design.capsules.enabled ? 'Вкл' : 'Выкл'}
-            </UiButton>
-          </div>
-        </div>
-        <div className="settings-tabs-row">
-          {SETTINGS_TABS.map((t) => {
-            const tabCount = trimmedQuery
-              ? countsByTab[t.id] ?? 0
-              : t.id === 'notifications'
-                ? unreadNotifications
-                : 0;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                className={`set-tab${activeSubTab === t.id && !showGlobalResults ? ' active' : ''}`}
-                onClick={() => {
-                  setPendingJump(null);
-                  if (trimmedQuery) setSearchMode('tab');
-                  onSelectSubTab(t.id);
-                }}
-              >
-                <ArgusIcon name={t.icon} size={13} />
-                <span>{t.label}</span>
-                {tabCount > 0 && <span className="set-tab-badge tnum">{tabCount}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+  const activeTabMeta = SETTINGS_TABS.find((t) => t.id === activeSubTab);
+  const netLabel = telemetry
+    ? telemetry.awg_mode === 'on'
+      ? 'AWG · Вкл'
+      : telemetry.tor_on
+        ? 'Tor · Вкл'
+        : telemetry.awg_mode === 'auto'
+          ? 'Авто'
+          : 'Прямое'
+    : 'Авто';
+  const netTone = telemetry?.awg_mode === 'on' || telemetry?.tor_on ? 'emerald' : 'default';
+  const tileBtnStyle: React.CSSProperties = {
+    background: 'transparent',
+    border: 'none',
+    padding: 0,
+    cursor: 'pointer',
+    textAlign: 'left',
+    flexShrink: 0,
+  };
 
-      <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
+  return (
+    <div className="settings-shell">
+      {/* CENTER COLUMN: Thin info strip -> 62px status bar -> settings content */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+        {/* 1. Thin top info line */}
+        <div
+          style={{
+            minHeight: 30,
+            padding: '4px 12px',
+            background: 'var(--bg-chrome)',
+            borderBottom: '1px solid var(--border-soft)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            flexWrap: 'wrap',
+            flexShrink: 0,
+            fontSize: 11.4,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <strong style={{ color: 'var(--text)', fontSize: 12 }}>Настройки</strong>
+            <span style={{ color: 'var(--text-dim)' }}>→</span>
+            <span style={{ color: 'var(--accent)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {activeTabMeta?.label ?? activeSubTab}
+            </span>
+            <span style={{ color: 'var(--text-dim)', fontSize: 10.8, whiteSpace: 'nowrap' }}>
+              · Единый табличный стандарт
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+            {trimmedQuery && (
+              <span className="tnum" style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 11 }}>
+                Найдено: {globalHits.length}
+              </span>
+            )}
+            <span className="mono tnum" style={{ color: 'var(--text-dim)', fontSize: 10.8 }}>
+              Portable · v{appVersion}
+            </span>
+            <button
+              type="button"
+              className="argus-btn xs settings-mobile-nav-btn"
+              onClick={() => setMobileNavOpen((v) => !v)}
+            >
+              Разделы ▾
+            </button>
+          </div>
+        </div>
+
+        {/* 2. Unified 62px Status Bar (.z4-bar) */}
+        <div
+          className="z4-bar"
+          style={{
+            height: 62,
+            minHeight: 62,
+            padding: '5px 10px',
+            gap: 6,
+            alignItems: 'center',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          }}
+        >
+          <button
+            type="button"
+            style={tileBtnStyle}
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('system');
+            }}
+            title="Перейти к Sidecar Hub (Система)"
+          >
+            <GaugeTile
+              label="Сайдкары"
+              value={`${runningSidecarsCount} / 11`}
+              pct={(runningSidecarsCount / 11) * 100}
+              color="var(--emerald)"
+            />
+          </button>
+          <button
+            type="button"
+            style={tileBtnStyle}
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('vpn');
+            }}
+            title="Перейти к VPN / Tor"
+          >
+            <MetricTile label="Сеть" value={netLabel} tone={netTone} />
+          </button>
+          <button
+            type="button"
+            style={tileBtnStyle}
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('webdav');
+            }}
+            title="Перейти к WebDAV синхронизации"
+          >
+            <MetricTile label="WebDAV" value={`rev. ${telemetry?.webdav_rev ?? 0}`} />
+          </button>
+          <button
+            type="button"
+            style={tileBtnStyle}
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('notifications');
+            }}
+            title="Открыть журнал уведомлений"
+          >
+            <MetricTile
+              label="Уведомления"
+              value={unreadNotifications > 0 ? `${unreadNotifications} новых` : 'Нет новых'}
+              tone={unreadNotifications > 0 ? 'amber' : 'default'}
+            />
+          </button>
+          <button
+            type="button"
+            style={tileBtnStyle}
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('diagnostics');
+            }}
+            title="Открыть Диагностику и Реальный монитор"
+          >
+            <MetricTile
+              label="CPU / RAM"
+              value={`${Math.round(telemetry?.cpu_pct ?? 0)}% · ${Math.round(telemetry?.ram_mb ?? 0)} МБ`}
+            />
+          </button>
+          <MetricTile label="Раздел" value={activeTabMeta?.label ?? '—'} tone="accent" />
+          <div style={{ flex: 1, minWidth: 8 }} />
+          <button
+            type="button"
+            onClick={() => {
+              setPendingJump(null);
+              onSelectSubTab('diagnostics');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--text-dim)',
+              fontSize: 10.8,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              fontFamily: 'inherit',
+            }}
+          >
+            ● Диагностика ↗
+          </button>
+        </div>
+
+        {/* 3. Main Settings Content */}
+        <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+          <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
       {trimmedQuery && !showGlobalResults && (
         <div className="set-search-banner">
           <span>
@@ -976,6 +1071,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
       </UiSurface>
       </div>
+      </div>
+
+      {/* RIGHT FULL-HEIGHT MENU: Search + Capsules at top -> all 16 sections below */}
+      <SettingsRightNav
+        activeSubTab={activeSubTab}
+        showGlobalResults={showGlobalResults}
+        query={query}
+        trimmedQuery={trimmedQuery}
+        totalHits={globalHits.length}
+        countsByTab={countsByTab}
+        unreadNotifications={unreadNotifications}
+        capsulesEnabled={design.capsules.enabled}
+        searchInputRef={searchInputRef}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        onChangeQuery={(val) => {
+          setQuery(val);
+          setPendingJump(null);
+          setSearchMode('global');
+        }}
+        onClearQuery={() => {
+          setQuery('');
+          setPendingJump(null);
+          setSearchMode('global');
+          searchInputRef.current?.focus();
+        }}
+        onToggleCapsules={() =>
+          onUpdateDesign({ ...design, capsules: { ...design.capsules, enabled: !design.capsules.enabled } })
+        }
+        onSelectSubTab={(id) => {
+          setPendingJump(null);
+          if (trimmedQuery) setSearchMode('tab');
+          onSelectSubTab(id);
+        }}
+      />
     </div>
   );
 };
