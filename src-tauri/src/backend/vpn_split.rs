@@ -1,12 +1,12 @@
 //! Unified Split-Tunneling rule matcher for Rust `reqwest` modules and the built-in browser.
-//! Reuses user-configured `custom_direct_domains` / `custom_proxy_domains` and `route_mode`
+//! Reuses user-configured `custom_direct_domains` / `custom_proxy_domains` and `routing_scope`
 //! from `UserData/amnezia_settings.json` (`TauriVpnSettings`).
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
 
-use torrserver_core::vpn_types::VpnRouteMode;
+use torrserver_core::vpn_types::VpnRoutingScope;
 
 use crate::backend::vpn_state::load_tauri_vpn_settings;
 
@@ -56,7 +56,11 @@ fn host_matches(host: &str, rule: &str) -> bool {
 }
 
 fn is_ru_domain(host: &str) -> bool {
-    host.ends_with(".ru") || host.ends_with(".su") || host.ends_with(".xn--p1ai")
+    host.ends_with(".ru")
+        || host.ends_with(".su")
+        || host.ends_with(".xn--p1ai")
+        || host.ends_with(".by")
+        || host.ends_with(".kz")
 }
 
 fn is_lan_host(host: &str) -> bool {
@@ -78,7 +82,7 @@ pub fn is_loopback_port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(80)).is_ok()
 }
 
-/// Evaluates `custom_direct_domains`, `custom_proxy_domains`, and `route_mode` for any URL or host.
+/// Evaluates `custom_direct_domains`, `custom_proxy_domains`, and `routing_scope` for any URL or host.
 pub fn resolve_route_for_url(userdata_dir: &Path, url_or_host: &str) -> SplitDecision {
     let host = extract_host(url_or_host);
     if host.is_empty() || is_lan_host(&host) {
@@ -93,16 +97,16 @@ pub fn resolve_route_for_url(userdata_dir: &Path, url_or_host: &str) -> SplitDec
     if proxy_rules.iter().any(|r| host_matches(&host, r)) {
         return SplitDecision::ForceProxy;
     }
-    match cfg.base.route_mode {
-        VpnRouteMode::BypassRu => {
+    match cfg.base.routing_scope {
+        VpnRoutingScope::BypassRuLan => {
             if is_ru_domain(&host) {
                 SplitDecision::ForceDirect
             } else {
                 SplitDecision::ForceProxy
             }
         }
-        VpnRouteMode::ProxyListOnly => SplitDecision::ForceDirect,
-        VpnRouteMode::All => SplitDecision::Auto,
+        VpnRoutingScope::ProxyListOnly => SplitDecision::ForceDirect,
+        VpnRoutingScope::All => SplitDecision::Auto,
     }
 }
 
