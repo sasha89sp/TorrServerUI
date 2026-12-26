@@ -179,7 +179,7 @@ pub async fn libreget_retry_task(
     match &res {
         Ok(task) => {
             let _ = backend.db.libreget_delete_task(&id);
-            emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id)));
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id)))
         }
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка повтора LibreGet", err, "Runner", 0, None),
     };

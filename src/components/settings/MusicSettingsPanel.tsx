@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { libregetBridge } from '../../api/libregetBridge';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
-import { tauriBridge } from '../../api/tauriBridge';
+import { invokeTauri, tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MUSIC_PROVIDER_DEFAULT_ORDER,

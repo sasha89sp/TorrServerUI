@@ -1,8 +1,9 @@
 project: AsrX
-version: "1.5.91"
+version: "1.5.92"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.92 (фикс CI: invokeTauri в MusicSettingsPanel, E0308 в commands_libreget; удалён неиспользуемый crates/rqbit из workspace).
   v1.5.91 (Фаза 4A аудита выполнена — дебаунс UI-кэшей, O(n) сортировка, HeaderStatusBar/App deps, негативный кэш постеров/текстов, индексы+транзакция SQLite, EOF-чтение логов, троттлинг Range-хитов, Windows CI check + core tests).
   Все быстрые, безопасные, визуальные и производительные пункты аудита закрыты (v1.5.88 → v1.5.91).
   Следующий опциональный шаг: пошаговая декомпозиция src/App.tsx (по плану в audit_report_v1_5_87.md) и проверка живой Windows-сборки v1.5.91.

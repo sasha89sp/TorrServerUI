@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.92] - 2026-12-26
+- **Фикс CI и очистка workspace:**
+  - `src/components/settings/MusicSettingsPanel.tsx`: восстановлен импорт `invokeTauri` для кнопки выбора папки (`libreget_pick_folder`).
+  - `src-tauri/src/commands_libreget.rs`: убрана лишняя `;` после `emit_activity` внутри `Ok(task) => { ... }` (`error[E0308]`).
+  - Удалён неиспользуемый крейт `crates/rqbit` из корневого `Cargo.toml` и репозитория (`src-tauri` использует внешний сайдкар `rqbit.exe` через `rqbit_client.rs`).
+- **Версия (`1.5.91 → 1.5.92`):** синхронно повышена на `+0.01`.
+
 ## [1.5.91] - 2026-12-26
 - **Фаза 4 аудита — Глубокое ускорение и усиление CI:**
   - **UI-скорость и кэши (`tabStateStore.ts`, `releaseHelpers.ts`, `tableCellValue.ts`, `HeaderStatusBar.tsx`, `App.tsx`):** дебаунс `writeTabState` (`180 → 350 мс`); отложенное сохранение `updatePlaylistMetaCache` (`1500 мс` + flush при закрытии); `O(n)` предвычисление ключей в `sortMediaRows`; точные deps в `HeaderStatusBar` (без пересчёта на каждый 1-с тик телеметрии); стабилизированы deps аудио-эксклюзивности, таймера сидов (`mediaRowsRef`) и `visibleRows` в `App.tsx`.
