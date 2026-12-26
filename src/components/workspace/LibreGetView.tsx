@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libregetBridge } from '../../api/libregetBridge';
 import { tauriBridge } from '../../api/tauriBridge';
+import type { LibreGetAudioController, LibreGetQueueItem } from '../../hooks/useLibreGetAudioPlayer';
 import type {
   LibreGetBridgeStatus,
   LibreGetConfig,
@@ -13,11 +14,15 @@ import type {
   LibreGetToolUpdateInfo,
 } from '../../types/libreget';
 import { ArgusIcon } from '../ArgusIcon';
+import { LibreGetPlayerBar } from './LibreGetPlayerBar';
+import { LibreGetRightPanel, type LibreGetRightTab } from './LibreGetRightPanel';
+import type { MusicPlayerPosition } from './MusicDeckBar';
+import { GaugeTile, MetricTile } from './TopStatusWidgets';
 
 interface LibreGetViewProps {
+  audioPlayer: LibreGetAudioController;
   onToast: (msg: string) => void;
   onCastUrlToTv: (url: string, title: string, thumbUrl?: string) => Promise<void>;
-  onPlayAudio?: (url: string, title: string, subtitle?: string) => Promise<void>;
 }
 
 const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
@@ -32,6 +37,26 @@ const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
   { id: 'gallery', label: 'Галерея (gallery-dl)' },
 ];
 
+const AUDIO_PRESETS = [
+  { label: 'Топ русские', query: 'русские хиты 2025 2026', cat: 'music' as const },
+  { label: 'Топ зарубеж.', query: 'top global hits music', cat: 'music' as const },
+  { label: 'Новинки РФ', query: 'новые русские песни', cat: 'music' as const },
+  { label: 'Рок', query: 'русский рок лучшие', cat: 'music' as const },
+  { label: 'Спорт', query: 'workout remix hits', cat: 'music' as const },
+  { label: 'Lo-Fi', query: 'lofi chill beats', cat: 'music' as const },
+  { label: 'Саундтреки', query: 'лучшие саундтреки из фильмов', cat: 'music' as const },
+  { label: 'Подкасты', query: 'русские подкасты интервью', cat: 'all' as const },
+];
+
+const VIDEO_PRESETS = [
+  { label: 'Все', cat: 'all' as const, query: '' },
+  { label: 'Клипы', cat: 'clips' as const, query: 'русские клипы 4k' },
+  { label: 'Фильмы', cat: 'movies' as const, query: 'новые фильмы трейлер' },
+  { label: 'Трейлеры', cat: 'movies' as const, query: 'официальный трейлер 2026' },
+  { label: 'Подкасты', cat: 'all' as const, query: 'русские подкасты интервью видео' },
+];
+
+type LibreGetViewMode = 'audio' | 'video';
 type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search';
 
 function formatBytesMb(bytes: number): string {
@@ -57,10 +82,39 @@ function statusBadge(status: string): { label: string; color: string; bg: string
   }
 }
 
-export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlToTv, onPlayAudio }) => {
+function toQueueItem(item: LibreGetSearchResult): LibreGetQueueItem {
+  return {
+    id: item.id || item.url,
+    url: item.url,
+    title: item.title,
+    subtitle: item.uploader || item.provider,
+    thumb_url: item.thumbnail || undefined,
+    provider: item.provider,
+    duration_sec: item.duration_sec || 0,
+    duration_str: item.duration_str || undefined,
+  };
+}
+
+export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast, onCastUrlToTv }) => {
+  // Default mode: 'audio' (per user request; persisted portably in localStorage)
+  const [viewMode, setViewMode] = useState<LibreGetViewMode>(() => {
+    try {
+      return localStorage.getItem('asrx.libreget_view_mode') === 'video' ? 'video' : 'audio';
+    } catch {
+      return 'audio';
+    }
+  });
+  const [playerPos, setPlayerPos] = useState<MusicPlayerPosition>(() => {
+    try {
+      return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
+    } catch {
+      return 'bottom';
+    }
+  });
+
   const [urlInput, setUrlInput] = useState('');
   const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>('auto');
-  const [quality, setQuality] = useState<LibreGetQualityPreset>('best');
+  const [quality, setQuality] = useState<LibreGetQualityPreset>('audio_mp3');
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<LibreGetProbeResult | null>(null);
   const [selectedFormatId, setSelectedFormatId] = useState<string>('');
@@ -84,11 +138,58 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
   const [checkingTool, setCheckingTool] = useState<string | null>(null);
   const [toolUpdates, setToolUpdates] = useState<Partial<Record<'ytdlp' | 'gallerydl', LibreGetToolUpdateInfo>>>({});
 
+  const [showFilters, setShowFilters] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showExtModal, setShowExtModal] = useState(false);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [rightTab, setRightTab] = useState<LibreGetRightTab>('probe');
   const [cookieDomain, setCookieDomain] = useState('');
   const [cookieText, setCookieText] = useState('');
   const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');
+
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onPos = (e: Event) => {
+      const p = (e as CustomEvent<string>).detail;
+      if (p === 'top' || p === 'bottom') setPlayerPos(p);
+    };
+    window.addEventListener('asrx:music-player-position', onPos);
+    return () => window.removeEventListener('asrx:music-player-position', onPos);
+  }, []);
+
+  useEffect(() => {
+    if (!showMore) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setShowMore(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [showMore]);
+
+  const changeViewMode = (mode: LibreGetViewMode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('asrx.libreget_view_mode', mode);
+    } catch {
+      // ignore
+    }
+    if (mode === 'audio' && !quality.startsWith('audio_')) {
+      setQuality('audio_mp3');
+    } else if (mode === 'video' && quality.startsWith('audio_')) {
+      setQuality('best');
+    }
+  };
+
+  const changePlayerPos = (pos: MusicPlayerPosition) => {
+    setPlayerPos(pos);
+    try {
+      localStorage.setItem('asrx.music_player_position', pos);
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new CustomEvent('asrx:music-player-position', { detail: pos }));
+  };
 
   const refreshAll = useCallback(async () => {
     try {
@@ -99,7 +200,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
         libregetBridge.listTasks(),
       ]);
       setCfg(c);
-      setQuality((c.default_quality as LibreGetQualityPreset) || 'best');
+      setQuality((c.default_quality as LibreGetQualityPreset) || (viewMode === 'audio' ? 'audio_mp3' : 'best'));
       setEmbedSubs(Boolean(c.embed_subs));
       setTools(t);
       setBridge(b);
@@ -107,7 +208,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
-  }, [onToast]);
+  }, [onToast, viewMode]);
 
   useEffect(() => {
     void refreshAll();
@@ -139,6 +240,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
       return;
     }
     setUrlInput(txt.trim());
+    if (/^https?:\/\//i.test(txt.trim())) setInputMode('url');
     if (!cookieDomain) {
       try {
         setCookieDomain(new URL(txt.trim()).hostname.replace(/^www\./, ''));
@@ -151,7 +253,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
   const handleSearch = async (queryOverride?: string, categoryOverride?: 'all' | 'clips' | 'music' | 'movies') => {
     const raw = (queryOverride ?? urlInput).trim();
     if (!raw) {
-      onToast('Введите название клипа, фильма или трека (например, «Ленинград 90 60 90» или «Resonance»)');
+      onToast('Введите название клипа, фильма или трека');
       return;
     }
     const cat = categoryOverride ?? mediaCategory;
@@ -170,11 +272,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     try {
       const res = await libregetBridge.searchMedia(effectiveQuery, searchProvider, 25);
       setSearchResults(res);
-      if (res.length === 0) {
-        onToast(`По запросу «${raw}» ничего не найдено`);
-      } else {
-        onToast(`Найдено ${res.length} результатов`);
-      }
+      onToast(res.length === 0 ? `По запросу «${raw}» ничего не найдено` : `Найдено ${res.length} результатов`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -194,60 +292,48 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
       });
       setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
       setFilter('all');
-      onToast(`Загрузка добавлена в очередь: ${item.title}`);
+      onToast(`Загрузка добавлена: ${item.title}`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const handleProbeSearchResult = async (item: LibreGetSearchResult) => {
-    setUrlInput(item.url);
+  const handleDownloadQueueItem = async (item: LibreGetQueueItem) => {
+    try {
+      const task = await libregetBridge.startDownload({
+        url: item.url,
+        title: item.title,
+        tool: 'ytdlp',
+        quality: viewMode === 'audio' ? (quality.startsWith('audio_') ? quality : 'audio_mp3') : quality,
+        thumb_url: item.thumb_url,
+        extractor: item.provider,
+      });
+      setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
+      onToast(`Загрузка добавлена: ${item.title}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const runProbeForUrl = async (targetUrl: string, forcedTool: LibreGetToolChoice = toolChoice) => {
+    setUrlInput(targetUrl);
     setProbing(true);
     setProbe(null);
     setSelectedFormatId('');
+    setRightOpen(true);
+    setRightTab('probe');
     try {
-      const res = await libregetBridge.probeUrl(item.url, 'ytdlp');
+      const res = await libregetBridge.probeUrl(targetUrl, forcedTool);
       setProbe(res);
       if (res.formats.length > 0) {
-        const bestCombined =
-          res.formats.find((f) => f.has_video && f.has_audio) || res.formats[0];
+        const bestCombined = res.formats.find((f) => f.has_video && f.has_audio) || res.formats[0];
         if (bestCombined) setSelectedFormatId(bestCombined.format_id);
       }
-      onToast(`Форматы загружены: ${item.title}`);
+      if (res.already_downloaded_path) onToast('Ссылка уже скачивалась ранее — проверьте панель справа');
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
     } finally {
       setProbing(false);
-    }
-  };
-
-  const handlePlaySearchResult = async (item: LibreGetSearchResult) => {
-    try {
-      await libregetBridge.playFile(item.url);
-      onToast(`Запуск воспроизведения в плеере: ${item.title}`);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handlePlayAudioSearchResult = async (item: LibreGetSearchResult) => {
-    if (!onPlayAudio) {
-      await handlePlaySearchResult(item);
-      return;
-    }
-    try {
-      await onPlayAudio(item.url, item.title, item.uploader || item.provider);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleCastSearchResult = async (item: LibreGetSearchResult) => {
-    try {
-      await onCastUrlToTv(item.url, item.title, item.thumbnail);
-      onToast(`Трансляция на ТВ: ${item.title}`);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -261,25 +347,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
       void handleSearch(raw);
       return;
     }
-    setProbing(true);
-    setProbe(null);
-    setSelectedFormatId('');
-    try {
-      const res = await libregetBridge.probeUrl(raw, toolChoice);
-      setProbe(res);
-      if (res.formats.length > 0) {
-        const bestCombined =
-          res.formats.find((f) => f.has_video && f.has_audio) || res.formats[0];
-        if (bestCombined) setSelectedFormatId(bestCombined.format_id);
-      }
-      if (res.already_downloaded_path) {
-        onToast('Ссылка уже скачивалась ранее — проверьте карточку');
-      }
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : String(err));
-    } finally {
-      setProbing(false);
-    }
+    await runProbeForUrl(raw, toolChoice);
   };
 
   const handleStartDownload = async (opts?: { useProbe?: boolean }) => {
@@ -302,6 +370,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
       setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
       if (opts?.useProbe) setProbe(null);
       setUrlInput('');
+      setFilter('all');
       onToast(`Загрузка запущена: ${task.title}`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : String(err));
@@ -410,12 +479,17 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     }
   };
 
+  const handleCopyUrl = (url: string) => {
+    if (navigator.clipboard) void navigator.clipboard.writeText(url);
+    onToast('Ссылка скопирована');
+  };
+
+  const queueItemsFromSearch = useMemo(() => searchResults.map(toQueueItem), [searchResults]);
+
   const visibleTasks = useMemo(() => {
     const q = taskSearch.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (filter === 'active' && t.status !== 'downloading' && t.status !== 'queued' && t.status !== 'paused') {
-        return false;
-      }
+      if (filter === 'active' && t.status !== 'downloading' && t.status !== 'queued' && t.status !== 'paused') return false;
       if (filter === 'done' && t.status !== 'done') return false;
       if (filter === 'error' && t.status !== 'error') return false;
       if (q && !t.title.toLowerCase().includes(q) && !t.url.toLowerCase().includes(q) && !t.extractor.toLowerCase().includes(q)) {
@@ -425,1094 +499,1111 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ onToast, onCastUrlTo
     });
   }, [tasks, filter, taskSearch]);
 
+  const visibleSearchResults = useMemo(() => {
+    const q = taskSearch.trim().toLowerCase();
+    if (!q) return searchResults;
+    return searchResults.filter((item) =>
+      `${item.title} ${item.uploader} ${item.provider}`.toLowerCase().includes(q)
+    );
+  }, [searchResults, taskSearch]);
+
   const counts = useMemo(() => {
     let active = 0;
     let done = 0;
     let error = 0;
+    let pctSum = 0;
+    let pctCnt = 0;
     for (const t of tasks) {
-      if (t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') active++;
-      else if (t.status === 'done') done++;
-      else if (t.status === 'error') error++;
+      if (t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') {
+        active++;
+        pctSum += Math.max(0, Math.min(100, t.progress_pct));
+        pctCnt++;
+      } else if (t.status === 'done') {
+        done++;
+      } else if (t.status === 'error') {
+        error++;
+      }
     }
-    return { all: tasks.length, active, done, error };
+    const avgPct = pctCnt > 0 ? Math.round(pctSum / pctCnt) : done > 0 ? 100 : 0;
+    return { all: tasks.length, active, done, error, avgPct };
   }, [tasks]);
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflow: 'hidden', background: 'var(--bg-base)' }}>
-      {/* Top Toolbar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          padding: '8px 12px',
-          background: 'var(--bg-surface)',
-          borderBottom: '1px solid var(--border)',
-          flexWrap: 'wrap',
-          flexShrink: 0,
+  // STRICT USER RULE: Audio player bar is ONLY rendered in 'audio' mode (hidden in 'video' mode)
+  const playerNode =
+    viewMode === 'audio' ? (
+      <LibreGetPlayerBar
+        player={audioPlayer}
+        placement={playerPos}
+        queueOpen={rightOpen && rightTab === 'queue'}
+        onChangePlacement={changePlayerPos}
+        onOpenQueue={() => {
+          setRightOpen(true);
+          setRightTab('queue');
         }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
-            <ArgusIcon name="libreget" size={16} />
-            LibreGet
-          </span>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            1800+ сайтов · Галереи · Cookies · Мост браузера
-          </span>
-          {tools && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              {(['ytdlp', 'gallerydl'] as const).map((tid) => {
-                const found = tid === 'ytdlp' ? tools.ytdlp_found : tools.gallerydl_found;
-                const path = tid === 'ytdlp' ? tools.ytdlp_path : tools.gallerydl_path;
-                const label = tid === 'ytdlp' ? 'yt-dlp' : 'gallery-dl';
-                const upd = toolUpdates[tid];
-                const isBusy = installingTool === tid || checkingTool === tid;
-                const canUpdate = Boolean(upd?.update_available);
-                const tip = !found
-                  ? `Нажмите, чтобы установить ${label} в UserData/Bin/`
-                  : upd
-                    ? `${upd.note}${upd.source ? ` · ${upd.source}` : ''}\n${path}`
-                    : `${path}\nНажмите, чтобы проверить обновление ${label}`;
-                return (
-                  <button
-                    key={tid}
-                    type="button"
-                    className="argus-btn xs"
-                    onClick={() => {
-                      if (!found || canUpdate) void handleInstallTool(tid);
-                      else void handleCheckToolUpdate(tid);
-                    }}
-                    disabled={isBusy}
-                    title={tip}
-                    style={{
-                      color: !found || canUpdate ? 'var(--amber)' : 'var(--emerald)',
-                      borderColor: !found || canUpdate ? 'rgba(245,158,11,0.4)' : 'rgba(52,211,153,0.3)',
-                    }}
-                  >
-                    {installingTool === tid
-                      ? 'Обновление…'
-                      : checkingTool === tid
-                        ? 'Проверка…'
-                        : !found
-                          ? `Установить ${label}`
-                          : canUpdate
-                            ? `${label} ↑ ${upd?.latest_version}`
-                            : `${label}${upd?.local_version ? ` ${upd.local_version}` : ' ✓'}`}
-                  </button>
-                );
-              })}
+        onDownloadItem={(item) => void handleDownloadQueueItem(item)}
+        onCastItem={(item) => void onCastUrlToTv(item.url, item.title, item.thumb_url)}
+        onOpenInMpv={(item) =>
+          void libregetBridge
+            .playFile(item.url)
+            .then(() => onToast(`Открыто в mpv: ${item.title}`))
+            .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+        }
+        onCopyUrl={handleCopyUrl}
+      />
+    ) : null;
+
+  return (
+    <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', background: 'var(--bg-table)' }}>
+      {/* CENTER COLUMN: owns player (audio mode only) + 62px status + header + tabs/chips + table */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {viewMode === 'audio' && playerPos === 'top' && playerNode}
+
+        {/* Unified 62px Status Bar (.z4-bar) */}
+        <div
+          className="z4-bar"
+          style={{
+            height: 62,
+            minHeight: 62,
+            padding: '5px 10px',
+            gap: 6,
+            alignItems: 'center',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          }}
+        >
+          {viewMode === 'audio' ? (
+            <GaugeTile
+              label="Аудиопоток"
+              value={
+                audioPlayer.queue.length > 0
+                  ? `${audioPlayer.currentIndex + 1}/${audioPlayer.queue.length}`
+                  : 'Готов'
+              }
+              pct={
+                audioPlayer.durationSec > 0
+                  ? (audioPlayer.progressSec / audioPlayer.durationSec) * 100
+                  : audioPlayer.isPlaying
+                    ? 100
+                    : 0
+              }
+              color="var(--accent)"
+            />
+          ) : (
+            <GaugeTile
+              label="Очередь"
+              value={`${counts.avgPct}%`}
+              pct={counts.avgPct}
+              color="var(--accent)"
+            />
+          )}
+          <MetricTile label="Задачи" value={`${counts.active} / ${counts.all}`} tone={counts.active > 0 ? 'accent' : 'default'} />
+
+          {/* Interactive Engines Status Card */}
+          <div
+            style={{
+              background: 'rgba(255, 255, 255, 0.025)',
+              border: '1px solid var(--border-soft)',
+              borderRadius: 6,
+              padding: '5px 9px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              height: 52,
+              minWidth: 162,
+              flexShrink: 0,
+              boxSizing: 'border-box',
+            }}
+          >
+            <span style={{ fontSize: 10, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>Движки (клик — проверка)</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.2, fontWeight: 600 }}>
+              {tools ? (
+                (['ytdlp', 'gallerydl'] as const).map((tid) => {
+                  const found = tid === 'ytdlp' ? tools.ytdlp_found : tools.gallerydl_found;
+                  const path = tid === 'ytdlp' ? tools.ytdlp_path : tools.gallerydl_path;
+                  const shortLbl = tid === 'ytdlp' ? 'yt' : 'gal';
+                  const upd = toolUpdates[tid];
+                  const isBusy = installingTool === tid || checkingTool === tid;
+                  const canUpdate = Boolean(upd?.update_available);
+                  return (
+                    <button
+                      key={tid}
+                      type="button"
+                      className="mono"
+                      disabled={isBusy}
+                      onClick={() => (!found || canUpdate ? void handleInstallTool(tid) : void handleCheckToolUpdate(tid))}
+                      title={
+                        !found
+                          ? `Установить ${tid}`
+                          : upd
+                            ? `${upd.note}\n${path}`
+                            : `${path}\nКлик — проверить обновление`
+                      }
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        color: !found || canUpdate ? 'var(--amber)' : 'var(--emerald)',
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {isBusy ? `${shortLbl}…` : !found ? `${shortLbl} ↓` : canUpdate ? `${shortLbl} ↑` : `${shortLbl} ✓`}
+                    </button>
+                  );
+                })
+              ) : (
+                <span style={{ color: 'var(--text-dim)' }}>—</span>
+              )}
               <span
-                className="badge-pill"
-                style={{
-                  color: tools.ffmpeg_found ? 'var(--emerald)' : 'var(--text-dim)',
-                  borderColor: 'var(--border)',
-                }}
-                title={tools.ffmpeg_found ? tools.ffmpeg_path : 'ffmpeg нужен для склейки 4K/MP3 и ТВ ремукса'}
+                className="mono"
+                style={{ color: tools?.ffmpeg_found ? 'var(--emerald)' : 'var(--text-dim)', fontSize: 11.5 }}
+                title={tools?.ffmpeg_found ? tools.ffmpeg_path : 'ffmpeg нужен для склейки 4K/MP3 и ТВ'}
               >
-                ffmpeg {tools.ffmpeg_found ? '✓' : '—'}
+                ff {tools?.ffmpeg_found ? '✓' : '—'}
               </span>
             </div>
-          )}
-        </div>
+          </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className={`argus-btn xs ${bridge?.running ? 'accent' : ''}`}
             onClick={() => void handleToggleBridge()}
             title={bridge?.endpoint || 'HTTP-мост для перехвата из браузера'}
-          >
-            <span className={`dot ${bridge?.running ? 'emerald' : 'muted'}`} />
-            Мост :{bridge?.port ?? 18765}
-            {bridge && bridge.received_count > 0 ? ` (${bridge.received_count})` : ''}
-          </button>
-          <button
-            type="button"
-            className="argus-btn xs"
-            onClick={() => void handleOpenInAppBrowser()}
-            title="Открыть сайт во встроенном WebView-браузере с кнопкой «⬇ В LibreGet»"
-          >
-            <ArgusIcon name="globe" size={12} />
-            Встроенный браузер
-          </button>
-          <button
-            type="button"
-            className={`argus-btn xs ${showExtModal ? 'accent' : ''}`}
-            onClick={() => setShowExtModal((v) => !v)}
-          >
-            <ArgusIcon name="layers" size={12} />
-            Расширение и Cookies
-          </button>
-          <button
-            type="button"
-            className={`argus-btn xs ${showSettings ? 'accent' : ''}`}
-            onClick={() => setShowSettings((v) => !v)}
-          >
-            <ArgusIcon name="sliders" size={12} />
-            Настройки
-          </button>
-        </div>
-      </div>
-
-      {/* URL Input, Search Mode & Quality Bar */}
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          padding: '8px 12px',
-          background: 'var(--bg-chrome)',
-          borderBottom: '1px solid var(--border)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
-            <button
-              type="button"
-              className={`seg-btn${inputMode === 'search' ? ' active' : ''}`}
-              style={{ height: 26, padding: '0 9px', fontSize: 11.2 }}
-              onClick={() => setInputMode('search')}
-            >
-              Поиск по названию
-            </button>
-            <button
-              type="button"
-              className={`seg-btn${inputMode === 'url' ? ' active' : ''}`}
-              style={{ height: 26, padding: '0 9px', fontSize: 11.2 }}
-              onClick={() => setInputMode('url')}
-            >
-              Ссылка URL
-            </button>
-          </div>
-          <button type="button" className="argus-btn" onClick={() => void handlePaste()} title="Вставить ссылку из буфера">
-            <ArgusIcon name="copy" size={13} />
-            Вставить
-          </button>
-          <input
-            type="text"
-            className="argus-inp"
-            style={{ flex: '1 1 260px', minWidth: 190 }}
-            value={urlInput}
-            onChange={(e) => {
-              const val = e.target.value;
-              setUrlInput(val);
-              if (/^https?:\/\//i.test(val.trim())) setInputMode('url');
+            style={{
+              background: 'rgba(255, 255, 255, 0.025)',
+              border: '1px solid var(--border-soft)',
+              borderRadius: 6,
+              padding: '5px 9px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              height: 52,
+              minWidth: 122,
+              flexShrink: 0,
+              cursor: 'pointer',
+              textAlign: 'left',
+              boxSizing: 'border-box',
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+          >
+            <span style={{ fontSize: 10, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>Мост браузера</span>
+            <span
+              className="mono tnum"
+              style={{ fontSize: 12.2, fontWeight: 600, color: bridge?.running ? 'var(--emerald)' : 'var(--text-muted)', whiteSpace: 'nowrap' }}
+            >
+              {bridge?.running ? `● :${bridge.port}` : `○ :${bridge?.port ?? 18765}`}
+              {bridge && bridge.received_count > 0 ? ` (${bridge.received_count})` : ''}
+            </span>
+          </button>
+
+          <MetricTile
+            label="Прокси"
+            value={cfg?.prefer_proxy === false ? 'Прямое' : 'AWG/Tor'}
+            tone={cfg?.prefer_proxy === false ? 'default' : 'emerald'}
+          />
+
+          <div style={{ flex: 1, minWidth: 8 }} />
+          <span style={{ fontSize: 10.5, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+            ● LibreGet · 1800+
+          </span>
+        </div>
+
+        {/* Compact Header */}
+        <div
+          style={{
+            background: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border)',
+            padding: '6px 10px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 5,
+            flexShrink: 0,
+          }}
+        >
+          {/* Row 1: Audio/Video + Search/URL + Input + Filters + Browser + More */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
+              <button
+                type="button"
+                className={`seg-btn${viewMode === 'audio' ? ' active' : ''}`}
+                style={{ padding: '0 9px' }}
+                onClick={() => changeViewMode('audio')}
+              >
+                Аудио
+              </button>
+              <button
+                type="button"
+                className={`seg-btn${viewMode === 'video' ? ' active' : ''}`}
+                style={{ padding: '0 9px' }}
+                onClick={() => changeViewMode('video')}
+              >
+                Видео
+              </button>
+            </div>
+
+            <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
+              <button
+                type="button"
+                className={`seg-btn${inputMode === 'search' ? ' active' : ''}`}
+                style={{ padding: '0 8px', fontSize: 11 }}
+                onClick={() => setInputMode('search')}
+              >
+                Поиск
+              </button>
+              <button
+                type="button"
+                className={`seg-btn${inputMode === 'url' ? ' active' : ''}`}
+                style={{ padding: '0 8px', fontSize: 11 }}
+                onClick={() => setInputMode('url')}
+              >
+                URL
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
                 const trimmed = urlInput.trim();
                 if (inputMode === 'url' || /^https?:\/\//i.test(trimmed)) {
-                  void handleProbe();
+                  void handleStartDownload();
                 } else {
                   void handleSearch();
                 }
-              }
-            }}
-            placeholder={
-              inputMode === 'url'
-                ? 'Вставьте URL видео, плейлиста или галереи (YouTube, VK, RuTube, SoundCloud…)…'
-                : 'Введите название клипа, фильма или трека для поиска внутри LibreGet…'
-            }
-          />
-          <select
-            className="argus-select"
-            value={searchProvider}
-            onChange={(e) => setSearchProvider(e.target.value as 'auto' | 'youtube' | 'soundcloud')}
-            title="Источник встроенного поиска"
-          >
-            <option value="auto">Поиск: Все</option>
-            <option value="youtube">YouTube</option>
-            <option value="soundcloud">SoundCloud</option>
-          </select>
-          <select
-            className="argus-select"
-            value={toolChoice}
-            onChange={(e) => setToolChoice(e.target.value as LibreGetToolChoice)}
-            title="Движок загрузки ссылки"
-          >
-            <option value="auto">Авто (yt-dlp / gallery-dl)</option>
-            <option value="ytdlp">yt-dlp (Видео/Аудио)</option>
-            <option value="gallerydl">gallery-dl (Галереи)</option>
-          </select>
-          <select
-            className="argus-select"
-            value={quality}
-            onChange={(e) => setQuality(e.target.value as LibreGetQualityPreset)}
-            title="Качество / формат"
-          >
-            {QUALITY_OPTIONS.map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={`argus-btn ${inputMode === 'search' ? 'primary' : filter === 'search' ? 'accent' : ''}`}
-            onClick={() => void handleSearch()}
-            disabled={isSearching}
-            title="Поиск клипов, фильмов и музыки по названию"
-          >
-            <ArgusIcon name="search" size={13} />
-            {isSearching ? 'Поиск…' : 'Найти'}
-          </button>
-          <button type="button" className="argus-btn" onClick={() => void handleProbe()} disabled={probing} title="Анализ ссылки">
-            <ArgusIcon name="info" size={13} />
-            {probing ? 'Анализ…' : 'Проверить'}
-          </button>
-          <button
-            type="button"
-            className={`argus-btn ${inputMode === 'url' ? 'primary' : ''}`}
-            onClick={() => void handleStartDownload()}
-            title="Скачать URL в очередь"
-          >
-            <ArgusIcon name="libreget" size={13} />
-            Скачать
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-          <span style={{ color: 'var(--text-dim)' }}>Быстрый поиск в LibreGet:</span>
-          {(
-            [
-              { id: 'all', label: 'Все' },
-              { id: 'clips', label: 'Клипы / Видео' },
-              { id: 'music', label: 'Музыка / Треки' },
-              { id: 'movies', label: 'Фильмы / Трейлеры' },
-            ] as const
-          ).map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              className={`argus-btn xs${mediaCategory === cat.id ? ' accent' : ''}`}
-              onClick={() => {
-                setMediaCategory(cat.id);
-                setInputMode('search');
-                if (urlInput.trim() && !/^https?:\/\//i.test(urlInput.trim())) {
-                  void handleSearch(urlInput, cat.id);
-                }
               }}
+              style={{ flex: '1 1 200px', minWidth: 180, display: 'flex', alignItems: 'center', gap: 4 }}
             >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
-          <span style={{ color: 'var(--text-dim)' }}>Подборки:</span>
-          {[
-            { label: 'Топ русские', query: 'русские хиты 2025 2026', cat: 'music' as const },
-            { label: 'Топ иностранные', query: 'top global hits music', cat: 'music' as const },
-            { label: 'Новинки РФ', query: 'новые русские песни', cat: 'music' as const },
-            { label: 'Русский рок', query: 'русский рок лучшие', cat: 'music' as const },
-            { label: 'Ремикс / Спорт', query: 'workout remix hits', cat: 'music' as const },
-            { label: 'Чилл / Lo-Fi', query: 'lofi chill beats', cat: 'music' as const },
-            { label: 'Саундтреки', query: 'лучшие саундтреки из фильмов', cat: 'music' as const },
-            { label: 'Подкасты', query: 'русские подкасты интервью', cat: 'all' as const },
-          ].map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className={`argus-btn xs${lastSearchQuery === preset.query ? ' accent' : ''}`}
-              onClick={() => {
-                setInputMode('search');
-                setMediaCategory(preset.cat);
-                setUrlInput(preset.query);
-                void handleSearch(preset.query, preset.cat);
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Expandable Browser Extension + Cookies Drawer */}
-      {showExtModal && (
-        <div
-          style={{
-            padding: '10px 14px',
-            background: 'var(--bg-surface)',
-            borderBottom: '1px solid var(--border)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: 12,
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontWeight: 600, fontSize: 12 }}>
-              Расширение для Chrome / Edge / Яндекс / Firefox
-            </div>
-            <div style={{ fontSize: 11.2, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              1. Нажмите «Экспортировать расширение» — папка{' '}
-              <span className="mono">{bridge?.extension_dir || 'UserData/modules/libreget-extension'}</span>{' '}
-              откроется автоматически.
-              <br />
-              2. В браузере откройте <span className="mono">chrome://extensions</span> → включите «Режим разработчика» → «Загрузить распакованное» и укажите эту папку.
-              <br />
-              3. Расширение автоматически перехватывает потоки <span className="mono">.m3u8 / .mpd / .mp4</span> на вкладке и отправляет URL + Cookies на мост <span className="mono">{bridge?.endpoint}</span>.
-            </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-              <button type="button" className="argus-btn accent" onClick={() => void handleExportExtension()}>
-                <ArgusIcon name="folder" size={13} />
-                Экспортировать расширение и открыть папку
-              </button>
-              <div style={{ display: 'inline-flex', gap: 4, flex: '1 1 200px' }}>
+              <div className="search-box" style={{ flex: 1 }}>
+                <span className="search-ico" style={{ left: 9 }}>
+                  <ArgusIcon name="search" size={13} />
+                </span>
                 <input
-                  type="text"
                   className="argus-inp"
-                  style={{ flex: 1, height: 26 }}
-                  value={browserUrl}
-                  onChange={(e) => setBrowserUrl(e.target.value)}
-                  placeholder="https://..."
+                  style={{ width: '100%', paddingLeft: 28, paddingRight: 10, height: 26 }}
+                  value={urlInput}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setUrlInput(v);
+                    if (/^https?:\/\//i.test(v.trim())) setInputMode('url');
+                  }}
+                  placeholder={
+                    inputMode === 'url'
+                      ? 'Вставьте URL видео, плейлиста или галереи…'
+                      : 'Введите название клипа, фильма или трека…'
+                  }
                 />
-                <button type="button" className="argus-btn" onClick={() => void handleOpenInAppBrowser()}>
-                  Открыть внутри AsrX
-                </button>
               </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontWeight: 600, fontSize: 12 }}>
-              Импорт Cookies для приватных сайтов и обхода 18+ / авторизации
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                type="text"
-                className="argus-inp"
-                style={{ width: 170, height: 26 }}
-                value={cookieDomain}
-                onChange={(e) => setCookieDomain(e.target.value)}
-                placeholder="Домен (vk.com, youtube.com)"
-              />
-              <button type="button" className="argus-btn accent" onClick={() => void handleImportCookies()}>
-                Сохранить Cookies
+              <button type="button" className="argus-btn xs" style={{ height: 26 }} onClick={() => void handlePaste()} title="Вставить из буфера">
+                <ArgusIcon name="copy" size={12} />
               </button>
-            </div>
-            <textarea
-              className="argus-inp"
-              rows={2}
-              style={{ height: 52, padding: '6px 8px', resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 11 }}
-              value={cookieText}
-              onChange={(e) => setCookieText(e.target.value)}
-              placeholder="Вставьте cookies в формате Netscape (# Netscape HTTP Cookie File...) или строку Cookie: key=val; ..."
-            />
-          </div>
-        </div>
-      )}
+              <button
+                type="submit"
+                className="argus-btn xs primary"
+                style={{ height: 26 }}
+                disabled={isSearching || probing}
+              >
+                {inputMode === 'url' ? 'Скачать' : isSearching ? '…' : 'Найти'}
+              </button>
+            </form>
 
-      {/* Expandable LibreGet Settings Drawer */}
-      {showSettings && cfg && (
-        <div
-          style={{
-            padding: '10px 14px',
-            background: 'var(--bg-surface)',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)', minWidth: 110 }}>Папка загрузок:</span>
-            <input
-              type="text"
-              className="argus-inp"
-              style={{ flex: '1 1 280px', height: 26 }}
-              value={cfg.save_dir}
-              onChange={(e) => setCfg({ ...cfg, save_dir: e.target.value })}
-              placeholder={tools?.save_dir || 'По умолчанию: UserData/Downloads/LibreGet'}
-            />
-            <button
-              type="button"
-              className="argus-btn"
-              onClick={() =>
-                void libregetBridge.pickFolder().then((picked) => {
-                  if (picked) setCfg({ ...cfg, save_dir: picked });
-                })
-              }
-            >
-              Обзор…
-            </button>
-            <button
-              type="button"
-              className="argus-btn"
-              onClick={() => void libregetBridge.openFolder(cfg.save_dir || tools?.save_dir)}
-            >
-              <ArgusIcon name="folder" size={12} />
-              Открыть папку
-            </button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', fontSize: 11.8 }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={cfg.subfolders_by_type}
-                onChange={(e) => setCfg({ ...cfg, subfolders_by_type: e.target.checked })}
-              />
-              Подпапки (Video / Audio / Galleries)
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={cfg.prefer_proxy}
-                onChange={(e) => setCfg({ ...cfg, prefer_proxy: e.target.checked })}
-              />
-              Использовать прокси AWG / Tor
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={cfg.dedup_archive}
-                onChange={(e) => setCfg({ ...cfg, dedup_archive: e.target.checked })}
-              />
-              Помнить скачанные ссылки
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={cfg.expose_to_lampa_dlna}
-                onChange={(e) => setCfg({ ...cfg, expose_to_lampa_dlna: e.target.checked })}
-              />
-              Отдавать файлы в Lampa ТВ и DLNA
-            </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              Порт моста:
-              <input
-                type="number"
-                className="argus-inp"
-                style={{ width: 72, height: 24 }}
-                value={cfg.bridge_port}
-                onChange={(e) => setCfg({ ...cfg, bridge_port: Number(e.target.value) || 18765 })}
-              />
-            </label>
-            <button
-              type="button"
-              className="argus-btn primary"
-              style={{ marginLeft: 'auto' }}
-              onClick={() => void handleSaveConfig({ ...cfg, default_quality: quality, embed_subs: embedSubs })}
-            >
-              Сохранить настройки
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Analyzed Probe Preview Card */}
-      {probe && (
-        <div
-          style={{
-            margin: '10px 12px 2px',
-            padding: 12,
-            borderRadius: 'var(--radius)',
-            background: 'var(--bg-surface)',
-            border: '1px solid rgba(var(--accent-rgb), 0.42)',
-            display: 'flex',
-            gap: 12,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            flexShrink: 0,
-          }}
-        >
-          {probe.thumbnail ? (
-            <img
-              src={probe.thumbnail}
-              alt=""
-              style={{ width: 128, height: 72, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }}
-            />
-          ) : null}
-          <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontWeight: 600, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {probe.title}
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11.2, color: 'var(--text-muted)' }}>
-              <span>{probe.extractor}</span>
-              {probe.uploader && <span>· {probe.uploader}</span>}
-              {probe.duration_str && <span>· {probe.duration_str}</span>}
-              {probe.is_playlist && <span>· Плейлист ({probe.playlist_count})</span>}
-              {probe.proxy_used && <span style={{ color: 'var(--accent)' }}>· Прокси: {probe.proxy_used}</span>}
-            </div>
-            {probe.already_downloaded_path && (
-              <div style={{ fontSize: 11.2, color: 'var(--amber)' }}>
-                Уже скачано ранее: {probe.already_downloaded_path}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+              <button
+                type="button"
+                className={`argus-btn xs${showFilters ? ' accent' : ''}`}
+                style={{ height: 26 }}
+                onClick={() => setShowFilters((v) => !v)}
+              >
+                Фильтры ▾
+              </button>
+              <button
+                type="button"
+                className="argus-btn xs"
+                style={{ height: 26 }}
+                onClick={() => void handleOpenInAppBrowser()}
+                title="Открыть встроенный браузер с кнопкой «⬇ В LibreGet»"
+              >
+                <ArgusIcon name="globe" size={12} />
+                <span>Браузер</span>
+              </button>
+              <div ref={moreRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className={`argus-btn xs${showMore || showSettings ? ' accent' : ''}`}
+                  style={{ height: 26 }}
+                  onClick={() => setShowMore((v) => !v)}
+                >
+                  Ещё ▾
+                </button>
+                {showMore && (
+                  <div
+                    className="vt-ctx-menu"
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 'calc(100% + 5px)',
+                      minWidth: 224,
+                      padding: 6,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                      zIndex: 70,
+                    }}
+                  >
+                    <button type="button" className="vt-ctx-item" onClick={() => { setShowMore(false); void handleProbe(); }}>
+                      <ArgusIcon name="info" size={13} />
+                      <span>Проверить URL (Форматы)</span>
+                    </button>
+                    <button type="button" className="vt-ctx-item" onClick={() => { setShowMore(false); void handleStartDownload(); }}>
+                      <ArgusIcon name="libreget" size={13} />
+                      <span>Скачать URL в очередь</span>
+                    </button>
+                    <div className="vt-ctx-sep" />
+                    <button
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        setShowMore(false);
+                        setShowSettings((v) => !v);
+                      }}
+                    >
+                      <ArgusIcon name="sliders" size={13} />
+                      <span>Настройки LibreGet</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        setShowMore(false);
+                        setRightOpen(true);
+                        setRightTab('bridge');
+                      }}
+                    >
+                      <ArgusIcon name="layers" size={13} />
+                      <span>Расширение и Cookies</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        setShowMore(false);
+                        setRightOpen((v) => !v);
+                      }}
+                    >
+                      <ArgusIcon name="layout" size={13} />
+                      <span>{rightOpen ? 'Скрыть панель справа' : 'Показать панель справа'}</span>
+                    </button>
+                    <div className="vt-ctx-sep" />
+                    <button
+                      type="button"
+                      className="vt-ctx-item"
+                      onClick={() => {
+                        setShowMore(false);
+                        void libregetBridge.openFolder(cfg?.save_dir || tools?.save_dir).catch(() => undefined);
+                      }}
+                    >
+                      <ArgusIcon name="folder" size={13} />
+                      <span>Открыть папку LibreGet</span>
+                    </button>
+                    {counts.done + counts.error > 0 && (
+                      <button
+                        type="button"
+                        className="vt-ctx-item"
+                        onClick={() => {
+                          setShowMore(false);
+                          void libregetBridge.clearCompleted().then(() => refreshAll());
+                        }}
+                      >
+                        <ArgusIcon name="trash" size={13} />
+                        <span>Очистить готовые</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-              {probe.formats.length > 0 && (
+            </div>
+          </div>
+
+          {/* Expandable Filters Bar */}
+          {showFilters && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+                padding: '6px 8px',
+                borderRadius: 5,
+                background: 'var(--bg-chrome)',
+                border: '1px solid var(--border-soft)',
+                fontSize: 11.2,
+              }}
+            >
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
+                Источник:
                 <select
                   className="argus-select"
-                  style={{ maxWidth: 320 }}
-                  value={selectedFormatId}
-                  onChange={(e) => setSelectedFormatId(e.target.value)}
+                  value={searchProvider}
+                  onChange={(e) => setSearchProvider(e.target.value as 'auto' | 'youtube' | 'soundcloud')}
                 >
-                  <option value="">По выбранному пресету ({quality})</option>
-                  {probe.formats.map((f) => (
-                    <option key={f.format_id} value={f.format_id}>
-                      {f.resolution} · {f.ext.toUpperCase()}
-                      {f.fps ? ` ${Math.round(f.fps)}fps` : ''}
-                      {f.filesize_mb ? ` (~${f.filesize_mb.toFixed(1)} МБ)` : ''}
-                      {f.has_video && !f.has_audio ? ' [без звука -> склейка]' : ''}
+                  <option value="auto">Все (YT + SC)</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="soundcloud">SoundCloud</option>
+                </select>
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
+                Движок:
+                <select
+                  className="argus-select"
+                  value={toolChoice}
+                  onChange={(e) => setToolChoice(e.target.value as LibreGetToolChoice)}
+                >
+                  <option value="auto">Авто (yt-dlp / gallery-dl)</option>
+                  <option value="ytdlp">yt-dlp</option>
+                  <option value="gallerydl">gallery-dl</option>
+                </select>
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
+                Качество:
+                <select
+                  className="argus-select"
+                  value={quality}
+                  onChange={(e) => setQuality(e.target.value as LibreGetQualityPreset)}
+                >
+                  {QUALITY_OPTIONS.map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.label}
                     </option>
                   ))}
                 </select>
-              )}
-              {probe.subtitles.length > 0 && (
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={embedSubs} onChange={(e) => setEmbedSubs(e.target.checked)} />
-                  Субтитры ({probe.subtitles.slice(0, 4).join(', ')})
+              </label>
+              <button
+                type="button"
+                className="argus-btn xs"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => void handleProbe()}
+              >
+                Проверить URL
+              </button>
+            </div>
+          )}
+
+          {/* Expandable Settings Drawer (all checkboxes & paths preserved!) */}
+          {showSettings && cfg && (
+            <div
+              style={{
+                padding: '8px 10px',
+                borderRadius: 5,
+                background: 'var(--bg-chrome)',
+                border: '1px solid rgba(var(--accent-rgb), 0.35)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.2, color: 'var(--text-muted)' }}>Папка загрузок:</span>
+                <input
+                  type="text"
+                  className="argus-inp"
+                  style={{ flex: '1 1 220px', height: 25 }}
+                  value={cfg.save_dir}
+                  onChange={(e) => setCfg({ ...cfg, save_dir: e.target.value })}
+                  placeholder={tools?.save_dir || 'UserData/Downloads/LibreGet'}
+                />
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  onClick={() =>
+                    void libregetBridge.pickFolder().then((picked) => {
+                      if (picked) setCfg({ ...cfg, save_dir: picked });
+                    })
+                  }
+                >
+                  Обзор…
+                </button>
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  onClick={() => void libregetBridge.openFolder(cfg.save_dir || tools?.save_dir)}
+                >
+                  Открыть
+                </button>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 11.5 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={cfg.subfolders_by_type}
+                    onChange={(e) => setCfg({ ...cfg, subfolders_by_type: e.target.checked })}
+                  />
+                  Подпапки (Video / Audio / Galleries)
                 </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={cfg.prefer_proxy}
+                    onChange={(e) => setCfg({ ...cfg, prefer_proxy: e.target.checked })}
+                  />
+                  Прокси AWG / Tor
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={cfg.dedup_archive}
+                    onChange={(e) => setCfg({ ...cfg, dedup_archive: e.target.checked })}
+                  />
+                  Помнить скачанные ссылки
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={cfg.expose_to_lampa_dlna}
+                    onChange={(e) => setCfg({ ...cfg, expose_to_lampa_dlna: e.target.checked })}
+                  />
+                  Отдавать в Lampa ТВ и DLNA
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  Порт:
+                  <input
+                    type="number"
+                    className="argus-inp"
+                    style={{ width: 68, height: 23 }}
+                    value={cfg.bridge_port}
+                    onChange={(e) => setCfg({ ...cfg, bridge_port: Number(e.target.value) || 18765 })}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="argus-btn xs primary"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => void handleSaveConfig({ ...cfg, default_quality: quality, embed_subs: embedSubs })}
+                >
+                  Сохранить
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Row 2: Queue Tabs + Preset Chips + Task Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {(searchResults.length > 0 || isSearching || filter === 'search') && (
+                <button
+                  type="button"
+                  className={`argus-btn xs${filter === 'search' ? ' accent' : ''}`}
+                  onClick={() => setFilter('search')}
+                >
+                  <ArgusIcon name="search" size={11} />
+                  {isSearching ? 'Поиск…' : `Результаты (${searchResults.length})`}
+                </button>
               )}
-              <button type="button" className="argus-btn primary" onClick={() => void handleStartDownload({ useProbe: true })}>
-                <ArgusIcon name="libreget" size={13} />
-                Начать загрузку
-              </button>
-              <button type="button" className="argus-btn" onClick={() => setProbe(null)}>
-                Скрыть
-              </button>
+              {(
+                [
+                  ['all', `Все (${counts.all})`],
+                  ['active', `Активные (${counts.active})`],
+                  ['done', `Готовые (${counts.done})`],
+                  ['error', `Ошибки (${counts.error})`],
+                ] as [QueueFilter, string][]
+              ).map(([fid, flabel]) => (
+                <button
+                  key={fid}
+                  type="button"
+                  className={`argus-btn xs${filter === fid ? ' accent' : ''}`}
+                  onClick={() => setFilter(fid)}
+                >
+                  {flabel}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {(viewMode === 'audio' ? AUDIO_PRESETS : VIDEO_PRESETS).map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`argus-btn xs${
+                    (preset.query && lastSearchQuery === preset.query) || (!preset.query && mediaCategory === preset.cat)
+                      ? ' accent'
+                      : ''
+                  }`}
+                  onClick={() => {
+                    setMediaCategory(preset.cat);
+                    setInputMode('search');
+                    if (preset.query) {
+                      setUrlInput(preset.query);
+                      void handleSearch(preset.query, preset.cat);
+                    } else if (urlInput.trim() && !/^https?:\/\//i.test(urlInput.trim())) {
+                      void handleSearch(urlInput, preset.cat);
+                    }
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+              <input
+                type="text"
+                className="argus-inp"
+                style={{ width: 132, height: 22, fontSize: 11 }}
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+                placeholder="Фильтр…"
+              />
             </div>
           </div>
         </div>
-      )}
 
-      {/* Filter & Queue Header */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          padding: '8px 12px',
-          borderBottom: '1px solid var(--border-soft)',
-          flexWrap: 'wrap',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          {(
-            [
-              ['all', `Все (${counts.all})`],
-              ['active', `Активные (${counts.active})`],
-              ['done', `Готовые (${counts.done})`],
-              ['error', `Ошибки (${counts.error})`],
-            ] as [QueueFilter, string][]
-          ).map(([fid, flabel]) => (
-            <button
-              key={fid}
-              type="button"
-              className={`argus-btn xs ${filter === fid ? 'accent' : ''}`}
-              onClick={() => setFilter(fid)}
-            >
-              {flabel}
-            </button>
-          ))}
-          {(searchResults.length > 0 || isSearching || filter === 'search') && (
-            <button
-              type="button"
-              className={`argus-btn xs ${filter === 'search' ? 'accent' : ''}`}
-              onClick={() => setFilter('search')}
-              style={{ color: 'var(--accent)', borderColor: filter === 'search' ? 'var(--accent)' : 'rgba(var(--accent-rgb),0.35)' }}
-            >
-              <ArgusIcon name="search" size={11} />
-              {isSearching ? 'Поиск…' : `Результаты (${searchResults.length})`}
-            </button>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <input
-            type="text"
-            className="argus-inp"
-            style={{ width: 200, height: 24, fontSize: 11.5 }}
-            value={taskSearch}
-            onChange={(e) => setTaskSearch(e.target.value)}
-            placeholder="Фильтр по названию…"
-          />
-          <button
-            type="button"
-            className="argus-btn xs"
-            onClick={() =>
-              void libregetBridge.openFolder(cfg?.save_dir || tools?.save_dir).catch(() => undefined)
-            }
-          >
-            <ArgusIcon name="folder" size={12} />
-            Папка LibreGet
-          </button>
-          {counts.done + counts.error > 0 && (
-            <button
-              type="button"
-              className="argus-btn xs"
-              onClick={() =>
-                void libregetBridge.clearCompleted().then(() => refreshAll())
-              }
-            >
-              Очистить готовые
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Tasks List / Search Results */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {filter === 'search' ? (
-          isSearching ? (
+        {/* Main Table Area */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+          {filter === 'search' ? (
+            isSearching ? (
+              <div style={{ padding: 28, textAlign: 'center', color: 'var(--accent)', fontSize: 12.5 }}>
+                Поиск «{lastSearchQuery}» через {searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'}…
+              </div>
+            ) : visibleSearchResults.length === 0 ? (
+              <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12.5 }}>
+                Ничего не найдено. Выберите подборку сверху или уточните запрос.
+              </div>
+            ) : viewMode === 'audio' ? (
+              /* AUDIO MODE SEARCH TABLE (Hum-style) */
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '32px 34px minmax(160px, 1.8fr) 72px 58px 134px',
+                    alignItems: 'center',
+                    gap: 8,
+                    height: 28,
+                    padding: '0 10px',
+                    background: 'var(--bg-thead)',
+                    borderBottom: '1px solid var(--border)',
+                    fontSize: 10.5,
+                    fontWeight: 500,
+                    color: 'var(--text-dim)',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  <span />
+                  <span />
+                  <span>Трек и исполнитель</span>
+                  <span>Источник</span>
+                  <span style={{ textAlign: 'right' }}>Время</span>
+                  <span style={{ textAlign: 'right' }}>Действия</span>
+                </div>
+                {visibleSearchResults.map((item, idx) => {
+                  const isCurrent = audioPlayer.currentTrack?.url === item.url;
+                  const srcShort = item.provider === 'SoundCloud' ? 'SC' : item.provider === 'YouTube' ? 'YT' : item.provider;
+                  return (
+                    <div
+                      key={item.id || item.url}
+                      onDoubleClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '32px 34px minmax(160px, 1.8fr) 72px 58px 134px',
+                        alignItems: 'center',
+                        gap: 8,
+                        minHeight: 'var(--row-h)',
+                        padding: '3px 10px',
+                        borderBottom: '1px solid var(--border-row)',
+                        background: isCurrent
+                          ? 'rgba(var(--accent-rgb), 0.12)'
+                          : idx % 2 === 1
+                            ? 'var(--bg-row-alt)'
+                            : 'transparent',
+                        boxShadow: isCurrent ? 'inset 2px 0 0 var(--accent)' : undefined,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn-icon accent"
+                        onClick={() =>
+                          isCurrent
+                            ? void audioPlayer.togglePlay()
+                            : void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)
+                        }
+                        title={isCurrent && audioPlayer.isPlaying ? 'Пауза' : 'Слушать'}
+                      >
+                        <ArgusIcon name={isCurrent && audioPlayer.isPlaying ? 'pause' : 'play'} size={13} />
+                      </button>
+                      {item.thumbnail ? (
+                        <img
+                          src={item.thumbnail}
+                          alt=""
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          style={{ width: 28, height: 28, borderRadius: 4, objectFit: 'cover', border: '1px solid var(--border-soft)' }}
+                        />
+                      ) : (
+                        <div style={{ width: 28, height: 28, borderRadius: 4, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)' }}>
+                          <ArgusIcon name="music" size={13} />
+                        </div>
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: 12.4,
+                            fontWeight: isCurrent ? 600 : 500,
+                            color: isCurrent ? 'var(--accent)' : 'var(--text)',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                          title={item.title}
+                        >
+                          {item.title}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {item.uploader}
+                        </div>
+                      </div>
+                      <span className="mono" style={{ fontSize: 10.5, color: item.provider === 'SoundCloud' ? 'var(--amber)' : 'var(--text-muted)' }}>
+                        {srcShort}
+                      </span>
+                      <span className="tnum" style={{ fontSize: 11.2, color: isCurrent ? 'var(--accent)' : 'var(--text-dim)', textAlign: 'right' }}>
+                        {item.duration_str || '—'}
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                        <button type="button" className="btn-icon" title="Добавить в очередь" onClick={() => audioPlayer.addToQueue(toQueueItem(item))}>
+                          <ArgusIcon name="list-plus" size={13} />
+                        </button>
+                        <button type="button" className="btn-icon" title="Скачать" onClick={() => void handleDownloadSearchResult(item)}>
+                          <ArgusIcon name="download" size={13} />
+                        </button>
+                        <button type="button" className="btn-icon" title="На ТВ (DLNA)" onClick={() => void onCastUrlToTv(item.url, item.title, item.thumbnail)}>
+                          <ArgusIcon name="tv" size={13} />
+                        </button>
+                        <button type="button" className="btn-icon" title="Форматы (Probe)" onClick={() => void runProbeForUrl(item.url, 'ytdlp')}>
+                          <ArgusIcon name="info" size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* VIDEO MODE SEARCH TABLE (16:9 thumbs, no audio player bar) */
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '84px minmax(180px, 1.8fr) 82px 180px',
+                    alignItems: 'center',
+                    gap: 8,
+                    height: 28,
+                    padding: '0 10px',
+                    background: 'var(--bg-thead)',
+                    borderBottom: '1px solid var(--border)',
+                    fontSize: 10.5,
+                    fontWeight: 500,
+                    color: 'var(--text-dim)',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  <span>Превью</span>
+                  <span>Название и канал</span>
+                  <span>Источник</span>
+                  <span style={{ textAlign: 'right' }}>Действия</span>
+                </div>
+                {visibleSearchResults.map((item, idx) => (
+                  <div
+                    key={item.id || item.url}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '84px minmax(180px, 1.8fr) 82px 180px',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '5px 10px',
+                      borderBottom: '1px solid var(--border-row)',
+                      background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
+                    }}
+                  >
+                    <div
+                      style={{
+                        position: 'relative',
+                        width: 78,
+                        height: 44,
+                        borderRadius: 4,
+                        overflow: 'hidden',
+                        background: 'var(--bg-elevated)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      {item.thumbnail && <img src={item.thumbnail} alt="" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                      {item.duration_str && item.duration_str !== '—' && (
+                        <span
+                          className="mono tnum"
+                          style={{
+                            position: 'absolute',
+                            right: 2,
+                            bottom: 2,
+                            padding: '0 3px',
+                            borderRadius: 2,
+                            background: 'rgba(0,0,0,0.8)',
+                            color: '#fff',
+                            fontSize: 9.2,
+                          }}
+                        >
+                          {item.duration_str}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 12.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.title}>
+                        {item.title}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {item.uploader}
+                        {item.view_count > 0 && (
+                          <span>
+                            {' · '}
+                            {item.view_count >= 1_000_000
+                              ? `${(item.view_count / 1_000_000).toFixed(1)}M`
+                              : item.view_count >= 1_000
+                                ? `${(item.view_count / 1_000).toFixed(0)}K`
+                                : item.view_count}{' '}
+                            просм.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: 11, color: item.provider === 'SoundCloud' ? 'var(--amber)' : 'var(--text-muted)' }}>
+                      {item.provider}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
+                      <button type="button" className="argus-btn xs primary" onClick={() => void handleDownloadSearchResult(item)} title="Скачать">
+                        <ArgusIcon name="libreget" size={11} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => void runProbeForUrl(item.url, 'ytdlp')} title="Форматы (Probe)">
+                        <ArgusIcon name="info" size={13} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)} title="Слушать только аудио в фоне">
+                        <ArgusIcon name="music" size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-icon"
+                        onClick={() =>
+                          void libregetBridge
+                            .playFile(item.url)
+                            .then(() => onToast(`Открыто в mpv: ${item.title}`))
+                            .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+                        }
+                        title="Воспроизвести видео в mpv"
+                      >
+                        <ArgusIcon name="play" size={13} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => void onCastUrlToTv(item.url, item.title, item.thumbnail)} title="На ТВ (DLNA)">
+                        <ArgusIcon name="tv" size={13} />
+                      </button>
+                      <button type="button" className="btn-icon" onClick={() => handleCopyUrl(item.url)} title="Копировать URL">
+                        <ArgusIcon name="copy" size={12} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          ) : visibleTasks.length === 0 ? (
             <div
               style={{
-                margin: '36px auto',
-                maxWidth: 480,
-                padding: 24,
-                textAlign: 'center',
-                borderRadius: 'var(--radius)',
-                border: '1px dashed rgba(var(--accent-rgb), 0.4)',
-                background: 'var(--bg-surface)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  color: 'var(--accent)',
-                  marginBottom: 8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                }}
-              >
-                <span className="dot pulse accent" />
-                Поиск «{lastSearchQuery}»…
-              </div>
-              <div style={{ fontSize: 11.5 }}>
-                Запрос отправлен в {searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'} через yt-dlp. Получение списка и метаданных…
-              </div>
-            </div>
-          ) : searchResults.length === 0 ? (
-            <div
-              style={{
-                margin: '36px auto',
-                maxWidth: 480,
-                padding: 24,
+                margin: '32px auto',
+                maxWidth: 500,
+                padding: 20,
                 textAlign: 'center',
                 borderRadius: 'var(--radius)',
                 border: '1px dashed var(--border)',
                 background: 'var(--bg-surface)',
                 color: 'var(--text-muted)',
-                fontSize: 12,
-                lineHeight: 1.5,
+                fontSize: 12.2,
+                lineHeight: 1.55,
               }}
             >
-              <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
-                Ничего не найдено
-              </div>
-              По запросу «{lastSearchQuery}» результатов нет. Попробуйте уточнить формулировку или сменить источник (YouTube / SoundCloud).
+              <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>Очередь LibreGet пуста</div>
+              Выберите подборку выше, вставьте ссылку или откройте встроенный браузер (кнопка «⬇ В LibreGet»).
+              <br />
+              Мост расширений: <span className="mono">{bridge?.endpoint || 'http://127.0.0.1:18765'}</span>.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            /* UNIFIED QUEUE TABLE (All / Active / Done / Error) */
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
               <div
                 style={{
-                  display: 'flex',
+                  display: 'grid',
+                  gridTemplateColumns: '64px minmax(180px, 1.5fr) minmax(130px, 1fr) 74px 168px',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0 4px',
-                  fontSize: 11.5,
-                  color: 'var(--text-muted)',
+                  gap: 8,
+                  height: 28,
+                  padding: '0 10px',
+                  background: 'var(--bg-thead)',
+                  borderBottom: '1px solid var(--border)',
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  color: 'var(--text-dim)',
+                  textTransform: 'uppercase',
                 }}
               >
-                <span>
-                  Найдено <strong>{searchResults.length}</strong> результатов по запросу «
-                  <span style={{ color: 'var(--text)' }}>{lastSearchQuery}</span>»:
-                </span>
-                <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
-                  Качество: {QUALITY_OPTIONS.find((q) => q.id === quality)?.label}
-                </span>
+                <span>Тип</span>
+                <span>Задача</span>
+                <span>Статус / Скорость</span>
+                <span style={{ textAlign: 'right' }}>Размер</span>
+                <span style={{ textAlign: 'right' }}>Действия</span>
               </div>
-              {searchResults.map((item) => (
-                <div
-                  key={item.id || item.url}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                    padding: '8px 12px',
-                    borderRadius: 'var(--radius)',
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border)',
-                    flexWrap: 'wrap',
-                  }}
-                >
+              {visibleTasks.map((t, idx) => {
+                const st = statusBadge(t.status);
+                const isPlayable = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
+                return (
                   <div
+                    key={t.id}
                     style={{
-                      position: 'relative',
-                      width: 96,
-                      height: 56,
-                      flexShrink: 0,
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border)',
+                      display: 'grid',
+                      gridTemplateColumns: '64px minmax(180px, 1.5fr) minmax(130px, 1fr) 74px 168px',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderBottom: '1px solid var(--border-row)',
+                      background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
                     }}
                   >
-                    {item.thumbnail ? (
-                      <img
-                        src={item.thumbnail}
-                        alt=""
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
+                    {t.thumb_url ? (
+                      <img src={t.thumb_url} alt="" referrerPolicy="no-referrer" style={{ width: 58, height: 34, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }} />
                     ) : (
                       <div
+                        className="mono"
                         style={{
-                          width: '100%',
-                          height: '100%',
+                          width: 58,
+                          height: 34,
+                          borderRadius: 4,
+                          border: '1px solid var(--border)',
+                          background: 'var(--bg-elevated)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontSize: 10,
-                          color: 'var(--text-dim)',
+                          fontWeight: 600,
+                          color: 'var(--accent)',
+                          textTransform: 'uppercase',
                         }}
                       >
-                        {item.provider}
+                        {t.ext || t.tool}
                       </div>
                     )}
-                    {item.duration_str && item.duration_str !== '—' && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          right: 3,
-                          bottom: 3,
-                          padding: '1px 4px',
-                          borderRadius: 3,
-                          background: 'rgba(0,0,0,0.82)',
-                          color: '#fff',
-                          fontSize: 9.8,
-                          fontWeight: 600,
-                          fontFamily: 'var(--font-mono)',
-                        }}
-                      >
-                        {item.duration_str}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        position: 'absolute',
-                        left: 3,
-                        top: 3,
-                        padding: '1px 4px',
-                        borderRadius: 3,
-                        background:
-                          item.provider === 'SoundCloud'
-                            ? 'rgba(245,158,11,0.9)'
-                            : 'rgba(239,68,68,0.9)',
-                        color: '#fff',
-                        fontSize: 8.8,
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {item.provider}
-                    </span>
-                  </div>
-
-                  <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <div
-                      style={{
-                        fontWeight: 600,
-                        fontSize: 12.8,
-                        color: 'var(--text)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                      title={item.title}
-                    >
-                      {item.title}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 12.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.title}>
+                        {t.title}
+                      </div>
+                      <div style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {t.extractor || t.tool} · {t.quality}
+                        {t.cookie_domain ? ` · 🍪 ${t.cookie_domain}` : ''}
+                      </div>
+                      {t.error_msg && <div style={{ fontSize: 10.6, color: 'var(--rose)' }}>{t.error_msg}</div>}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11.2, color: 'var(--text-muted)' }}>
-                      <span>{item.uploader}</span>
-                      {item.view_count > 0 && (
-                        <span>
-                          ·{' '}
-                          {item.view_count >= 1_000_000
-                            ? `${(item.view_count / 1_000_000).toFixed(1)}M`
-                            : item.view_count >= 1_000
-                            ? `${(item.view_count / 1_000).toFixed(0)}K`
-                            : item.view_count}{' '}
-                          просмотров
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 10.8 }}>
+                        <span style={{ padding: '1px 6px', borderRadius: 99, color: st.color, background: st.bg, fontWeight: 600 }}>{st.label}</span>
+                        <span className="mono tnum" style={{ color: 'var(--text-muted)', fontSize: 10.2 }}>
+                          {t.speed_text ? `${t.speed_text}${t.eta_text && t.status === 'downloading' ? ` · ${t.eta_text}` : ''}` : t.progress_pct > 0 && t.progress_pct < 100 ? `${Math.round(t.progress_pct)}%` : ''}
                         </span>
+                      </div>
+                      {(t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') && (
+                        <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-input)', overflow: 'hidden' }}>
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${Math.max(2, Math.min(100, t.progress_pct))}%`,
+                              background: t.status === 'paused' ? 'var(--amber)' : 'var(--accent)',
+                              transition: 'width 0.2s ease',
+                            }}
+                          />
+                        </div>
                       )}
                     </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', marginLeft: 'auto' }}>
-                    <button
-                      type="button"
-                      className="argus-btn primary xs"
-                      onClick={() => void handleDownloadSearchResult(item)}
-                      title="Скачать в очередь в выбранном качестве"
-                    >
-                      <ArgusIcon name="libreget" size={11} />
-                      Скачать
-                    </button>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => void handleProbeSearchResult(item)}
-                      title="Выбрать разрешение или битрейт (проверить форматы)"
-                    >
-                      <ArgusIcon name="info" size={11} />
-                      Форматы
-                    </button>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => void handlePlayAudioSearchResult(item)}
-                      title="Слушать только аудио в мини-плеере"
-                    >
-                      <ArgusIcon name="music" size={11} />
-                      Аудио
-                    </button>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => void handlePlaySearchResult(item)}
-                      title="Воспроизвести видео в плеере"
-                    >
-                      <ArgusIcon name="play" size={11} />
-                      В плеер
-                    </button>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => void handleCastSearchResult(item)}
-                      title="Транслировать на Smart TV"
-                    >
-                      <ArgusIcon name="cast" size={11} />
-                      На ТВ
-                    </button>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => {
-                        if (navigator.clipboard) void navigator.clipboard.writeText(item.url);
-                        onToast('Ссылка скопирована');
-                      }}
-                      title="Скопировать ссылку"
-                    >
-                      <ArgusIcon name="copy" size={11} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : visibleTasks.length === 0 ? (
-          <div
-            style={{
-              margin: '32px auto',
-              maxWidth: 520,
-              padding: 20,
-              textAlign: 'center',
-              borderRadius: 'var(--radius)',
-              border: '1px dashed var(--border)',
-              background: 'var(--bg-surface)',
-              color: 'var(--text-muted)',
-              fontSize: 12.2,
-              lineHeight: 1.55,
-            }}
-          >
-            <div style={{ fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>
-              Очередь LibreGet пуста
-            </div>
-            Вставьте ссылку сверху, откройте сайт во встроенном браузере (с кнопкой «⬇ В LibreGet») или подключите расширение Chrome/Edge/Firefox на мост <span className="mono">{bridge?.endpoint || 'http://127.0.0.1:18765'}</span>.
-            <br />
-            Готовые видео и аудио автоматически видны в <strong>Lampa ТВ</strong>, по <strong>DLNA</strong> и запускаются в <strong>mpv</strong>.
-          </div>
-        ) : (
-          visibleTasks.map((t) => {
-            const st = statusBadge(t.status);
-            const isVideoOrAudio = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
-            return (
-              <div
-                key={t.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '9px 11px',
-                  borderRadius: 'var(--radius)',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border)',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {t.thumb_url ? (
-                  <img
-                    src={t.thumb_url}
-                    alt=""
-                    style={{ width: 64, height: 38, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)', flexShrink: 0 }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 64,
-                      height: 38,
-                      borderRadius: 4,
-                      border: '1px solid var(--border)',
-                      background: 'var(--bg-elevated)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 10.5,
-                      fontWeight: 600,
-                      color: 'var(--accent)',
-                      flexShrink: 0,
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {t.ext || t.tool}
-                  </div>
-                )}
-
-                <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        fontSize: 12.8,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                      title={t.title}
-                    >
-                      {t.title}
+                    <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
+                      {formatBytesMb(t.size_bytes)}
                     </span>
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        color: st.color,
-                        background: st.bg,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {st.label}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, color: 'var(--text-muted)', flexWrap: 'wrap' }}>
-                    <span>{t.extractor || t.tool}</span>
-                    <span>· {t.quality}</span>
-                    {t.size_bytes > 0 && <span className="tnum">· {formatBytesMb(t.size_bytes)}</span>}
-                    {t.speed_text && <span className="tnum" style={{ color: 'var(--accent)' }}>· {t.speed_text}</span>}
-                    {t.eta_text && t.status === 'downloading' && <span className="tnum">· ETA {t.eta_text}</span>}
-                    {t.cookie_domain && <span>· 🍪 {t.cookie_domain}</span>}
-                  </div>
-
-                  {(t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') && (
-                    <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-input)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          height: '100%',
-                          width: `${Math.max(2, Math.min(100, t.progress_pct))}%`,
-                          background: t.status === 'paused' ? 'var(--amber)' : 'var(--accent)',
-                          transition: 'width 0.2s ease',
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {t.error_msg && (
-                    <div style={{ fontSize: 11, color: 'var(--rose)' }}>{t.error_msg}</div>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0, flexWrap: 'wrap' }}>
-                  {isVideoOrAudio && (
-                    <>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                      {isPlayable && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-icon accent"
+                            onClick={() =>
+                              void libregetBridge
+                                .playFile(t.file_path)
+                                .then((msg) => onToast(msg))
+                                .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+                            }
+                            title="Воспроизвести через mpv"
+                          >
+                            <ArgusIcon name="play" size={13} />
+                          </button>
+                          <button type="button" className="btn-icon" onClick={() => void handleCastTask(t)} title="Отправить на ТВ (DLNA)">
+                            <ArgusIcon name="tv" size={13} />
+                          </button>
+                        </>
+                      )}
+                      {(t.status === 'downloading' || t.status === 'queued') && (
+                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.pauseTask(t.id).then(() => refreshAll())} title="Пауза">
+                          <ArgusIcon name="pause" size={13} />
+                        </button>
+                      )}
+                      {(t.status === 'error' || t.status === 'paused') && (
+                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.retryTask(t.id).then(() => refreshAll())} title="Повторить">
+                          <ArgusIcon name="refresh" size={13} />
+                        </button>
+                      )}
+                      {(t.file_path || t.output_dir) && (
+                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)} title="Открыть папку">
+                          <ArgusIcon name="folder" size={13} />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="argus-btn xs accent"
+                        className="btn-icon rose"
                         onClick={() =>
-                          void libregetBridge
-                            .playFile(t.file_path)
-                            .then((msg) => onToast(msg))
-                            .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+                          void libregetBridge.removeTask(t.id).then(() => setTasks((prev) => prev.filter((x) => x.id !== t.id)))
                         }
-                        title="Воспроизвести через mpv / плеер"
+                        title="Удалить из списка"
                       >
-                        <ArgusIcon name="play" size={11} />
-                        Смотреть
+                        <ArgusIcon name="trash" size={13} />
                       </button>
-                      <button
-                        type="button"
-                        className="argus-btn xs"
-                        onClick={() => void handleCastTask(t)}
-                        title="Отправить на Smart TV (Samsung / Philips / DLNA)"
-                      >
-                        <ArgusIcon name="tv" size={11} />
-                        На ТВ
-                      </button>
-                    </>
-                  )}
-                  {(t.file_path || t.output_dir) && (
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)}
-                      title="Открыть папку с файлом"
-                    >
-                      <ArgusIcon name="folder" size={11} />
-                    </button>
-                  )}
-                  {(t.status === 'downloading' || t.status === 'queued') && (
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() =>
-                        void libregetBridge.pauseTask(t.id).then(() => refreshAll())
-                      }
-                      title="Остановить / пауза"
-                    >
-                      <ArgusIcon name="pause" size={11} />
-                    </button>
-                  )}
-                  {(t.status === 'error' || t.status === 'paused') && (
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onClick={() =>
-                        void libregetBridge.retryTask(t.id).then(() => refreshAll())
-                      }
-                      title="Повторить загрузку"
-                    >
-                      <ArgusIcon name="refresh" size={11} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="argus-btn xs"
-                    onClick={() =>
-                      void libregetBridge
-                        .removeTask(t.id)
-                        .then(() => setTasks((prev) => prev.filter((x) => x.id !== t.id)))
-                    }
-                    title="Удалить из списка"
-                  >
-                    <ArgusIcon name="trash" size={11} />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {viewMode === 'audio' && playerPos === 'bottom' && playerNode}
       </div>
+
+      {/* FULL-HEIGHT RIGHT PANEL (never overlapped by player) */}
+      {rightOpen && (
+        <LibreGetRightPanel
+          activeTab={rightTab}
+          onSelectTab={setRightTab}
+          onClose={() => setRightOpen(false)}
+          probe={probe}
+          probing={probing}
+          quality={quality}
+          selectedFormatId={selectedFormatId}
+          embedSubs={embedSubs}
+          onChangeFormatId={setSelectedFormatId}
+          onToggleEmbedSubs={setEmbedSubs}
+          onStartProbeDownload={() => void handleStartDownload({ useProbe: true })}
+          onClearProbe={() => setProbe(null)}
+          onProbeInputUrl={() => void handleProbe()}
+          player={audioPlayer}
+          bridge={bridge}
+          browserUrl={browserUrl}
+          cookieDomain={cookieDomain}
+          cookieText={cookieText}
+          onChangeBrowserUrl={setBrowserUrl}
+          onChangeCookieDomain={setCookieDomain}
+          onChangeCookieText={setCookieText}
+          onExportExtension={() => void handleExportExtension()}
+          onOpenInAppBrowser={() => void handleOpenInAppBrowser()}
+          onImportCookies={() => void handleImportCookies()}
+        />
+      )}
     </div>
   );
 };

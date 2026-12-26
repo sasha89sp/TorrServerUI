@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.63"
+version: "1.5.64"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.64 (редизайн LibreGet в 3-колоночном каркасе как Hum/Моя волна + режимы Аудио/Видео + живая очередь):
+  (1) `useLibreGetAudioPlayer.ts` + `App.tsx` + `LeftSidebar.tsx`: живая очередь (`Shuffle/Prev/Play-Pause/Next/Repeat`, громкость, mute, `moveInQueue`, `removeFromQueue`, `clearQueue`, `reqSeqRef` защита от гонок), `asrx:audio-exclusive` и `‹/Play/›` в мини-плеере сайдбара `LG`; скрыт плавающий `UnifiedMiniAudioBar` на вкладке `libreget`.
+  (2) `LibreGetPlayerBar.tsx`: 3-зонный плеер (`.ax-wave-player`, `.ax-eq`, градиентный скраббер, `Позиция: Снизу/Сверху`, `≡ N`, `↓`, `TV`, `⋯` со Стоп/Очистить/mpv/URL); рендерится ТОЛЬКО в режиме `Аудио` (в `Видео` полностью скрыт).
+  (3) `LibreGetRightPanel.tsx`: правая панель на всю высоту с вкладками `Форматы (Probe)`, `Очередь`, `Cookies` (расширение + браузер + импорт Cookies).
+  (4) `LibreGetView.tsx`: по умолчанию `Аудио`; 62 px статус-бар (`.z4-bar`), компактная шапка с `Фильтры ▾`, `Браузер`, `Ещё ▾` (вкл. `Настройки LibreGet` со всеми полями), 5 вкладок очереди, подборки, `Фильтр…`, фикс иконки `cast` → `tv`.
+  (5) Версия синхронно повышена `1.5.63 → 1.5.64` и отправлена в GitHub (`v1.5.64: ...`).
   Выполнена задача v1.5.63 (редизайн Hum в 3-колоночном каркасе как в «Моей волне»):
   (1) `HumPlayerBar.tsx` + `HumView.tsx`: правая панель `HumLyricsPanel` на всю высоту без перекрытия плеером; новый 3-зонный `HumPlayerBar` строго внутри центральной колонки (свечение обложки, мини-EQ, градиентный скраббер, Shuffle/Repeat, `Радио`, `♥`, `Текст`, меню `⋯` со Стоп/Движок/RG/Сон/Офлайн/Позиция).
   (2) Общая настройка позиции плеера `Снизу`/`Сверху` (`asrx.music_player_position` + `asrx:music-player-position`).

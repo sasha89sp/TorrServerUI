@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.63-tauri-preview',
+      version: '1.5.64-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.63 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.64 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.63',
-      latest_version: 'v1.5.63',
+      current_version: '1.5.64',
+      latest_version: 'v1.5.64',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.63',
-      changelog: '## [1.5.63]\n- Редизайн Hum (HumPlayerBar.tsx, HumView.tsx) в едином стиле с «Моей волной» v1.5.62: 3-колоночный каркас, правая панель «Сейчас и текст» идёт на всю высоту от верха до низа, а новый 3-зонный плеер (обложка со свечением, мини-EQ, градиентный скраббер, меню ⋯ со Стоп/Движок/RG/Сон/Офлайн/Позиция) строго внутри центральной колонки.\n- Общая настройка позиции плеера Снизу / Сверху (asrx.music_player_position), верхний 64 px статус-бар (OPUS/битрейт, Треков, Альбомов, Движок, Маршрут, Таймер), 6 чипов подборок (РФ, Зарубеж., Рок, Электро, Lo-Fi, В дорогу), компактная сворачиваемая карусель альбомов (82 px) и автоскрытие пустого столбца «Альбом».',
+      version: '1.5.64',
+      changelog: '## [1.5.64]\n- Редизайн LibreGet в 3-колоночном каркасе как Hum/Моя волна (useLibreGetAudioPlayer.ts, LibreGetPlayerBar.tsx, LibreGetRightPanel.tsx, LibreGetView.tsx): два режима Аудио (по умолчанию) / Видео (аудиоплеер полностью скрыт), живая очередь (Shuffle/Prev/Play-Pause/Next/Repeat + громкость + ↑/↓/×), правая панель на всю высоту (Форматы Probe / Очередь / Cookies), верхний 62 px статус-бар, 1-строчная шапка с Фильтры ▾ и Ещё ▾ (вкл. Настройки LibreGet), починена иконка cast → tv.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

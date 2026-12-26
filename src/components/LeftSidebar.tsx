@@ -40,6 +40,8 @@ interface LeftSidebarProps {
     durationSec: number;
     onTogglePlay: () => void;
     onStop: () => void;
+    onPrev?: () => void;
+    onNext?: () => void;
   } | null;
 }
 
@@ -283,6 +285,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             )}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+              {!isRail && miniAudio.onPrev && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 18, height: 18 }}
+                  onClick={miniAudio.onPrev}
+                  title="Предыдущий трек"
+                >
+                  <ArgusIcon name="skip-back" size={10} />
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-icon"
@@ -292,6 +305,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               >
                 <ArgusIcon name={miniAudio.isResolving ? 'clock' : miniAudio.isPlaying ? 'pause' : 'play'} size={11} />
               </button>
+              {!isRail && miniAudio.onNext && (
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{ width: 18, height: 18 }}
+                  onClick={miniAudio.onNext}
+                  title="Следующий трек"
+                >
+                  <ArgusIcon name="skip-forward" size={10} />
+                </button>
+              )}
               {!isRail && (
                 <button
                   type="button"

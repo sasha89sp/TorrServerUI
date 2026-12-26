@@ -67,6 +67,7 @@ import {
 } from './types/modules234';
 import { useMusicDeck } from './hooks/useMusicDeck';
 import { useHumPlayer } from './hooks/useHumPlayer';
+import { useLibreGetAudioPlayer } from './hooks/useLibreGetAudioPlayer';
 import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
@@ -202,16 +203,6 @@ export default function App() {
   const [showSearchInspector, setShowSearchInspector] = useState(true);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
-  const [libreAudio, setLibreAudio] = useState<{
-    title: string;
-    subtitle?: string;
-    streamUrl: string;
-    isPlaying: boolean;
-    isResolving: boolean;
-    progressSec: number;
-    durationSec: number;
-  } | null>(null);
-  const libreAudioRef = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     const onRemoteChange = (e: Event) => {
       const enabled = Boolean((e as CustomEvent<boolean>).detail);
@@ -339,7 +330,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.63');
+  const [appVersion, setAppVersion] = useState<string>('1.5.64');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -459,6 +450,7 @@ export default function App() {
   const emptyWaveTriggerRef = useRef<(() => void) | null>(null);
   const deck = useMusicDeck(musicRows, pushToast, () => emptyWaveTriggerRef.current?.());
   const humPlayer = useHumPlayer(pushToast);
+  const libreAudioPlayer = useLibreGetAudioPlayer(pushToast);
 
   const prevDeckPlayRef = useRef(false);
   const prevHumPlayRef = useRef(false);
@@ -556,7 +548,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.63',
+            version: '1.5.64',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3147,55 +3139,10 @@ export default function App() {
       if (owner === 'music' || owner === 'hum' || owner === 'libreget') {
         setLastAudioOwner(owner);
       }
-      if (owner && owner !== 'libreget') {
-        libreAudioRef.current?.pause();
-        setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
-      }
     };
     window.addEventListener('asrx:audio-exclusive', onExclusive);
     return () => window.removeEventListener('asrx:audio-exclusive', onExclusive);
   }, []);
-
-  const handlePlayLibreGetAudio = useCallback(
-    async (url: string, title: string, subtitle?: string) => {
-      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'libreget' } }));
-      deck.stop();
-      setLibreAudio({
-        title,
-        subtitle,
-        streamUrl: '',
-        isPlaying: false,
-        isResolving: true,
-        progressSec: 0,
-        durationSec: 0,
-      });
-      try {
-        const directUrl = await libregetBridge.resolveAudioUrl(url, title);
-        setLibreAudio({
-          title,
-          subtitle,
-          streamUrl: directUrl,
-          isPlaying: true,
-          isResolving: false,
-          progressSec: 0,
-          durationSec: 0,
-        });
-        window.setTimeout(() => {
-          const el = libreAudioRef.current;
-          if (!el) return;
-          el.src = directUrl;
-          void el.play().catch((err) => {
-            pushToast(`Ошибка воспроизведения аудио: ${err instanceof Error ? err.message : String(err)}`);
-          });
-        }, 40);
-        pushToast(`Аудио: ${title}`);
-      } catch (err) {
-        setLibreAudio(null);
-        pushToast(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [deck, pushToast]
-  );
 
   const handleToggleCheck = useCallback((id: string) => {
     setCheckedIds((prev) => {
@@ -4141,34 +4088,18 @@ export default function App() {
                 ]}
                 onToast={pushToast}
                 miniAudio={(() => {
-                  const lgMini = libreAudio
+                  const lgMini = libreAudioPlayer.currentTrack
                     ? {
-                        title: libreAudio.title,
+                        title: libreAudioPlayer.currentTrack.title,
                         source: 'LG',
-                        isPlaying: libreAudio.isPlaying,
-                        isResolving: libreAudio.isResolving,
-                        progressSec: libreAudio.progressSec,
-                        durationSec: libreAudio.durationSec,
-                        onTogglePlay: () => {
-                          const el = libreAudioRef.current;
-                          if (!el) return;
-                          if (libreAudio.isPlaying) {
-                            el.pause();
-                            setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
-                          } else {
-                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'libreget' } }));
-                            void el.play().catch(() => undefined);
-                            setLibreAudio((prev) => (prev ? { ...prev, isPlaying: true } : null));
-                          }
-                        },
-                        onStop: () => {
-                          const el = libreAudioRef.current;
-                          if (el) {
-                            el.pause();
-                            el.currentTime = 0;
-                          }
-                          setLibreAudio(null);
-                        },
+                        isPlaying: libreAudioPlayer.isPlaying,
+                        isResolving: libreAudioPlayer.isResolving,
+                        progressSec: libreAudioPlayer.progressSec,
+                        durationSec: libreAudioPlayer.durationSec,
+                        onTogglePlay: () => void libreAudioPlayer.togglePlay(),
+                        onStop: () => libreAudioPlayer.stop(),
+                        onPrev: () => void libreAudioPlayer.prevTrack(),
+                        onNext: () => void libreAudioPlayer.nextTrack(),
                       }
                     : null;
                   const humMini = humPlayer.currentTrack
@@ -4504,9 +4435,9 @@ export default function App() {
                 ) : activeTab === 'libreget' ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка LibreGet…</div>}>
                     <LibreGetView
+                      audioPlayer={libreAudioPlayer}
                       onToast={pushToast}
                       onCastUrlToTv={handleCastUrlToTv}
-                      onPlayAudio={handlePlayLibreGetAudio}
                     />
                   </Suspense>
                 ) : activeTab === 'community' ? (
@@ -5581,66 +5512,27 @@ export default function App() {
                     />
                   )}
                   <audio
-                    ref={libreAudioRef}
+                    ref={libreAudioPlayer.audioRef}
                     style={{ display: 'none' }}
-                    onTimeUpdate={(e) => {
-                      const el = e.currentTarget;
-                      setLibreAudio((prev) =>
-                        prev ? { ...prev, progressSec: el.currentTime || 0, durationSec: Number.isFinite(el.duration) ? el.duration : prev.durationSec } : null
-                      );
-                    }}
-                    onLoadedMetadata={(e) => {
-                      const el = e.currentTarget;
-                      setLibreAudio((prev) =>
-                        prev ? { ...prev, durationSec: Number.isFinite(el.duration) ? el.duration : 0 } : null
-                      );
-                    }}
-                    onEnded={() => setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false, progressSec: 0 } : null))}
-                    onError={() => {
-                      setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false, isResolving: false } : null));
-                      pushToast('Ошибка воспроизведения аудиопотока LibreGet');
-                    }}
+                    onTimeUpdate={(e) => libreAudioPlayer.handleTimeUpdate(e.currentTarget)}
+                    onLoadedMetadata={(e) => libreAudioPlayer.handleLoadedMetadata(e.currentTarget)}
+                    onEnded={() => libreAudioPlayer.handleEnded()}
+                    onError={() => libreAudioPlayer.handleError()}
                   />
-                  {libreAudio && (lastAudioOwner === 'libreget' || libreAudio.isPlaying) ? (
+                  {activeTab !== 'libreget' &&
+                  libreAudioPlayer.currentTrack &&
+                  (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying) ? (
                     <UnifiedMiniAudioBar
-                      title={libreAudio.title}
-                      subtitle={libreAudio.subtitle}
-                      isPlaying={libreAudio.isPlaying}
-                      isResolving={libreAudio.isResolving}
-                      progressSec={libreAudio.progressSec}
-                      durationSec={libreAudio.durationSec}
-                      onTogglePlay={() => {
-                        const el = libreAudioRef.current;
-                        if (!el) return;
-                        if (libreAudio.isPlaying) {
-                          el.pause();
-                          setLibreAudio((prev) => (prev ? { ...prev, isPlaying: false } : null));
-                        } else {
-                          void el.play().catch(() => undefined);
-                          setLibreAudio((prev) => (prev ? { ...prev, isPlaying: true } : null));
-                        }
-                      }}
-                      onStop={() => {
-                        const el = libreAudioRef.current;
-                        if (el) {
-                          el.pause();
-                          el.currentTime = 0;
-                        }
-                        setLibreAudio(null);
-                      }}
-                      onSeek={(sec) => {
-                        const el = libreAudioRef.current;
-                        if (el) el.currentTime = sec;
-                        setLibreAudio((prev) => (prev ? { ...prev, progressSec: sec } : null));
-                      }}
-                      onClose={() => {
-                        const el = libreAudioRef.current;
-                        if (el) {
-                          el.pause();
-                          el.currentTime = 0;
-                        }
-                        setLibreAudio(null);
-                      }}
+                      title={libreAudioPlayer.currentTrack.title}
+                      subtitle={libreAudioPlayer.currentTrack.subtitle}
+                      isPlaying={libreAudioPlayer.isPlaying}
+                      isResolving={libreAudioPlayer.isResolving}
+                      progressSec={libreAudioPlayer.progressSec}
+                      durationSec={libreAudioPlayer.durationSec}
+                      onTogglePlay={() => void libreAudioPlayer.togglePlay()}
+                      onStop={() => libreAudioPlayer.stop()}
+                      onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
+                      onClose={() => libreAudioPlayer.clearQueue()}
                     />
                   ) : !isMusic && deck.currentTrack && (deck.isPlaying || deck.isResolving) ? (
                     <UnifiedMiniAudioBar
