@@ -81,6 +81,8 @@ export interface CustomTablePresetSnapshot {
   enabledSummaries: string[];
   widthMode: TableWidthModeV2;
   groupBy: string | null;
+  rowHeightPx?: number;
+  widthScalePct?: number;
 }
 
 export interface TableV2Config {
@@ -91,6 +93,8 @@ export interface TableV2Config {
   columnFilters: Record<string, string>;
   groupBy: string | null;
   widthMode: TableWidthModeV2;
+  rowHeightPx?: number;
+  widthScalePct?: number;
   dateFormat: DateFormatKindV2;
   checkboxMode: CheckboxShowMode;
   showSummary: boolean;

@@ -381,6 +381,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [zoneModalId, setZoneModalId] = useState<ZoneId | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
+  const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view' | 'summary'>('columns');
   const [headerModalOpen, setHeaderModalOpen] = useState(false);
   const [addTorrentOpen, setAddTorrentOpen] = useState(false);
   const [playlistsModalOpen, setPlaylistsModalOpen] = useState(false);
@@ -524,7 +525,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.2');
+  const [appVersion, setAppVersion] = useState<string>('1.6.3');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -855,7 +856,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.2',
+            version: '1.6.3',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2688,7 +2689,10 @@ export default function App() {
     (r: MediaRow, anchor: { x: number; y: number }) => setPlaylistPicker({ row: r, anchor }),
     []
   );
-  const handleOpenTableModal = useCallback(() => setTableModalOpen(true), []);
+  const handleOpenTableModal = useCallback((initialTab: 'columns' | 'view' | 'summary' = 'columns') => {
+    setTableModalInitialTab(initialTab);
+    setTableModalOpen(true);
+  }, []);
   const handleSelectRow = useCallback((row: MediaRow) => {
     setSelectedId(row.id);
     if (inspectorOverlayRef.current) setOverlayInspOpen(true);
@@ -6826,6 +6830,8 @@ export default function App() {
             tabLabel={tableScopeLabel}
             isPerTabScope={isPerTabScope}
             config={activeTableConfig}
+            defaultRowHeightPx={design.sizes.table_row_px || 38}
+            initialTab={tableModalInitialTab}
             onUpdateConfig={(next) => handleUpdateTableConfig(next)}
             onToggleScope={handleToggleTableScope}
             onApplyToTabs={handleApplyTableToTabs}

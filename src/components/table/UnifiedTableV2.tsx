@@ -32,7 +32,7 @@ interface UnifiedTableV2Props {
   onToggleCheckAll: () => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onUpdateConfig: (next: TableV2Config, undoLabel?: string) => void;
-  onOpenTableConfig: () => void;
+  onOpenTableConfig: (initialTab?: 'columns' | 'view' | 'summary') => void;
   lanBaseUrl?: string;
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
@@ -176,10 +176,23 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     return () => ro.disconnect();
   }, []);
 
-  const rowHeight = design.sizes.table_row_px || 38;
+  const rowHeight = config.rowHeightPx ?? design.sizes.table_row_px ?? 38;
+  const widthScale = Math.max(0.6, Math.min(1.8, (config.widthScalePct ?? 100) / 100));
+  const clampedPosterPx = Math.max(16, Math.min(design.sizes.poster_px || 28, Math.max(16, rowHeight - 8)));
 
   const visibleCols = useMemo(() => {
-    const base = computeAutoVisibleColumns(config, viewportW).filter((c) => Boolean(findColumnSpec(c.id)));
+    const rawScaled =
+      widthScale === 1
+        ? config
+        : {
+            ...config,
+            columns: config.columns.map((c) =>
+              c.id === 'select_cb'
+                ? c
+                : { ...c, widthPx: Math.max(28, Math.round(c.widthPx * widthScale)) }
+            ),
+          };
+    const base = computeAutoVisibleColumns(rawScaled, viewportW).filter((c) => Boolean(findColumnSpec(c.id)));
     const pinned: ColumnRuntimeState[] = [];
     const rest: ColumnRuntimeState[] = [];
     for (const c of base) {
@@ -187,7 +200,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       else rest.push(c);
     }
     return pinned.length > 0 && rest.length > 0 ? [...pinned, ...rest] : base;
-  }, [config, viewportW]);
+  }, [config, viewportW, widthScale]);
 
   const totalTableMinWidth = useMemo(
     () => visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34,
@@ -650,9 +663,14 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       if (colEl) colEl.style.width = `${st.finalW}px`;
       if (st.finalW !== st.startW) {
         const cfg = configRef.current;
+        const sc = Math.max(0.6, Math.min(1.8, (cfg.widthScalePct ?? 100) / 100));
+        const unscaledW =
+          st.colId === 'select_cb'
+            ? st.finalW
+            : Math.max(st.minW, Math.min(640, Math.round(st.finalW / sc)));
         onUpdateConfigRef.current({
           ...cfg,
-          columns: cfg.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: st.finalW } : c)),
+          columns: cfg.columns.map((c) => (c.id === st.colId ? { ...c, widthPx: unscaledW } : c)),
         });
       } else if (st.isPinnedLeft) {
         updatePinnedSiblingOffsets(st.colId, st.startW);
@@ -809,6 +827,12 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
           tabIndex={0}
           onKeyDown={handleKeyDown}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          style={
+            {
+              '--row-h': `${rowHeight}px`,
+              '--poster-size': `${clampedPosterPx}px`,
+            } as React.CSSProperties
+          }
         >
           <table ref={tableRef} className="vt-table" style={{ width: '100%', minWidth: totalTableMinWidth }}>
             <colgroup>
@@ -921,7 +945,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                     type="button"
                     className="btn-icon"
                     style={{ width: 32, height: 29, margin: '0 auto' }}
-                    onClick={onOpenTableConfig}
+                    onClick={() => onOpenTableConfig('columns')}
                     title="Настройка таблицы (138 столбцов)"
                     aria-label="Настройка таблицы"
                   >
@@ -1120,7 +1144,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         onPinCol={handlePinCol}
         onHideCol={handleHideCol}
         onResetColWidth={handleResetWidth}
-        onOpenTableConfig={onOpenTableConfig}
+        onOpenTableConfig={() => onOpenTableConfig('columns')}
+        onOpenRowSizing={() => onOpenTableConfig('view')}
         isTrashTab={isTrashTab}
       />
     </UiSurface>

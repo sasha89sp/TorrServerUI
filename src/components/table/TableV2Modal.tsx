@@ -9,12 +9,15 @@ import type {
   TableV2Config,
 } from '../../types/tableV2';
 import { ArgusIcon } from '../ArgusIcon';
+import { RowSizeSliders } from './RowSizeSliders';
 
 interface TableV2ModalProps {
   tabId: string;
   tabLabel: string;
   isPerTabScope: boolean;
   config: TableV2Config;
+  defaultRowHeightPx?: number;
+  initialTab?: 'columns' | 'view' | 'summary';
   onUpdateConfig: (next: TableV2Config) => void;
   onToggleScope: (perTab: boolean) => void;
   onApplyToTabs: (targetTabIds: string[]) => void;
@@ -75,12 +78,14 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
   tabLabel,
   isPerTabScope,
   config,
+  defaultRowHeightPx = 38,
+  initialTab = 'columns',
   onUpdateConfig,
   onToggleScope,
   onApplyToTabs,
   onClose,
 }) => {
-  const [modalTab, setModalTab] = useState<'columns' | 'view' | 'summary'>('columns');
+  const [modalTab, setModalTab] = useState<'columns' | 'view' | 'summary'>(initialTab);
   const [groupFilter, setGroupFilter] = useState<'all' | ColumnGroup>('all');
   const [colSearch, setColSearch] = useState('');
   const [presetName, setPresetName] = useState('');
@@ -201,6 +206,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           enabledSummaries: config.enabledSummaries,
           widthMode: config.widthMode,
           groupBy: config.groupBy,
+          rowHeightPx: config.rowHeightPx,
+          widthScalePct: config.widthScalePct,
         },
       },
     });
@@ -383,10 +390,17 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           enabledSummaries: custom.enabledSummaries,
                           widthMode: custom.widthMode,
                           groupBy: custom.groupBy,
+                          rowHeightPx: custom.rowHeightPx,
+                          widthScalePct: custom.widthScalePct,
                         });
                       } else {
                         const fresh = buildTableV2Preset(pid);
-                        onUpdateConfig({ ...fresh, customPresets: config.customPresets });
+                        onUpdateConfig({
+                          ...fresh,
+                          rowHeightPx: config.rowHeightPx,
+                          widthScalePct: config.widthScalePct,
+                          customPresets: config.customPresets,
+                        });
                       }
                     }}
                   >
@@ -413,6 +427,20 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                   Сохранить пресет
                 </button>
               </div>
+
+              <RowSizeSliders
+                rowHeightPx={config.rowHeightPx ?? defaultRowHeightPx}
+                defaultRowHeightPx={defaultRowHeightPx}
+                isCustomHeight={config.rowHeightPx !== undefined}
+                widthScalePct={config.widthScalePct ?? 100}
+                scopeLabel={isPerTabScope ? tabLabel : 'общая'}
+                onChangeRowHeight={(px) => onUpdateConfig({ ...config, rowHeightPx: px })}
+                onResetRowHeight={() => onUpdateConfig({ ...config, rowHeightPx: undefined })}
+                onChangeWidthScale={(pct) =>
+                  onUpdateConfig({ ...config, widthScalePct: pct === 100 ? undefined : pct })
+                }
+                onResetWidthScale={() => onUpdateConfig({ ...config, widthScalePct: undefined })}
+              />
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>

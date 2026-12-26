@@ -19,6 +19,7 @@ import { HumPlayerBar } from './HumPlayerBar';
 import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
 import { ModuleVpnToggle } from './ModuleVpnToggle';
+import { RowSizeSliders } from '../table/RowSizeSliders';
 
 const HUM_QUICK_PRESETS: { label: string; query: string }[] = [
   { label: 'РФ', query: 'русские хиты новинки' },
@@ -99,6 +100,8 @@ interface HumPersistedState {
   homeData: HumSearchResult | null;
   searchData: HumSearchResult | null;
   browseData: HumBrowseResult | null;
+  rowHeightPx?: number;
+  widthScalePct?: number;
 }
 
 export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
@@ -135,6 +138,9 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   const [showAlbums, setShowAlbums] = useState(initState.showAlbums);
   const [activePreset, setActivePreset] = useState(initState.activePreset);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [rowHeightPx, setRowHeightPx] = useState<number | undefined>(initState.rowHeightPx);
+  const [widthScalePct, setWidthScalePct] = useState<number>(initState.widthScalePct ?? 100);
+  const [showRowSizing, setShowRowSizing] = useState(false);
 
   useEffect(() => {
     writeTabState<HumPersistedState>('hum', {
@@ -148,8 +154,10 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
       homeData: homeData ? { ...homeData, tracks: homeData.tracks.slice(0, 60), albums: homeData.albums.slice(0, 24) } : null,
       searchData: searchData ? { ...searchData, tracks: searchData.tracks.slice(0, 60), albums: searchData.albums.slice(0, 24) } : null,
       browseData: browseData ? { ...browseData, tracks: browseData.tracks.slice(0, 80) } : null,
+      rowHeightPx,
+      widthScalePct: widthScalePct === 100 ? undefined : widthScalePct,
     });
-  }, [subView, query, filter, activePreset, libTab, showLyrics, showAlbums, homeData, searchData, browseData]);
+  }, [subView, query, filter, activePreset, libTab, showLyrics, showAlbums, homeData, searchData, browseData, rowHeightPx, widthScalePct]);
   const [playerPos, setPlayerPos] = useState<MusicPlayerPosition>(() => {
     try {
       return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
@@ -300,16 +308,32 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
       );
     }
     const hasAnyAlbum = tracks.some((t) => Boolean(t.album && t.album.trim() && t.album !== '—'));
+    const effRowH = rowHeightPx ?? 38;
+    const scale = Math.max(0.6, Math.min(1.8, widthScalePct / 100));
+    const thumbPx = Math.max(18, Math.min(56, effRowH - 8));
+    const colThumb = Math.max(24, thumbPx + 6);
+    const colDur = Math.max(44, Math.round(56 * scale));
+    const colAct = Math.max(96, Math.round(120 * Math.min(1.35, Math.max(0.85, scale))));
     const gridCols = hasAnyAlbum
-      ? '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px'
-      : '32px 34px minmax(180px, 1fr) 56px 120px';
+      ? `32px ${colThumb}px minmax(${Math.round(160 * scale)}px, 1.4fr) minmax(${Math.round(110 * scale)}px, 1fr) ${colDur}px ${colAct}px`
+      : `32px ${colThumb}px minmax(${Math.round(180 * scale)}px, 1fr) ${colDur}px ${colAct}px`;
+    const listMinW = Math.round((hasAnyAlbum ? 512 : 420) * scale);
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'auto', minWidth: 0 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          overflowX: 'auto',
+          minWidth: 0,
+          '--row-h': `${effRowH}px`,
+        } as React.CSSProperties}
+      >
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: gridCols,
-            minWidth: hasAnyAlbum ? 512 : 420,
+            minWidth: listMinW,
+            width: scale > 1 ? `${Math.round(scale * 100)}%` : '100%',
             alignItems: 'center',
             gap: 8,
             height: 28,
@@ -345,6 +369,8 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               style={{
                 display: 'grid',
                 gridTemplateColumns: gridCols,
+                minWidth: listMinW,
+                width: scale > 1 ? `${Math.round(scale * 100)}%` : '100%',
                 alignItems: 'center',
                 gap: 8,
                 minHeight: 'var(--row-h)',
@@ -376,8 +402,8 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                   alt=""
                   loading="lazy"
                   style={{
-                    width: 28,
-                    height: 28,
+                    width: thumbPx,
+                    height: thumbPx,
                     borderRadius: 4,
                     objectFit: 'cover',
                     border: '1px solid var(--border-soft)',
@@ -386,8 +412,8 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               ) : (
                 <div
                   style={{
-                    width: 28,
-                    height: 28,
+                    width: thumbPx,
+                    height: thumbPx,
                     borderRadius: 4,
                     background: 'var(--bg-elevated)',
                     display: 'flex',
@@ -396,7 +422,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                     color: 'var(--text-dim)',
                   }}
                 >
-                  <ArgusIcon name="music" size={13} />
+                  <ArgusIcon name="music" size={Math.max(11, Math.min(18, Math.round(thumbPx * 0.48)))} />
                 </div>
               )}
 
@@ -822,6 +848,15 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               ))}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`argus-btn xs${showRowSizing ? ' accent' : ''}`}
+                onClick={() => setShowRowSizing((v) => !v)}
+                title="Высота и масштаб строк Hum (сохраняется отдельно)"
+              >
+                <ArgusIcon name="sliders" size={11} />
+                <span>Строки</span>
+              </button>
               {(subView === 'explore' || subView === 'search') && (
                 <button type="button" className="argus-btn xs" onClick={() => setShowAlbums((v) => !v)}>
                   {showAlbums ? 'Свернуть альбомы' : 'Альбомы'}
@@ -839,6 +874,21 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               ) : null}
             </div>
           </div>
+
+          {showRowSizing && (
+            <RowSizeSliders
+              compact
+              scopeLabel="Hum"
+              rowHeightPx={rowHeightPx ?? 38}
+              defaultRowHeightPx={38}
+              isCustomHeight={rowHeightPx !== undefined}
+              widthScalePct={widthScalePct}
+              onChangeRowHeight={(px) => setRowHeightPx(px)}
+              onResetRowHeight={() => setRowHeightPx(undefined)}
+              onChangeWidthScale={(pct) => setWidthScalePct(pct)}
+              onResetWidthScale={() => setWidthScalePct(100)}
+            />
+          )}
 
           {subView === 'search' && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>

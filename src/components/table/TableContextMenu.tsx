@@ -18,6 +18,7 @@ interface TableContextMenuProps {
   onHideCol: (colId: string) => void;
   onResetColWidth: (colId: string) => void;
   onOpenTableConfig: () => void;
+  onOpenRowSizing?: () => void;
   isTrashTab?: boolean;
 }
 
@@ -31,6 +32,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   onHideCol,
   onResetColWidth,
   onOpenTableConfig,
+  onOpenRowSizing,
   isTrashTab = false,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -87,6 +89,11 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
               </button>
               <div className="vt-ctx-sep" />
             </>
+          )}
+          {onOpenRowSizing && (
+            <button type="button" className="vt-ctx-item" onClick={() => { onOpenRowSizing(); onClose(); }}>
+              <ArgusIcon name="sliders" size={13} /> Высота и масштаб строк…
+            </button>
           )}
           <button type="button" className="vt-ctx-item" onClick={() => { onOpenTableConfig(); onClose(); }}>
             <ArgusIcon name="settings" size={13} /> Настроить таблицу…

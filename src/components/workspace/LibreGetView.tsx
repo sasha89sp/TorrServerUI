@@ -20,6 +20,7 @@ import { LibreGetRightPanel, type LibreGetRightTab } from './LibreGetRightPanel'
 import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
 import { ModuleVpnToggle } from './ModuleVpnToggle';
+import { RowSizeSliders } from '../table/RowSizeSliders';
 
 interface LibreGetViewProps {
   audioPlayer: LibreGetAudioController;
@@ -109,6 +110,8 @@ interface LibreGetPersistedState {
   mediaCategory: 'all' | 'clips' | 'music' | 'movies';
   rightOpen: boolean;
   rightTab: LibreGetRightTab;
+  rowHeightPx?: number;
+  widthScalePct?: number;
 }
 
 export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast, onCastUrlToTv }) => {
@@ -172,12 +175,15 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [toolUpdates, setToolUpdates] = useState<Partial<Record<'ytdlp' | 'gallerydl', LibreGetToolUpdateInfo>>>({});
 
   const [showFilters, setShowFilters] = useState(false);
+  const [showRowSizing, setShowRowSizing] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [rightOpen, setRightOpen] = useState(() =>
     typeof window !== 'undefined' && window.innerWidth < 960 ? false : initState.rightOpen
   );
   const [rightTab, setRightTab] = useState<LibreGetRightTab>(initState.rightTab);
+  const [rowHeightPx, setRowHeightPx] = useState<number | undefined>(initState.rowHeightPx);
+  const [widthScalePct, setWidthScalePct] = useState<number>(initState.widthScalePct ?? 100);
 
   useEffect(() => {
     writeTabState<LibreGetPersistedState>('libreget', {
@@ -192,8 +198,10 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
       mediaCategory,
       rightOpen,
       rightTab,
+      rowHeightPx,
+      widthScalePct: widthScalePct === 100 ? undefined : widthScalePct,
     });
-  }, [urlInput, toolChoice, filter, taskSearch, searchResults, searchProvider, lastSearchQuery, inputMode, mediaCategory, rightOpen, rightTab]);
+  }, [urlInput, toolChoice, filter, taskSearch, searchResults, searchProvider, lastSearchQuery, inputMode, mediaCategory, rightOpen, rightTab, rowHeightPx, widthScalePct]);
   const [cookieDomain, setCookieDomain] = useState('');
   const [cookieText, setCookieText] = useState('');
   const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');
@@ -859,6 +867,16 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
               <button
                 type="button"
+                className={`argus-btn xs${showRowSizing ? ' accent' : ''}`}
+                style={{ height: 26 }}
+                onClick={() => setShowRowSizing((v) => !v)}
+                title="Высота и масштаб строк LibreGet (сохраняется отдельно)"
+              >
+                <ArgusIcon name="sliders" size={11} />
+                <span>Строки</span>
+              </button>
+              <button
+                type="button"
                 className={`argus-btn xs${showFilters ? ' accent' : ''}`}
                 style={{ height: 26 }}
                 onClick={() => setShowFilters((v) => !v)}
@@ -972,6 +990,21 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
               </div>
             </div>
           </div>
+
+          {showRowSizing && (
+            <RowSizeSliders
+              compact
+              scopeLabel="LibreGet"
+              rowHeightPx={rowHeightPx ?? 38}
+              defaultRowHeightPx={38}
+              isCustomHeight={rowHeightPx !== undefined}
+              widthScalePct={widthScalePct}
+              onChangeRowHeight={(px) => setRowHeightPx(px)}
+              onResetRowHeight={() => setRowHeightPx(undefined)}
+              onChangeWidthScale={(pct) => setWidthScalePct(pct)}
+              onResetWidthScale={() => setWidthScalePct(100)}
+            />
+          )}
 
           {/* Expandable Filters Bar */}
           {showFilters && (
@@ -1216,78 +1249,91 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
             ) : viewMode === 'audio' ? (
               /* AUDIO MODE SEARCH TABLE (Hum-style) */
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '32px 34px minmax(160px, 1.8fr) 72px 58px 134px',
-                    alignItems: 'center',
-                    gap: 8,
-                    height: 28,
-                    padding: '0 10px',
-                    background: 'var(--bg-thead)',
-                    borderBottom: '1px solid var(--border)',
-                    fontSize: 10.5,
-                    fontWeight: 500,
-                    color: 'var(--text-dim)',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  <span />
-                  <span />
-                  <span>Трек и исполнитель</span>
-                  <span>Источник</span>
-                  <span style={{ textAlign: 'right' }}>Время</span>
-                  <span style={{ textAlign: 'right' }}>Действия</span>
-                </div>
-                {visibleSearchResults.map((item, idx) => {
-                  const isCurrent = audioPlayer.currentTrack?.url === item.url;
-                  const srcShort = item.provider === 'SoundCloud' ? 'SC' : item.provider === 'YouTube' ? 'YT' : item.provider;
+                {(() => {
+                  const effRowH = rowHeightPx ?? 38;
+                  const scale = Math.max(0.6, Math.min(1.8, widthScalePct / 100));
+                  const thumbPx = Math.max(18, Math.min(56, effRowH - 8));
+                  const gridCols = `32px ${Math.max(24, thumbPx + 6)}px minmax(${Math.round(160 * scale)}px, 1.8fr) ${Math.round(72 * scale)}px ${Math.round(58 * scale)}px ${Math.max(108, Math.round(134 * Math.min(1.3, Math.max(0.85, scale))))}px`;
+                  const rowStyleW = scale > 1 ? `${Math.round(scale * 100)}%` : '100%';
+                  const minRowW = Math.round(490 * scale);
                   return (
-                    <div
-                      key={item.id || item.url}
-                      onDoubleClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)}
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: '32px 34px minmax(160px, 1.8fr) 72px 58px 134px',
-                        alignItems: 'center',
-                        gap: 8,
-                        minHeight: 'var(--row-h)',
-                        padding: '3px 10px',
-                        borderBottom: '1px solid var(--border-row)',
-                        background: isCurrent
-                          ? 'rgba(var(--accent-rgb), 0.12)'
-                          : idx % 2 === 1
-                            ? 'var(--bg-row-alt)'
-                            : 'transparent',
-                        boxShadow: isCurrent ? 'inset 2px 0 0 var(--accent)' : undefined,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="btn-icon accent"
-                        onClick={() =>
-                          isCurrent
-                            ? void audioPlayer.togglePlay()
-                            : void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)
-                        }
-                        title={isCurrent && audioPlayer.isPlaying ? 'Пауза' : 'Слушать'}
+                    <div style={{ overflowX: 'auto', '--row-h': `${effRowH}px` } as React.CSSProperties}>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: gridCols,
+                          minWidth: minRowW,
+                          width: rowStyleW,
+                          alignItems: 'center',
+                          gap: 8,
+                          height: 28,
+                          padding: '0 10px',
+                          background: 'var(--bg-thead)',
+                          borderBottom: '1px solid var(--border)',
+                          fontSize: 10.5,
+                          fontWeight: 500,
+                          color: 'var(--text-dim)',
+                          textTransform: 'uppercase',
+                        }}
                       >
-                        <ArgusIcon name={isCurrent && audioPlayer.isPlaying ? 'pause' : 'play'} size={13} />
-                      </button>
-                      {item.thumbnail ? (
-                        <img
-                          src={item.thumbnail}
-                          alt=""
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          style={{ width: 28, height: 28, borderRadius: 4, objectFit: 'cover', border: '1px solid var(--border-soft)' }}
-                        />
-                      ) : (
-                        <div style={{ width: 28, height: 28, borderRadius: 4, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)' }}>
-                          <ArgusIcon name="music" size={13} />
-                        </div>
-                      )}
+                        <span />
+                        <span />
+                        <span>Трек и исполнитель</span>
+                        <span>Источник</span>
+                        <span style={{ textAlign: 'right' }}>Время</span>
+                        <span style={{ textAlign: 'right' }}>Действия</span>
+                      </div>
+                      {visibleSearchResults.map((item, idx) => {
+                        const isCurrent = audioPlayer.currentTrack?.url === item.url;
+                        const srcShort = item.provider === 'SoundCloud' ? 'SC' : item.provider === 'YouTube' ? 'YT' : item.provider;
+                        return (
+                          <div
+                            key={item.id || item.url}
+                            onDoubleClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)}
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: gridCols,
+                              minWidth: minRowW,
+                              width: rowStyleW,
+                              alignItems: 'center',
+                              gap: 8,
+                              minHeight: 'var(--row-h)',
+                              padding: '3px 10px',
+                              borderBottom: '1px solid var(--border-row)',
+                              background: isCurrent
+                                ? 'rgba(var(--accent-rgb), 0.12)'
+                                : idx % 2 === 1
+                                  ? 'var(--bg-row-alt)'
+                                  : 'transparent',
+                              boxShadow: isCurrent ? 'inset 2px 0 0 var(--accent)' : undefined,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="btn-icon accent"
+                              onClick={() =>
+                                isCurrent
+                                  ? void audioPlayer.togglePlay()
+                                  : void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)
+                              }
+                              title={isCurrent && audioPlayer.isPlaying ? 'Пауза' : 'Слушать'}
+                            >
+                              <ArgusIcon name={isCurrent && audioPlayer.isPlaying ? 'pause' : 'play'} size={13} />
+                            </button>
+                            {item.thumbnail ? (
+                              <img
+                                src={item.thumbnail}
+                                alt=""
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                style={{ width: thumbPx, height: thumbPx, borderRadius: 4, objectFit: 'cover', border: '1px solid var(--border-soft)' }}
+                              />
+                            ) : (
+                              <div style={{ width: thumbPx, height: thumbPx, borderRadius: 4, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)' }}>
+                                <ArgusIcon name="music" size={13} />
+                              </div>
+                            )}
                       <div style={{ minWidth: 0 }}>
                         <div
                           style={{
@@ -1329,128 +1375,149 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                     </div>
                   );
                 })}
+                    </div>
+                  );
+                })()}
               </div>
             ) : (
               /* VIDEO MODE SEARCH TABLE (16:9 thumbs, no audio player bar) */
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '84px minmax(180px, 1.8fr) 82px 180px',
-                    alignItems: 'center',
-                    gap: 8,
-                    height: 28,
-                    padding: '0 10px',
-                    background: 'var(--bg-thead)',
-                    borderBottom: '1px solid var(--border)',
-                    fontSize: 10.5,
-                    fontWeight: 500,
-                    color: 'var(--text-dim)',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  <span>Превью</span>
-                  <span>Название и канал</span>
-                  <span>Источник</span>
-                  <span style={{ textAlign: 'right' }}>Действия</span>
-                </div>
-                {visibleSearchResults.map((item, idx) => (
-                  <div
-                    key={item.id || item.url}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '84px minmax(180px, 1.8fr) 82px 180px',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '5px 10px',
-                      borderBottom: '1px solid var(--border-row)',
-                      background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: 'relative',
-                        width: 78,
-                        height: 44,
-                        borderRadius: 4,
-                        overflow: 'hidden',
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
-                      {item.thumbnail && <img src={item.thumbnail} alt="" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
-                      {item.duration_str && item.duration_str !== '—' && (
-                        <span
-                          className="mono tnum"
+                {(() => {
+                  const effRowH = rowHeightPx ?? 54;
+                  const scale = Math.max(0.6, Math.min(1.8, widthScalePct / 100));
+                  const thumbH = Math.max(18, Math.min(80, effRowH - 8));
+                  const thumbW = Math.round((thumbH * 16) / 9);
+                  const gridCols = `${Math.max(thumbW + 6, Math.round(84 * scale))}px minmax(${Math.round(180 * scale)}px, 1.8fr) ${Math.round(82 * scale)}px ${Math.max(140, Math.round(180 * Math.min(1.3, Math.max(0.85, scale))))}px`;
+                  const rowStyleW = scale > 1 ? `${Math.round(scale * 100)}%` : '100%';
+                  const minRowW = Math.round(520 * scale);
+                  return (
+                    <div style={{ overflowX: 'auto', '--row-h': `${effRowH}px` } as React.CSSProperties}>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: gridCols,
+                          minWidth: minRowW,
+                          width: rowStyleW,
+                          alignItems: 'center',
+                          gap: 8,
+                          height: 28,
+                          padding: '0 10px',
+                          background: 'var(--bg-thead)',
+                          borderBottom: '1px solid var(--border)',
+                          fontSize: 10.5,
+                          fontWeight: 500,
+                          color: 'var(--text-dim)',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        <span>Превью</span>
+                        <span>Название и канал</span>
+                        <span>Источник</span>
+                        <span style={{ textAlign: 'right' }}>Действия</span>
+                      </div>
+                      {visibleSearchResults.map((item, idx) => (
+                        <div
+                          key={item.id || item.url}
                           style={{
-                            position: 'absolute',
-                            right: 2,
-                            bottom: 2,
-                            padding: '0 3px',
-                            borderRadius: 2,
-                            background: 'rgba(0,0,0,0.8)',
-                            color: '#fff',
-                            fontSize: 9.2,
+                            display: 'grid',
+                            gridTemplateColumns: gridCols,
+                            minWidth: minRowW,
+                            width: rowStyleW,
+                            alignItems: 'center',
+                            gap: 8,
+                            minHeight: 'var(--row-h)',
+                            padding: '3px 10px',
+                            borderBottom: '1px solid var(--border-row)',
+                            background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
                           }}
                         >
-                          {item.duration_str}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 12.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.title}>
-                        {item.title}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {item.uploader}
-                        {item.view_count > 0 && (
-                          <span>
-                            {' · '}
-                            {item.view_count >= 1_000_000
-                              ? `${(item.view_count / 1_000_000).toFixed(1)}M`
-                              : item.view_count >= 1_000
-                                ? `${(item.view_count / 1_000).toFixed(0)}K`
-                                : item.view_count}{' '}
-                            просм.
+                          <div
+                            style={{
+                              position: 'relative',
+                              width: thumbW,
+                              height: thumbH,
+                              borderRadius: 4,
+                              overflow: 'hidden',
+                              background: 'var(--bg-elevated)',
+                              border: '1px solid var(--border)',
+                            }}
+                          >
+                            {item.thumbnail && <img src={item.thumbnail} alt="" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                            {item.duration_str && item.duration_str !== '—' && (
+                              <span
+                                className="mono tnum"
+                                style={{
+                                  position: 'absolute',
+                                  right: 2,
+                                  bottom: 2,
+                                  padding: '0 3px',
+                                  borderRadius: 2,
+                                  background: 'rgba(0,0,0,0.8)',
+                                  color: '#fff',
+                                  fontSize: 9.2,
+                                }}
+                              >
+                                {item.duration_str}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 12.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.title}>
+                              {item.title}
+                            </div>
+                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              {item.uploader}
+                              {item.view_count > 0 && (
+                                <span>
+                                  {' · '}
+                                  {item.view_count >= 1_000_000
+                                    ? `${(item.view_count / 1_000_000).toFixed(1)}M`
+                                    : item.view_count >= 1_000
+                                      ? `${(item.view_count / 1_000).toFixed(0)}K`
+                                      : item.view_count}{' '}
+                                  просм.
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span style={{ fontSize: 11, color: item.provider === 'SoundCloud' ? 'var(--amber)' : 'var(--text-muted)' }}>
+                            {item.provider}
                           </span>
-                        )}
-                      </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
+                            <button type="button" className="argus-btn xs primary" onClick={() => void handleDownloadSearchResult(item)} title="Скачать">
+                              <ArgusIcon name="libreget" size={11} />
+                            </button>
+                            <button type="button" className="btn-icon" onClick={() => void runProbeForUrl(item.url, 'ytdlp')} title="Форматы (Probe)">
+                              <ArgusIcon name="info" size={13} />
+                            </button>
+                            <button type="button" className="btn-icon" onClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)} title="Слушать только аудио в фоне">
+                              <ArgusIcon name="music" size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              onClick={() =>
+                                void libregetBridge
+                                  .playFile(item.url)
+                                  .then(() => onToast(`Открыто в mpv: ${item.title}`))
+                                  .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+                              }
+                              title="Воспроизвести видео в mpv"
+                            >
+                              <ArgusIcon name="play" size={13} />
+                            </button>
+                            <button type="button" className="btn-icon" onClick={() => void onCastUrlToTv(item.url, item.title, item.thumbnail)} title="На ТВ (DLNA)">
+                              <ArgusIcon name="tv" size={13} />
+                            </button>
+                            <button type="button" className="btn-icon" onClick={() => handleCopyUrl(item.url)} title="Копировать URL">
+                              <ArgusIcon name="copy" size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                    <span style={{ fontSize: 11, color: item.provider === 'SoundCloud' ? 'var(--amber)' : 'var(--text-muted)' }}>
-                      {item.provider}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
-                      <button type="button" className="argus-btn xs primary" onClick={() => void handleDownloadSearchResult(item)} title="Скачать">
-                        <ArgusIcon name="libreget" size={11} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => void runProbeForUrl(item.url, 'ytdlp')} title="Форматы (Probe)">
-                        <ArgusIcon name="info" size={13} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)} title="Слушать только аудио в фоне">
-                        <ArgusIcon name="music" size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        onClick={() =>
-                          void libregetBridge
-                            .playFile(item.url)
-                            .then(() => onToast(`Открыто в mpv: ${item.title}`))
-                            .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
-                        }
-                        title="Воспроизвести видео в mpv"
-                      >
-                        <ArgusIcon name="play" size={13} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => void onCastUrlToTv(item.url, item.title, item.thumbnail)} title="На ТВ (DLNA)">
-                        <ArgusIcon name="tv" size={13} />
-                      </button>
-                      <button type="button" className="btn-icon" onClick={() => handleCopyUrl(item.url)} title="Копировать URL">
-                        <ArgusIcon name="copy" size={12} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })()}
               </div>
             )
           ) : visibleTasks.length === 0 ? (
@@ -1476,150 +1543,168 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
           ) : (
             /* UNIFIED QUEUE TABLE (All / Active / Done / Error) */
             <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '64px minmax(180px, 1.5fr) minmax(130px, 1fr) 74px 168px',
-                  alignItems: 'center',
-                  gap: 8,
-                  height: 28,
-                  padding: '0 10px',
-                  background: 'var(--bg-thead)',
-                  borderBottom: '1px solid var(--border)',
-                  fontSize: 10.5,
-                  fontWeight: 500,
-                  color: 'var(--text-dim)',
-                  textTransform: 'uppercase',
-                }}
-              >
-                <span>Тип</span>
-                <span>Задача</span>
-                <span>Статус / Скорость</span>
-                <span style={{ textAlign: 'right' }}>Размер</span>
-                <span style={{ textAlign: 'right' }}>Действия</span>
-              </div>
-              {visibleTasks.map((t, idx) => {
-                const st = statusBadge(t.status);
-                const isPlayable = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
+              {(() => {
+                const effRowH = rowHeightPx ?? 46;
+                const scale = Math.max(0.6, Math.min(1.8, widthScalePct / 100));
+                const thumbH = Math.max(18, Math.min(58, effRowH - 10));
+                const thumbW = Math.max(32, Math.round((thumbH * 16) / 9));
+                const gridCols = `${Math.max(thumbW + 6, Math.round(64 * scale))}px minmax(${Math.round(180 * scale)}px, 1.5fr) minmax(${Math.round(130 * scale)}px, 1fr) ${Math.round(74 * scale)}px ${Math.max(132, Math.round(168 * Math.min(1.3, Math.max(0.85, scale))))}px`;
+                const rowStyleW = scale > 1 ? `${Math.round(scale * 100)}%` : '100%';
+                const minRowW = Math.round(640 * scale);
                 return (
-                  <div
-                    key={t.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '64px minmax(180px, 1.5fr) minmax(130px, 1fr) 74px 168px',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '6px 10px',
-                      borderBottom: '1px solid var(--border-row)',
-                      background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
-                    }}
-                  >
-                    {t.thumb_url ? (
-                      <img src={t.thumb_url} alt="" referrerPolicy="no-referrer" style={{ width: 58, height: 34, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }} />
-                    ) : (
-                      <div
-                        className="mono"
-                        style={{
-                          width: 58,
-                          height: 34,
-                          borderRadius: 4,
-                          border: '1px solid var(--border)',
-                          background: 'var(--bg-elevated)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 10,
-                          fontWeight: 600,
-                          color: 'var(--accent)',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {t.ext || t.tool}
-                      </div>
-                    )}
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: 12.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.title}>
-                        {t.title}
-                      </div>
-                      <div style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {t.extractor || t.tool} · {t.quality}
-                        {t.cookie_domain ? ` · 🍪 ${t.cookie_domain}` : ''}
-                      </div>
-                      {t.error_msg && <div style={{ fontSize: 10.6, color: 'var(--rose)' }}>{t.error_msg}</div>}
+                  <div style={{ overflowX: 'auto', '--row-h': `${effRowH}px` } as React.CSSProperties}>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: gridCols,
+                        minWidth: minRowW,
+                        width: rowStyleW,
+                        alignItems: 'center',
+                        gap: 8,
+                        height: 28,
+                        padding: '0 10px',
+                        background: 'var(--bg-thead)',
+                        borderBottom: '1px solid var(--border)',
+                        fontSize: 10.5,
+                        fontWeight: 500,
+                        color: 'var(--text-dim)',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      <span>Тип</span>
+                      <span>Задача</span>
+                      <span>Статус / Скорость</span>
+                      <span style={{ textAlign: 'right' }}>Размер</span>
+                      <span style={{ textAlign: 'right' }}>Действия</span>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 10.8 }}>
-                        <span style={{ padding: '1px 6px', borderRadius: 99, color: st.color, background: st.bg, fontWeight: 600 }}>{st.label}</span>
-                        <span className="mono tnum" style={{ color: 'var(--text-muted)', fontSize: 10.2 }}>
-                          {t.speed_text ? `${t.speed_text}${t.eta_text && t.status === 'downloading' ? ` · ${t.eta_text}` : ''}` : t.progress_pct > 0 && t.progress_pct < 100 ? `${Math.round(t.progress_pct)}%` : ''}
-                        </span>
-                      </div>
-                      {(t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') && (
-                        <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-input)', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              height: '100%',
-                              width: `${Math.max(2, Math.min(100, t.progress_pct))}%`,
-                              background: t.status === 'paused' ? 'var(--amber)' : 'var(--accent)',
-                              transition: 'width 0.2s ease',
-                            }}
-                          />
+                    {visibleTasks.map((t, idx) => {
+                      const st = statusBadge(t.status);
+                      const isPlayable = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
+                      return (
+                        <div
+                          key={t.id}
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: gridCols,
+                            minWidth: minRowW,
+                            width: rowStyleW,
+                            alignItems: 'center',
+                            gap: 8,
+                            minHeight: 'var(--row-h)',
+                            padding: '4px 10px',
+                            borderBottom: '1px solid var(--border-row)',
+                            background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
+                          }}
+                        >
+                          {t.thumb_url ? (
+                            <img src={t.thumb_url} alt="" referrerPolicy="no-referrer" style={{ width: thumbW, height: thumbH, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }} />
+                          ) : (
+                            <div
+                              className="mono"
+                              style={{
+                                width: thumbW,
+                                height: thumbH,
+                                borderRadius: 4,
+                                border: '1px solid var(--border)',
+                                background: 'var(--bg-elevated)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: Math.max(8.5, Math.min(10, Math.round(thumbH * 0.3))),
+                                fontWeight: 600,
+                                color: 'var(--accent)',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              {t.ext || t.tool}
+                            </div>
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 12.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.title}>
+                              {t.title}
+                            </div>
+                            <div style={{ fontSize: 10.8, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {t.extractor || t.tool} · {t.quality}
+                              {t.cookie_domain ? ` · 🍪 ${t.cookie_domain}` : ''}
+                            </div>
+                            {t.error_msg && <div style={{ fontSize: 10.6, color: 'var(--rose)' }}>{t.error_msg}</div>}
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 10.8 }}>
+                              <span style={{ padding: '1px 6px', borderRadius: 99, color: st.color, background: st.bg, fontWeight: 600 }}>{st.label}</span>
+                              <span className="mono tnum" style={{ color: 'var(--text-muted)', fontSize: 10.2 }}>
+                                {t.speed_text ? `${t.speed_text}${t.eta_text && t.status === 'downloading' ? ` · ${t.eta_text}` : ''}` : t.progress_pct > 0 && t.progress_pct < 100 ? `${Math.round(t.progress_pct)}%` : ''}
+                              </span>
+                            </div>
+                            {(t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') && (
+                              <div style={{ height: 4, borderRadius: 99, background: 'var(--bg-input)', overflow: 'hidden' }}>
+                                <div
+                                  style={{
+                                    height: '100%',
+                                    width: `${Math.max(2, Math.min(100, t.progress_pct))}%`,
+                                    background: t.status === 'paused' ? 'var(--amber)' : 'var(--accent)',
+                                    transition: 'width 0.2s ease',
+                                  }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                          <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
+                            {formatBytesMb(t.size_bytes)}
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                            {isPlayable && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn-icon accent"
+                                  onClick={() =>
+                                    void libregetBridge
+                                      .playFile(t.file_path)
+                                      .then((msg) => onToast(msg))
+                                      .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
+                                  }
+                                  title="Воспроизвести через mpv"
+                                >
+                                  <ArgusIcon name="play" size={13} />
+                                </button>
+                                <button type="button" className="btn-icon" onClick={() => void handleCastTask(t)} title="Отправить на ТВ (DLNA)">
+                                  <ArgusIcon name="tv" size={13} />
+                                </button>
+                              </>
+                            )}
+                            {(t.status === 'downloading' || t.status === 'queued') && (
+                              <button type="button" className="btn-icon" onClick={() => void libregetBridge.pauseTask(t.id).then(() => refreshAll())} title="Пауза">
+                                <ArgusIcon name="pause" size={13} />
+                              </button>
+                            )}
+                            {(t.status === 'error' || t.status === 'paused') && (
+                              <button type="button" className="btn-icon" onClick={() => void libregetBridge.retryTask(t.id).then(() => refreshAll())} title="Повторить">
+                                <ArgusIcon name="refresh" size={13} />
+                              </button>
+                            )}
+                            {(t.file_path || t.output_dir) && (
+                              <button type="button" className="btn-icon" onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)} title="Открыть папку">
+                                <ArgusIcon name="folder" size={13} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-icon rose"
+                              onClick={() =>
+                                void libregetBridge.removeTask(t.id).then(() => setTasks((prev) => prev.filter((x) => x.id !== t.id)))
+                              }
+                              title="Удалить из списка"
+                            >
+                              <ArgusIcon name="trash" size={13} />
+                            </button>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                    <span className="mono tnum" style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>
-                      {formatBytesMb(t.size_bytes)}
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
-                      {isPlayable && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-icon accent"
-                            onClick={() =>
-                              void libregetBridge
-                                .playFile(t.file_path)
-                                .then((msg) => onToast(msg))
-                                .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
-                            }
-                            title="Воспроизвести через mpv"
-                          >
-                            <ArgusIcon name="play" size={13} />
-                          </button>
-                          <button type="button" className="btn-icon" onClick={() => void handleCastTask(t)} title="Отправить на ТВ (DLNA)">
-                            <ArgusIcon name="tv" size={13} />
-                          </button>
-                        </>
-                      )}
-                      {(t.status === 'downloading' || t.status === 'queued') && (
-                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.pauseTask(t.id).then(() => refreshAll())} title="Пауза">
-                          <ArgusIcon name="pause" size={13} />
-                        </button>
-                      )}
-                      {(t.status === 'error' || t.status === 'paused') && (
-                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.retryTask(t.id).then(() => refreshAll())} title="Повторить">
-                          <ArgusIcon name="refresh" size={13} />
-                        </button>
-                      )}
-                      {(t.file_path || t.output_dir) && (
-                        <button type="button" className="btn-icon" onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)} title="Открыть папку">
-                          <ArgusIcon name="folder" size={13} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn-icon rose"
-                        onClick={() =>
-                          void libregetBridge.removeTask(t.id).then(() => setTasks((prev) => prev.filter((x) => x.id !== t.id)))
-                        }
-                        title="Удалить из списка"
-                      >
-                        <ArgusIcon name="trash" size={13} />
-                      </button>
-                    </div>
+                      );
+                    })}
                   </div>
                 );
-              })}
+              })()}
             </div>
           )}
         </div>

@@ -296,6 +296,17 @@ export function normalizeTableConfig(
       ? 'full'
       : raw.widthMode;
 
+  const rawRowH = Number(raw.rowHeightPx);
+  const rowHeightPx =
+    raw.rowHeightPx !== undefined && Number.isFinite(rawRowH) && rawRowH > 0
+      ? Math.max(24, Math.min(84, Math.round(rawRowH)))
+      : undefined;
+  const rawScale = Number(raw.widthScalePct);
+  const widthScalePct =
+    raw.widthScalePct !== undefined && Number.isFinite(rawScale) && rawScale > 0
+      ? Math.max(60, Math.min(180, Math.round(rawScale)))
+      : undefined;
+
   return {
     ...base,
     ...raw,
@@ -310,6 +321,8 @@ export function normalizeTableConfig(
     customPresets:
       raw.customPresets && typeof raw.customPresets === 'object' ? raw.customPresets : {},
     widthMode,
+    rowHeightPx,
+    widthScalePct,
   };
 }
 
