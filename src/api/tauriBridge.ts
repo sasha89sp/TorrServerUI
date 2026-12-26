@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.76-tauri-preview',
+      version: '1.5.77-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.76 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.77 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.76',
-      latest_version: 'v1.5.76',
+      current_version: '1.5.77',
+      latest_version: 'v1.5.77',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.76',
-      changelog: '## [1.5.76]\n- Фильмы — полностью локальный кэш и точечное обновление (metaCheckedStore.ts, App.tsx, ReleasesControlBar.tsx): запоминается дата проверки оценок/постеров (TTL 7 дней) — уже проверенные фильмы (даже новинки без оценок) больше не переспрашиваются при каждом перезапуске.\n- При выборе раздачи сиды и недостающие постеры/КП/IMDb дообновляются только для выбранного фильма (и только если чего-то не хватает).\n- Кнопка «Обновить недостающие» обновляет сиды и дотягивает только отсутствующие оценки/постеры; рядом добавлена компактная кнопка «↻ Всё» для принудительного force_refresh всех строк.',
+      version: '1.5.77',
+      changelog: '## [1.5.77]\n- CI и автообновление (build-tauri.yml, updater.rs): удалена урезанная Lite-сборка (AsrX-tauri-windows-x64-lite.zip). Теперь в релизах остаются только полный AsrX-tauri-windows-x64-portable.zip (все 11 сайдкаров и весь функционал) и отдельный AsrX-tauri-windows-x64.exe.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

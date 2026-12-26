@@ -78,7 +78,6 @@ fn select_os_asset(assets: &[Value]) -> (String, String, u64) {
     let keywords: &[&str] = if cfg!(target_os = "windows") {
         &[
             "tauri-windows-x64-portable.zip",
-            "tauri-windows-x64-lite.zip",
             "tauri-windows-x64.exe",
             "asrx-tauri-windows",
         ]

@@ -1,8 +1,9 @@
 project: AsrX
-version: "1.5.76"
+version: "1.5.77"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.77 (убрана Lite-сборка): из `build-tauri.yml` и `updater.rs` удалён `AsrX-tauri-windows-x64-lite.zip`; остаются полный `AsrX-tauri-windows-x64-portable.zip` (все 11 сайдкаров) и отдельный `AsrX-tauri-windows-x64.exe`.
   v1.5.76 (Фильмы: локальный кэш meta_checked_at, точечное дообновление при клике, «Обновить недостающие» + «↻ Всё»):
   (1) `src/utils/metaCheckedStore.ts`: хранит даты проверок оценок/постеров (TTL 7 дней) — неполные новинки больше не дёргают сеть при каждом запуске.
   (2) `src/App.tsx`: при клике по раздаче дообновляет метаданные только если не хватает постера/КП/IMDb; `onRefreshSeeds` обновляет сиды и только недостающие оценки/постеры; `onForceRefreshAllMeta` запускает `force_refresh` всех строк.
