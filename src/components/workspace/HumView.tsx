@@ -14,6 +14,18 @@ import type {
 } from '../../types/hum';
 import { ArgusIcon } from '../ArgusIcon';
 import { HumLyricsPanel } from './HumLyricsPanel';
+import { HumPlayerBar } from './HumPlayerBar';
+import type { MusicPlayerPosition } from './MusicDeckBar';
+import { GaugeTile, MetricTile } from './TopStatusWidgets';
+
+const HUM_QUICK_PRESETS: { label: string; query: string }[] = [
+  { label: 'РФ', query: 'русские хиты новинки' },
+  { label: 'Зарубеж.', query: 'top global pop hits' },
+  { label: 'Рок', query: 'русский рок лучшие' },
+  { label: 'Электро', query: 'deep house electronic mix' },
+  { label: 'Lo-Fi', query: 'lofi chill beats' },
+  { label: 'В дорогу', query: 'музыка в дорогу хиты' },
+];
 
 interface HumViewProps {
   player: HumPlayerController;
@@ -87,7 +99,35 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   const [historyTracks, setHistoryTracks] = useState<HumTrack[]>([]);
   const [libTab, setLibTab] = useState<'liked' | 'history'>('liked');
   const [showLyrics, setShowLyrics] = useState(true);
+  const [showAlbums, setShowAlbums] = useState(true);
+  const [activePreset, setActivePreset] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [playerPos, setPlayerPos] = useState<MusicPlayerPosition>(() => {
+    try {
+      return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
+    } catch {
+      return 'bottom';
+    }
+  });
+
+  useEffect(() => {
+    const onPos = (e: Event) => {
+      const p = (e as CustomEvent<string>).detail;
+      if (p === 'top' || p === 'bottom') setPlayerPos(p);
+    };
+    window.addEventListener('asrx:music-player-position', onPos);
+    return () => window.removeEventListener('asrx:music-player-position', onPos);
+  }, []);
+
+  const changePlayerPos = (pos: MusicPlayerPosition) => {
+    setPlayerPos(pos);
+    try {
+      localStorage.setItem('asrx.music_player_position', pos);
+    } catch {
+      // ignore
+    }
+    window.dispatchEvent(new CustomEvent('asrx:music-player-position', { detail: pos }));
+  };
 
   const refreshLibrary = useCallback(() => {
     void humBridge
@@ -204,12 +244,16 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
         </div>
       );
     }
+    const hasAnyAlbum = tracks.some((t) => Boolean(t.album && t.album.trim() && t.album !== '—'));
+    const gridCols = hasAnyAlbum
+      ? '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px'
+      : '32px 34px minmax(180px, 1fr) 56px 120px';
     return (
       <div style={{ display: 'flex', flexDirection: 'column' }}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px',
+            gridTemplateColumns: gridCols,
             alignItems: 'center',
             gap: 8,
             height: 28,
@@ -226,7 +270,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
           <span />
           <span />
           <span>Трек и исполнитель</span>
-          <span>Альбом</span>
+          {hasAnyAlbum && <span>Альбом</span>}
           <span style={{ textAlign: 'right' }}>Время</span>
           <span style={{ textAlign: 'right' }}>Действия</span>
         </div>
@@ -244,7 +288,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               onDoubleClick={() => void player.playTrack(track, listContext)}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px',
+                gridTemplateColumns: gridCols,
                 alignItems: 'center',
                 gap: 8,
                 minHeight: 'var(--row-h)',
@@ -346,40 +390,42 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                 </div>
               </div>
 
-              <div
-                style={{
-                  minWidth: 0,
-                  fontSize: 11.5,
-                  color: 'var(--text-muted)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {track.album_id ? (
-                  <button
-                    type="button"
-                    onClick={() => void openBrowse(track.album_id!)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      color: 'inherit',
-                      font: 'inherit',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      maxWidth: '100%',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                    title={`Открыть альбом: ${track.album}`}
-                  >
-                    {track.album || '—'}
-                  </button>
-                ) : (
-                  track.album || '—'
-                )}
-              </div>
+              {hasAnyAlbum && (
+                <div
+                  style={{
+                    minWidth: 0,
+                    fontSize: 11.5,
+                    color: 'var(--text-muted)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {track.album_id ? (
+                    <button
+                      type="button"
+                      onClick={() => void openBrowse(track.album_id!)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: 'inherit',
+                        font: 'inherit',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                      title={`Открыть альбом: ${track.album}`}
+                    >
+                      {track.album || '—'}
+                    </button>
+                  ) : (
+                    track.album || '—'
+                  )}
+                </div>
+              )}
 
               <div className="tnum" style={{ fontSize: 11.5, color: isCurrent ? 'var(--accent)' : 'var(--text-dim)', textAlign: 'right' }}>
                 {displayDuration}
@@ -444,7 +490,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
     artists: HumArtist[],
     playlists: HumPlaylist[]
   ) => {
-    if (!albums.length && !artists.length && !playlists.length) return null;
+    if (!showAlbums || (!albums.length && !artists.length && !playlists.length)) return null;
     return (
       <div style={{ padding: '10px 12px', borderBottom: '1px solid var(--border-soft)', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {albums.length > 0 && (
@@ -461,10 +507,10 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                     type="button"
                     onClick={() => void openBrowse(a.browse_id)}
                     style={{
-                      width: 132,
+                      width: 96,
                       flexShrink: 0,
                       textAlign: 'left',
-                      padding: 6,
+                      padding: 5,
                       borderRadius: 'var(--radius)',
                       border: '1px solid var(--border)',
                       background: 'var(--bg-surface)',
@@ -475,7 +521,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
                       flexDirection: 'column',
                     }}
                   >
-                    <HumAlbumCover url={a.cover_url} size={118} />
+                    <HumAlbumCover url={a.cover_url} size={82} />
                     <div
                       style={{
                         fontSize: 12,
@@ -549,207 +595,222 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
     );
   };
 
+  const curTrackCount =
+    subView === 'explore'
+      ? homeData?.tracks.length || 0
+      : subView === 'search'
+        ? searchData?.tracks.length || 0
+        : subView === 'queue'
+          ? player.queue.length
+          : subView === 'library'
+            ? libTab === 'liked' ? likedTracks.length : historyTracks.length
+            : browseData?.tracks.length || 0;
+  const curAlbumCount =
+    subView === 'explore'
+      ? homeData?.albums.length || 0
+      : subView === 'search'
+        ? searchData?.albums.length || 0
+        : 0;
+  const streamCodecLabel = player.streamInfo?.mime_type
+    ? player.streamInfo.mime_type.includes('webm') || player.streamInfo.mime_type.includes('opus')
+      ? 'OPUS'
+      : 'M4A'
+    : 'Поток';
+  const streamBitrate = player.streamInfo?.bitrate || 0;
+  const humPlayerNode = (
+    <HumPlayerBar
+      player={player}
+      placement={playerPos}
+      showLyrics={showLyrics}
+      onChangePlacement={changePlayerPos}
+      onToggleLyrics={() => setShowLyrics((v) => !v)}
+      onToggleLike={(tr) => void handleToggleLike(tr)}
+      onSaveOffline={(tr) => void handleSaveOffline(tr)}
+    />
+  );
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden', background: 'var(--bg-table)' }}>
-      {/* Top Toolbar */}
-      <div
-        style={{
-          background: 'var(--bg-surface)',
-          borderBottom: '1px solid var(--border)',
-          padding: '6px 10px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <button
-              type="button"
-              className={`argus-btn ${subView === 'explore' ? 'active' : ''}`}
-              onClick={() => setSubView('explore')}
-            >
-              <ArgusIcon name="sparkles" size={13} />
-              <span>Подборка</span>
-            </button>
-            <button
-              type="button"
-              className="argus-btn"
-              title="Подобрать свежие русские треки через YouTube Music / yt-dlp"
-              onClick={() => {
-                setQuery('русские хиты новинки');
-                void runSearch('songs', 'русские хиты новинки');
-              }}
-            >
-              <ArgusIcon name="music" size={13} />
-              <span>Русская</span>
-            </button>
-            <button
-              type="button"
-              className={`argus-btn ${subView === 'search' ? 'active' : ''}`}
-              onClick={() => setSubView('search')}
-            >
-              <ArgusIcon name="search" size={13} />
-              <span>Поиск</span>
-            </button>
-            <button
-              type="button"
-              className={`argus-btn ${subView === 'queue' ? 'active' : ''}`}
-              onClick={() => setSubView('queue')}
-            >
-              <ArgusIcon name="list-music" size={13} />
-              <span className="tnum">Очередь ({player.queue.length})</span>
-            </button>
-            <button
-              type="button"
-              className={`argus-btn ${subView === 'library' ? 'active' : ''}`}
-              onClick={() => {
-                refreshLibrary();
-                setSubView('library');
-              }}
-            >
-              <ArgusIcon name="heart" size={13} />
-              <span className="tnum">Медиатека ({likedTracks.length})</span>
-            </button>
-          </div>
+    <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', background: 'var(--bg-table)' }}>
+      {/* CENTER COLUMN: owns player (top or bottom) + 64px status bar + header + chips + content */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {playerPos === 'top' && humPlayerNode}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void runSearch(filter);
-            }}
-            style={{ flex: '1 1 240px', maxWidth: 420, display: 'flex', alignItems: 'center', gap: 5 }}
-          >
-            <div className="search-box" style={{ flex: 1 }}>
-              <span className="search-ico" style={{ left: 9 }}>
-                <ArgusIcon name="search" size={13} />
-              </span>
-              <input
-                className="argus-inp"
-                style={{ width: '100%', paddingLeft: 28, paddingRight: 10, height: 28 }}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Hum: трек, артист, альбом, плейлист YouTube Music…"
-              />
-            </div>
-            <button type="submit" className="argus-btn primary" disabled={loading}>
-              {loading ? '…' : 'Найти'}
-            </button>
-          </form>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                fontSize: 11,
-                color: 'var(--text-muted)',
-                padding: '0 8px',
-                height: 24,
-                borderRadius: 4,
-                border: '1px solid var(--border)',
-                background: 'var(--bg-input)',
-                whiteSpace: 'nowrap',
-              }}
-              title="Активный маршрут YouTube Music и LRCLIB"
-            >
-              <span className={`dot ${proxyInfo.proxy_url ? 'emerald' : 'accent'}`} />
-              <span>{proxyInfo.label}</span>
-            </span>
-
-            <select
-              className="argus-select compact"
-              value={player.engineMode}
-              onChange={(e) => player.setEngineMode(e.target.value as 'webaudio' | 'mpv')}
-              title="Движок воспроизведения Hum"
-            >
-              <option value="webaudio">Движок: WebAudio</option>
-              <option value="mpv">Движок: mpv.exe (IPC)</option>
-            </select>
-
-            <button
-              type="button"
-              className={`argus-btn xs ${player.normalize ? 'accent' : ''}`}
-              title="Нормализация громкости ReplayGain"
-              onClick={player.toggleNormalize}
-            >
-              RG
-            </button>
-            <button
-              type="button"
-              className={`argus-btn xs ${player.sleepTimerMin > 0 ? 'accent' : ''}`}
-              title="Таймер сна с плавным затуханием"
-              onClick={player.cycleSleepTimer}
-            >
-              <ArgusIcon name="timer" size={12} />
-              <span className="tnum">
-                {player.sleepTimerMin > 0 ? formatHumTime(player.sleepRemainingSec) : 'Сон'}
-              </span>
-            </button>
-          </div>
+        {/* Unified 64px Hum Status Bar */}
+        <div
+          className="z4-bar"
+          style={{
+            height: 62,
+            minHeight: 62,
+            padding: '5px 10px',
+            gap: 6,
+            alignItems: 'center',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          }}
+        >
+          <GaugeTile
+            label={streamCodecLabel}
+            value={streamBitrate > 0 ? `${streamBitrate}k` : 'Авто'}
+            pct={streamBitrate > 0 ? Math.min(100, (streamBitrate / 192) * 100) : 0}
+            color="var(--accent)"
+          />
+          <MetricTile label="Треков" value={String(curTrackCount)} />
+          <MetricTile label="Альбомов" value={String(curAlbumCount)} />
+          <MetricTile
+            label="Движок"
+            value={player.engineMode === 'mpv' ? 'mpv IPC' : 'WebAudio'}
+            tone="accent"
+          />
+          <MetricTile
+            label="Маршрут"
+            value={proxyInfo.label}
+            tone={proxyInfo.proxy_url ? 'emerald' : 'default'}
+          />
+          {player.sleepTimerMin > 0 && (
+            <MetricTile label="Таймер" value={formatHumTime(player.sleepRemainingSec)} tone="amber" />
+          )}
+          <div style={{ flex: 1, minWidth: 8 }} />
+          <span style={{ fontSize: 10.5, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+            ● Hum · LRCLIB
+          </span>
         </div>
 
-        {/* Search filter bar */}
-        {subView === 'search' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            {FILTER_LABELS.map((f) => (
+        {/* Clean 1-row Header + Quick Preset Chips */}
+        <div
+          style={{
+            background: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border)',
+            padding: '6px 10px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 5,
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+            <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
+              <button type="button" className={`seg-btn${subView === 'explore' ? ' active' : ''}`} style={{ padding: '0 8px' }} onClick={() => setSubView('explore')}>
+                Подборка
+              </button>
+              <button type="button" className={`seg-btn${subView === 'search' ? ' active' : ''}`} style={{ padding: '0 8px' }} onClick={() => setSubView('search')}>
+                Поиск
+              </button>
+              <button type="button" className={`seg-btn${subView === 'queue' ? ' active' : ''}`} style={{ padding: '0 8px' }} onClick={() => setSubView('queue')}>
+                Очередь ({player.queue.length})
+              </button>
               <button
-                key={f.id}
                 type="button"
-                className={`argus-btn xs ${filter === f.id ? 'active' : ''}`}
+                className={`seg-btn${subView === 'library' ? ' active' : ''}`}
+                style={{ padding: '0 8px' }}
                 onClick={() => {
-                  setFilter(f.id);
-                  if (query.trim()) void runSearch(f.id);
+                  refreshLibrary();
+                  setSubView('library');
                 }}
               >
-                {f.label}
+                Медиатека ({likedTracks.length})
               </button>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
 
-      {/* Main Split Workspace */}
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setActivePreset('');
+                void runSearch(filter);
+              }}
+              style={{ flex: '1 1 200px', maxWidth: 420, display: 'flex', alignItems: 'center', gap: 5 }}
+            >
+              <div className="search-box" style={{ flex: 1 }}>
+                <span className="search-ico" style={{ left: 9 }}>
+                  <ArgusIcon name="search" size={13} />
+                </span>
+                <input
+                  className="argus-inp"
+                  style={{ width: '100%', paddingLeft: 28, paddingRight: 10, height: 26 }}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Hum: трек, артист, альбом…"
+                />
+              </div>
+              <button type="submit" className="argus-btn xs primary" style={{ height: 26 }} disabled={loading}>
+                {loading ? '…' : 'Найти'}
+              </button>
+            </form>
+
+            <button
+              type="button"
+              className="btn-icon"
+              disabled={loading}
+              onClick={() => void loadExplore()}
+              title="Обновить подборку"
+            >
+              <ArgusIcon name="refresh" size={13} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {HUM_QUICK_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`argus-btn xs${activePreset === p.label ? ' accent' : ''}`}
+                  onClick={() => {
+                    setActivePreset(p.label);
+                    setQuery(p.query);
+                    void runSearch('songs', p.query);
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {(subView === 'explore' || subView === 'search') && (
+                <button type="button" className="argus-btn xs" onClick={() => setShowAlbums((v) => !v)}>
+                  {showAlbums ? 'Свернуть альбомы' : 'Альбомы'}
+                </button>
+              )}
+              {subView === 'explore' && homeData?.tracks.length ? (
+                <button
+                  type="button"
+                  className="argus-btn xs accent"
+                  onClick={() => void player.playTrack(homeData.tracks[0], homeData.tracks)}
+                >
+                  <ArgusIcon name="play" size={11} />
+                  <span>Играть всё</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {subView === 'search' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              {FILTER_LABELS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`argus-btn xs ${filter === f.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setFilter(f.id);
+                    if (query.trim()) void runSearch(f.id);
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable main content */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {subView === 'explore' && (
             <>
-              <div
-                style={{
-                  padding: '8px 12px',
-                  borderBottom: '1px solid var(--border-soft)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span style={{ fontSize: 12, fontWeight: 600 }}>
-                  Hum · Подборка YouTube Music {loading ? '(загрузка…)' : ''}
-                </span>
-                <div style={{ display: 'flex', gap: 5 }}>
-                  {homeData?.tracks.length ? (
-                    <button
-                      type="button"
-                      className="argus-btn xs accent"
-                      onClick={() => void player.playTrack(homeData.tracks[0], homeData.tracks)}
-                    >
-                      <ArgusIcon name="play" size={11} />
-                      <span>Играть всё</span>
-                    </button>
-                  ) : null}
-                  <button type="button" className="argus-btn xs" onClick={() => void loadExplore()}>
-                    <ArgusIcon name="refresh" size={11} />
-                    <span>Обновить</span>
-                  </button>
-                </div>
-              </div>
               {homeData && renderCollectionCards(homeData.albums, homeData.artists, homeData.playlists)}
               {renderTrackTable(
                 homeData?.tracks || [],
                 homeData?.tracks || [],
-                loading ? 'Загрузка подборки YouTube Music…' : 'Нет треков. Проверьте поиск или включите AWG/Tor в сайдбаре.'
+                loading ? 'Загрузка подборки YouTube Music…' : 'Нет треков. Нажмите «РФ» или проверьте AWG/Tor в сайдбаре.'
               )}
             </>
           )}
@@ -900,177 +961,24 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             </>
           )}
         </div>
-
-        {showLyrics && (
-          <HumLyricsPanel
-            track={player.currentTrack}
-            progressSec={player.progressSec}
-            lyrics={player.lyrics}
-            lyricsLoading={player.lyricsLoading}
-            streamInfo={player.streamInfo}
-            prefetchedVideoId={player.prefetchedVideoId}
-            nextVideoId={nextQueueTrack?.video_id}
-            onSeekTo={(sec) => void player.seekTo(sec)}
-            onRefreshLyrics={player.refreshLyrics}
-            onClose={() => setShowLyrics(false)}
-          />
-        )}
+        {playerPos === 'bottom' && humPlayerNode}
       </div>
 
-      {/* Bottom Docked Hum Player Bar */}
-      <div
-        style={{
-          height: 54,
-          flexShrink: 0,
-          background: 'var(--bg-surface)',
-          borderTop: '1px solid var(--border)',
-          padding: '0 12px',
-          display: 'grid',
-          gridTemplateColumns: 'minmax(160px, 1fr) minmax(240px, 1.4fr) auto',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-          {player.currentTrack?.cover_url ? (
-            <img
-              src={player.currentTrack.cover_url}
-              alt=""
-              style={{ width: 36, height: 36, borderRadius: 4, objectFit: 'cover', border: '1px solid var(--border)', flexShrink: 0 }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 4,
-                background: 'var(--bg-elevated)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--accent)',
-                flexShrink: 0,
-              }}
-            >
-              <ArgusIcon name="radio" size={16} />
-            </div>
-          )}
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12.4, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {player.currentTrack ? player.currentTrack.title : 'Hum готов к запуску'}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {player.currentTrack
-                ? player.loadingStream
-                  ? 'Загрузка аудиопотока…'
-                  : player.currentTrack.artist
-                : 'YouTube Music · LRCLIB · Бесконечное радио'}
-            </div>
-          </div>
-          {player.currentTrack && (
-            <button
-              type="button"
-              className={`btn-icon ${player.currentTrack.liked ? 'rose' : ''}`}
-              onClick={() => void handleToggleLike(player.currentTrack!)}
-              title="Нравится"
-            >
-              <ArgusIcon name="heart" size={14} />
-            </button>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            <button
-              type="button"
-              className={`btn-icon ${player.shuffle ? 'accent' : ''}`}
-              onClick={player.toggleShuffle}
-              title="Перемешать"
-            >
-              <ArgusIcon name="shuffle" size={13} />
-            </button>
-            <button type="button" className="btn-icon" onClick={() => void player.prevTrack()} title="Предыдущий">
-              <ArgusIcon name="skip-back" size={14} />
-            </button>
-            <button
-              type="button"
-              className="btn-icon accent"
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: '50%',
-                border: '1px solid rgba(var(--accent-rgb), 0.5)',
-                background: 'rgba(var(--accent-rgb), 0.14)',
-              }}
-              onClick={() => void player.togglePlay()}
-              title={player.isPlaying ? 'Пауза' : 'Воспроизвести'}
-            >
-              <ArgusIcon name={player.loadingStream ? 'refresh' : player.isPlaying ? 'pause' : 'play'} size={14} />
-            </button>
-            <button type="button" className="btn-icon" onClick={() => void player.nextTrack()} title="Следующий">
-              <ArgusIcon name="skip-forward" size={14} />
-            </button>
-            <button
-              type="button"
-              className={`btn-icon ${player.repeatMode !== 'off' ? 'accent' : ''}`}
-              onClick={player.cycleRepeat}
-              title={`Повтор: ${player.repeatMode}`}
-            >
-              <ArgusIcon name="repeat" size={13} />
-            </button>
-            <button type="button" className="btn-icon" onClick={() => void player.stop()} title="Стоп">
-              <ArgusIcon name="square" size={12} />
-            </button>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <span className="tnum" style={{ fontSize: 10.5, color: 'var(--text-dim)', minWidth: 32, textAlign: 'right' }}>
-              {formatHumTime(player.progressSec)}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(1, player.durationSec)}
-              value={Math.min(player.progressSec, Math.max(1, player.durationSec))}
-              onChange={(e) => void player.seekTo(Number(e.target.value))}
-              style={{ flex: 1, accentColor: 'var(--accent)', height: 4, cursor: 'pointer' }}
-            />
-            <span className="tnum" style={{ fontSize: 10.5, color: 'var(--text-dim)', minWidth: 32 }}>
-              {formatHumTime(player.durationSec)}
-            </span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            type="button"
-            className={`argus-btn xs ${player.radioEnabled ? 'accent' : ''}`}
-            onClick={player.toggleRadio}
-            title="Автоподбор следующих треков (Hum Radio)"
-          >
-            <ArgusIcon name="radio" size={11} />
-            <span>Радио</span>
-          </button>
-          <button type="button" className="btn-icon" onClick={player.toggleMute} title="Звук">
-            <ArgusIcon name={player.muted || player.volume === 0 ? 'volume-x' : 'volume'} size={14} />
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round((player.muted ? 0 : player.volume) * 100)}
-            onChange={(e) => player.setVolume(Number(e.target.value) / 100)}
-            style={{ width: 68, accentColor: 'var(--accent)', height: 4, cursor: 'pointer' }}
-          />
-          <button
-            type="button"
-            className={`argus-btn xs ${showLyrics ? 'active' : ''}`}
-            onClick={() => setShowLyrics((v) => !v)}
-            title="Синхронизированный текст песни LRCLIB"
-          >
-            Текст
-          </button>
-        </div>
-      </div>
+      {/* FULL-HEIGHT RIGHT LYRICS PANEL (never overlapped by player) */}
+      {showLyrics && (
+        <HumLyricsPanel
+          track={player.currentTrack}
+          progressSec={player.progressSec}
+          lyrics={player.lyrics}
+          lyricsLoading={player.lyricsLoading}
+          streamInfo={player.streamInfo}
+          prefetchedVideoId={player.prefetchedVideoId}
+          nextVideoId={nextQueueTrack?.video_id}
+          onSeekTo={(sec) => void player.seekTo(sec)}
+          onRefreshLyrics={player.refreshLyrics}
+          onClose={() => setShowLyrics(false)}
+        />
+      )}
     </div>
   );
 };
