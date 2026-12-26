@@ -126,7 +126,10 @@ impl AppDb {
                  seeds INTEGER NOT NULL DEFAULT 0,
                  leechers INTEGER NOT NULL DEFAULT 0,
                  updated_at INTEGER NOT NULL
-             );",
+             );
+             CREATE INDEX IF NOT EXISTS idx_asrx_history_infohash ON asrx_history(infohash);
+             CREATE INDEX IF NOT EXISTS idx_asrx_history_opened_at ON asrx_history(opened_at DESC);
+             CREATE INDEX IF NOT EXISTS idx_asrx_p2p_room_id ON asrx_p2p_messages(room, id);",
         )
         .map_err(|e| format!("SQLite schema init error: {e}"))?;
 

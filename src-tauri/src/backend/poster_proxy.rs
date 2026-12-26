@@ -21,6 +21,36 @@ const MIN_IMAGE_BYTES: usize = 512;
 const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 static POSTER_ERR_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 static POSTER_TMP_SEQ: AtomicUsize = AtomicUsize::new(1);
+static FAILED_POSTERS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+    std::sync::OnceLock::new();
+const FAILED_POSTER_TTL_SECS: u64 = 600;
+const MAX_FAILED_POSTERS: usize = 500;
+
+fn is_poster_neg_cached(stem: &str) -> bool {
+    let map = FAILED_POSTERS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut g) = map.lock() {
+        if let Some(ts) = g.get(stem) {
+            if ts.elapsed().as_secs() < FAILED_POSTER_TTL_SECS {
+                return true;
+            }
+            g.remove(stem);
+        }
+    }
+    false
+}
+
+fn mark_poster_neg_cached(stem: String) {
+    let map = FAILED_POSTERS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut g) = map.lock() {
+        if g.len() >= MAX_FAILED_POSTERS {
+            g.retain(|_, ts| ts.elapsed().as_secs() < FAILED_POSTER_TTL_SECS);
+            if g.len() >= MAX_FAILED_POSTERS {
+                g.clear();
+            }
+        }
+        g.insert(stem, std::time::Instant::now());
+    }
+}
 
 fn thumbs_dir(userdata_dir: &Path) -> PathBuf {
     userdata_dir.join("cache").join("posters").join("thumbs")
@@ -179,10 +209,14 @@ pub async fn handle_poster_proxy_route(
         write_simple_response(stream, "200 OK", mime, &bytes, head_only).await?;
         return Ok(true);
     }
+    if is_poster_neg_cached(&stem) {
+        write_simple_response(stream, "404 Not Found", "text/plain; charset=utf-8", b"Poster unavailable (cached)", head_only).await?;
+        return Ok(true);
+    }
 
+    let clients = build_poster_clients(userdata_dir, http, &candidates[0]).await;
     let mut errs: Vec<String> = Vec::new();
     for url in &candidates {
-        let clients = build_poster_clients(userdata_dir, http, url).await;
         for (label, client) in &clients {
             let resp = match client
                 .get(url)
@@ -233,6 +267,7 @@ pub async fn handle_poster_proxy_route(
     }
 
     let reason = errs.into_iter().take(4).collect::<Vec<_>>().join(" | ");
+    mark_poster_neg_cached(stem);
     log_poster_fail(&candidates[0], &reason);
     write_simple_response(stream, "404 Not Found", "text/plain; charset=utf-8", b"Poster unavailable", head_only).await?;
     Ok(true)

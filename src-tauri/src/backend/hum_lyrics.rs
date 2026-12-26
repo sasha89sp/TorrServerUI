@@ -244,7 +244,7 @@ pub async fn fetch_hum_lyrics(
         }
     }
 
-    Ok(HumLyricsPayload {
+    let not_found = HumLyricsPayload {
         track_id: track_id.to_string(),
         track_name: title.to_string(),
         artist_name: artist.to_string(),
@@ -252,5 +252,9 @@ pub async fn fetch_hum_lyrics(
         lines: Vec::new(),
         plain_lyrics: String::new(),
         source: "Не найдено".to_string(),
-    })
+    };
+    if let Ok(ser) = serde_json::to_string(&not_found) {
+        let _ = fs::write(&cache_path, ser);
+    }
+    Ok(not_found)
 }

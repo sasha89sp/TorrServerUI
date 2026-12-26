@@ -173,6 +173,21 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, path: &str, query: &str
     if hash.is_empty() {
         return;
     }
+    // Throttle DB writes during video HTTP Range bursts (at most once per 30 s per infohash).
+    static LAST_HIT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    let map = LAST_HIT.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut g) = map.lock() {
+        if let Some(ts) = g.get(&hash) {
+            if ts.elapsed().as_secs() < 30 {
+                return;
+            }
+        }
+        if g.len() > 256 {
+            g.retain(|_, ts| ts.elapsed().as_secs() < 60);
+        }
+        g.insert(hash.clone(), std::time::Instant::now());
+    }
     let input = SaveMediaPositionInput {
         infohash: hash,
         title: String::new(),

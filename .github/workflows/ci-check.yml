@@ -69,5 +69,23 @@ jobs:
           workspaces: "src-tauri -> target"
           key: tauri-v2-linux-check
 
+      - name: Cargo test (torrserver-core)
+        run: cargo test --manifest-path crates/core/Cargo.toml
+
       - name: Cargo check (src-tauri)
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+  rust-windows-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+          key: tauri-v2-win-check
+
+      - name: Cargo check (src-tauri Windows)
         run: cargo check --manifest-path src-tauri/Cargo.toml

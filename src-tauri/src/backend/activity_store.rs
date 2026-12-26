@@ -282,12 +282,27 @@ pub fn read_log_source_lines(userdata_dir: &Path, source: &str, max_lines: usize
         }
         _ => app_text_log_path(userdata_dir),
     };
-    let Ok(raw) = fs::read_to_string(&path) else {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = fs::File::open(&path) else {
         return Vec::new();
     };
-    let all: Vec<&str> = raw.lines().collect();
-    let start = all.len().saturating_sub(limit);
-    all[start..].iter().map(|s| sanitize_log_text(s)).collect()
+    const TAIL_BYTES: u64 = 256 * 1024;
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    if len > TAIL_BYTES {
+        let _ = file.seek(SeekFrom::End(-(TAIL_BYTES as i64)));
+    }
+    let mut buf = Vec::with_capacity(len.min(TAIL_BYTES) as usize);
+    if file.read_to_end(&mut buf).is_err() {
+        return Vec::new();
+    }
+    let raw = String::from_utf8_lossy(&buf);
+    let mut lines: Vec<&str> = raw.lines().collect();
+    if len > TAIL_BYTES && !lines.is_empty() {
+        // Drop potentially partial first line when seeking mid-file.
+        lines.remove(0);
+    }
+    let start = lines.len().saturating_sub(limit);
+    lines[start..].iter().map(|s| sanitize_log_text(s)).collect()
 }
 
 pub fn read_sidecar_tail_text(userdata_dir: &Path, source: &str, max_lines: usize) -> String {

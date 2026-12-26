@@ -87,12 +87,39 @@ export function updatePlaylistMetaCache(
     }
     next = trimmed;
   }
+  scheduleMetaCacheSave(next);
+  return next;
+}
+
+let metaCacheSaveTimer: number | null = null;
+let metaCachePending: Record<string, CachedPlaylistMeta> | null = null;
+let metaFlushBound = false;
+
+function flushMetaCacheNow(): void {
+  if (metaCacheSaveTimer !== null) {
+    window.clearTimeout(metaCacheSaveTimer);
+    metaCacheSaveTimer = null;
+  }
+  if (!metaCachePending) return;
+  const payload = metaCachePending;
+  metaCachePending = null;
   try {
-    window.localStorage.setItem(PLAYLIST_META_CACHE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(PLAYLIST_META_CACHE_KEY, JSON.stringify(payload));
   } catch {
     // ignore storage quota errors
   }
-  return next;
+}
+
+function scheduleMetaCacheSave(next: Record<string, CachedPlaylistMeta>): void {
+  if (typeof window === 'undefined') return;
+  if (!metaFlushBound) {
+    metaFlushBound = true;
+    window.addEventListener('beforeunload', flushMetaCacheNow);
+    window.addEventListener('pagehide', flushMetaCacheNow);
+  }
+  metaCachePending = next;
+  if (metaCacheSaveTimer !== null) window.clearTimeout(metaCacheSaveTimer);
+  metaCacheSaveTimer = window.setTimeout(flushMetaCacheNow, 1500);
 }
 
 /**

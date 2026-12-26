@@ -115,6 +115,7 @@ impl AppDb {
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         let now = Utc::now().timestamp();
+        let tx = conn.unchecked_transaction().map_err(|e| format!("upsert_playlist_meta_batch tx: {e}"))?;
         let mut count = 0usize;
         for item in items {
             let hash = item.infohash.trim().to_lowercase();
@@ -125,7 +126,7 @@ impl AppDb {
             let files_json = serde_json::to_string(&item.files).unwrap_or_else(|_| "[]".to_string());
             let poster = item.poster_url.as_deref().unwrap_or("").trim();
             let desc = item.description.as_deref().unwrap_or("").trim();
-            conn.execute(
+            tx.execute(
                 "INSERT INTO asrx_playlist_meta(
                     infohash, title, year, media_type, studio, tracker, quality, hdr,
                     size_gb, files_json, poster_url, kp, imdb, description, source, updated_at
@@ -168,6 +169,7 @@ impl AppDb {
             .map_err(|e| format!("upsert_playlist_meta_batch error: {e}"))?;
             count += 1;
         }
+        tx.commit().map_err(|e| format!("upsert_playlist_meta_batch commit: {e}"))?;
         Ok(count)
     }
 

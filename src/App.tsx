@@ -471,7 +471,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.90');
+  const [appVersion, setAppVersion] = useState<string>('1.5.91');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -623,7 +623,7 @@ export default function App() {
     }
     prevDeckPlayRef.current = deck.isPlaying;
     prevHumPlayRef.current = humPlayer.isPlaying;
-  }, [deck, humPlayer]);
+  }, [deck.isPlaying, humPlayer.isPlaying, deck.stop, humPlayer.stop]);
 
   const handleRebuildMusicWave = useCallback(() => {
     if (isTauri) {
@@ -706,7 +706,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.90',
+            version: '1.5.91',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2767,7 +2767,6 @@ export default function App() {
     searchPreset,
     searchQuery,
     searchRows,
-    searchSort,
     searchTracker,
     searchType,
     stressMode,
@@ -2922,12 +2921,14 @@ export default function App() {
   // Periodic background seeds refresh (default: 60 minutes)
   useEffect(() => {
     const mins = lampaTvPrefs.seeds_refresh_minutes;
-    if (!isTauri || mins <= 0 || mediaRows.length === 0) return;
+    if (!isTauri || mins <= 0) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) void refreshSeedsForRows(mediaRows, false);
+      if (!document.hidden && mediaRowsRef.current.length > 0) {
+        void refreshSeedsForRows(mediaRowsRef.current, false);
+      }
     }, mins * 60_000);
     return () => window.clearInterval(timer);
-  }, [isTauri, lampaTvPrefs.seeds_refresh_minutes, mediaRows.length, refreshSeedsForRows]);
+  }, [isTauri, lampaTvPrefs.seeds_refresh_minutes, refreshSeedsForRows]);
 
   // Instant single-item seeds + missing-metadata refresh when selecting a release row
   useEffect(() => {

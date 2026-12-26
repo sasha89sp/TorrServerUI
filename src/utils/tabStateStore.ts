@@ -57,7 +57,7 @@ export function readTabState<T>(key: string, fallback: T): T {
   return fallback;
 }
 
-export function writeTabState<T>(key: string, value: T, debounceMs = 180): void {
+export function writeTabState<T>(key: string, value: T, debounceMs = 350): void {
   ensureFlushListeners();
   memCache.set(key, value);
   pendingValues.set(key, value);

@@ -1,11 +1,14 @@
 import { logUiAction } from './activityLogger';
 
 const MAX_POSTER_ERR_LOGS = 40;
+const MAX_FAILED_CACHE = 400;
 let posterErrLogged = 0;
+const failedPosterUrls = new Set<string>();
 
 /**
  * Builds an ordered list of poster URLs to try in WebView2:
  * primary -> Kinopoisk alternate size -> Stremio Metahub by tt-ID -> local backend proxy/cache.
+ * Skips URLs that already failed during this session so virtual scroll remounts don't re-timeout.
  */
 export function buildPosterCandidates(
   primaryUrl?: string | null,
@@ -16,7 +19,8 @@ export function buildPosterCandidates(
   const push = (u?: string | null) => {
     const t = (u || '').trim();
     if (!t || (!t.startsWith('http://') && !t.startsWith('https://'))) return;
-    if (!out.includes(t)) out.push(t);
+    if (failedPosterUrls.has(t) || out.includes(t)) return;
+    out.push(t);
   };
 
   const primary = (primaryUrl || '').trim();
@@ -45,6 +49,9 @@ export function buildPosterCandidates(
 }
 
 export function logPosterLoadFailure(url: string, title?: string): void {
+  if (url && failedPosterUrls.size < MAX_FAILED_CACHE) {
+    failedPosterUrls.add(url.trim());
+  }
   if (posterErrLogged >= MAX_POSTER_ERR_LOGS) return;
   posterErrLogged += 1;
   logUiAction(

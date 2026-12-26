@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.91] - 2026-12-26
+- **Фаза 4 аудита — Глубокое ускорение и усиление CI:**
+  - **UI-скорость и кэши (`tabStateStore.ts`, `releaseHelpers.ts`, `tableCellValue.ts`, `HeaderStatusBar.tsx`, `App.tsx`):** дебаунс `writeTabState` (`180 → 350 мс`); отложенное сохранение `updatePlaylistMetaCache` (`1500 мс` + flush при закрытии); `O(n)` предвычисление ключей в `sortMediaRows`; точные deps в `HeaderStatusBar` (без пересчёта на каждый 1-с тик телеметрии); стабилизированы deps аудио-эксклюзивности, таймера сидов (`mediaRowsRef`) и `visibleRows` в `App.tsx`.
+  - **Постеры, тексты и рейтинги (`poster_proxy.rs`, `posterFallback.ts`, `hum_lyrics.rs`, `metadata_open_ratings.rs`, `lan_bridge_playback.rs`):** негативный кэш постеров (`FAILED_POSTERS` 10 мин + JS `failedPosterUrls`) и вынос `build_poster_clients` за цикл кандидатов; негативный кэш `"Не найдено"` в `hum_lyrics.rs`; cooldown учитывает `"Direct"` и `"Прямое"`; троттлинг записи хитов видео при HTTP Range-запросах (раз в 30 с).
+  - **SQLite и логи (`db.rs`, `db_playlist_meta.rs`, `activity_store.rs`):** добавлены 3 индекса (`idx_asrx_history_infohash`, `idx_asrx_history_opened_at`, `idx_asrx_p2p_room_id`); `upsert_playlist_meta_batch` обёрнут в транзакцию `unchecked_transaction()`; `read_log_source_lines` читает только хвост до `256 KiB` через `SeekFrom::End`.
+  - **CI (`ci-check.yml`):** добавлены `cargo test --manifest-path crates/core/Cargo.toml` и джоб `rust-windows-check` (`cargo check` на `windows-latest`).
+- **Версия (`1.5.90 → 1.5.91`):** синхронно повышена на `+0.01`.
+
 ## [1.5.90] - 2026-12-26
 - **Фаза 3 аудита — Таблицы, Светлая тема, Адаптивность `≥ 360 px`:**
   - **Светлая тема (`argus.css`, `argus-table.css`, `argus-layout.css`, `TopStatusWidgets.tsx`, `MusicDeckBar.tsx`, `HumPlayerBar.tsx`, `LibreGetPlayerBar.tsx`, `SidebarMiniPlayer.tsx`, `DiagnosticsPanel.tsx`, `App.tsx`):** добавлены CSS-токены `--track-bg`, `--card-subtle-bg`, `--subbar-bg` и контрастные `.is-light` варианты для `.hm-violet`/`.hm-teal`/`.hm-amber`/`.hm-emerald`; `.is-light` теперь берётся из `ARGUS_THEMES[design.theme]?.light`.

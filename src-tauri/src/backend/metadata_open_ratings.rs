@@ -18,11 +18,11 @@ fn now_unix_secs() -> i64 {
 }
 
 fn is_on_cooldown(slot: &AtomicI64, label: &str) -> bool {
-    label == "Прямое" && now_unix_secs() < slot.load(Ordering::Relaxed)
+    (label == "Прямое" || label == "Direct") && now_unix_secs() < slot.load(Ordering::Relaxed)
 }
 
 fn mark_cooldown(slot: &AtomicI64, label: &str) {
-    if label == "Прямое" {
+    if label == "Прямое" || label == "Direct" {
         slot.store(now_unix_secs() + DIRECT_COOLDOWN_SECS, Ordering::Relaxed);
     }
 }

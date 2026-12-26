@@ -246,22 +246,28 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
 
 export function sortMediaRows(rows: MediaRow[], sortStack: SortKey[]): MediaRow[] {
   if (!sortStack.length) return rows;
-  const indexed = rows.map((row, idx) => ({ row, idx }));
+  // Precompute sort keys once per row (O(n) instead of O(n log n) calls inside comparator).
+  const indexed = rows.map((row, idx) => ({
+    row,
+    idx,
+    keys: sortStack.map((k) => {
+      const val = getSortKeyValue(row, idx, k.colId);
+      return { val, miss: isMissingSortVal(val, k.colId), desc: k.desc };
+    }),
+  }));
   indexed.sort((a, b) => {
-    for (const key of sortStack) {
-      const av = getSortKeyValue(a.row, a.idx, key.colId);
-      const bv = getSortKeyValue(b.row, b.idx, key.colId);
-      const aMiss = isMissingSortVal(av, key.colId);
-      const bMiss = isMissingSortVal(bv, key.colId);
-      if (aMiss !== bMiss) return aMiss ? 1 : -1;
-      if (aMiss && bMiss) continue;
+    for (let i = 0; i < sortStack.length; i++) {
+      const ak = a.keys[i];
+      const bk = b.keys[i];
+      if (ak.miss !== bk.miss) return ak.miss ? 1 : -1;
+      if (ak.miss && bk.miss) continue;
       let cmp = 0;
-      if (typeof av === 'number' && typeof bv === 'number') {
-        cmp = av - bv;
+      if (typeof ak.val === 'number' && typeof bk.val === 'number') {
+        cmp = ak.val - bk.val;
       } else {
-        cmp = String(av).localeCompare(String(bv), 'ru', { numeric: true, sensitivity: 'base' });
+        cmp = String(ak.val).localeCompare(String(bk.val), 'ru', { numeric: true, sensitivity: 'base' });
       }
-      if (cmp !== 0) return key.desc ? -cmp : cmp;
+      if (cmp !== 0) return ak.desc ? -cmp : cmp;
     }
     return a.idx - b.idx;
   });

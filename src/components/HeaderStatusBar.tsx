@@ -124,7 +124,17 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
       activeIds
     );
     return new Map(computed.map((c) => [c.key, c]));
-  }, [rows, selectedIds, telemetry, ecoMode, activeIds]);
+  }, [
+    rows,
+    selectedIds,
+    telemetry.free_disk_gb,
+    telemetry.online,
+    telemetry.tor_on,
+    telemetry.awg_mode,
+    telemetry.cache_bytes,
+    ecoMode,
+    activeIds,
+  ]);
 
   if (!layout.zones.header_status.visible || !section) return null;
 

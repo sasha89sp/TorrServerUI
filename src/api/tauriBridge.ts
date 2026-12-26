@@ -422,7 +422,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.90-tauri-preview',
+      version: '1.5.91-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1165,13 +1165,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.90 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.91 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.90',
-      latest_version: 'v1.5.90',
+      current_version: '1.5.91',
+      latest_version: 'v1.5.91',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1217,8 +1217,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.90',
-      changelog: '## [1.5.90]\n- Фаза 3 аудита (Таблицы, Светлая тема, Адаптивность ≥ 360 px): добавлены токены `--track-bg`, `--card-subtle-bg`, `--subbar-bg` + читаемые цвета heatmap для светлой темы; `.is-light` берётся из `ARGUS_THEMES[design.theme]?.light`; в `UnifiedTableV2` исправлен empty-state (`viewportW`), z-index (`sticky-left`/ресайз/`⚙`), фильтр `<colgroup>`, `React.memo` на `TableCellRenderer`/`PosterThumb`, мемоизация `orderedRows`/`allChecked`/`handleCellRowAction`, `aria-label` на `⚙`; добавлены `.seg-row.wrap`, `@container` для `.set-row`, `min(..., calc(100vw - 16px))` на поповерах/оверлеях; адаптивные сетки в `TableV2Modal`/`HeaderConfigModal`; горизонтальный скролл таблиц и авто-сворачивание правых панелей на `< 960 px` в `HumView`, `LibreGetView`, `CommunityView`; убрана кнопка-заглушка микрофона; обновлены названия разделов в `AboutUpdatesPanel.tsx`.\n\n## [1.5.89]\n- Фаза 2 аудита (безопасность).',
+      version: '1.5.91',
+      changelog: '## [1.5.91]\n- Фаза 4 аудита (ускорение и CI): дебаунс `writeTabState` (350 мс) и `updatePlaylistMetaCache` (1.5 с); `O(n)` предвычисление ключей в `sortMediaRows`; точные deps в `HeaderStatusBar` и `App.tsx` (аудио-эксклюзивность, автообновление сидов, `visibleRows`); негативный кэш постеров (Rust 10 мин + вынос `build_poster_clients` за цикл + JS сессионный `failedPosterUrls`); негативный кэш текстов `hum_lyrics` (24 ч); фикс cooldown `"Direct"`/`"Прямое"` в `metadata_open_ratings.rs`; троттлинг записи хитов видео в `lan_bridge_playback.rs` (1 раз / 30 с); 3 индекса SQLite в `db.rs` + транзакция в `upsert_playlist_meta_batch`; EOF-чтение хвоста логов (до 256 КБ) в `activity_store.rs`; в `ci-check.yml` добавлены `cargo test -p torrserver-core` и Windows `cargo check`.\n\n## [1.5.90]\n- Фаза 3 аудита (Таблицы, Светлая тема, Адаптивность ≥ 360 px).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
