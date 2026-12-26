@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.71"
+version: "1.5.72"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.72 (Настройки: убрана тонкая строка, сохранён 62 px статус-бар и выровнен BottomStatusBar; фикс снимка движков при автообновлении; память «Питание / ОЗУ»):
+  (1) `SettingsView.tsx` + `App.tsx`: удалена тонкая верхняя инфо-строка, оставлен статус-бар 62 px (`.z4-bar`) с `Найдено` и мобильной кнопкой `Разделы ▾` справа; `bottomSlot` перенесён внутрь центральной колонки настроек, чтобы `SettingsRightNav` шёл от верха до низа (Правило 13); `<audio>` для LibreGet оставлен смонтированным в `.center-workspace`.
+  (2) `src-tauri/src/backend/updater.rs`: `save_exit_snapshot_once` вызывается строго ДО `stop_all()` с логированием списка сохранённых движков в «Реальный монитор».
+  (3) `LeftSidebar.tsx`: состояние `powerExpanded` («Питание / ОЗУ») сохраняется в `localStorage` (`asrx.sidebar_power_expanded`).
+  (4) Версия синхронно повышена `1.5.71 → 1.5.72` и отправлена в GitHub (`v1.5.72: ...`).
   Выполнена задача v1.5.71 (мгновенная загрузка «Фильмы (Lampa TV Matrix)» из SQLite):
   (1) `src/utils/sqliteMediaRows.ts`: `buildInstantMediaRowsFromSqlite` строит `MediaRow[]` из `asrx_playlist_meta` + `plState` (постеры, описания, КП/IMDb, плейлисты) без ожидания `MatriX`.
   (2) `src/App.tsx`: `getMusicRows()` и `listMatrixTorrents()` вынесены из блокирующего стартового `Promise.all`; добавлен фоновый retry (`0/1/2/4/6 с`) и логирование обеих фаз в «Реальный монитор».

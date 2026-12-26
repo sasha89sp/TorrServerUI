@@ -339,7 +339,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.71');
+  const [appVersion, setAppVersion] = useState<string>('1.5.72');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -570,7 +570,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.71',
+            version: '1.5.72',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4526,12 +4526,113 @@ export default function App() {
             </>
           ) : null;
 
+          const isSettingsView = activeTab === 'settings' || activeTab === 'constructor';
+          const bottomSlotNode = (
+            <div
+              className={`telemetry-drop-zone${stripDropZone === 'bottom' ? ' drop-active-bottom' : ''}`}
+              onDragOver={handleStripDragOver('bottom')}
+              onDragLeave={() => setStripDropZone((z) => (z === 'bottom' ? null : z))}
+              onDrop={handleStripDrop('bottom')}
+              style={{ flexShrink: 0 }}
+            >
+              {telPos === 'above_bottom' && (
+                <TelemetryStripBar
+                  telemetry={telemetry}
+                  speedHistory={speedHistory}
+                  position={telPos}
+                  widgets={layout.telemetry_bar_widgets}
+                  onChangePosition={handleChangeTelemetryPosition}
+                  onChangeWidgets={handleChangeTelemetryWidgets}
+                />
+              )}
+              {dlnaSession && dlnaRemoteEnabled && (
+                <DlnaRemoteBar
+                  session={dlnaSession}
+                  onClose={() => setDlnaSession(null)}
+                  onToast={pushToast}
+                />
+              )}
+              {activeTab !== 'libreget' &&
+              libreAudioPlayer.currentTrack &&
+              (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying) ? (
+                <UnifiedMiniAudioBar
+                  title={libreAudioPlayer.currentTrack.title}
+                  subtitle={libreAudioPlayer.currentTrack.subtitle}
+                  isPlaying={libreAudioPlayer.isPlaying}
+                  isResolving={libreAudioPlayer.isResolving}
+                  progressSec={libreAudioPlayer.progressSec}
+                  durationSec={libreAudioPlayer.durationSec}
+                  onTogglePlay={() => void libreAudioPlayer.togglePlay()}
+                  onStop={() => libreAudioPlayer.stop()}
+                  onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
+                  onClose={() => libreAudioPlayer.clearQueue()}
+                />
+              ) : !isMusic && deck.currentTrack && (deck.isPlaying || deck.isResolving) ? (
+                <UnifiedMiniAudioBar
+                  title={deck.currentTrack.title}
+                  subtitle={deck.currentTrack.artist}
+                  isPlaying={deck.isPlaying}
+                  isResolving={deck.isResolving}
+                  progressSec={deck.progressSec}
+                  durationSec={deck.durationSec}
+                  onTogglePlay={deck.togglePlay}
+                  onStop={deck.stop}
+                  onSeek={deck.setProgressSec}
+                  onClose={deck.stop}
+                />
+              ) : null}
+              <BottomStatusBar
+                isTauri={isTauri}
+                appVersion={appVersion}
+                telemetry={telemetry}
+                speedHistory={speedHistory}
+                design={design}
+                layout={layout}
+                events={events}
+                onToggleTracePopover={() => setTracePopOpen((v) => !v)}
+                onToast={pushToast}
+                onSelectProfile={handleSelectProfile}
+                onToggleAwg={() => {
+                  if (isTauri) {
+                    const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
+                    void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
+                      .then(() => {
+                        void refreshRunningSidecars();
+                        pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
+                      })
+                      .catch((err) =>
+                        pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
+                      );
+                    return;
+                  }
+                  setTelemetry((prev) => ({
+                    ...prev,
+                    awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
+                  }));
+                }}
+                onUpdateWidgets={handleUpdateBottomWidgets}
+                onChangeTelemetryPosition={handleChangeTelemetryPosition}
+                sessionShotCount={sessionShotCount}
+                onCopySessionScreenshot={handleCopySessionScreenshot}
+                editMode={editMode}
+              />
+            </div>
+          );
+
           return (
             <div className="app-middle">
               {swapped ? rightNode : leftNode}
 
               <div className="center-workspace">
-                {activeTab === 'settings' || activeTab === 'constructor' ? (
+                <audio
+                  ref={libreAudioPlayer.audioRef}
+                  style={{ display: 'none' }}
+                  onTimeUpdate={(e) => libreAudioPlayer.handleTimeUpdate(e.currentTarget)}
+                  onLoadedMetadata={(e) => libreAudioPlayer.handleLoadedMetadata(e.currentTarget)}
+                  onEnded={() => libreAudioPlayer.handleEnded()}
+                  onError={() => libreAudioPlayer.handleError()}
+                />
+                {isSettingsView ? (
                   <Suspense fallback={<div style={{ padding: 24, color: 'var(--text-muted)', fontSize: 12 }}>Загрузка настроек…</div>}>
                     <SettingsView
                       isTauri={isTauri}
@@ -4572,6 +4673,7 @@ export default function App() {
                       appVersion={appVersion}
                       telemetry={telemetry}
                       runningSidecarsCount={runningSidecars.length}
+                      bottomSlot={bottomSlotNode}
                     />
                   </Suspense>
                 ) : activeTab === 'hum' ? (
@@ -5633,103 +5735,7 @@ export default function App() {
                   </>
                 )}
 
-                <div
-                  className={`telemetry-drop-zone${stripDropZone === 'bottom' ? ' drop-active-bottom' : ''}`}
-                  onDragOver={handleStripDragOver('bottom')}
-                  onDragLeave={() => setStripDropZone((z) => (z === 'bottom' ? null : z))}
-                  onDrop={handleStripDrop('bottom')}
-                  style={{ flexShrink: 0 }}
-                >
-                  {telPos === 'above_bottom' && (
-                    <TelemetryStripBar
-                      telemetry={telemetry}
-                      speedHistory={speedHistory}
-                      position={telPos}
-                      widgets={layout.telemetry_bar_widgets}
-                      onChangePosition={handleChangeTelemetryPosition}
-                      onChangeWidgets={handleChangeTelemetryWidgets}
-                    />
-                  )}
-                  {dlnaSession && dlnaRemoteEnabled && (
-                    <DlnaRemoteBar
-                      session={dlnaSession}
-                      onClose={() => setDlnaSession(null)}
-                      onToast={pushToast}
-                    />
-                  )}
-                  <audio
-                    ref={libreAudioPlayer.audioRef}
-                    style={{ display: 'none' }}
-                    onTimeUpdate={(e) => libreAudioPlayer.handleTimeUpdate(e.currentTarget)}
-                    onLoadedMetadata={(e) => libreAudioPlayer.handleLoadedMetadata(e.currentTarget)}
-                    onEnded={() => libreAudioPlayer.handleEnded()}
-                    onError={() => libreAudioPlayer.handleError()}
-                  />
-                  {activeTab !== 'libreget' &&
-                  libreAudioPlayer.currentTrack &&
-                  (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying) ? (
-                    <UnifiedMiniAudioBar
-                      title={libreAudioPlayer.currentTrack.title}
-                      subtitle={libreAudioPlayer.currentTrack.subtitle}
-                      isPlaying={libreAudioPlayer.isPlaying}
-                      isResolving={libreAudioPlayer.isResolving}
-                      progressSec={libreAudioPlayer.progressSec}
-                      durationSec={libreAudioPlayer.durationSec}
-                      onTogglePlay={() => void libreAudioPlayer.togglePlay()}
-                      onStop={() => libreAudioPlayer.stop()}
-                      onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
-                      onClose={() => libreAudioPlayer.clearQueue()}
-                    />
-                  ) : !isMusic && deck.currentTrack && (deck.isPlaying || deck.isResolving) ? (
-                    <UnifiedMiniAudioBar
-                      title={deck.currentTrack.title}
-                      subtitle={deck.currentTrack.artist}
-                      isPlaying={deck.isPlaying}
-                      isResolving={deck.isResolving}
-                      progressSec={deck.progressSec}
-                      durationSec={deck.durationSec}
-                      onTogglePlay={deck.togglePlay}
-                      onStop={deck.stop}
-                      onSeek={deck.setProgressSec}
-                      onClose={deck.stop}
-                    />
-                  ) : null}
-                  <BottomStatusBar
-                    isTauri={isTauri}
-                    appVersion={appVersion}
-                    telemetry={telemetry}
-                    speedHistory={speedHistory}
-                    design={design}
-                    layout={layout}
-                    events={events}
-                    onToggleTracePopover={() => setTracePopOpen((v) => !v)}
-                    onToast={pushToast}
-                    onSelectProfile={handleSelectProfile}
-                    onToggleAwg={() => {
-                      if (isTauri) {
-                        const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
-                        void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
-                          .then(() => {
-                            void refreshRunningSidecars();
-                            pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
-                          })
-                          .catch((err) =>
-                            pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
-                          );
-                        return;
-                      }
-                      setTelemetry((prev) => ({
-                        ...prev,
-                        awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-                      }));
-                    }}
-                    onUpdateWidgets={handleUpdateBottomWidgets}
-                    onChangeTelemetryPosition={handleChangeTelemetryPosition}
-                    sessionShotCount={sessionShotCount}
-                    onCopySessionScreenshot={handleCopySessionScreenshot}
-                    editMode={editMode}
-                  />
-                </div>
+                {!isSettingsView && bottomSlotNode}
               </div>
 
               {swapped ? leftNode : rightNode}

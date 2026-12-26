@@ -74,6 +74,7 @@ interface SettingsViewProps {
   appVersion?: string;
   telemetry?: LiveTelemetry;
   runningSidecarsCount?: number;
+  bottomSlot?: React.ReactNode;
 }
 
 const ICON_PRESETS = [
@@ -113,9 +114,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sessionShotCount = 0,
   onCopySessionScreenshot,
   onCaptureScreenshot,
-  appVersion = '1.5.71',
+  appVersion = '1.5.72',
   telemetry,
   runningSidecarsCount = 0,
+  bottomSlot,
 }) => {
   const [query, setQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'global' | 'tab'>('global');
@@ -361,54 +363,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="settings-shell">
-      {/* CENTER COLUMN: Thin info strip -> 62px status bar -> settings content */}
+      {/* CENTER COLUMN: 62px status bar -> settings content -> bottom status bar */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
-        {/* 1. Thin top info line */}
-        <div
-          style={{
-            minHeight: 30,
-            padding: '4px 12px',
-            background: 'var(--bg-chrome)',
-            borderBottom: '1px solid var(--border-soft)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            flexWrap: 'wrap',
-            flexShrink: 0,
-            fontSize: 11.4,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <strong style={{ color: 'var(--text)', fontSize: 12 }}>Настройки</strong>
-            <span style={{ color: 'var(--text-dim)' }}>→</span>
-            <span style={{ color: 'var(--accent)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeTabMeta?.label ?? activeSubTab}
-            </span>
-            <span style={{ color: 'var(--text-dim)', fontSize: 10.8, whiteSpace: 'nowrap' }}>
-              · Единый табличный стандарт
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-            {trimmedQuery && (
-              <span className="tnum" style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 11 }}>
-                Найдено: {globalHits.length}
-              </span>
-            )}
-            <span className="mono tnum" style={{ color: 'var(--text-dim)', fontSize: 10.8 }}>
-              Portable · v{appVersion}
-            </span>
-            <button
-              type="button"
-              className="argus-btn xs settings-mobile-nav-btn"
-              onClick={() => setMobileNavOpen((v) => !v)}
-            >
-              Разделы ▾
-            </button>
-          </div>
-        </div>
-
-        {/* 2. Unified 62px Status Bar (.z4-bar) */}
+        {/* 1. Unified 62px Status Bar (.z4-bar) */}
         <div
           className="z4-bar"
           style={{
@@ -490,6 +447,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
           <MetricTile label="Раздел" value={activeTabMeta?.label ?? '—'} tone="accent" />
           <div style={{ flex: 1, minWidth: 8 }} />
+          {trimmedQuery && (
+            <span className="tnum" style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 10.8, whiteSpace: 'nowrap', flexShrink: 0 }}>
+              Найдено: {globalHits.length}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -504,13 +466,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               cursor: 'pointer',
               whiteSpace: 'nowrap',
               fontFamily: 'inherit',
+              flexShrink: 0,
             }}
           >
             ● Диагностика ↗
           </button>
+          <button
+            type="button"
+            className="argus-btn xs settings-mobile-nav-btn"
+            style={{ flexShrink: 0 }}
+            onClick={() => setMobileNavOpen((v) => !v)}
+          >
+            Разделы ▾
+          </button>
         </div>
 
-        {/* 3. Main Settings Content */}
+        {/* 2. Main Settings Content */}
         <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
       {trimmedQuery && !showGlobalResults && (
@@ -1071,6 +1042,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
       </UiSurface>
       </div>
+      {bottomSlot}
       </div>
 
       {/* RIGHT FULL-HEIGHT MENU: Search + Capsules at top -> all 16 sections below */}

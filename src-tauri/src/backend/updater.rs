@@ -571,6 +571,12 @@ pub async fn download_and_install_update(
     let _ = backend.db.checkpoint_truncate();
 
     emit_upd(app, "applying", 92, total_mb, total_mb, "Остановка встроенных служб и замена файлов...");
+    let saved_engines = crate::backend::engine_restore::save_exit_snapshot_once(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        backend.lan_bridge.is_running(),
+        backend.libreget_bridge.status(&backend.userdata_dir).running,
+    );
     backend.process_mgr.stop_all(&backend.userdata_dir);
 
     emit_activity(
@@ -579,7 +585,12 @@ pub async fn download_and_install_update(
         "Обновление",
         "ok",
         "Установка обновления AsrX",
-        &format!("Пакет {safe_name} подготовлен ({:.1} МБ)", downloaded as f64 / (1024.0 * 1024.0)),
+        &format!(
+            "Пакет {safe_name} подготовлен ({:.1} МБ) · снимок движков: {} [{}]",
+            downloaded as f64 / (1024.0 * 1024.0),
+            saved_engines.len(),
+            saved_engines.join(", ")
+        ),
         "GitHub Releases",
         100,
         None,

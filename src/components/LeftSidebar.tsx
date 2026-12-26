@@ -64,7 +64,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onToast,
   miniAudio,
 }) => {
-  const [powerExpanded, setPowerExpanded] = useState(false);
+  const [powerExpanded, setPowerExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('asrx.sidebar_power_expanded') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
   const powerModes = powerModesProp ?? powerModesLocal;
   const [winProxyOn, setWinProxyOn] = useState(Boolean(winProxyEnabled));
@@ -294,7 +300,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <button
             type="button"
             className="z2-row z-row-item"
-            onClick={() => setPowerExpanded((v) => !v)}
+            onClick={() =>
+              setPowerExpanded((v) => {
+                const next = !v;
+                try {
+                  localStorage.setItem('asrx.sidebar_power_expanded', next ? '1' : '0');
+                } catch {
+                  // Ignore quota errors
+                }
+                return next;
+              })
+            }
           >
             <ArgusIcon name="sliders" size={13} />
             <span>Питание / ОЗУ</span>
