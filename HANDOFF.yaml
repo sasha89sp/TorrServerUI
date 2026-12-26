@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.75"
+version: "1.5.76"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.76 (Фильмы: локальный кэш meta_checked_at, точечное дообновление при клике, «Обновить недостающие» + «↻ Всё»):
+  (1) `src/utils/metaCheckedStore.ts`: хранит даты проверок оценок/постеров (TTL 7 дней) — неполные новинки больше не дёргают сеть при каждом запуске.
+  (2) `src/App.tsx`: при клике по раздаче дообновляет метаданные только если не хватает постера/КП/IMDb; `onRefreshSeeds` обновляет сиды и только недостающие оценки/постеры; `onForceRefreshAllMeta` запускает `force_refresh` всех строк.
+  (3) `src/components/workspace/ReleasesControlBar.tsx`: подпись «Обновить недостающие» + компактная кнопка «↻ Всё».
   v1.5.75 (LibreGet аудио-прокси/кэш/дедуп, Hum буферизация/AbortError, дедуп Top24 и рейтингов, чистка названий, память состояния всех вкладок и последней вкладки):
   (1) `libreget_audio.rs` + `commands_libreget.rs` + `useLibreGetAudioPlayer.ts`: `hum_audio_proxy` с тем же клиентом AWG/Tor/Direct, TTL-кэш 10 мин, single-flight по URL, `--socket-timeout 10`, таймаут 30с, логи `waiting`/`playing`.
   (2) `useHumPlayer.ts`: убран фейковый `+1с` тикер в Tauri, фикс ложного `setIsPlaying(true)` на `AbortError`, `isBuffering` + логи `waiting`/`playing`/`canplay`.

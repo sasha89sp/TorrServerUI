@@ -36,6 +36,7 @@ interface ReleasesControlBarProps {
   onPickTorrentFile?: () => void;
   onPasteFromClipboard?: () => void;
   onRefreshSeeds?: () => void;
+  onForceRefreshAllMeta?: () => void;
   seedsBusy?: boolean;
   lampaPlaylistId?: string;
   onToggleLampaPlaylist?: (playlistId: string) => void;
@@ -84,6 +85,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onPickTorrentFile,
   onPasteFromClipboard,
   onRefreshSeeds,
+  onForceRefreshAllMeta,
   seedsBusy,
   lampaPlaylistId = '',
   onToggleLampaPlaylist,
@@ -302,10 +304,21 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               className="argus-btn xs"
               onClick={onRefreshSeeds}
               disabled={seedsBusy}
-              title="Подтянуть свежие сиды и пиры из MatriX и поиска"
+              title="Обновить сиды и дозапросить только недостающие постеры и оценки"
             >
               <ArgusIcon name="refresh" size={11} />
-              <span>{seedsBusy ? 'Сиды…' : compact ? 'Сиды' : 'Обновить сиды'}</span>
+              <span>{seedsBusy ? 'Обновл…' : compact ? 'Обновить' : 'Обновить недостающие'}</span>
+            </button>
+          )}
+          {onForceRefreshAllMeta && (
+            <button
+              type="button"
+              className="argus-btn xs"
+              onClick={onForceRefreshAllMeta}
+              disabled={seedsBusy}
+              title="Принудительно перепроверить оценки, постеры и сиды для ВСЕХ фильмов (force refresh)"
+            >
+              <span>↻ Всё</span>
             </button>
           )}
           {!compact && missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (

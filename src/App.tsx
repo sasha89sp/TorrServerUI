@@ -2,6 +2,11 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { tauriBridge } from './api/tauriBridge';
 import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
 import {
+  clearMetaCheckedKeys,
+  isMetaCheckedRecently,
+  markMetaChecked,
+} from './utils/metaCheckedStore';
+import {
   readLastActiveTab,
   readTabState,
   writeLastActiveTab,
@@ -287,6 +292,8 @@ export default function App() {
   }, []);
   const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
+  const forceMetaKeysRef = useRef<Set<string>>(new Set());
+  const clickMetaAttemptedRef = useRef<Set<string>>(new Set());
   const sqliteMetaCacheRef = useRef<Record<string, {
     infohash: string; title: string; year: number; type: string; studio: string;
     tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
@@ -450,7 +457,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.75');
+  const [appVersion, setAppVersion] = useState<string>('1.5.76');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -681,7 +688,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.75',
+            version: '1.5.76',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1427,13 +1434,16 @@ export default function App() {
       return norm.length >= 2 ? `t:${norm}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
     };
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
-    const needsMeta = (r: MediaRow) =>
-      !skipTypes.has(r.type) &&
-      (!r.poster_url || r.kp == null || r.imdb == null) &&
-      Boolean(r.title) &&
-      !isHexPlaceholder(r.title) &&
-      !posterAttemptedRef.current.has(attemptKey(r)) &&
-      !posterInFlightRef.current.has(attemptKey(r));
+    const needsMeta = (r: MediaRow) => {
+      if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return false;
+      const k = attemptKey(r);
+      if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return false;
+      if (forceMetaKeysRef.current.has(k)) return true;
+      if (!r.poster_url || r.kp == null || r.imdb == null) {
+        return !isMetaCheckedRecently(k);
+      }
+      return false;
+    };
 
     const seenKeys = new Set<string>();
     const pending: MediaRow[] = [];
@@ -1534,6 +1544,7 @@ export default function App() {
         const item = queue.shift();
         if (!item) break;
         const k = attemptKey(item);
+        const forceThis = forceMetaKeysRef.current.has(k);
         if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) continue;
         posterInFlightRef.current.add(k);
         try {
@@ -1543,14 +1554,18 @@ export default function App() {
             item.raw_name || item.title,
             item.year > 1900 ? item.year : null,
             item.type === 'Сериал',
-            false,
+            forceThis,
             item.infohash,
             topicUrl
           );
+          forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
+          markMetaChecked(k);
           applySingleResult(item, res);
         } catch {
+          forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
+          markMetaChecked(k);
         } finally {
           posterInFlightRef.current.delete(k);
         }
@@ -2824,13 +2839,65 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isTauri, lampaTvPrefs.seeds_refresh_minutes, mediaRows.length, refreshSeedsForRows]);
 
-  // Instant single-item seeds refresh when selecting a release row
+  // Instant single-item seeds + missing-metadata refresh when selecting a release row
   useEffect(() => {
-    if (!isTauri || activeTab !== 'releases' || !selectedRow || selectedRow.not_in_matrix) return;
-    const h = selectedRow.infohash.toLowerCase();
-    if (!h || seedsAttemptedRef.current.has(h)) return;
-    seedsAttemptedRef.current.add(h);
-    void refreshSeedsForRows([selectedRow], false);
+    if (!isTauri || activeTab !== 'releases' || !selectedRow) return;
+    const h = (selectedRow.infohash || '').toLowerCase();
+    if (!selectedRow.not_in_matrix && h && !seedsAttemptedRef.current.has(h)) {
+      seedsAttemptedRef.current.add(h);
+      void refreshSeedsForRows([selectedRow], false);
+    }
+    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
+    const isMissingMeta = !selectedRow.poster_url || selectedRow.kp == null || selectedRow.imdb == null;
+    if (skipTypes.has(selectedRow.type) || !isMissingMeta || !selectedRow.title) return;
+    const norm = metaNormTitleKey(selectedRow.title);
+    const k = norm.length >= 2 ? `t:${norm}` : `${selectedRow.title.toLowerCase()}|${selectedRow.topic_url || ''}`;
+    if (clickMetaAttemptedRef.current.has(k) || posterInFlightRef.current.has(k)) return;
+    clickMetaAttemptedRef.current.add(k);
+    posterInFlightRef.current.add(k);
+    const target = selectedRow;
+    const topicMatch = target.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+    const topicUrl = target.topic_url || (topicMatch ? topicMatch[0] : null);
+    void metadataBridge
+      .resolveMediaMetadata(
+        target.raw_name || target.title,
+        target.year > 1900 ? target.year : null,
+        target.type === 'Сериал',
+        false,
+        target.infohash,
+        topicUrl
+      )
+      .then((res) => {
+        markMetaChecked(k);
+        posterAttemptedRef.current.add(k);
+        if (!res || unmountedRef.current) return;
+        const matchTitle = target.title.toLowerCase();
+        setMediaRows((prev) =>
+          prev.map((row) => {
+            if (row.title.toLowerCase() !== matchTitle && row.id !== target.id) return row;
+            const nextPoster = row.poster_url || res.poster_url || undefined;
+            const nextImdbId = row.imdb_id || res.imdb_id || undefined;
+            const nextKp = row.kp ?? res.kp_rating ?? null;
+            const nextImdb = row.imdb ?? res.imdb_rating ?? null;
+            const nextYear = row.year > 1900 ? row.year : res.year || row.year;
+            return { ...row, poster_url: nextPoster, imdb_id: nextImdbId, kp: nextKp, imdb: nextImdb, year: nextYear };
+          })
+        );
+        const updated: MediaRow = {
+          ...target,
+          poster_url: target.poster_url || res.poster_url || undefined,
+          kp: target.kp ?? res.kp_rating ?? null,
+          imdb: target.imdb ?? res.imdb_rating ?? null,
+          year: target.year > 1900 ? target.year : res.year || target.year,
+        };
+        setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
+      })
+      .catch(() => {
+        markMetaChecked(k);
+      })
+      .finally(() => {
+        posterInFlightRef.current.delete(k);
+      });
   }, [activeTab, isTauri, refreshSeedsForRows, selectedRow]);
 
   const loadTop24Feed = useCallback(
@@ -5626,8 +5693,39 @@ export default function App() {
                         onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {
+                          const scope = visibleRows.length > 0 ? visibleRows : mediaRows;
                           seedsAttemptedRef.current.clear();
-                          void refreshSeedsForRows(visibleRows.length > 0 ? visibleRows : mediaRows, true);
+                          void refreshSeedsForRows(scope, true);
+                          const missingKeys = scope
+                            .filter((r) => !r.poster_url || r.kp == null || r.imdb == null)
+                            .map((r) => {
+                              const n = metaNormTitleKey(r.title);
+                              return n.length >= 2 ? `t:${n}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
+                            });
+                          if (missingKeys.length > 0) {
+                            clearMetaCheckedKeys(missingKeys);
+                            for (const k of missingKeys) {
+                              posterAttemptedRef.current.delete(k);
+                              clickMetaAttemptedRef.current.delete(k);
+                            }
+                            setPosterBackfillTick((t) => t + 1);
+                            logUiAction('Фильмы', 'ok', 'Обновление недостающих данных', `Строк без полных оценок/постера: ${missingKeys.length}`, { source: 'UI' });
+                          }
+                        }}
+                        onForceRefreshAllMeta={() => {
+                          const scope = visibleRows.length > 0 ? visibleRows : mediaRows;
+                          seedsAttemptedRef.current.clear();
+                          void refreshSeedsForRows(scope, true);
+                          clearMetaCheckedKeys();
+                          posterAttemptedRef.current.clear();
+                          clickMetaAttemptedRef.current.clear();
+                          for (const r of scope) {
+                            const n = metaNormTitleKey(r.title);
+                            forceMetaKeysRef.current.add(n.length >= 2 ? `t:${n}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`);
+                          }
+                          setPosterBackfillTick((t) => t + 1);
+                          logUiAction('Фильмы', 'ok', 'Полная перепроверка метаданных', `Запущен force_refresh для ${scope.length} строк`, { source: 'UI' });
+                          pushToast(`Перепроверка сидов, постеров и оценок (${scope.length})…`);
                         }}
                         onPickTorrentFile={() => {
                           if (!isTauri) {
