@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.81-tauri-preview',
+      version: '1.5.82-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.81 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.82 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.81',
-      latest_version: 'v1.5.81',
+      current_version: '1.5.82',
+      latest_version: 'v1.5.82',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.81',
-      changelog: '## [1.5.81]\n- Мгновенный перенос на чистый ПК (main.tsx): UserData/ui_state.json подгружается ДО первого рендера React (с таймаутом безопасности 600 мс) — все вкладки, фильтры и последний трек восстанавливаются уже с первого запуска.\n- Снимок движков сразу после автостарта (boot.rs): engines_last_session.json обновляется после запуска сайдкаров и мостов при старте.\n- Tor obfs4 на Windows с кириллицей (tor_config.rs): lyrebird.exe автоматически копируется в ASCII-совместимую папку tor_dir.\n- Cooldown 2 мин для недоступных напрямую imdb_sg и cinemeta (metadata_open_ratings.rs): исключает лишние задержки по 6–18 с при выключенном AWG (не затрагивая КиноПоиск XML).\n- lib.rs возвращён в лимит ≤ 500 строк.',
+      version: '1.5.82',
+      changelog: '## [1.5.82]\n- Экономия ресурсов в фоне (App.tsx, DlnaRemoteBar.tsx, webdav_worker.rs): добавлена проверка document.hidden для периодического обновления сидов и опроса DLNA-ТВ; конфиг WebDAV кэшируется в памяти по mtime файлов.\n- Надёжность (vpn_failover.rs, webdav_sync.rs): снимок движков сохраняется сразу при переключении/перезапуске VPN-профиля; убран единственный боевой .unwrap() на MKCOL.\n- Светлая тема плееров (HumPlayerBar.tsx, LibreGetPlayerBar.tsx, MusicDeckBar.tsx, SidebarMiniPlayer.tsx): жёсткий цвет бегунка #e0f2fe заменён на var(--bg-elevated).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

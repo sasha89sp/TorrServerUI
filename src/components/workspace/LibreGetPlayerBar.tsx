@@ -216,7 +216,7 @@ export const LibreGetPlayerBar: React.FC<LibreGetPlayerBarProps> = ({
                     width: 9,
                     height: 9,
                     borderRadius: '50%',
-                    background: '#e0f2fe',
+                    background: 'var(--bg-elevated)',
                     border: '2px solid var(--accent)',
                     boxShadow: '0 0 6px rgba(34, 211, 238, 0.5)',
                   }}

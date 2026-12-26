@@ -225,7 +225,7 @@ export const SidebarMiniPlayer: React.FC<{ miniAudio: MiniAudioProps; isRail: bo
                     width: 7,
                     height: 7,
                     borderRadius: '50%',
-                    background: '#e0f2fe',
+                    background: 'var(--bg-elevated)',
                     border: '1.5px solid var(--accent)',
                   }}
                 />

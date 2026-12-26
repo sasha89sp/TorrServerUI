@@ -130,7 +130,9 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
       }
     };
     void poll();
-    const id = window.setInterval(() => void poll(), 3000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void poll();
+    }, 3000);
     return () => {
       alive = false;
       window.clearInterval(id);

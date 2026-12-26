@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -56,15 +57,41 @@ pub struct WebDavLiveStatus {
     pub message: String,
 }
 
+static WEBDAV_CFG_CACHE: OnceLock<Mutex<Option<(Option<SystemTime>, Option<SystemTime>, WebDavWorkerConfig)>>> =
+    OnceLock::new();
+
+fn file_mtime(p: &Path) -> Option<SystemTime> {
+    fs::metadata(p).ok().and_then(|m| m.modified().ok())
+}
+
 pub fn load_webdav_config(userdata_dir: &Path) -> WebDavWorkerConfig {
     let path = userdata_dir.join("webdav_prefs.json");
-    if let Ok(raw) = fs::read_to_string(&path) {
+    let settings_path = userdata_dir.join("settings.json");
+    let m1 = file_mtime(&path);
+    let m2 = file_mtime(&settings_path);
+    let slot = WEBDAV_CFG_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(guard) = slot.lock() {
+        if let Some((cm1, cm2, ref cached)) = *guard {
+            if cm1 == m1 && cm2 == m2 {
+                return cached.clone();
+            }
+        }
+    }
+    let loaded = load_webdav_config_from_disk(&path, &settings_path);
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some((m1, m2, loaded.clone()));
+    }
+    loaded
+}
+
+fn load_webdav_config_from_disk(path: &Path, settings_path: &Path) -> WebDavWorkerConfig {
+    if let Ok(raw) = fs::read_to_string(path) {
         if let Ok(cfg) = serde_json::from_str::<WebDavWorkerConfig>(&raw) {
             return cfg;
         }
     }
     // Fallback: check settings.json
-    if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
+    if let Ok(raw) = fs::read_to_string(settings_path) {
         if let Ok(val) = serde_json::from_str::<Value>(&raw) {
             if let Some(wd) = val.get("webdav") {
                 let mut def = WebDavWorkerConfig::default();
@@ -90,7 +117,13 @@ pub fn load_webdav_config(userdata_dir: &Path) -> WebDavWorkerConfig {
 pub fn save_webdav_config(userdata_dir: &Path, cfg: &WebDavWorkerConfig) -> Result<(), String> {
     let path = userdata_dir.join("webdav_prefs.json");
     let raw = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(path, raw).map_err(|e| e.to_string())
+    fs::write(&path, raw).map_err(|e| e.to_string())?;
+    if let Some(slot) = WEBDAV_CFG_CACHE.get() {
+        if let Ok(mut guard) = slot.lock() {
+            *guard = None;
+        }
+    }
+    Ok(())
 }
 
 fn schedule_to_seconds(sched: &str) -> Option<u64> {

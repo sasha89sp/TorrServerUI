@@ -206,7 +206,8 @@ pub async fn webdav_upload_profile(
     fs::write(&playlists_sync_file, encoded_sync.as_bytes()).map_err(|e| e.to_string())?;
 
     // Best-effort MKCOL for remote folder.
-    let mut mk = http.request(reqwest::Method::from_bytes(b"MKCOL").unwrap(), base);
+    let mkcol = reqwest::Method::from_bytes(b"MKCOL").map_err(|e| format!("MKCOL method error: {e}"))?;
+    let mut mk = http.request(mkcol, base);
     if !user.trim().is_empty() {
         mk = mk.basic_auth(user.trim(), Some(pass));
     }

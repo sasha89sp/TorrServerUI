@@ -467,7 +467,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.81');
+  const [appVersion, setAppVersion] = useState<string>('1.5.82');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -698,7 +698,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.81',
+            version: '1.5.82',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2848,7 +2848,7 @@ export default function App() {
     const mins = lampaTvPrefs.seeds_refresh_minutes;
     if (!isTauri || mins <= 0 || mediaRows.length === 0) return;
     const timer = window.setInterval(() => {
-      void refreshSeedsForRows(mediaRows, false);
+      if (!document.hidden) void refreshSeedsForRows(mediaRows, false);
     }, mins * 60_000);
     return () => window.clearInterval(timer);
   }, [isTauri, lampaTvPrefs.seeds_refresh_minutes, mediaRows.length, refreshSeedsForRows]);

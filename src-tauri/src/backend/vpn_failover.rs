@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use torrserver_core::vpn::AmneziaMode;
 use torrserver_core::vpn_types::VpnRouteMode;
 
@@ -259,6 +259,14 @@ pub async fn start_vpn_with_failover(
                     "warn",
                     "VPN переключён на резервный профиль",
                     &msg,
+                );
+            }
+            if let Some(bk) = a.try_state::<Arc<BackendState>>() {
+                crate::backend::engine_restore::save_running_engines_snapshot(
+                    userdata_dir,
+                    pm,
+                    bk.lan_bridge.is_running(),
+                    bk.libreget_bridge.status(userdata_dir).running,
                 );
             }
             emit_vpn_state_changed(a);

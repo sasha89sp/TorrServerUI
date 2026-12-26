@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.81"
+version: "1.5.82"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.82 (быстрые победы и экономия в фоне из аудита):
+  (1) `App.tsx` + `DlnaRemoteBar.tsx`: добавлен `document.hidden` в опрос сидов и 3-с опрос ТВ.
+  (2) `webdav_worker.rs`: mtime-кэш в памяти для `webdav_prefs.json` / `settings.json` (ноль лишнего JSON-парсинга в простое).
+  (3) `vpn_failover.rs` + `webdav_sync.rs`: обновление снимка движков при автопереключении VPN; убран `.unwrap()` на `MKCOL`.
+  (4) `HumPlayerBar.tsx` + `LibreGetPlayerBar.tsx` + `MusicDeckBar.tsx` + `SidebarMiniPlayer.tsx`: `#e0f2fe` → `var(--bg-elevated)` для светлой темы.
   v1.5.81 (гидратация ui_state до рендера, снимок движков после boot, ASCII-копия lyrebird для Tor, 2-мин cooldown imdb_sg/cinemeta, lib.rs ≤ 501 строк):
   (1) `main.tsx`: `initPortableUiState()` с таймаутом 600 мс до `createRoot().render()`.
   (2) `boot.rs`: `save_running_engines_snapshot` сразу после автостарта движков и мостов.
