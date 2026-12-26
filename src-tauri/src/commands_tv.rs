@@ -37,12 +37,24 @@ pub async fn lan_bridge_start(
         5,
         None,
     );
+    crate::backend::engine_restore::save_running_engines_snapshot(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        backend.lan_bridge.is_running(),
+        backend.libreget_bridge.status(&backend.userdata_dir).running,
+    );
     Ok(st)
 }
 
 #[tauri::command]
 pub async fn lan_bridge_stop(backend: State<'_, Arc<BackendState>>) -> Result<LanBridgeStatus, String> {
     backend.lan_bridge.stop().await;
+    crate::backend::engine_restore::save_running_engines_snapshot(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        backend.lan_bridge.is_running(),
+        backend.libreget_bridge.status(&backend.userdata_dir).running,
+    );
     Ok(backend.lan_bridge.status())
 }
 

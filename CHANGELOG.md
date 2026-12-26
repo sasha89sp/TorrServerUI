@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.78] - 2026-12-26
+- **Фикс запуска Tor (`src-tauri/src/backend/tor_config.rs`):** заменено `DataDirectory "<windows-path>"` на относительное **`DataDirectory .`**, а в `format_torrc_path` все `\` приводятся к `/` (убирает ошибку `Reading config failed` из-за escape-последовательностей Windows-путей в `torrc`).
+- **Снимок движков для мостов (`commands_tv.rs`, `commands_libreget.rs`):** `save_running_engines_snapshot` вызывается также при запуске/остановке `lan_bridge` и `libreget_bridge`.
+- **Пустая таблица «Торренты» и инспектор (`UnifiedTableV2.tsx`, `App.tsx`):** убрана урезанная серая полоса `140 px` (empty-state теперь заполняет высоту таблицы с прозрачным фоном), а при `0` записях в «Торрентах» правый инспектор больше не показывает чужой фильм из «Фильмов».
+- **Стабильная сортировка по дате в «Фильмах» (`src/utils/sqliteMediaRows.ts`):** для записей без даты привязки ставится `0` вместо `nowSec - rows.length` — порядок больше не прыгает при подгрузке `MatriX`.
+- **Дедуп и фильтр музыкальных сборников (`App.tsx`, `commands_metadata.rs`):** стартовый `fetchTop24('24h')` защищён `top24InFlightRef` (убирает двойной Top24 и дубль `Клифф Бут`); расширен фильтр не-видео (`va `, `100 hits`, `best of the best`, `classic rock`, `авторадио`, `русский хит`, `music 100`, `new rap`, `сборник`).
+- **Восстановление аудиосессии всех плееров (`src/utils/audioSessionStore.ts`, `useHumPlayer.ts`, `useLibreGetAudioPlayer.ts`, `useMusicDeck.ts`, `App.tsx`):** сохраняются `lastAudioOwner`, очередь (до 60), последний трек, точная секунда и статус `playing`/`paused` (сброс на диск раз в 3 с и на `beforeunload`/`pagehide`); при перезапуске активный плеер возвращается на ту же секунду — играл значит играет, был на паузе значит на паузе.
+- **Версия (`1.5.77 → 1.5.78`):** синхронно повышена на `+0.01`.
+
 ## [1.5.77] - 2026-12-26
 - **Удалена Lite-сборка (`.github/workflows/build-tauri.yml`, `src-tauri/src/backend/updater.rs`):** убран `AsrX-tauri-windows-x64-lite.zip`. Теперь в релизах Windows остаются только:
   - полный **`AsrX-tauri-windows-x64-portable.zip`** (все 11 сайдкаров и весь функционал);

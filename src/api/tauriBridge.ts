@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.77-tauri-preview',
+      version: '1.5.78-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.77 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.78 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.77',
-      latest_version: 'v1.5.77',
+      current_version: '1.5.78',
+      latest_version: 'v1.5.78',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.77',
-      changelog: '## [1.5.77]\n- CI и автообновление (build-tauri.yml, updater.rs): удалена урезанная Lite-сборка (AsrX-tauri-windows-x64-lite.zip). Теперь в релизах остаются только полный AsrX-tauri-windows-x64-portable.zip (все 11 сайдкаров и весь функционал) и отдельный AsrX-tauri-windows-x64.exe.',
+      version: '1.5.78',
+      changelog: '## [1.5.78]\n- Tor (tor_config.rs): DataDirectory . и нормализация слешей \\ → / в ClientTransportPlugin (устраняет падение Reading config failed на Windows).\n- Снимок движков (commands_tv.rs, commands_libreget.rs): сохраняется также при запуске/остановке LAN-моста и LibreGet-моста.\n- Пустая таблица и инспектор (UnifiedTableV2.tsx, App.tsx): бесшовный empty-state на всю высоту без серой полосы; пустой инспектор в Торрентах при 0 записях.\n- Стабильная сортировка Фильмов (sqliteMediaRows.ts): убрана подстановка текущего времени для записей без даты привязки.\n- Дедуп и фильтр не-видео (App.tsx, commands_metadata.rs): стартовый fetchTop24 защищён top24InFlightRef; расширен фильтр музыкальных сборников (VA , 100 hits, Авторадио, Classic Rock, Русский хит, Сборник и др.).\n- Полное восстановление аудиосессий (audioSessionStore.ts, useHumPlayer.ts, useLibreGetAudioPlayer.ts, useMusicDeck.ts): запоминаются очередь, последний трек, позиция в секундах и статус playing/paused; при перезапуске активный плеер восстанавливается ровно на той же секунде и в том же состоянии.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

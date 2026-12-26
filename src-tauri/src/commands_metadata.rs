@@ -187,7 +187,9 @@ pub async fn resolve_media_metadata(
     let is_audio_or_non_video = torrserver_core::genres::is_likely_non_video_release(&title)
         || [
             "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
-            "soundtrack", "va -", "va-", "hits (", "хитов ", "альбом", "album",
+            "soundtrack", "va -", "va-", "va ", "hits (", "100 hits", "хитов ",
+            "альбом", "album", "best of the best", "classic rock", "авторадио",
+            "русский хит", "music 100", "new rap", "сборник",
         ]
         .iter()
         .any(|k| low_title.contains(k));

@@ -2,6 +2,11 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { tauriBridge } from './api/tauriBridge';
 import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
 import {
+  readLastAudioOwner,
+  writeLastAudioOwner,
+  type AudioOwnerId,
+} from './utils/audioSessionStore';
+import {
   clearMetaCheckedKeys,
   isMetaCheckedRecently,
   markMetaChecked,
@@ -457,7 +462,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.77');
+  const [appVersion, setAppVersion] = useState<string>('1.5.78');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -688,7 +693,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.77',
+            version: '1.5.78',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -819,26 +824,30 @@ export default function App() {
             return cur;
           });
         }
-        void (async () => {
-          setSearchBusy(true);
-          try {
-            const topRows = await tauriBridge.fetchTop24('24h');
-            if (alive) {
-              const mergedTop = mergeDbStates(topRows);
-              setSearchRows(mergedTop);
-              setSearchFeedMode('top24');
-              if (mergedTop.length > 0) setSelectedId((prev) => prev || mergedTop[0].id);
+        if (!top24InFlightRef.current) {
+          top24InFlightRef.current = true;
+          void (async () => {
+            setSearchBusy(true);
+            try {
+              const topRows = await tauriBridge.fetchTop24('24h');
+              if (alive) {
+                const mergedTop = mergeDbStates(topRows);
+                setSearchRows(mergedTop);
+                setSearchFeedMode('top24');
+                if (mergedTop.length > 0) setSelectedId((prev) => prev || mergedTop[0].id);
+              }
+            } catch (err) {
+              if (alive) {
+                pushToast(
+                  `Топ RuTor не загрузился: ${err instanceof Error ? err.message : String(err)}`
+                );
+              }
+            } finally {
+              top24InFlightRef.current = false;
+              if (alive) setSearchBusy(false);
             }
-          } catch (err) {
-            if (alive) {
-              pushToast(
-                `Топ RuTor не загрузился: ${err instanceof Error ? err.message : String(err)}`
-              );
-            }
-          } finally {
-            if (alive) setSearchBusy(false);
-          }
-        })();
+          })();
+        }
         void tauriBridge.listTrashItems().then((tRows) => {
           if (alive) setTrashRows(tRows);
         });
@@ -2766,7 +2775,7 @@ export default function App() {
               : activeTab === 'offline_downloads'
                 ? dlCombinedPool
                 : mediaRows;
-    if (pool.length === 0) return null;
+    if (pool.length === 0 || (activeTab === 'offline_downloads' && visibleRows.length === 0)) return null;
     return pool.find((r) => r.id === selectedId) || visibleRows.find((r) => pool.some((p) => p.id === r.id)) || null;
   }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
 
@@ -3431,13 +3440,16 @@ export default function App() {
     [isTauri, pushToast]
   );
 
-  const [lastAudioOwner, setLastAudioOwner] = useState<'music' | 'hum' | 'libreget' | null>(null);
+  const [lastAudioOwner, setLastAudioOwner] = useState<AudioOwnerId | null>(() =>
+    readLastAudioOwner()
+  );
 
   useEffect(() => {
     const onExclusive = (ev: Event) => {
       const owner = (ev as CustomEvent<{ owner?: string }>).detail?.owner;
       if (owner === 'music' || owner === 'hum' || owner === 'libreget') {
         setLastAudioOwner(owner);
+        writeLastAudioOwner(owner);
       }
     };
     window.addEventListener('asrx:audio-exclusive', onExclusive);

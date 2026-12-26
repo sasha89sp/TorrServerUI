@@ -65,7 +65,6 @@ export function buildInstantMediaRowsFromSqlite(
       plNameById.set(p.id, p.name);
     }
   }
-  const nowSec = Math.floor(Date.now() / 1000);
   const rows: MediaRow[] = [];
 
   for (const [rawHash, rec] of Object.entries(metaCache || {})) {
@@ -105,7 +104,7 @@ export function buildInstantMediaRowsFromSqlite(
       ratio: 0,
       eta: '—',
       status: 'Кэш SQLite',
-      date_ts: assignedDate > 0 ? assignedDate : nowSec - rows.length,
+      date_ts: assignedDate > 0 ? assignedDate : 0,
       in_lib: true,
       watched: false,
       resume: '',

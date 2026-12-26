@@ -923,14 +923,18 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                   </tr>
                 ))
               ) : windowEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none', height: 140 }}>
+                <tr style={{ background: 'transparent' }}>
+                  <td
+                    colSpan={visibleCols.length + 2}
+                    style={{ padding: 0, border: 'none', background: 'transparent' }}
+                  >
                     <div
                       style={{
                         position: 'sticky',
                         left: 0,
                         width: '100%',
                         maxWidth: 'min(100vw, 100cqw)',
+                        minHeight: Math.max(220, bodyViewportH - 40),
                         boxSizing: 'border-box',
                         display: 'flex',
                         flexDirection: 'column',

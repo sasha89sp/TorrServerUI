@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.5.77"
+version: "1.5.78"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.78 (Tor torrc fix, снимок мостов, empty-state/инспектор, стабильная сортировка Фильмов, дедуп Top24, фильтр сборников, полное восстановление аудиосессии playing/paused):
+  (1) `tor_config.rs`: `DataDirectory .` и `\` → `/` в путях `torrc`.
+  (2) `commands_tv.rs` + `commands_libreget.rs`: обновление снимка движков при старте/стопе `lan_bridge` и `libreget_bridge`.
+  (3) `UnifiedTableV2.tsx` + `App.tsx`: ровный полноразмерный empty-state; пустой инспектор при 0 записях в Торрентах.
+  (4) `sqliteMediaRows.ts`: `date_ts: 0` вместо `nowSec - rows.length`.
+  (5) `App.tsx` + `commands_metadata.rs`: `top24InFlightRef` на стартовом `fetchTop24`, расширен фильтр не-видео сборников.
+  (6) `audioSessionStore.ts` + `useHumPlayer.ts` + `useLibreGetAudioPlayer.ts` + `useMusicDeck.ts` + `App.tsx`: сохранение очереди, трека, секунды и статуса `playing`/`paused` с автовосстановлением активного плеера.
   v1.5.77 (убрана Lite-сборка): из `build-tauri.yml` и `updater.rs` удалён `AsrX-tauri-windows-x64-lite.zip`; остаются полный `AsrX-tauri-windows-x64-portable.zip` (все 11 сайдкаров) и отдельный `AsrX-tauri-windows-x64.exe`.
   v1.5.76 (Фильмы: локальный кэш meta_checked_at, точечное дообновление при клике, «Обновить недостающие» + «↻ Всё»):
   (1) `src/utils/metaCheckedStore.ts`: хранит даты проверок оценок/постеров (TTL 7 дней) — неполные новинки больше не дёргают сеть при каждом запуске.

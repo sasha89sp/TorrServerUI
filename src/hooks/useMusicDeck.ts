@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { modulesExtBridge } from '../api/modulesExtBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { logUiAction } from '../utils/activityLogger';
+import {
+  loadAudioSession,
+  readLastAudioOwner,
+  saveAudioSession,
+} from '../utils/audioSessionStore';
 import type { MediaRow } from '../types/argus';
 import type { WaveFilterState } from '../components/workspace/MusicWaveFilterBar';
 
@@ -28,11 +33,15 @@ function parseReplayGainFactor(rgain?: string, enabled = true): number {
 const DEFAULT_WAVE_FILTERS: WaveFilterState = { genre: 'Все', subgenre: 'Любой', language: 'Любой', vibe: 'Любое', familiarity: 'Баланс' };
 
 export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => void, onEmptyQueue?: () => void) {
-  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
+  const initSession = useMemo(() => loadAudioSession<MediaRow>('music'), []);
+  const initTrack = initSession?.queue[initSession.currentIndex] ?? null;
+  const resumeSeekRef = useRef<number | null>(initSession && initSession.progressSec > 1 ? initSession.progressSec : null);
+  const autoResumedRef = useRef(false);
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(initTrack?.id ?? null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
-  const [progressSec, setProgressSec] = useState(0);
-  const [realDurSec, setRealDurSec] = useState<number | null>(null);
+  const [progressSec, setProgressSec] = useState(initSession?.progressSec ?? 0);
+  const [realDurSec, setRealDurSec] = useState<number | null>(initSession?.durationSec ?? null);
   const [resolvedUrl, setResolvedUrl] = useState<string>('');
   const [volume, setVolume] = useState(0.85);
   const [muted, setMuted] = useState(false);
@@ -398,7 +407,19 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
     let loggedPlayRef = false;
     const onMeta = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) setRealDurSec(audio.duration);
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        setRealDurSec(audio.duration);
+        if (resumeSeekRef.current !== null) {
+          const target = Math.min(resumeSeekRef.current, Math.max(0, audio.duration - 1));
+          resumeSeekRef.current = null;
+          try {
+            audio.currentTime = target;
+            setProgressSec(target);
+          } catch {
+            // ignore
+          }
+        }
+      }
     };
     const onPlaying = () => {
       if (!loggedPlayRef) {
@@ -527,6 +548,51 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       audioRef.current.currentTime = Math.max(0, Math.min(durationSec, sec));
     }
   };
+
+  const currentTrackRef = useRef<MediaRow | null>(null);
+  const progressRef = useRef(progressSec);
+  const realDurRef = useRef(realDurSec);
+  const isPlayingRef = useRef(isPlaying);
+  currentTrackRef.current = currentTrack;
+  progressRef.current = progressSec;
+  realDurRef.current = realDurSec;
+  isPlayingRef.current = isPlaying;
+
+  useEffect(() => {
+    const flush = () => {
+      const tr = currentTrackRef.current;
+      saveAudioSession('music', {
+        queue: tr ? [tr] : [],
+        currentIndex: tr ? 0 : -1,
+        progressSec: progressRef.current,
+        durationSec: realDurRef.current ?? undefined,
+        wasPlaying: isPlayingRef.current,
+        savedAt: Date.now(),
+      });
+    };
+    flush();
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    const tick = isPlaying ? window.setInterval(flush, 3000) : null;
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      if (tick !== null) window.clearInterval(tick);
+    };
+  }, [currentTrack, isPlaying]);
+
+  useEffect(() => {
+    if (autoResumedRef.current || !initTrack || !initSession?.wasPlaying) return;
+    if (readLastAudioOwner() !== 'music') {
+      autoResumedRef.current = true;
+      return;
+    }
+    if (musicRows.some((r) => r.id === initTrack.id)) {
+      autoResumedRef.current = true;
+      setCurrentTrackId(initTrack.id);
+      setIsPlaying(true);
+    }
+  }, [initSession, initTrack, musicRows]);
 
   return {
     currentTrack,

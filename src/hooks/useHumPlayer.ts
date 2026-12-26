@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { humBridge } from '../api/humBridge';
 import { isTauriRuntime } from '../api/tauriBridge';
 import { logUiAction } from '../utils/activityLogger';
+import {
+  loadAudioSession,
+  readLastAudioOwner,
+  saveAudioSession,
+} from '../utils/audioSessionStore';
 import type {
   HumEngineMode,
   HumLyricsPayload,
@@ -101,13 +106,16 @@ export function useHumPlayer(
   onLibraryChanged?: () => void
 ): HumPlayerController {
   const init = useMemo(loadPrefs, []);
-  const [queue, setQueue] = useState<HumTrack[]>([]);
-  const [currentIndex, setCurrentIndex] = useState<number>(-1);
+  const initSession = useMemo(() => loadAudioSession<HumTrack>('hum'), []);
+  const resumeSeekRef = useRef<number | null>(initSession && initSession.progressSec > 1 ? initSession.progressSec : null);
+  const autoResumedRef = useRef(false);
+  const [queue, setQueue] = useState<HumTrack[]>(initSession?.queue ?? []);
+  const [currentIndex, setCurrentIndex] = useState<number>(initSession?.currentIndex ?? -1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loadingStream, setLoadingStream] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
-  const [progressSec, setProgressSec] = useState(0);
-  const [realDurSec, setRealDurSec] = useState<number>(0);
+  const [progressSec, setProgressSec] = useState(initSession?.progressSec ?? 0);
+  const [realDurSec, setRealDurSec] = useState<number>(initSession?.durationSec ?? 0);
   const [volume, setVolumeState] = useState<number>(init.volume);
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(false);
@@ -197,6 +205,16 @@ export function useHumPlayer(
     const onMeta = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 1) {
         setRealDurSec(Math.round(audio.duration));
+        if (resumeSeekRef.current !== null) {
+          const target = Math.min(resumeSeekRef.current, audio.duration - 1);
+          resumeSeekRef.current = null;
+          try {
+            audio.currentTime = Math.max(0, target);
+            setProgressSec(Math.max(0, target));
+          } catch {
+            // ignore
+          }
+        }
       }
     };
     const onTime = () => {
@@ -873,6 +891,50 @@ export function useHumPlayer(
   const syncTrackLikedFlag = useCallback((videoId: string, liked: boolean) => {
     setQueue((prev) => prev.map((t) => (t.video_id === videoId ? { ...t, liked } : t)));
   }, []);
+
+  const queueRef = useRef(queue);
+  const currentIndexRef = useRef(currentIndex);
+  const progressRef = useRef(progressSec);
+  const realDurRef = useRef(realDurSec);
+  const isPlayingRef = useRef(isPlaying);
+  queueRef.current = queue;
+  currentIndexRef.current = currentIndex;
+  progressRef.current = progressSec;
+  realDurRef.current = realDurSec;
+  isPlayingRef.current = isPlaying;
+
+  useEffect(() => {
+    const flush = () => {
+      saveAudioSession('hum', {
+        queue: queueRef.current,
+        currentIndex: currentIndexRef.current,
+        progressSec: progressRef.current,
+        durationSec: realDurRef.current,
+        wasPlaying: isPlayingRef.current,
+        savedAt: Date.now(),
+      });
+    };
+    flush();
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    const tick = isPlaying ? window.setInterval(flush, 3000) : null;
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      if (tick !== null) window.clearInterval(tick);
+    };
+  }, [queue, currentIndex, isPlaying]);
+
+  useEffect(() => {
+    if (autoResumedRef.current) return;
+    autoResumedRef.current = true;
+    if (initSession?.wasPlaying && readLastAudioOwner() === 'hum') {
+      const t = initSession.queue[initSession.currentIndex];
+      if (t) {
+        void startPlaybackForTrack(t);
+      }
+    }
+  }, [initSession, startPlaybackForTrack]);
 
   return {
     queue,

@@ -306,6 +306,14 @@ pub async fn libreget_toggle_bridge(
         backend.libreget_bridge.stop().await;
         Ok(backend.libreget_bridge.status(&backend.userdata_dir))
     };
+    if res.is_ok() {
+        crate::backend::engine_restore::save_running_engines_snapshot(
+            &backend.userdata_dir,
+            &backend.process_mgr,
+            backend.lan_bridge.is_running(),
+            backend.libreget_bridge.status(&backend.userdata_dir).running,
+        );
+    }
     match &res {
         Ok(st) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Мост браузера LibreGet", &format!("running={} port={}", st.running, st.port), "Bridge", 0, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка моста LibreGet", err, "Bridge", 0, None),

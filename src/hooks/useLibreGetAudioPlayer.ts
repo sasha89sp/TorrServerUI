@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { libregetBridge } from '../api/libregetBridge';
 import { logUiAction } from '../utils/activityLogger';
+import {
+  loadAudioSession,
+  readLastAudioOwner,
+  saveAudioSession,
+} from '../utils/audioSessionStore';
 
 export type LibreGetRepeatMode = 'off' | 'queue' | 'one';
 
@@ -77,18 +82,21 @@ export interface LibreGetAudioController {
 }
 
 export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGetAudioController {
-  const init = loadAudioPrefs();
+  const init = useMemo(loadAudioPrefs, []);
+  const initSession = useMemo(() => loadAudioSession<LibreGetQueueItem>('libreget'), []);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const reqSeqRef = useRef(0);
   const resolvingUrlRef = useRef<string | null>(null);
   const waitingLoggedRef = useRef(false);
+  const resumeSeekRef = useRef<number | null>(initSession && initSession.progressSec > 1 ? initSession.progressSec : null);
+  const autoResumedRef = useRef(false);
 
-  const [queue, setQueue] = useState<LibreGetQueueItem[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(-1);
+  const [queue, setQueue] = useState<LibreGetQueueItem[]>(initSession?.queue ?? []);
+  const [currentIndex, setCurrentIndex] = useState(initSession?.currentIndex ?? -1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isResolving, setIsResolving] = useState(false);
-  const [progressSec, setProgressSec] = useState(0);
-  const [durationSec, setDurationSec] = useState(0);
+  const [progressSec, setProgressSec] = useState(initSession?.progressSec ?? 0);
+  const [durationSec, setDurationSec] = useState(initSession?.durationSec ?? 0);
   const [volume, setVolumeState] = useState(init.volume);
   const [muted, setMuted] = useState(false);
   const [shuffle, setShuffle] = useState(init.shuffle);
@@ -98,10 +106,38 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
   const indexRef = useRef(currentIndex);
   const shuffleRef = useRef(shuffle);
   const repeatRef = useRef(repeatMode);
+  const progressRef = useRef(progressSec);
+  const durationRef = useRef(durationSec);
+  const isPlayingRef = useRef(isPlaying);
   queueRef.current = queue;
   indexRef.current = currentIndex;
   shuffleRef.current = shuffle;
   repeatRef.current = repeatMode;
+  progressRef.current = progressSec;
+  durationRef.current = durationSec;
+  isPlayingRef.current = isPlaying;
+
+  useEffect(() => {
+    const flush = () => {
+      saveAudioSession('libreget', {
+        queue: queueRef.current,
+        currentIndex: indexRef.current,
+        progressSec: progressRef.current,
+        durationSec: durationRef.current,
+        wasPlaying: isPlayingRef.current,
+        savedAt: Date.now(),
+      });
+    };
+    flush();
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    const tick = isPlaying ? window.setInterval(flush, 3000) : null;
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      if (tick !== null) window.clearInterval(tick);
+    };
+  }, [queue, currentIndex, isPlaying]);
 
   const currentTrack = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
 
@@ -394,6 +430,17 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
     setDurationSec(0);
   }, [stop]);
 
+  useEffect(() => {
+    if (autoResumedRef.current) return;
+    autoResumedRef.current = true;
+    if (initSession?.wasPlaying && readLastAudioOwner() === 'libreget') {
+      const target = initSession.queue[initSession.currentIndex];
+      if (target) {
+        void loadAndPlayItem(target);
+      }
+    }
+  }, [initSession, loadAndPlayItem]);
+
   const handleTimeUpdate = useCallback((el: HTMLAudioElement) => {
     setProgressSec(el.currentTime || 0);
     if (Number.isFinite(el.duration) && el.duration > 0) {
@@ -404,6 +451,16 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
   const handleLoadedMetadata = useCallback((el: HTMLAudioElement) => {
     if (Number.isFinite(el.duration) && el.duration > 0) {
       setDurationSec(el.duration);
+    }
+    if (resumeSeekRef.current !== null && Number.isFinite(el.duration) && el.duration > 2) {
+      const target = Math.min(resumeSeekRef.current, el.duration - 1);
+      resumeSeekRef.current = null;
+      try {
+        el.currentTime = Math.max(0, target);
+        setProgressSec(Math.max(0, target));
+      } catch {
+        // ignore seek before ready
+      }
     }
   }, []);
 

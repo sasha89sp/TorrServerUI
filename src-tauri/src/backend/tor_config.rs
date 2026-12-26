@@ -80,14 +80,13 @@ fn windows_short_path(path: &Path) -> Option<String> {
 }
 
 /// Formats a filesystem path for `torrc`. On Windows, converts non-ASCII (e.g. Cyrillic) paths
-/// to ASCII 8.3 short paths so Tor's ANSI `fopen` never fails with exit code 1.
+/// to ASCII 8.3 short paths and normalizes `\` → `/` so Tor's parser never treats `\U`/`\t` as escapes.
 fn format_torrc_path(path: &Path) -> String {
     #[cfg(target_os = "windows")]
     {
-        if let Some(short) = windows_short_path(path) {
-            return format!("\"{}\"", short.replace('"', "\\\""));
-        }
-        return format!("\"{}\"", path.to_string_lossy().replace('"', "\\\""));
+        let raw = windows_short_path(path).unwrap_or_else(|| path.to_string_lossy().to_string());
+        let slash = raw.replace('\\', "/").replace('"', "\\\"");
+        return format!("\"{slash}\"");
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -105,10 +104,9 @@ pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
         "SocksPort 127.0.0.1:{tor_port}\n\
          ControlPort 127.0.0.1:{ctrl_port}\n\
          CookieAuthentication 1\n\
-         DataDirectory {}\n\
+         DataDirectory .\n\
          Log notice stdout\n\
          AvoidDiskWrites 1\n",
-        format_torrc_path(&dir),
     );
 
     let bridge_lines: Vec<&str> = bridges
