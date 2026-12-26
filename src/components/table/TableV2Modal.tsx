@@ -414,7 +414,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
                   Режим ширины
                   <select
@@ -468,7 +468,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
                 {[
                   { key: 'heatTints' as const, label: 'Тепловая подсветка (Сиды / КП / FLAC)' },
                   { key: 'showProgressBar' as const, label: '2 px подчёркивание прогресса' },

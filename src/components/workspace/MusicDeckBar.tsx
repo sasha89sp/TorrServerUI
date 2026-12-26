@@ -267,7 +267,7 @@ export const MusicDeckBar: React.FC<MusicDeckBarProps> = ({
             }}
             style={{ flex: 1, height: 12, display: 'flex', alignItems: 'center', cursor: 'pointer' }}
           >
-            <div style={{ width: '100%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.09)', position: 'relative' }}>
+            <div style={{ width: '100%', height: 4, borderRadius: 99, background: 'var(--track-bg)', position: 'relative' }}>
               <div
                 style={{
                   width: `${pct}%`,

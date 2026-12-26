@@ -18,6 +18,9 @@
   --grid-alpha: 0.06;
   --border-row: rgba(255, 255, 255, var(--grid-alpha));
   --border-soft: rgba(255, 255, 255, 0.07);
+  --track-bg: rgba(255, 255, 255, 0.09);
+  --card-subtle-bg: rgba(255, 255, 255, 0.025);
+  --subbar-bg: rgba(0, 0, 0, 0.14);
 
   --text: #e6eaf0;
   --text-muted: #949ba8;
@@ -687,6 +690,13 @@ html:not(.splash-win) body {
   background: var(--bg-input);
   border-color: var(--border-soft);
   color: var(--text-muted);
+}
+.argus-root.is-light {
+  background: var(--bg-base);
+  color: var(--text);
+  --track-bg: rgba(15, 23, 42, 0.1);
+  --card-subtle-bg: rgba(15, 23, 42, 0.03);
+  --subbar-bg: rgba(15, 23, 42, 0.035);
 }
 .argus-root.is-light .argus-badge.ok {
   background: rgba(16, 185, 129, 0.12);

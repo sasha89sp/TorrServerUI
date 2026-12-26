@@ -610,7 +610,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                       </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                          <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'var(--track-bg)', overflow: 'hidden' }}>
                             <div style={{ width: `${pct}%`, height: '100%', background: 'var(--emerald)' }} />
                           </div>
                           <span className="mono tnum" style={{ width: 50, textAlign: 'right' }}>{mainMem.toFixed(1)}</span>

@@ -177,7 +177,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const rowHeight = design.sizes.table_row_px || 38;
 
   const visibleCols = useMemo(() => {
-    const base = computeAutoVisibleColumns(config, viewportW);
+    const base = computeAutoVisibleColumns(config, viewportW).filter((c) => Boolean(findColumnSpec(c.id)));
     const pinned: ColumnRuntimeState[] = [];
     const rest: ColumnRuntimeState[] = [];
     for (const c of base) {
@@ -303,9 +303,28 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const windowEntries = entries.slice(startIdx, endIdx);
 
   const orderedRowsRef = useRef<MediaRow[]>([]);
-  orderedRowsRef.current = entries
-    .filter((en): en is Extract<VirtualEntry, { kind: 'row' }> => en.kind === 'row')
-    .map((en) => en.row);
+  const orderedRows = useMemo(
+    () =>
+      entries
+        .filter((en): en is Extract<VirtualEntry, { kind: 'row' }> => en.kind === 'row')
+        .map((en) => en.row),
+    [entries]
+  );
+  orderedRowsRef.current = orderedRows;
+
+  const handleCellRowAction = useCallback(
+    (aid: string, r: MediaRow, e: React.MouseEvent) => {
+      if (aid === 'act_more') {
+        setCtxMenu({ kind: 'row', x: e.clientX, y: e.clientY, row: r });
+      } else if (aid === 'act_add_playlist' && onOpenPlaylistPicker) {
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        onOpenPlaylistPicker(r, { x: rect.left, y: rect.bottom });
+      } else {
+        onRowAction(aid, r);
+      }
+    },
+    [onOpenPlaylistPicker, onRowAction]
+  );
 
   const startRowDrag = useCallback((e: React.PointerEvent, row: MediaRow) => {
     if (!onReorderRowsRef.current) return;
@@ -756,7 +775,10 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 
   if (!layout.zones.table.visible) return null;
   const gridMode = layout.zones.table.grid === 'inherit' ? design.grid.mode : layout.zones.table.grid;
-  const allChecked = rows.length > 0 && rows.every((r) => checkedIds.has(r.id));
+  const allChecked = useMemo(
+    () => rows.length > 0 && rows.every((r) => checkedIds.has(r.id)),
+    [rows, checkedIds]
+  );
 
   return (
     <UiSurface
@@ -898,6 +920,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                     className="btn-icon"
                     style={{ width: 32, height: 29, margin: '0 auto' }}
                     onClick={onOpenTableConfig}
+                    title="Настройка таблицы (138 столбцов)"
+                    aria-label="Настройка таблицы"
                   >
                     <ArgusIcon name="gear" size={13} />
                   </button>
@@ -932,8 +956,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                       style={{
                         position: 'sticky',
                         left: 0,
-                        width: '100%',
-                        maxWidth: 'min(100vw, 100cqw)',
+                        width: viewportW > 0 ? viewportW : '100%',
                         minHeight: Math.max(220, bodyViewportH - 40),
                         boxSizing: 'border-box',
                         display: 'flex',
@@ -1059,16 +1082,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               lanBaseUrl={lanBaseUrl}
                               onStartRowDrag={startRowDrag}
                               onToggleCheck={onToggleCheck}
-                              onRowAction={(aid, r, e) => {
-                                if (aid === 'act_more') {
-                                  setCtxMenu({ kind: 'row', x: e.clientX, y: e.clientY, row: r });
-                                } else if (aid === 'act_add_playlist' && onOpenPlaylistPicker) {
-                                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                                  onOpenPlaylistPicker(r, { x: rect.left, y: rect.bottom });
-                                } else {
-                                  onRowAction(aid, r);
-                                }
-                              }}
+                              onRowAction={handleCellRowAction}
                             />
                             {showProg && spec.id === 'title' && (
                               <div className="vt-prog-line">

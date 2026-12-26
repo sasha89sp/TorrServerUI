@@ -173,7 +173,9 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [showFilters, setShowFilters] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [rightOpen, setRightOpen] = useState(initState.rightOpen);
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 960 ? false : initState.rightOpen
+  );
   const [rightTab, setRightTab] = useState<LibreGetRightTab>(initState.rightTab);
 
   useEffect(() => {
@@ -1199,7 +1201,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
         </div>
 
         {/* Main Table Area */}
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto' }}>
           {filter === 'search' ? (
             isSearching ? (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--accent)', fontSize: 12.5 }}>

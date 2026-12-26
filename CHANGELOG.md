@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.90] - 2026-12-26
+- **Фаза 3 аудита — Таблицы, Светлая тема, Адаптивность `≥ 360 px`:**
+  - **Светлая тема (`argus.css`, `argus-table.css`, `argus-layout.css`, `TopStatusWidgets.tsx`, `MusicDeckBar.tsx`, `HumPlayerBar.tsx`, `LibreGetPlayerBar.tsx`, `SidebarMiniPlayer.tsx`, `DiagnosticsPanel.tsx`, `App.tsx`):** добавлены CSS-токены `--track-bg`, `--card-subtle-bg`, `--subbar-bg` и контрастные `.is-light` варианты для `.hm-violet`/`.hm-teal`/`.hm-amber`/`.hm-emerald`; `.is-light` теперь берётся из `ARGUS_THEMES[design.theme]?.light`.
+  - **`UnifiedTableV2` и `TableCellRenderer`:** `empty-state` использует `viewportW` вместо `100cqw`; исправлен `z-index` (`.vt-resize-handle` ниже `sticky-left` и `vt-gear-th`, добавлена тень разделителя у `⚙`); `visibleCols` фильтруется по `findColumnSpec` (защита `<colgroup>`); мемоизированы `orderedRows`, `allChecked`, `handleCellRowAction`, `TableCellRenderer` и `PosterThumb`; добавлен `aria-label` на кнопку `⚙`.
+  - **Адаптивность `≥ 360 px` и модалки:** добавлены `.seg-row.wrap`, `@container (max-width: 600px)` для `.set-row`, `min(..., calc(100vw - 16px))` для `.z7-config-pop` и `.right-panel.overlay`, `auto-fit` сетки в `TableV2Modal`, гибкий слайдер в `HeaderConfigModal`, горизонтальный скролл в `HumView`/`LibreGetView` и авто-скрытие правых панелей на `< 960 px` в `HumView`, `LibreGetView`, `CommunityView`.
+  - **Чистка UI:** удалена кнопка-заглушка микрофона в `CommunityView.tsx`; актуализированы названия разделов в `AboutUpdatesPanel.tsx`.
+- **Версия (`1.5.89 → 1.5.90`):** синхронно повышена на `+0.01`.
+
 ## [1.5.89] - 2026-12-26
 - **Фаза 2 аудита — усиление безопасности:**
   - **Санитизация логов (`activity_store.rs`, `activityLogger.ts`, `uiTraceContext.ts`, `tauriBridge.ts`):** исправлен обрыв после 1-го VPN-URI, добавлено маскирование JSON-значений в кавычках, `Bearer <token>`, полных строк `Cookie:`/`Set-Cookie:`, расширен список ключей (`token`, `secret`, `pass`, `pwd`, `session`, `x-api-key`, `sid`), добавлена санитизация значений аргументов IPC и сообщений об ошибках.

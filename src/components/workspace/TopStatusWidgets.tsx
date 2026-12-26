@@ -7,7 +7,7 @@ function fmtSpeedShort(bps: number): string {
 }
 
 const CARD_STYLE: React.CSSProperties = {
-  background: 'rgba(255, 255, 255, 0.025)',
+  background: 'var(--card-subtle-bg)',
   border: '1px solid var(--border-soft)',
   borderRadius: 6,
   padding: '5px 9px',
@@ -96,7 +96,7 @@ export const GaugeTile: React.FC<{
           {value}
         </span>
       </div>
-      <div style={{ height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+      <div style={{ height: 5, borderRadius: 99, background: 'var(--track-bg)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${safe}%`, background: color, borderRadius: 99, transition: 'width 0.25s ease' }} />
       </div>
     </div>
@@ -119,7 +119,7 @@ export const FormatMixTile: React.FC<{ flacCnt: number; mp3Cnt: number; otherCnt
         <span style={{ color: 'var(--emerald)' }}>MP3 {mp3Cnt}</span>
         {otherCnt > 0 && <span style={{ color: 'var(--text-dim)' }}>{otherCnt}</span>}
       </div>
-      <div style={{ display: 'flex', height: 6, borderRadius: 99, overflow: 'hidden', background: 'rgba(255,255,255,0.06)' }}>
+      <div style={{ display: 'flex', height: 6, borderRadius: 99, overflow: 'hidden', background: 'var(--track-bg)' }}>
         {fp > 0 && <div style={{ width: `${fp}%`, background: 'var(--accent)' }} />}
         {mp > 0 && <div style={{ width: `${mp}%`, background: 'var(--emerald)' }} />}
         {op > 0 && <div style={{ width: `${op}%`, background: 'rgba(148,163,184,0.45)' }} />}
@@ -132,7 +132,7 @@ export const RatingsTile: React.FC<{ kpAvg: number | null; imdbAvg: number | nul
   <div style={{ ...CARD_STYLE, minWidth: 122 }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10 }}>
       <span style={{ width: 26, color: 'var(--amber)' }}>КП</span>
-      <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+      <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'var(--track-bg)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${kpAvg ? Math.min(100, kpAvg * 10) : 0}%`, background: 'var(--amber)' }} />
       </div>
       <span className="mono tnum" style={{ color: 'var(--text)', minWidth: 20, textAlign: 'right' }}>
@@ -141,7 +141,7 @@ export const RatingsTile: React.FC<{ kpAvg: number | null; imdbAvg: number | nul
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10 }}>
       <span style={{ width: 26, color: 'var(--accent)' }}>IMDb</span>
-      <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+      <div style={{ flex: 1, height: 4, borderRadius: 99, background: 'var(--track-bg)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${imdbAvg ? Math.min(100, imdbAvg * 10) : 0}%`, background: 'var(--accent)' }} />
       </div>
       <span className="mono tnum" style={{ color: 'var(--text)', minWidth: 20, textAlign: 'right' }}>

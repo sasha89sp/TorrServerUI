@@ -422,7 +422,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.89-tauri-preview',
+      version: '1.5.90-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1165,13 +1165,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.89 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.90 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.89',
-      latest_version: 'v1.5.89',
+      current_version: '1.5.90',
+      latest_version: 'v1.5.90',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1217,8 +1217,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.89',
-      changelog: '## [1.5.89]\n- Фаза 2 аудита (безопасность): исправлена санитизация всех VPN-URI/JSON-секретов/Bearer/Cookie в Rust и TS (`activity_store.rs`, `activityLogger.ts`, `uiTraceContext.ts`, `tauriBridge.ts`); токен авторизации на `asrx-cmd://`, домен из реального URL и rate-limit мастер-пароля в `browser_bar.rs` + constant-time MAC в `browser_vault.rs`; вынесен `lan_security.rs` (защита от path traversal `/stream/../`, SSRF в `poster_proxy` и `ffmpeg` remux + лимит 2 потока, Origin-проверка мутаций `:8091` и `/api/cookies` `:18765`); в `asrx-p2p` запрещены пустые `admin_signature`, ротация с `[0u8; 32]` и добавлен 10-с таймаут чтения HTTP; `canonicalize` в `reveal_downloads_folder` и `verify_rqbit_files`; согласованный бэкап SQLite через `VACUUM INTO`; пароль WebDAV больше не хранится в `localStorage`; строгая проверка `checksums.txt` в `updater_apply.rs`; `permissions: contents: read` на уровне workflow `build-tauri.yml`.\n\n## [1.5.88]\n- Фаза 1 аудита (критичные баги и контракты).',
+      version: '1.5.90',
+      changelog: '## [1.5.90]\n- Фаза 3 аудита (Таблицы, Светлая тема, Адаптивность ≥ 360 px): добавлены токены `--track-bg`, `--card-subtle-bg`, `--subbar-bg` + читаемые цвета heatmap для светлой темы; `.is-light` берётся из `ARGUS_THEMES[design.theme]?.light`; в `UnifiedTableV2` исправлен empty-state (`viewportW`), z-index (`sticky-left`/ресайз/`⚙`), фильтр `<colgroup>`, `React.memo` на `TableCellRenderer`/`PosterThumb`, мемоизация `orderedRows`/`allChecked`/`handleCellRowAction`, `aria-label` на `⚙`; добавлены `.seg-row.wrap`, `@container` для `.set-row`, `min(..., calc(100vw - 16px))` на поповерах/оверлеях; адаптивные сетки в `TableV2Modal`/`HeaderConfigModal`; горизонтальный скролл таблиц и авто-сворачивание правых панелей на `< 960 px` в `HumView`, `LibreGetView`, `CommunityView`; убрана кнопка-заглушка микрофона; обновлены названия разделов в `AboutUpdatesPanel.tsx`.\n\n## [1.5.89]\n- Фаза 2 аудита (безопасность).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

@@ -128,7 +128,9 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   const [likedTracks, setLikedTracks] = useState<HumTrack[]>([]);
   const [historyTracks, setHistoryTracks] = useState<HumTrack[]>([]);
   const [libTab, setLibTab] = useState<'liked' | 'history'>(initState.libTab);
-  const [showLyrics, setShowLyrics] = useState(initState.showLyrics);
+  const [showLyrics, setShowLyrics] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 960 ? false : initState.showLyrics
+  );
   const [showAlbums, setShowAlbums] = useState(initState.showAlbums);
   const [activePreset, setActivePreset] = useState(initState.activePreset);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -301,11 +303,12 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
       ? '32px 34px minmax(160px, 1.4fr) minmax(110px, 1fr) 56px 120px'
       : '32px 34px minmax(180px, 1fr) 56px 120px';
     return (
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'auto', minWidth: 0 }}>
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: gridCols,
+            minWidth: hasAnyAlbum ? 512 : 420,
             alignItems: 'center',
             gap: 8,
             height: 28,

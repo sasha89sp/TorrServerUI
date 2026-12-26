@@ -53,7 +53,7 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
         <div className="modal-body">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Пресет шапки</span>
-            <div className="seg-row" style={{ width: 'auto', flexWrap: 'wrap' }}>
+            <div className="seg-row wrap" style={{ width: 'auto' }}>
               {([
                 { id: 'compact' as HeaderPresetKind, label: 'Компакт (1 строка)' },
                 { id: 'standard' as HeaderPresetKind, label: 'Стандарт (2 строки)' },
@@ -82,7 +82,7 @@ export const HeaderConfigModal: React.FC<HeaderConfigModalProps> = ({
               max={680}
               value={config.searchWidthPx}
               onChange={(e) => onUpdateConfig({ ...config, searchWidthPx: Number(e.target.value) })}
-              style={{ width: 260, accentColor: 'var(--accent)' }}
+              style={{ width: 'min(260px, 100%)', flex: '0 1 260px', accentColor: 'var(--accent)' }}
             />
           </div>
 

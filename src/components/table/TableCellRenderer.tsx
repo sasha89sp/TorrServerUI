@@ -35,7 +35,7 @@ const PosterThumb: React.FC<{
   lanBaseUrl?: string;
   code: string;
   tint: string;
-}> = ({ url, imdbId, title, lanBaseUrl, code, tint }) => {
+}> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint }) => {
   const candidates = React.useMemo(() => {
     let proxyBase = '';
     if (lanBaseUrl) {
@@ -80,9 +80,9 @@ const PosterThumb: React.FC<{
       )}
     </div>
   );
-};
+});
 
-export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
+export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   row,
   rowIdx,
   spec,
@@ -224,7 +224,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
     const pct = Math.max(0, Math.min(100, Math.round(Number(raw) || 0)));
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+        <div style={{ flex: 1, height: 4, borderRadius: 2, background: 'var(--track-bg)', overflow: 'hidden' }}>
           <div
             style={{
               width: `${pct}%`,
@@ -290,4 +290,4 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
   const peersUnchecked = spec.id === 'peers' && row.seeds === 0 && row.leechers === 0 && !row.seeds_updated_at;
   if (peersUnchecked) return <span style={{ color: 'var(--text-dim)' }}>—</span>;
   return <span className={spec.mono ? 'mono tnum' : ''}>{str || '—'}</span>;
-};
+});

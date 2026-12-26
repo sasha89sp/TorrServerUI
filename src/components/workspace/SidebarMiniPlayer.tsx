@@ -205,7 +205,7 @@ export const SidebarMiniPlayer: React.FC<{ miniAudio: MiniAudioProps; isRail: bo
           }}
           title={miniAudio.onSeek ? 'Перемотать трек' : undefined}
         >
-          <div style={{ width: '100%', height: 3.5, borderRadius: 99, background: 'rgba(255,255,255,0.1)', position: 'relative' }}>
+          <div style={{ width: '100%', height: 3.5, borderRadius: 99, background: 'var(--track-bg)', position: 'relative' }}>
             <div
               style={{
                 width: `${pct}%`,

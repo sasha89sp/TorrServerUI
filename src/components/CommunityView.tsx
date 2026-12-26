@@ -96,7 +96,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [roomFilter, setRoomFilter] = useState(initState.roomFilter);
   const [roomKind, setRoomKind] = useState<RoomKind>(initState.roomKind);
   const [searchQuery, setSearchQuery] = useState(initState.searchQuery);
-  const [drawer, setDrawer] = useState<DrawerTab>(initState.drawer);
+  const [drawer, setDrawer] = useState<DrawerTab>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 960 ? null : initState.drawer
+  );
   const [p2pTab, setP2pTab] = useState<'net' | 'contacts' | 'diag'>(initState.p2pTab);
   const [openMsgMenuId, setOpenMsgMenuId] = useState<number | null>(null);
 
@@ -716,14 +718,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               title="Файлы (iroh FileTicket)"
             >
               <ArgusIcon name="plus" size={12} />
-            </UiButton>
-            <UiButton
-              size="xs"
-              disabled={Boolean(activeRoom.readOnly)}
-              onClick={() => onToast('Голосовые сообщения станут доступны после подключения WebRTC/iroh-аудио')}
-              title="Голосовое сообщение"
-            >
-              <ArgusIcon name="mic" size={12} />
             </UiButton>
             <input
               type="text"

@@ -1,8 +1,10 @@
 project: AsrX
-version: "1.5.89"
+version: "1.5.90"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.90 (Фаза 3 аудита — таблицы UnifiedTableV2, светлая тема `--track-bg`/heatmap, адаптивность ≥ 360 px, убрана заглушка микрофона, актуализирован AboutUpdatesPanel).
+  Следующий шаг: Фаза 4 аудита (дебаунс writeTabState/playlistMetaCache, кэширование reqwest::Client, read_body_limited, параллельный rqbit_client, негативный кэш poster_proxy/hum_lyrics, индексы/транзакции SQLite, EOF-чтение логов, батчинг mpv_ipc, декомпозиция App.tsx, Windows CI check + cargo test).
   v1.5.89 (Фаза 2 аудита — безопасность: sanitize_log_text, browser_bar, browser_vault MAC, lan_security + SSRF/CSRF/traversal, libreget /api/cookies Origin, asrx-p2p signatures/timeout, path traversal, VACUUM INTO, WebDAV localStorage, updater checksums, build-tauri.yml permissions).
   Следующий шаг: Фаза 3 аудита (таблицы UnifiedTableV2, светлая тема `--track-bg`, мобильная адаптивность HumView/LibreGetView/CommunityView ≥ 360 px, AboutUpdatesPanel актуальные названия).
   v1.5.88 (Фаза 1 аудита выполнена — критичные баги, сломанные IPC, Observability v2 edge-cases, аудио/сторож/Tor/LibreGet).
