@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.83"
+version: "1.5.84"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.84 (оптимизация CPU диагностики, удаление старого Slint, автоочистка Updates и кнопка очистки кэша браузера):
+  (1) `diagnostics_procs.rs`: двухпроходное сканирование (`nothing()` + `Some(&target_pids)`).
+  (2) Удалены `crates/ui`, `crates/app`, `crates/infra`, `crates/platform` и 4 старых CI-воркфлоу (`build-windows/macos/android.yml`, `release.yml`); сохранены `crates/core`, `crates/rqbit`, `crates/asrx-p2p`.
+  (3) `package.json`: убран неиспользуемый `autoprefixer`; `updater_apply.rs`: автоочистка старых файлов в `UserData/Updates/`; `commands_system_ops.rs` + `StorageBackupPanel.tsx`: кнопка «Очистить кэш браузера» (`clear_browser_cache`).
   v1.5.83 (все .rs файлы ≤ 500 строк + тема ErrorBoundary):
   (1) Разбиты без изменения логики: `db_playlists.rs` (500) + `db_playlists_io.rs` (368), `updater.rs` (424) + `updater_apply.rs` (429), `search.rs` (434) + `search_parse.rs` (422), `commands_system.rs` (352) + `commands_system_ops.rs` (301), `lib.rs` (493).
   (2) `ErrorBoundary.tsx`: переход на CSS-переменные с fallback.

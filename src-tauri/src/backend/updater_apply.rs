@@ -417,6 +417,25 @@ pub fn cleanup_after_update() {
                         }
                     }
                 }
+                // Trim stale packages inside UserData/Updates/ (keep at most the newest file).
+                let upd_dir = dir.join("UserData").join("Updates");
+                if upd_dir.is_dir() {
+                    if let Ok(rd) = fs::read_dir(&upd_dir) {
+                        let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
+                            .flatten()
+                            .filter_map(|e| {
+                                let p = e.path();
+                                let m = e.metadata().ok()?;
+                                if !m.is_file() { return None; }
+                                Some((m.modified().unwrap_or(std::time::UNIX_EPOCH), p))
+                            })
+                            .collect();
+                        files.sort_by(|a, b| b.0.cmp(&a.0));
+                        for (_, old_p) in files.into_iter().skip(1) {
+                            let _ = fs::remove_file(old_p);
+                        }
+                    }
+                }
             }
         }
     }

@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.84] - 2026-12-26
+- **Снижение CPU у `AsrX.exe` в Диагностике (`src-tauri/src/backend/diagnostics_procs.rs`):** убран тяжёлый опрос CPU/RAM по **всем** процессам Windows (`ProcessesToUpdate::All`). Теперь 1-й проход берёт только PID/PPID-граф (`ProcessRefreshKind::nothing()`), а 2-й запрашивает CPU/RAM **только** для `AsrX.exe`, дочерних `msedgewebview2.exe` и наших сайдкаров.
+- **Удалена устаревшая ветка Slint:** удалены `crates/ui`, `crates/app`, `crates/infra`, `crates/platform` и 4 старых воркфлоу (`build-windows.yml`, `build-macos.yml`, `build-android.yml`, `release.yml`), обновлены `members` в корневом `Cargo.toml`. Активные **`crates/core`**, **`crates/rqbit`** и **`crates/asrx-p2p`** полностью сохранены.
+- **Очистка зависимостей и диска (`package.json`, `updater_apply.rs`, `commands_system_ops.rs`, `StorageBackupPanel.tsx`):**
+  - Удалён неиспользуемый `autoprefixer` из `package.json` (`thiserror` оставлен — используется `crates/core`).
+  - `cleanup_after_update()` автоматически удаляет старые пакеты в `UserData/Updates/`, оставляя не более одного последнего.
+  - В «Настройки → Хранилище» добавлена кнопка **«Очистить кэш браузера»** (`clear_browser_cache`): удаляет временные папки `WebView2Browser_*`, не затрагивая `UserData/cookies/` и `UserData/browser_vault.enc`, и пишет освобождённый объём в «Реальный монитор».
+- **Версия (`1.5.83 → 1.5.84`):** синхронно повышена на `+0.01`.
+
 ## [1.5.83] - 2026-12-26
 - **Все `.rs`-файлы приведены к лимиту ≤ 500 строк (`AGENTS.md`, правило 1):**
   - `db_playlists.rs` (853) → `db_playlists.rs` (500) + `db_playlists_io.rs` (368);

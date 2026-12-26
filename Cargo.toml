@@ -2,12 +2,8 @@
 resolver = "2"
 members = [
     "crates/core",
-    "crates/platform",
     "crates/rqbit",
-    "crates/infra",
-    "crates/ui",
     "crates/asrx-p2p",
-    "crates/app",
 ]
 
 [workspace.package]

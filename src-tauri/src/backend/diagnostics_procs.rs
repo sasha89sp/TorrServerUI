@@ -128,7 +128,12 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
         };
     };
     sys.refresh_memory();
-    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    // Cheap pass: update only PID/PPID graph to locate our own subtree without querying CPU/RAM for all OS apps.
+    sys.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::nothing(),
+    );
 
     let system_ram_used_gb = ((sys.used_memory() as f64) / 1_073_741_824.0 * 10.0).round() / 10.0;
     let system_ram_total_gb = ((sys.total_memory() as f64) / 1_073_741_824.0 * 10.0).round() / 10.0;
@@ -158,6 +163,16 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
                 }
             }
         }
+    }
+
+    // Targeted pass: read CPU and memory ONLY for AsrX, its WebView2 children, and managed sidecars.
+    let target_pids: Vec<sysinfo::Pid> = included.iter().map(|&p| sysinfo::Pid::from_u32(p)).collect();
+    if !target_pids.is_empty() {
+        sys.refresh_processes_specifics(
+            sysinfo::ProcessesToUpdate::Some(&target_pids),
+            false,
+            sysinfo::ProcessRefreshKind::nothing().with_cpu().with_memory(),
+        );
     }
 
     let mut processes = Vec::with_capacity(included.len());

@@ -345,6 +345,26 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
               >
                 Очистить кеш постеров
               </UiButton>
+              <UiButton
+                size="xs"
+                title="Удаляет временные папки WebView2Browser_* (куки UserData/cookies и пароли browser_vault.enc НЕ затрагиваются)"
+                onClick={async () => {
+                  try {
+                    const { invokeTauri, isTauriRuntime } = await import('../../api/tauriBridge');
+                    if (!isTauriRuntime()) {
+                      onToast('Preview: кэш браузера очищен');
+                      return;
+                    }
+                    const msg = await invokeTauri<string>('clear_browser_cache');
+                    onToast(msg);
+                    void refreshRealStorage(false);
+                  } catch (err) {
+                    onToast(`Ошибка очистки кэша браузера: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              >
+                Очистить кэш браузера
+              </UiButton>
             </div>
           }
         />

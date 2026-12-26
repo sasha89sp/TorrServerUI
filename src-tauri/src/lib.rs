@@ -324,7 +324,7 @@ pub fn run() {
             commands_activity::list_session_screenshots_cmd,
             commands_activity::copy_session_screenshots_clipboard,
             commands_activity::read_screenshot_data_url,
-            commands_system_ops::get_diagnostics_snapshot, commands_system_ops::run_system_self_check_cmd, commands_system_ops::run_diagnostics_one_click_fix, commands_system_ops::clear_crash_log, commands_system_ops::export_diagnostics_report,
+            commands_system_ops::get_diagnostics_snapshot, commands_system_ops::run_system_self_check_cmd, commands_system_ops::run_diagnostics_one_click_fix, commands_system_ops::clear_crash_log, commands_system_ops::export_diagnostics_report, commands_system_ops::clear_browser_cache,
             commands_metadata::load_metadata_config,
             commands_metadata::save_metadata_config,
             commands_metadata::get_metadata_cache_stats,
