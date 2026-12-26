@@ -47,7 +47,6 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
   counts,
   selectedCount,
   ecoMode,
-  telemetry,
   qualityFilter = 'Все',
   onQualityFilterChange,
   onSelectFilter,
@@ -200,17 +199,6 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
           </>
         )}
 
-        <button
-          type="button"
-          className="argus-btn xs"
-          onClick={onOpenStorageSettings}
-          title="Управление хранилищем"
-        >
-          <ArgusIcon name="hard-drive" size={11} />
-          <span className="tnum" style={{ color: 'var(--emerald)' }}>
-            {telemetry.free_disk_gb.toFixed(1)} ГБ
-          </span>
-        </button>
       </div>
 
       {/* Right: Bulk actions when selected, else +Magnet and Queue dropdown */}

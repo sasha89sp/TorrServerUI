@@ -79,6 +79,13 @@ import {
 } from './data/argusCatalog';
 import { buildHeaderPreset, normalizeHeaderConfig } from './data/headerRegistry';
 import {
+  loadTopStatusConfig,
+  resolveTopStatusSection,
+  saveTopStatusConfig,
+  type TopStatusConfig,
+} from './data/topStatusRegistry';
+import { TopStatusConfigModal } from './components/workspace/TopStatusConfigModal';
+import {
   MANAGED_TABS,
   createDefaultPerTabStore,
   defaultTableV2ForTab,
@@ -146,6 +153,8 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettingsSplit>(DEFAULT_SETTINGS);
   const [tableStore, setTableStore] = useState<PerTabTableStore>(() => createDefaultPerTabStore());
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('compact'));
+  const [topStatusConfig, setTopStatusConfig] = useState<TopStatusConfig>(() => loadTopStatusConfig());
+  const [topStatusModalOpen, setTopStatusModalOpen] = useState(false);
   const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
   const [showSplash, setShowSplash] = useState(true);
   const [splashReplay, setSplashReplay] = useState(false);
@@ -313,7 +322,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.60');
+  const [appVersion, setAppVersion] = useState<string>('1.5.61');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -518,7 +527,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.60',
+            version: '1.5.61',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4599,6 +4608,25 @@ export default function App() {
                         onToast={pushToast}
                       />
                     )}
+                    <HeaderStatusBar
+                      activeTab={activeTab}
+                      rows={visibleRows}
+                      selectedIds={checkedIds}
+                      tableConfig={activeTableConfig}
+                      telemetry={telemetry}
+                      speedHistory={speedHistory}
+                      ecoMode={settings.portable.eco_mode}
+                      design={design}
+                      layout={layout}
+                      topStatusConfig={topStatusConfig}
+                      onOpenTopStatusModal={() => setTopStatusModalOpen(true)}
+                      onOpenHeaderModal={() => setHeaderModalOpen(true)}
+                      onOpenTableModal={() => setTableModalOpen(true)}
+                      onOpenTracePopover={() => setTracePopOpen(true)}
+                      editMode={editMode}
+                      searchFeedMode={searchFeedMode}
+                      searchQuery={isSearchTab ? searchTabQuery : searchQuery}
+                    />
                     <UnifiedHeader
                       activeTab={activeTab}
                       onSelectTab={handleSelectTab}
@@ -5317,22 +5345,6 @@ export default function App() {
                         }}
                       />
                     )}
-                    <HeaderStatusBar
-                      activeTab={activeTab}
-                      rows={visibleRows}
-                      selectedIds={checkedIds}
-                      tableConfig={activeTableConfig}
-                      telemetry={telemetry}
-                      ecoMode={settings.portable.eco_mode}
-                      design={design}
-                      layout={layout}
-                      onOpenHeaderModal={() => setHeaderModalOpen(true)}
-                      onOpenTableModal={() => setTableModalOpen(true)}
-                      onOpenTracePopover={() => setTracePopOpen(true)}
-                      editMode={editMode}
-                      searchFeedMode={searchFeedMode}
-                      searchQuery={isSearchTab ? searchTabQuery : searchQuery}
-                    />
                     <div
                       className={`telemetry-drop-zone${stripDropZone === 'top' ? ' drop-active' : ''}`}
                       onDragOver={handleStripDragOver('top')}
@@ -5585,6 +5597,20 @@ export default function App() {
             onClose={() => setHeaderModalOpen(false)}
           />
         </Suspense>
+      )}
+
+      {topStatusModalOpen && (
+        <TopStatusConfigModal
+          initialSection={resolveTopStatusSection(activeTab) ?? 'search'}
+          config={topStatusConfig}
+          onUpdateConfig={(next) => {
+            setTopStatusConfig(next);
+            saveTopStatusConfig(next);
+          }}
+          onOpenHeaderModal={() => setHeaderModalOpen(true)}
+          onOpenTableModal={() => setTableModalOpen(true)}
+          onClose={() => setTopStatusModalOpen(false)}
+        />
       )}
 
       {addTorrentOpen && (

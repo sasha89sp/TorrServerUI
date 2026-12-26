@@ -1,11 +1,22 @@
 import React, { useMemo } from 'react';
-import { computeSummaryChips } from '../data/summaryRegistry';
+import { computeSummaryChips, formatGb } from '../data/summaryRegistry';
 import { headerContextRu } from '../data/tablePresets';
+import {
+  resolveTopStatusSection,
+  type TopStatusConfig,
+} from '../data/topStatusRegistry';
 import type { DesignConfig, LayoutConfig, LiveTelemetry, MediaRow, TabId } from '../types/argus';
 import type { TableV2Config } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
+import {
+  FormatMixTile,
+  GaugeTile,
+  MetricTile,
+  RatingsTile,
+  SpeedSparkTile,
+} from './workspace/TopStatusWidgets';
 
 interface HeaderStatusBarProps {
   activeTab: TabId;
@@ -13,9 +24,12 @@ interface HeaderStatusBarProps {
   selectedIds: Set<string>;
   tableConfig: TableV2Config;
   telemetry: LiveTelemetry;
+  speedHistory: number[];
   ecoMode: boolean;
   design: DesignConfig;
   layout: LayoutConfig;
+  topStatusConfig: TopStatusConfig;
+  onOpenTopStatusModal: () => void;
   onOpenHeaderModal: () => void;
   onOpenTableModal: () => void;
   onOpenTracePopover: () => void;
@@ -37,11 +51,13 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   activeTab,
   rows,
   selectedIds,
-  tableConfig,
   telemetry,
+  speedHistory,
   ecoMode,
   design,
   layout,
+  topStatusConfig,
+  onOpenTopStatusModal,
   onOpenHeaderModal,
   onOpenTableModal,
   onOpenTracePopover,
@@ -49,9 +65,46 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   searchFeedMode,
   searchQuery,
 }) => {
-  const chips = useMemo(() => {
-    if (!tableConfig.showSummary) return [];
-    return computeSummaryChips(
+  const section = resolveTopStatusSection(activeTab);
+
+  const stats = useMemo(() => {
+    let flacCnt = 0;
+    let mp3Cnt = 0;
+    let otherCnt = 0;
+    let kpSum = 0;
+    let kpCnt = 0;
+    let imdbSum = 0;
+    let imdbCnt = 0;
+    let progSum = 0;
+    for (const r of rows) {
+      const q = (r.quality || '').toUpperCase();
+      if (q.includes('FLAC')) flacCnt += 1;
+      else if (q.includes('MP3')) mp3Cnt += 1;
+      else otherCnt += 1;
+      if (r.kp && r.kp > 0) {
+        kpSum += r.kp;
+        kpCnt += 1;
+      }
+      if (r.imdb && r.imdb > 0) {
+        imdbSum += r.imdb;
+        imdbCnt += 1;
+      }
+      progSum += Math.max(0, Math.min(100, r.progress || 0));
+    }
+    return {
+      flacCnt,
+      mp3Cnt,
+      otherCnt,
+      kpAvg: kpCnt > 0 ? kpSum / kpCnt : null,
+      imdbAvg: imdbCnt > 0 ? imdbSum / imdbCnt : null,
+      avgProgress: rows.length > 0 ? progSum / rows.length : 0,
+    };
+  }, [rows]);
+
+  const activeIds = section ? topStatusConfig.perSection[section] : [];
+
+  const chipMap = useMemo(() => {
+    const computed = computeSummaryChips(
       {
         rows,
         selectedIds,
@@ -68,54 +121,200 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         }`,
         ramCacheMb: telemetry.cache_bytes / (1024 * 1024),
       },
-      tableConfig.enabledSummaries
+      activeIds
     );
-  }, [rows, selectedIds, tableConfig.showSummary, tableConfig.enabledSummaries, telemetry, ecoMode]);
+    return new Map(computed.map((c) => [c.key, c]));
+  }, [rows, selectedIds, telemetry, ecoMode, activeIds]);
 
-  if (!layout.zones.header_status.visible) return null;
+  if (!layout.zones.header_status.visible || !section) return null;
+
   const gridMode =
     layout.zones.header_status.grid === 'inherit'
       ? design.grid.mode
       : layout.zones.header_status.grid;
 
+  const ramMb = telemetry.cache_bytes / (1024 * 1024);
+  const ramPct = Math.min(100, (ramMb / 128) * 100);
+  const diskFree = telemetry.free_disk_gb;
+  const diskPct = Math.min(100, (diskFree / Math.max(100, diskFree + 50)) * 100);
+  const isCards = topStatusConfig.mode === 'cards';
+
   return (
-    <UiSurface className="z4-bar" gridMode={gridMode} editable={editMode}>
-      <button
-        type="button"
-        className="sb-chip clickable gear-btn"
-        onClick={onOpenHeaderModal}
-        title="Настроить шапку (15 виджетов)"
-      >
-        <ArgusIcon name="gear" size={12} />
-        <span>Шапка</span>
-      </button>
-      <button
-        type="button"
-        className="sb-chip clickable gear-btn"
-        onClick={onOpenTableModal}
-        title="Настроить таблицу (138 столбцов и 26 сводок)"
-      >
-        <ArgusIcon name="table" size={12} />
-        <span>Таблица</span>
-      </button>
+    <UiSurface
+      className="z4-bar"
+      gridMode={gridMode}
+      editable={editMode}
+      style={
+        isCards
+          ? {
+              height: 64,
+              minHeight: 64,
+              padding: '6px 10px',
+              gap: 6,
+              alignItems: 'center',
+              overflowX: 'auto',
+              overflowY: 'hidden',
+            }
+          : undefined
+      }
+    >
+      {topStatusConfig.showHeaderBtn && (
+        <button
+          type="button"
+          className="sb-chip clickable gear-btn"
+          onClick={onOpenHeaderModal}
+          title="Настроить шапку"
+        >
+          <ArgusIcon name="gear" size={12} />
+          <span>Шапка</span>
+        </button>
+      )}
+      {topStatusConfig.showTableBtn && (
+        <button
+          type="button"
+          className="sb-chip clickable gear-btn"
+          onClick={onOpenTableModal}
+          title="Настроить таблицу"
+        >
+          <ArgusIcon name="table" size={12} />
+          <span>Таблица</span>
+        </button>
+      )}
 
-      {chips.map((chip) => (
-        <UiStatusWidget
-          key={chip.key}
-          label={chip.label}
-          value={chip.value}
-          tone={SEMANTIC_TONE[chip.semantic] || 'default'}
-        />
-      ))}
+      {activeIds.map((id) => {
+        if (isCards) {
+          if (id === 'speed_chart') {
+            return (
+              <SpeedSparkTile
+                key={id}
+                speedHistory={speedHistory}
+                dlBps={telemetry.dl_bps}
+                ulBps={telemetry.ul_bps}
+                pingMs={telemetry.ping_ms}
+              />
+            );
+          }
+          if (id === 'disk_gauge') {
+            return (
+              <GaugeTile
+                key={id}
+                label="Свободно"
+                value={formatGb(diskFree)}
+                pct={diskPct}
+                color="var(--emerald)"
+              />
+            );
+          }
+          if (id === 'ram_gauge') {
+            return (
+              <GaugeTile
+                key={id}
+                label="Кэш RAM"
+                value={`${ramMb.toFixed(0)} МБ`}
+                pct={ramPct}
+                color="var(--accent)"
+              />
+            );
+          }
+          if (id === 'progress_bar') {
+            return (
+              <GaugeTile
+                key={id}
+                label="Прогресс"
+                value={`${Math.round(stats.avgProgress)}%`}
+                pct={stats.avgProgress}
+                color="var(--accent)"
+              />
+            );
+          }
+          if (id === 'format_mix') {
+            return (
+              <FormatMixTile
+                key={id}
+                flacCnt={stats.flacCnt}
+                mp3Cnt={stats.mp3Cnt}
+                otherCnt={stats.otherCnt}
+              />
+            );
+          }
+          if (id === 'ratings_spark') {
+            return <RatingsTile key={id} kpAvg={stats.kpAvg} imdbAvg={stats.imdbAvg} />;
+          }
+          const c = chipMap.get(id);
+          if (!c) return null;
+          return (
+            <MetricTile
+              key={c.key}
+              label={c.label}
+              value={c.value}
+              tone={SEMANTIC_TONE[c.semantic] || 'default'}
+            />
+          );
+        }
 
-      <div style={{ flex: 1, minWidth: 12 }} />
+        // Slim mode (~26 px)
+        if (id === 'speed_chart') {
+          const fmt = (b: number) => b >= 1e6 ? `${(b / 1e6).toFixed(1)} МБ/с` : b >= 1e3 ? `${Math.round(b / 1e3)} КБ/с` : `${b} Б/с`;
+          return (
+            <UiStatusWidget
+              key={id}
+              label="Скорость"
+              value={`↓ ${fmt(telemetry.dl_bps)} · ↑ ${fmt(telemetry.ul_bps)}`}
+              tone="accent"
+            />
+          );
+        }
+        if (id === 'disk_gauge') {
+          return <UiStatusWidget key={id} label="Диск" value={formatGb(diskFree)} tone="emerald" />;
+        }
+        if (id === 'ram_gauge') {
+          return <UiStatusWidget key={id} label="Кэш RAM" value={`${ramMb.toFixed(0)} МБ`} tone="accent" />;
+        }
+        if (id === 'progress_bar') {
+          return <UiStatusWidget key={id} label="Прогресс" value={`${Math.round(stats.avgProgress)}%`} tone="accent" />;
+        }
+        if (id === 'format_mix') {
+          return <UiStatusWidget key={id} label="Форматы" value={`FLAC ${stats.flacCnt} · MP3 ${stats.mp3Cnt}`} />;
+        }
+        if (id === 'ratings_spark') {
+          return (
+            <UiStatusWidget
+              key={id}
+              label="КП / IMDb"
+              value={`${stats.kpAvg ? stats.kpAvg.toFixed(1) : '—'} / ${stats.imdbAvg ? stats.imdbAvg.toFixed(1) : '—'}`}
+              tone="amber"
+            />
+          );
+        }
+        const c = chipMap.get(id);
+        if (!c) return null;
+        return (
+          <UiStatusWidget
+            key={c.key}
+            label={c.label}
+            value={c.value}
+            tone={SEMANTIC_TONE[c.semantic] || 'default'}
+          />
+        );
+      })}
+
+      <div style={{ flex: 1, minWidth: 10 }} />
       <UiStatusWidget
         dot
-        tone="emerald"
+        tone={telemetry.online ? 'emerald' : 'amber'}
         value={headerContextRu(activeTab, rows.length, searchFeedMode, searchQuery)}
         onClick={onOpenTracePopover}
         title="Открыть мини-лог операций"
       />
+      <button
+        type="button"
+        className="btn-icon gear-btn"
+        style={{ width: 24, height: 24, flexShrink: 0 }}
+        onClick={onOpenTopStatusModal}
+        title="Настроить статус-бар, графики, шапку и таблицу"
+      >
+        <ArgusIcon name="gear" size={13} />
+      </button>
     </UiSurface>
   );
 };

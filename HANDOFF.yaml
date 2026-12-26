@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.60"
+version: "1.5.61"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.61 (верхний статус-бар с SVG-графиками над шапкой во всех 4 разделах):
+  (1) `topStatusRegistry.ts` + `TopStatusWidgets.tsx` + `TopStatusConfigModal.tsx`: 32 виджета (6 SVG-графиков + 26 метрик), по умолчанию режим `cards` (64 px), свои пресеты для `my_wave`, `offline_downloads`, `releases`, `search`, порядок `drag-and-drop` + `↑/↓`.
+  (2) `HeaderStatusBar.tsx` + `App.tsx`: перенесён выше `UnifiedHeader`, старая полоса под шапкой удалена, кнопки «Шапка» и «Таблица» спрятаны внутрь `⚙`, дубль диска убран из `DownloadsControlBar.tsx`.
+  (3) Версия синхронно повышена `1.5.60 → 1.5.61` и отправлена в GitHub (`v1.5.61: ...`).
   Выполнена задача v1.5.60 (фикс Tor + кэш промахов iTorrents/Torrage + компактная шапка «Загрузки Офлайн»):
   (1) `process_mgr.rs` + `tor_config.rs` + `commands_system.rs`: `current_dir` + относительный `-f torrc`, ASCII-fallback при отключённых 8.3-именах Windows, логирование `Err` запуска сайдкара в «Реальный монитор».
   (2) `playlist_restore.rs`: кэш промахов `restore_miss.json` на 24 ч.
