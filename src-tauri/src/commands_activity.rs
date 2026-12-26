@@ -48,8 +48,9 @@ pub async fn export_unified_log_bundle(
 ) -> Result<UnifiedLogExportResult, String> {
     let snap = collect_diagnostics_snapshot(&backend).await;
     let checks = run_system_self_check(&backend).await;
+    let passport = crate::backend::diagnostics_watch::build_session_passport_text(&backend);
     let mut header = format!(
-        "CPU total: {:.1}% (UI {:.1}%) | RAM total WS: {:.1} MB (Private: {:?}) | Free disk: {:.1} GB\nMatriX: {} ({} ms, RAM {:.1} MB, cache {:.1} MB) | rqbit: {} ({} torrents)\n",
+        "{passport}\nCPU total: {:.1}% (UI {:.1}%) | RAM total WS: {:.1} MB (Private: {:?}) | Free disk: {:.1} GB\nMatriX: {} ({} ms, RAM {:.1} MB, cache {:.1} MB) | rqbit: {} ({} torrents)\n",
         snap.total_cpu_pct,
         snap.ui_cpu_pct,
         snap.total_ram_mb,

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.85"
+version: "1.5.86"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.86 (Observability v2 — полная диагностика, Boot Waterfall, Паспорт сессии, перехват IPC и сторож сайдкаров):
+  (1) `activity_writer.rs` + `activity_store.rs` + `activity.rs`: фоновая запись логов + лимит details 2400.
+  (2) `diagnostics_watch.rs` + `process_mgr.rs` + `commands_activity.rs`: сторож неожиданных падений сайдкаров (`exit_code`, аптайм, хвост лога) + паспорт сессии в `AsrX_full_log_*.txt`.
+  (3) `boot.rs` + `lib.rs` + `main.tsx`: Boot Waterfall (init, probe, sidecars, amnezia_box, lan_bridge, libreget_bridge, hydration).
+  (4) `uiTraceContext.ts` + `activityLogger.ts` + `tauriBridge.ts` + `App.tsx`: перехват ошибок/медленных IPC (≥400 ms), `LongTask`/`rAF` (≥180 ms), связка клик→IPC (2.5 с), срез экрана на ошибках, `Экран готов`.
+  (5) `activityFormat.ts` + `DiagnosticsPanel.tsx`: Паспорт сессии в «Копировать сессию», фильтр «Медленные», переключатель «Глубокий лог».
   v1.5.85 (фикс сборки Rust после разбиения модулей v1.5.83):
   (1) `search.rs` / `search_parse.rs`: поля `JacRedEndpoint` сделаны `pub(crate)`, добавлен `Instant`, убраны неиспользуемые импорты.
   (2) `updater.rs`: добавлен `Path`, убран `Instant`.

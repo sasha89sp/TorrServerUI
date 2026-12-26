@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.86] - 2026-12-26
+- **Максимальная наблюдаемость и диагностика (Observability v2):**
+  - **Фоновая очередь записи логов** (`src-tauri/src/backend/activity_writer.rs`): `torrserver-ui.log` и `activity-ring.jsonl` пишутся в выделенном потоке `asrx-log-writer` (мгновенный `flush` на `ERROR`, в трее и при выходе), не блокируя UI; лимит `sanitize_log_text`/`sanitizeClientLogText` поднят до `2400` символов.
+  - **Boot Waterfall** (`src-tauri/src/lib.rs`, `src-tauri/src/backend/boot.rs`, `src/main.tsx`): замеряется инициализация `setup`, `probe`, `sidecars`, `amnezia_box`, `lan_bridge`, `libreget_bridge`, гидратация `ui_state.json`, и пишется итоговая строка `Сводка старта (Boot Waterfall)`.
+  - **Сторож падений сайдкаров и Паспорт сессии** (`src-tauri/src/backend/diagnostics_watch.rs`, `process_mgr.rs`, `commands_activity.rs`, `src/utils/activityFormat.ts`): неожиданный выход управляемого сайдкара фиксируется с `exit_code`, аптаймом и хвостом `tor.log`/`amnezia-box.log`; сверху `AsrX_full_log_*.txt` и **«Копировать сессию»** добавлен `ПАСПОРТ СЕССИИ` (среда, сайдкары `X/11`, счётчики `ERRORS/WARNS/SlowIPC/LongTasks/MediaErr`, Топ-5 медленных операций).
+  - **Перехват `invokeTauri` + `LongTask` + корреляция кликов** (`src/utils/uiTraceContext.ts`, `src/utils/activityLogger.ts`, `src/api/tauriBridge.ts`, `src/App.tsx`): ошибки IPC всегда логируются с аргументами (без секретов) и срезом экрана; медленные IPC `≥ 400 ms` — как `[WARN] Медленный IPC`; подвисания UI `≥ 180 ms` (`LongTask` / `rAF`) — как `[WARN] Подвисание UI`; клик запоминается на 2.5 с для связки «действие → последствия»; логируется `Экран готов` при смене вкладок.
+  - **Монитор (`DiagnosticsPanel.tsx`):** добавлены фильтр **«Медленные»** и переключатель **«Глубокий лог»** (все нефоновые IPC на текущую сессию).
+- **Версия (`1.5.85 → 1.5.86`):** синхронно повышена на `+0.01`.
+
 ## [1.5.85] - 2026-12-26
 - **Фикс сборки Rust (`v1.5.83 → v1.5.85`) после разбиения модулей на ≤ 500 строк:**
   - `src-tauri/src/backend/search.rs` и `search_parse.rs`: поля `JacRedEndpoint` (`url`, `api_key`, `host_label`) сделаны `pub(crate)`, добавлен импорт `Instant`, удалены неиспользуемые импорты (`JoinSet`, `percent_encode_basic`, `HashMap`, `extract_host_label`).

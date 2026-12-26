@@ -59,6 +59,12 @@ import {
   normalizeLayoutConfig,
   normalizeSettingsSplit,
 } from '../utils/normalizeConfig';
+import {
+  formatUiSnapshotSuffix,
+  getActiveParentTrace,
+  getDeepLogEnabled,
+  summarizeInvokeArgs,
+} from '../utils/uiTraceContext';
 import type { CachedPlaylistMeta } from '../utils/releaseHelpers';
 
 export interface TrashMoveItemInput {
@@ -119,11 +125,104 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__?.invoke === 'function';
 }
 
+const IPC_BLOCKING_CMDS = new Set([
+  'pick_and_add_torrent_file',
+  'pick_and_import_vpn_config',
+  'libreget_pick_folder',
+  'open_rutracker_auth_window',
+  'open_in_app_browser',
+  'capture_monitor_screenshot',
+  'copy_session_screenshots_clipboard',
+  'export_unified_log_bundle',
+  'download_and_install_app_update',
+  'export_diagnostics_report',
+]);
+
+const IPC_QUIET_POLL_CMDS = new Set([
+  'record_ui_activity',
+  'get_activity_log',
+  'get_live_telemetry',
+  'get_diagnostics_snapshot',
+  'hum_mpv_status',
+  'mpv_get_status',
+  'dlna_get_position',
+  'save_ui_state',
+]);
+
+function reportIpcEvent(
+  cmd: string,
+  status: 'ok' | 'warn' | 'error',
+  title: string,
+  message: string,
+  durationMs: number,
+  details?: string
+): void {
+  const rawInvoke = window.__TAURI_INTERNALS__?.invoke;
+  if (!rawInvoke || cmd === 'record_ui_activity') return;
+  const parent = getActiveParentTrace();
+  void rawInvoke('record_ui_activity', {
+    payload: {
+      module: 'IPC',
+      status,
+      action_title: title,
+      message,
+      source: cmd,
+      duration_ms: durationMs,
+      trace_id: parent?.traceId,
+      details,
+    },
+  }).catch(() => undefined);
+}
+
 export async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauriRuntime() || !window.__TAURI_INTERNALS__?.invoke) {
     throw new Error(`Tauri runtime unavailable for command: ${cmd}`);
   }
-  return (await window.__TAURI_INTERNALS__.invoke(cmd, args)) as T;
+  const shouldMeasure = cmd !== 'record_ui_activity';
+  const t0 = shouldMeasure && typeof performance !== 'undefined' ? performance.now() : 0;
+  try {
+    const result = (await window.__TAURI_INTERNALS__.invoke(cmd, args)) as T;
+    if (shouldMeasure) {
+      const dur = Math.max(0, Math.round(performance.now() - t0));
+      if (!IPC_BLOCKING_CMDS.has(cmd) && dur >= 400) {
+        const argTxt = summarizeInvokeArgs(args);
+        reportIpcEvent(
+          cmd,
+          'warn',
+          `Медленный IPC: ${cmd}`,
+          `${cmd} выполнялась ${dur} ms`,
+          dur,
+          [argTxt ? `args(${argTxt})` : '', formatUiSnapshotSuffix()].filter(Boolean).join(' | ') || undefined
+        );
+      } else if (getDeepLogEnabled() && !IPC_QUIET_POLL_CMDS.has(cmd)) {
+        const argTxt = summarizeInvokeArgs(args);
+        reportIpcEvent(
+          cmd,
+          'ok',
+          `IPC: ${cmd}`,
+          `${cmd} OK (${dur} ms)`,
+          dur,
+          argTxt ? `args(${argTxt})` : undefined
+        );
+      }
+    }
+    return result;
+  } catch (err) {
+    if (shouldMeasure) {
+      const dur = Math.max(0, Math.round(performance.now() - t0));
+      const msg = err instanceof Error ? err.message : String(err);
+      const argTxt = summarizeInvokeArgs(args);
+      reportIpcEvent(
+        cmd,
+        'error',
+        `Ошибка IPC: ${cmd}`,
+        msg,
+        dur,
+        [argTxt ? `args(${argTxt})` : '', formatUiSnapshotSuffix()].filter(Boolean).join(' | ') || undefined
+      );
+    }
+    throw err;
+  }
 }
 
 export function listenTauriEvent<T>(eventName: string, handler: (payload: T) => void): () => void {
@@ -319,7 +418,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.85-tauri-preview',
+      version: '1.5.86-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1161,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.85 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.86 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.85',
-      latest_version: 'v1.5.85',
+      current_version: '1.5.86',
+      latest_version: 'v1.5.86',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1213,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.85',
-      changelog: '## [1.5.85]\n- Фикс сборки Rust после разбиения модулей v1.5.83: поля JacRedEndpoint сделаны pub(crate), добавлены импорты Instant/Path/serde_json::Value, убраны 8 предупреждений о неиспользуемых импортах.\n\n## [1.5.84]\n- Оптимизация CPU в Диагностике (diagnostics_procs.rs): убран тяжёлый ProcessesToUpdate::All со снятием CPU/RAM по всем процессам Windows — теперь двухпроходное сканирование (PID-граф + метрики только для AsrX, WebView2 и сайдкаров).\n- Удалена старая ветка Slint: crates/ui, crates/app, crates/infra, crates/platform и 4 устаревших CI-воркфлоу (build-windows.yml, build-macos.yml, build-android.yml, release.yml); crates/core, crates/rqbit и crates/asrx-p2p сохранены.\n- Очистка мусора (updater_apply.rs, package.json, StorageBackupPanel.tsx, commands_system_ops.rs): автоочистка старых файлов в UserData/Updates/, удалён неиспользуемый autoprefixer, добавлена кнопка «Очистить кэш браузера» (очищает WebView2Browser_* не трогая cookies и browser_vault.enc).',
+      version: '1.5.86',
+      changelog: '## [1.5.86]\n- Расширенная диагностика и наблюдаемость (Observability v2): Паспорт сессии сверху «Копировать сессию» и `AsrX_full_log_*.txt`, Boot Waterfall с таймингами всех фаз старта (Rust + UI hydration), автоперехват медленных (≥ 400 мс) и падающих IPC в `invokeTauri`, детектор подвисаний UI (`LongTask`/`rAF` > 180 мс), связка «клик → последствия», срез состояния экрана при ошибках, лог готовности экрана (`Экран готов`), сторож неожиданных падений сайдкаров с кодом выхода/аптаймом/хвостом лога, фоновая очередь записи логов (`activity_writer.rs`), лимит `details` увеличен до 2400 символов, фильтр «Медленные» и переключатель «Глубокий лог» в Мониторе.\n\n## [1.5.85]\n- Фикс сборки Rust после разбиения модулей v1.5.83: поля JacRedEndpoint сделаны pub(crate), добавлены импорты Instant/Path/serde_json::Value, убраны 8 предупреждений о неиспользуемых импортах.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

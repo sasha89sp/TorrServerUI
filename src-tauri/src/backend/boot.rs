@@ -16,6 +16,8 @@ use crate::backend::BackendState;
 
 pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
+        let boot_t0 = std::time::Instant::now();
+        let mut phases: Vec<(&'static str, u64)> = Vec::new();
         let mtx_url = boot_backend.resolve_matrix_url_now();
         if let Ok(rebased) = boot_backend.db.rebase_libreget_portable_paths(&boot_backend.userdata_dir) {
             if rebased > 0 {
@@ -33,8 +35,10 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
         }
         let mtx_local = crate::platform::process_guard::is_local_url(&mtx_url);
+        let probe_t0 = std::time::Instant::now();
         let mtx_online = probe_matrix(&boot_backend.http, &mtx_url).await.online;
         let rqbit_online = probe_rqbit(&boot_backend.http).await;
+        phases.push(("probe", probe_t0.elapsed().as_millis() as u64));
 
         let restore_mode = crate::backend::engine_restore::load_engine_restore_mode(&boot_backend.userdata_dir);
         let saved_snap = if restore_mode == crate::backend::engine_restore::ENGINE_RESTORE_MODE_LAST {
@@ -86,6 +90,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             Vec::new()
         };
 
+        let sidecars_t0 = std::time::Instant::now();
         let worker_backend = boot_backend.clone();
         let worker_app = boot_handle.clone();
         let _ = tokio::task::spawn_blocking(move || {
@@ -159,7 +164,9 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
         })
         .await;
+        phases.push(("sidecars", sidecars_t0.elapsed().as_millis() as u64));
 
+        let vpn_t0 = std::time::Instant::now();
         if want_awg {
             if !boot_backend.process_mgr.is_running("amnezia_box") {
                 let _ = crate::backend::vpn_failover::start_vpn_with_failover(
@@ -182,6 +189,11 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             }
         }
 
+        if want_awg {
+            phases.push(("amnezia_box", vpn_t0.elapsed().as_millis() as u64));
+        }
+
+        let lan_t0 = std::time::Instant::now();
         let dl_cfg: DownloadSettings =
             load_section(&boot_backend.userdata_dir, "downloads_settings.json", "downloads");
         boot_backend.lan_bridge.set_dlna_enabled(dl_cfg.dlna_server_enabled);
@@ -191,7 +203,9 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 .lan_bridge
                 .start(mtx_url, boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
                 .await;
+            phases.push(("lan_bridge", lan_t0.elapsed().as_millis() as u64));
         }
+        let lg_t0 = std::time::Instant::now();
         let lg_cfg = load_libreget_config(&boot_backend.userdata_dir);
         let want_lg = if use_snapshot { snap_set.contains("libreget_bridge") } else { lg_cfg.bridge_enabled };
         if want_lg {
@@ -199,6 +213,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 .libreget_bridge
                 .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
                 .await;
+            phases.push(("libreget_bridge", lg_t0.elapsed().as_millis() as u64));
         }
         crate::backend::engine_restore::save_running_engines_snapshot(
             &boot_backend.userdata_dir,
@@ -206,6 +221,20 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             boot_backend.lan_bridge.is_running(),
             boot_backend.libreget_bridge.status(&boot_backend.userdata_dir).running,
         );
+        let total_ms = boot_t0.elapsed().as_millis() as u64;
+        let ordered = phases.iter().map(|(k, ms)| format!("{k}={ms}ms")).collect::<Vec<_>>().join(" → ");
+        emit_activity(
+            &boot_handle,
+            &boot_backend.userdata_dir,
+            "Система",
+            if total_ms > 8000 { "warn" } else { "ok" },
+            "Сводка старта (Boot Waterfall)",
+            &format!("Движки готовы за {total_ms} ms: {ordered}"),
+            "Boot",
+            total_ms,
+            None,
+        );
+        crate::backend::diagnostics_watch::spawn_sidecar_exit_watcher(boot_handle.clone(), boot_backend.clone());
         crate::backend::webdav_worker::spawn_webdav_worker(boot_handle.clone(), boot_backend.clone());
         let _ = boot_handle.emit("asrx://engines-booted", true);
     });

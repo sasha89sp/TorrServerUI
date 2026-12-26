@@ -5,6 +5,7 @@
  */
 import { isTauriRuntime, tauriBridge } from '../api/tauriBridge';
 import type { ActivityStatus } from '../types/argus';
+import { formatUiSnapshotSuffix, recordClickTrace } from './uiTraceContext';
 
 export interface LogActionOptions {
   source?: string;
@@ -22,7 +23,22 @@ export function sanitizeClientLogText(raw: string): string {
   if (!raw) return '';
   let out = raw.replace(SECRET_URI_RE, '$1://[redacted]');
   out = out.replace(SECRET_KV_RE, '$1$2[redacted]');
-  return out.length > 1200 ? `${out.slice(0, 1200)}…[truncated]` : out;
+  return out.length > 2400 ? `${out.slice(0, 2400)}…[truncated]` : out;
+}
+
+export function recordPerfSpan(
+  module: string,
+  actionTitle: string,
+  durationMs: number,
+  details?: string,
+  warnThresholdMs = 500
+): void {
+  const ms = Math.max(0, Math.round(durationMs));
+  logUiAction(module, ms >= warnThresholdMs ? 'warn' : 'ok', actionTitle, `${ms} ms`, {
+    source: 'Perf',
+    durationMs: ms,
+    details,
+  });
 }
 
 export function logUiAction(
@@ -133,26 +149,34 @@ export function installGlobalActivityCapture(): () => void {
     lastClickKey = dedupKey;
     lastClickTs = now;
 
+    const clickTraceId = `tr-click-${now}-${Math.floor(Math.random() * 1000)}`;
+    recordClickTrace(clickTraceId, info.label);
+
     logUiAction(info.module, 'ok', 'Клик UI', `Нажато: «${info.label}»`, {
       source: isTauriRuntime() ? 'UI Click' : 'Preview Click',
+      traceId: clickTraceId,
     });
   };
 
   const onWindowError = (ev: ErrorEvent) => {
     const msg = ev.message || 'Необработанная ошибка JS';
     const loc = ev.filename ? `${ev.filename.split('/').pop()}:${ev.lineno}:${ev.colno}` : 'window';
+    const ctx = formatUiSnapshotSuffix();
+    const stack = ev.error?.stack ? String(ev.error.stack).slice(0, 1400) : '';
     logUiAction('UI', 'error', 'Ошибка JS', msg, {
       source: loc,
-      details: ev.error?.stack ? String(ev.error.stack).slice(0, 600) : undefined,
+      details: [ctx, stack].filter(Boolean).join(' | ') || undefined,
     });
   };
 
   const onUnhandledRejection = (ev: PromiseRejectionEvent) => {
     const reason = ev.reason;
     const msg = reason instanceof Error ? reason.message : String(reason ?? 'Unhandled promise rejection');
+    const ctx = formatUiSnapshotSuffix();
+    const stack = reason instanceof Error && reason.stack ? reason.stack.slice(0, 1400) : '';
     logUiAction('UI', 'error', 'Unhandled Rejection', msg, {
       source: 'Promise',
-      details: reason instanceof Error && reason.stack ? reason.stack.slice(0, 600) : undefined,
+      details: [ctx, stack].filter(Boolean).join(' | ') || undefined,
     });
   };
 
@@ -173,8 +197,57 @@ export function installGlobalActivityCapture(): () => void {
               : `CODE_${code}`;
     logUiAction('Аудио', 'error', `Ошибка <${target.tagName.toLowerCase()}>`, `${codeText}: ${src || 'без URL'}`, {
       source: target.tagName,
+      details: formatUiSnapshotSuffix() || undefined,
     });
   };
+
+  // Detect UI stalls (> 180 ms) via Long Task observer + lightweight rAF watchdog (rate-limited).
+  let lastFreezeTs = 0;
+  const reportFreeze = (durMs: number, source: string) => {
+    const now = Date.now();
+    if (document.hidden || durMs < 180 || now - lastFreezeTs < 2000) return;
+    lastFreezeTs = now;
+    logUiAction('UI', durMs >= 500 ? 'error' : 'warn', 'Подвисание UI', `Главный поток занят ${Math.round(durMs)} ms`, {
+      source,
+      durationMs: Math.round(durMs),
+      details: formatUiSnapshotSuffix() || undefined,
+    });
+  };
+
+  let perfObs: PerformanceObserver | null = null;
+  try {
+    if (typeof PerformanceObserver !== 'undefined') {
+      perfObs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.duration >= 180) {
+            reportFreeze(entry.duration, 'LongTask');
+          }
+        }
+      });
+      perfObs.observe({ entryTypes: ['longtask'] });
+    }
+  } catch {
+    perfObs = null;
+  }
+
+  let rafId = 0;
+  let lastRafTs = performance.now();
+  const rafTick = (now: number) => {
+    const delta = now - lastRafTs;
+    lastRafTs = now;
+    if (!perfObs && delta >= 220) {
+      reportFreeze(delta, 'rAF');
+    }
+    rafId = window.requestAnimationFrame(rafTick);
+  };
+  rafId = window.requestAnimationFrame(rafTick);
+
+  // Report frontend boot hydration timing captured in src/main.tsx once.
+  const bootStats = (window as unknown as { __asrxBootStats?: { hydrateMs: number; mountMs: number } }).__asrxBootStats;
+  if (bootStats) {
+    (window as unknown as { __asrxBootStats?: unknown }).__asrxBootStats = undefined;
+    recordPerfSpan('Система', 'Гидратация UI (ui_state.json)', bootStats.hydrateMs, `viewport=${window.innerWidth}x${window.innerHeight}`);
+  }
 
   document.addEventListener('click', onClick, true);
   window.addEventListener('error', onWindowError);
@@ -183,6 +256,8 @@ export function installGlobalActivityCapture(): () => void {
 
   return () => {
     captureInstalled = false;
+    try { perfObs?.disconnect(); } catch { /* ignore */ }
+    if (rafId) window.cancelAnimationFrame(rafId);
     document.removeEventListener('click', onClick, true);
     window.removeEventListener('error', onWindowError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);

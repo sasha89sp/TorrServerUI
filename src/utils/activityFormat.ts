@@ -33,10 +33,45 @@ export function formatActivityEventLine(e: ActivityEvent): string {
   return `[${stamp}] [${e.status.toUpperCase()}] [${e.module}] [${e.source}] [${e.action_title}] ${e.message} (${e.duration_ms} ms) | ${e.trace_id}${det}`;
 }
 
+export function formatSessionPassportHeader(session: ActivityEvent[]): string {
+  const errors = session.filter((e) => e.status === 'error').length;
+  const warns = session.filter((e) => e.status === 'warn' || e.status === 'retry').length;
+  const slowIpc = session.filter((e) => e.action_title.startsWith('Медленный IPC')).length;
+  const longTasks = session.filter((e) => e.action_title.startsWith('Подвисание UI')).length;
+  const mediaErrs = session.filter((e) => e.action_title.includes('<audio>') || e.action_title.includes('<video>')).length;
+
+  const topSlow = session
+    .filter((e) => e.duration_ms > 0)
+    .slice()
+    .sort((a, b) => b.duration_ms - a.duration_ms)
+    .slice(0, 5)
+    .map((e) => `${e.module}/${e.action_title}: ${e.duration_ms} ms`)
+    .join(' | ');
+
+  const bootEv = session.find((e) => e.action_title.includes('=== Старт AsrX'));
+  const bootSummary = session.find((e) => e.action_title.includes('Сводка старта'));
+  const vp =
+    typeof window !== 'undefined'
+      ? `${window.innerWidth}x${window.innerHeight}@${(window.devicePixelRatio || 1).toFixed(1)}`
+      : 'ssr';
+  const online = typeof navigator !== 'undefined' ? (navigator.onLine ? 'online' : 'offline') : '?';
+  const lines = [
+    '=== ПАСПОРТ СЕССИИ AsrX ===',
+    `Старт: ${bootEv?.message ?? 'без маркера'} | Экран: ${vp} | Сеть браузера: ${online}`,
+    `Событий: ${session.length} | ERRORS=${errors} | WARNS=${warns} | SlowIPC=${slowIpc} | LongTasks=${longTasks} | MediaErr=${mediaErrs}`,
+  ];
+  if (bootSummary) lines.push(`Boot Waterfall: ${bootSummary.message}`);
+  if (topSlow) lines.push(`Топ-5 медленных: ${topSlow}`);
+  lines.push('===========================');
+  return lines.join('\n');
+}
+
 export function formatSessionLogText(events: ActivityEvent[]): { text: string; count: number } {
   const session = getCurrentSessionEvents(events);
+  const header = formatSessionPassportHeader(session);
+  const body = session.map(formatActivityEventLine).join('\n');
   return {
-    text: session.map(formatActivityEventLine).join('\n'),
+    text: body ? `${header}\n${body}` : header,
     count: session.length,
   };
 }

@@ -120,8 +120,8 @@ pub fn sanitize_log_text(input: &str) -> String {
         }
     }
 
-    if out.chars().count() > 1600 {
-        let truncated: String = out.chars().take(1600).collect();
+    if out.chars().count() > 2400 {
+        let truncated: String = out.chars().take(2400).collect();
         format!("{truncated}…[truncated]")
     } else {
         out
@@ -175,7 +175,7 @@ fn compact_ring_jsonl(userdata_dir: &Path) {
     let _ = fs::rename(&tmp, &path);
 }
 
-pub fn append_ring_jsonl(userdata_dir: &Path, ev: &TauriActivityEvent) {
+pub(crate) fn append_ring_jsonl_sync(userdata_dir: &Path, ev: &TauriActivityEvent) {
     let dir = logs_dir(userdata_dir);
     if fs::create_dir_all(&dir).is_err() {
         return;
@@ -193,7 +193,7 @@ pub fn append_ring_jsonl(userdata_dir: &Path, ev: &TauriActivityEvent) {
     }
 }
 
-pub fn append_text_log_rotated(userdata_dir: &Path, ev: &TauriActivityEvent) {
+pub(crate) fn append_text_log_rotated_sync(userdata_dir: &Path, ev: &TauriActivityEvent) {
     let dir = logs_dir(userdata_dir);
     if fs::create_dir_all(&dir).is_err() {
         return;

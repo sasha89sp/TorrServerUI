@@ -126,6 +126,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
+                    crate::backend::activity_writer::flush_activity_writer();
                 }
                 app.exit(0);
             }
@@ -200,6 +201,7 @@ pub fn run() {
             let _ = (window, event);
         })
         .setup(|app| {
+            let setup_t0 = std::time::Instant::now();
             cleanup_after_update();
             let (userdata_dir, portable_mode) = resolve_userdata_dir(app);
             let backend = Arc::new(BackendState::new(userdata_dir.clone(), portable_mode));
@@ -237,15 +239,16 @@ pub fn run() {
                 app.handle().clone(),
                 backend.userdata_dir.clone(),
             );
+            let setup_ms = setup_t0.elapsed().as_millis() as u64;
             crate::backend::activity::emit_activity(
                 app.handle(),
                 &backend.userdata_dir,
                 "Система",
                 "ok",
                 "=== Старт AsrX ===",
-                &format!("AsrX v{} запущен (portable={})", env!("CARGO_PKG_VERSION"), portable_mode),
+                &format!("AsrX v{} запущен (portable={}, init={} ms)", env!("CARGO_PKG_VERSION"), portable_mode, setup_ms),
                 "Boot",
-                0,
+                setup_ms,
                 None,
             );
             if let Some(main_win) = app.get_webview_window("main") {
@@ -487,6 +490,7 @@ pub fn run() {
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
+                    crate::backend::activity_writer::flush_activity_writer();
                 }
             }
         });

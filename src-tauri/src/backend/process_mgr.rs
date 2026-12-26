@@ -274,12 +274,14 @@ impl ProcessManager {
                     pid: entry.child.id(),
                     path: entry.path.to_string_lossy().to_string(),
                 }),
-                _ => dead.push(id.clone()),
+                Ok(Some(st)) => dead.push((id.clone(), entry.child.id(), st.code())),
+                Err(_) => dead.push((id.clone(), entry.child.id(), None)),
             }
         }
-        for id in dead {
+        for (id, pid, code) in dead {
             map.remove(&id);
             Self::remove_pid_marker(userdata_dir, &id);
+            crate::backend::diagnostics_watch::note_unexpected_child_exit(&id, pid, code);
         }
         active
     }

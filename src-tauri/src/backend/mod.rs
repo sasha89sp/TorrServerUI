@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod activity_store;
+pub mod activity_writer;
 pub mod amnezia_box_builder;
 pub mod amnezia_box_config;
 pub mod aria2_client;
@@ -20,6 +21,7 @@ pub mod db_playlists_io;
 pub mod db_trash;
 pub mod diagnostics;
 pub mod diagnostics_procs;
+pub mod diagnostics_watch;
 pub mod dlna_cast;
 pub mod dlna_remote;
 pub mod dlna_server;
@@ -139,7 +141,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.85 (Tauri v2)")
+            .user_agent("AsrX/1.5.86 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

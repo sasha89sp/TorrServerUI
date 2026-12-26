@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
 import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
+import { setUiContextProvider } from './utils/uiTraceContext';
 import {
   readLastAudioOwner,
   writeLastAudioOwner,
@@ -467,7 +468,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.85');
+  const [appVersion, setAppVersion] = useState<string>('1.5.86');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -698,7 +699,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.85',
+            version: '1.5.86',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2765,6 +2766,32 @@ export default function App() {
     rows_visible: visibleRows.length,
     search_query: searchQuery,
   };
+
+  useEffect(() => {
+    setUiContextProvider(() => ({
+      tab: screenshotCtxRef.current.active_tab,
+      subTab: screenshotCtxRef.current.settings_sub_tab,
+      playlist: screenshotCtxRef.current.active_playlist,
+      rowsTotal: screenshotCtxRef.current.rows_total,
+      rowsVisible: screenshotCtxRef.current.rows_visible,
+      query: screenshotCtxRef.current.search_query,
+    }));
+    return () => setUiContextProvider(null);
+  }, []);
+
+  useEffect(() => {
+    const t0 = performance.now();
+    const raf = window.requestAnimationFrame(() => {
+      const ms = Math.max(0, Math.round(performance.now() - t0));
+      const vis = visibleRowsRef.current.length;
+      const tot = screenshotCtxRef.current.rows_total ?? vis;
+      logUiAction('Навигация', ms >= 300 ? 'warn' : 'ok', 'Экран готов', `${activeTab} · строк ${vis}/${tot} · ${ms} ms`, {
+        source: 'Render',
+        durationMs: ms,
+      });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activeTab]);
 
   const selectedRow = useMemo(() => {
     const pool = isMusic

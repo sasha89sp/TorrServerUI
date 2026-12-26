@@ -12,9 +12,8 @@ use tauri::{AppHandle, Emitter};
 pub use crate::backend::activity_store::{
     read_log_source_lines, sanitize_log_text, write_unified_log_bundle, MAX_ACTIVITY_RING,
 };
-use crate::backend::activity_store::{
-    append_ring_jsonl, append_text_log_rotated, clear_persisted_ring, load_persisted_ring,
-};
+use crate::backend::activity_store::{clear_persisted_ring, load_persisted_ring};
+use crate::backend::activity_writer::enqueue_activity_write;
 
 static ACTIVITY_RING: OnceLock<Mutex<VecDeque<TauriActivityEvent>>> = OnceLock::new();
 static NEXT_EVENT_ID: AtomicU64 = AtomicU64::new(0);
@@ -172,8 +171,8 @@ pub fn emit_activity_with_screenshot(
         }
     }
 
-    append_text_log_rotated(userdata_dir, &ev);
-    append_ring_jsonl(userdata_dir, &ev);
+    let urgent = ev.status == "error";
+    enqueue_activity_write(userdata_dir.to_path_buf(), ev.clone(), urgent);
     let _ = app.emit("asrx://activity", &ev);
     ev
 }

@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
 import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
-import { formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
+import { formatActivityEventLine, formatSessionLogText, getCurrentSessionEvents } from '../../utils/activityFormat';
+import { getDeepLogEnabled, setDeepLogEnabled } from '../../utils/uiTraceContext';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton } from '../primitives/UiControl';
@@ -64,7 +65,8 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   onCaptureScreenshot,
   onToast,
 }) => {
-  const [filter, setFilter] = useState<'all' | 'running' | 'retry' | 'warn' | 'error' | 'ok'>('all');
+  const [filter, setFilter] = useState<'all' | 'running' | 'retry' | 'warn' | 'error' | 'ok' | 'slow'>('all');
+  const [deepLog, setDeepLog] = useState<boolean>(() => getDeepLogEnabled());
   const [search, setSearch] = useState('');
   const [grouped, setGrouped] = useState(true);
   const [paused, setPaused] = useState(false);
@@ -175,6 +177,14 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       if (filter === 'warn' && e.status !== 'warn' && e.status !== 'retry') return false;
       if (filter === 'error' && e.status !== 'error') return false;
       if (filter === 'ok' && e.status !== 'ok') return false;
+      if (
+        filter === 'slow' &&
+        e.duration_ms < 300 &&
+        !e.action_title.includes('Подвисание') &&
+        !e.action_title.includes('Медленный')
+      ) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -761,24 +771,36 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             ['running', 'В работе'],
             ['retry', 'Перебор'],
             ['error', 'Ошибки'],
+            ['slow', 'Медленные'],
             ['ok', 'Успех'],
           ] as const).map(([id, label]) => (
             <UiButton key={id} size="xs" variant={filter === id ? 'accent' : 'default'} onClick={() => setFilter(id)}>
               {label}
             </UiButton>
           ))}
+          <UiButton
+            size="xs"
+            variant={deepLog ? 'accent' : 'default'}
+            onClick={() => {
+              const next = !deepLog;
+              setDeepLog(next);
+              setDeepLogEnabled(next);
+              onToast(next ? 'Глубокий лог включён (все IPC на эту сессию)' : 'Глубокий лог выключен (умный минимум)');
+            }}
+            title="Записывать все нефоновые IPC-команды с временем выполнения (только до перезапуска)"
+          >
+            {deepLog ? 'Глубокий лог: Вкл' : 'Глубокий лог'}
+          </UiButton>
           <UiButton size="xs" variant={grouped ? 'accent' : 'default'} onClick={() => setGrouped((v) => !v)}>Группировать</UiButton>
           <UiButton size="xs" variant={paused ? 'accent' : 'default'} onClick={handleTogglePause}>{paused ? 'Возобновить' : 'Пауза'}</UiButton>
           <UiButton size="xs" variant={autoscroll ? 'accent' : 'default'} onClick={() => setAutoscroll((v) => !v)}>Автоскролл</UiButton>
           <UiButton
             size="xs"
             variant="primary"
-            onClick={() =>
-              copyText(
-                scopedEvents.map(formatEventLine).join('\n'),
-                `Текущая сессия скопирована (${scopedEvents.length} строк)`
-              )
-            }
+            onClick={() => {
+              const { text, count } = formatSessionLogText(scopedEvents);
+              copyText(text, `Текущая сессия с паспортом скопирована (${count} строк)`);
+            }}
           >
             Копировать сессию
           </UiButton>

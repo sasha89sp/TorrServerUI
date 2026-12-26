@@ -18,9 +18,17 @@ function mountApp() {
 if (isSplashWindow) {
   mountApp();
 } else {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // Hydrate portable UserData/ui_state.json BEFORE first render (with 600 ms safety cap).
   void Promise.race([
     initPortableUiState(),
     new Promise<void>((resolve) => window.setTimeout(resolve, 600)),
-  ]).finally(mountApp);
+  ]).finally(() => {
+    const hydrateMs = Math.max(0, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0));
+    (window as unknown as { __asrxBootStats?: { hydrateMs: number; mountMs: number } }).__asrxBootStats = {
+      hydrateMs,
+      mountMs: Date.now(),
+    };
+    mountApp();
+  });
 }
