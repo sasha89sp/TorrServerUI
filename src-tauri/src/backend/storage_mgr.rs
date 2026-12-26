@@ -105,16 +105,19 @@ pub fn create_db_backup_snapshot(userdata_dir: &Path, db: &AppDb) -> Result<Stri
     fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
     let stamp = Local::now().format("%Y%m%d_%H%M%S");
     let target = backup_dir.join(format!("app_data_{stamp}.db"));
-    let _ = db; // Keep signature explicit for future direct WAL connection hook.
-    let src = userdata_dir.join("app_data.db");
-    if src.is_file() {
-        fs::copy(&src, &target).map_err(|e| format!("Не удалось скопировать БД: {e}"))?;
-        let wal = userdata_dir.join("app_data.db-wal");
-        if wal.is_file() {
-            let _ = fs::copy(&wal, backup_dir.join(format!("app_data_{stamp}.db-wal")));
+    // Use SQLite VACUUM INTO under the connection mutex for a consistent, tear-free live WAL snapshot.
+    if let Ok(conn) = db.conn.lock() {
+        let escaped = target.to_string_lossy().replace('\'', "''");
+        if conn.execute_batch(&format!("VACUUM INTO '{escaped}';")).is_ok() && target.is_file() {
+            return Ok(target.to_string_lossy().to_string());
         }
-    } else {
+        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let src = userdata_dir.join("app_data.db");
+        if src.is_file() {
+            fs::copy(&src, &target).map_err(|e| format!("Не удалось скопировать БД: {e}"))?;
+            return Ok(target.to_string_lossy().to_string());
+        }
         return Err("Файл app_data.db не найден".to_string());
     }
-    Ok(target.to_string_lossy().to_string())
+    Err("Не удалось заблокировать соединение SQLite для резервной копии".to_string())
 }

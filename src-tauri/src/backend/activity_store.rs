@@ -29,95 +29,120 @@ pub fn app_text_log_path(userdata_dir: &Path) -> PathBuf {
     logs_dir(userdata_dir).join("torrserver-ui.log")
 }
 
-/// Redacts private keys, passwords, cookies, tokens, and full VPN URI payloads before persistence.
+/// Redacts private keys, passwords, cookies, tokens, Bearer headers, JSON secrets, and ALL VPN URIs before persistence.
 pub fn sanitize_log_text(input: &str) -> String {
     if input.is_empty() {
         return String::new();
     }
     let mut out = input.to_string();
 
+    // Case-insensitive cursor scan so 2nd, 3rd, ... VPN URIs in the same string are all redacted.
     for scheme in ["vpn://", "vless://", "vmess://", "trojan://", "hy2://", "hysteria2://", "ss://"] {
-        while let Some(start) = out.find(scheme) {
-            let tail = &out[start + scheme.len()..];
+        let mut cursor = 0usize;
+        loop {
+            let lower_tail = out[cursor..].to_ascii_lowercase();
+            let Some(rel) = lower_tail.find(scheme) else {
+                break;
+            };
+            let start = cursor + rel;
+            let val_start = start + scheme.len();
+            let tail = &out[val_start..];
+            if tail.starts_with("[redacted]") {
+                cursor = val_start + "[redacted]".len();
+                continue;
+            }
             let end_rel = tail
                 .find(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == ')' || c == ']')
                 .unwrap_or(tail.len());
             if end_rel <= 12 {
-                break;
+                cursor = val_start + end_rel;
+                continue;
             }
             let replacement = format!("{scheme}[redacted]");
-            out.replace_range(start..start + scheme.len() + end_rel, &replacement);
-            // Prevent looping on the inserted marker.
-            if out[start..].starts_with(&replacement) {
-                break;
-            }
+            out.replace_range(start..val_start + end_rel, &replacement);
+            cursor = start + replacement.len();
         }
     }
 
     let sensitive_keys = [
-        "privatekey",
-        "private_key",
-        "presharedkey",
-        "preshared_key",
-        "password",
-        "passwd",
-        "api_key",
-        "apikey",
-        "authorization",
-        "cookie",
-        "set-cookie",
-        "access_token",
-        "refresh_token",
-        "bearer",
+        "privatekey", "private_key", "presharedkey", "preshared_key",
+        "password", "passwd", "pass", "pwd", "secret", "x-api-key",
+        "api_key", "apikey", "authorization", "proxy-authorization",
+        "set-cookie", "cookie", "access_token", "refresh_token",
+        "sessionid", "session_id", "token", "sid",
     ];
-    let lower = out.to_ascii_lowercase();
     for key in sensitive_keys {
-        if lower.contains(key) {
-            let mut result = String::with_capacity(out.len());
-            let mut idx = 0;
-            let bytes = out.as_bytes();
-            while idx < bytes.len() {
-                let rem_lower = out[idx..].to_ascii_lowercase();
-                if let Some(pos) = rem_lower.find(key) {
-                    let abs = idx + pos;
-                    result.push_str(&out[idx..abs + key.len()]);
-                    let after = &out[abs + key.len()..];
-                    let sep_len = if let Some(ch) = after.chars().next() {
-                        if ch == '=' || ch == ':' {
-                            1
-                        } else if after.starts_with(" =") || after.starts_with(" :") {
-                            2
-                        } else {
-                            0
-                        }
-                    } else {
-                        0
-                    };
-                    if sep_len > 0 {
-                        result.push_str(&after[..sep_len]);
-                        let val_start = &after[sep_len..];
-                        let trimmed_ws_len = val_start.len() - val_start.trim_start().len();
-                        result.push_str(&val_start[..trimmed_ws_len]);
-                        let val = &val_start[trimmed_ws_len..];
-                        let end_rel = val
-                            .find(|c: char| {
-                                c == '&' || c == ';' || c == ',' || c == '\n' || c == '\r' || c == ' ' || c == '"'
-                            })
-                            .unwrap_or(val.len());
-                        if !val.starts_with("[redacted]") && end_rel > 0 {
-                            result.push_str("[redacted]");
-                            idx = abs + key.len() + sep_len + trimmed_ws_len + end_rel;
-                            continue;
-                        }
-                    }
-                    idx = abs + key.len();
+        if !out.to_ascii_lowercase().contains(key) {
+            continue;
+        }
+        let mut result = String::with_capacity(out.len());
+        let mut idx = 0usize;
+        while idx < out.len() {
+            let rem_lower = out[idx..].to_ascii_lowercase();
+            let Some(pos) = rem_lower.find(key) else {
+                result.push_str(&out[idx..]);
+                break;
+            };
+            let abs = idx + pos;
+            result.push_str(&out[idx..abs + key.len()]);
+            let after = &out[abs + key.len()..];
+            // Skip optional closing quote around JSON key: `"password": "secret"`
+            let (q_skip, after_q) = if let Some(rest) = after.strip_prefix('"') {
+                (1, rest)
+            } else {
+                (0, after)
+            };
+            let ws_before_sep = after_q.len() - after_q.trim_start().len();
+            let at_sep = &after_q[ws_before_sep..];
+            let sep_len = if at_sep.starts_with('=') || at_sep.starts_with(':') { 1 } else { 0 };
+            if sep_len == 0 {
+                idx = abs + key.len();
+                continue;
+            }
+            let consumed_to_val = q_skip + ws_before_sep + sep_len;
+            result.push_str(&after[..consumed_to_val]);
+            let val_raw = &after[consumed_to_val..];
+            let ws_after_sep = val_raw.len() - val_raw.trim_start().len();
+            result.push_str(&val_raw[..ws_after_sep]);
+            let val = &val_raw[ws_after_sep..];
+
+            if key == "cookie" || key == "set-cookie" {
+                let end_rel = val.find(['\n', '\r']).unwrap_or(val.len());
+                if !val.starts_with("[redacted]") && end_rel > 0 {
+                    result.push_str("[redacted]");
+                    idx = abs + key.len() + consumed_to_val + ws_after_sep + end_rel;
+                    continue;
+                }
+            } else if let Some(quoted_rest) = val.strip_prefix('"') {
+                let q_end = quoted_rest.find('"').unwrap_or(quoted_rest.len());
+                result.push('"');
+                if !quoted_rest.starts_with("[redacted]") && q_end > 0 {
+                    result.push_str("[redacted]");
                 } else {
-                    result.push_str(&out[idx..]);
-                    break;
+                    result.push_str(&quoted_rest[..q_end]);
+                }
+                idx = abs + key.len() + consumed_to_val + ws_after_sep + 1 + q_end;
+                continue;
+            } else if val.get(..7).map(|p| p.eq_ignore_ascii_case("bearer ")).unwrap_or(false) {
+                let tok = &val[7..];
+                let tok_end = tok.find(|c: char| c.is_whitespace() || c == '&' || c == ';' || c == ',' || c == '"').unwrap_or(tok.len());
+                result.push_str(&val[..7]);
+                result.push_str("[redacted]");
+                idx = abs + key.len() + consumed_to_val + ws_after_sep + 7 + tok_end;
+                continue;
+            } else {
+                let end_rel = val
+                    .find(|c: char| c == '&' || c == ';' || c == ',' || c == '\n' || c == '\r' || c == ' ' || c == '"')
+                    .unwrap_or(val.len());
+                if !val.starts_with("[redacted]") && end_rel > 0 {
+                    result.push_str("[redacted]");
+                    idx = abs + key.len() + consumed_to_val + ws_after_sep + end_rel;
+                    continue;
                 }
             }
-            out = result;
+            idx = abs + key.len() + consumed_to_val + ws_after_sep;
         }
+        out = result;
     }
 
     if out.chars().count() > 2400 {

@@ -349,6 +349,17 @@ pub async fn proxy_matrix_stream(
     req: &ParsedHttpRequest,
     head_only: bool,
 ) -> std::io::Result<()> {
+    // Block path traversal (e.g. `/stream/../settings`) so `:8091` only proxies `/stream*` or `/play/*`.
+    if crate::backend::lan_security::has_path_traversal(&req.path, &req.target) {
+        return write_simple_response(
+            stream,
+            "400 Bad Request",
+            "text/plain; charset=utf-8",
+            b"Invalid stream path",
+            head_only,
+        )
+        .await;
+    }
     let upstream_url = format!("{}{}", matrix_url.trim_end_matches('/'), req.target);
     let client = lan_proxy_http_client();
     let method = if head_only { reqwest::Method::HEAD } else { reqwest::Method::GET };

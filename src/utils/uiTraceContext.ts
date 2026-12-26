@@ -67,6 +67,8 @@ export function formatUiSnapshotSuffix(): string {
   return parts.join(' | ');
 }
 
+const SECRET_VALUE_RE = /\b(vpn|vless|vmess|trojan|hy2|hysteria2|ss):\/\/[^\s"'<>)]{12,}/gi;
+
 export function summarizeInvokeArgs(args?: Record<string, unknown>): string {
   if (!args) return '';
   const keys = Object.keys(args);
@@ -79,7 +81,8 @@ export function summarizeInvokeArgs(args?: Record<string, unknown>): string {
     }
     const v = args[k];
     if (typeof v === 'string') {
-      const s = v.length > 42 ? `${v.slice(0, 42)}…` : v;
+      const safe = v.replace(SECRET_VALUE_RE, '$1://[redacted]').replace(/\/\/[^/\s:@]+:[^/\s@]+@/g, '//[redacted]@');
+      const s = safe.length > 42 ? `${safe.slice(0, 42)}…` : safe;
       parts.push(`${k}="${s}"`);
     } else if (typeof v === 'number' || typeof v === 'boolean' || v === null) {
       parts.push(`${k}=${String(v)}`);

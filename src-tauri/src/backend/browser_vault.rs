@@ -131,7 +131,9 @@ pub fn unlock_or_init_vault(userdata_dir: &Path, password: &str) -> Result<usize
     let expected_mac = B64.decode(&env.mac).map_err(|_| "Повреждённый mac в browser_vault.enc".to_string())?;
     let key = master_password_key(pw, &salt);
     let actual_mac = compute_mac(&key, &cipher);
-    if actual_mac != expected_mac {
+    let mac_mismatch = actual_mac.len() != expected_mac.len()
+        || actual_mac.iter().zip(expected_mac.iter()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) != 0;
+    if mac_mismatch {
         return Err("Неверный мастер-пароль".to_string());
     }
     let plain = keystream_xor(&cipher, &key, &salt);

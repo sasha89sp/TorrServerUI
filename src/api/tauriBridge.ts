@@ -161,12 +161,15 @@ function reportIpcEvent(
   const rawInvoke = window.__TAURI_INTERNALS__?.invoke;
   if (!rawInvoke || cmd === 'record_ui_activity') return;
   const parent = getActiveParentTrace();
+  const safeMsg = message
+    .replace(/\b(vpn|vless|vmess|trojan|hy2|hysteria2|ss):\/\/[^\s"'<>)]{12,}/gi, '$1://[redacted]')
+    .replace(/\b(password|passwd|secret|token|api[_-]?key|authorization|cookie)\s*([:=])\s*[^\s&,;"']+/gi, '$1$2[redacted]');
   void rawInvoke('record_ui_activity', {
     payload: {
       module: 'IPC',
       status,
       action_title: title,
-      message,
+      message: safeMsg,
       source: cmd,
       duration_ms: durationMs,
       trace_id: parent?.traceId,
@@ -419,7 +422,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.88-tauri-preview',
+      version: '1.5.89-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1162,13 +1165,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.88 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.89 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.88',
-      latest_version: 'v1.5.88',
+      current_version: '1.5.89',
+      latest_version: 'v1.5.89',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1214,8 +1217,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.88',
-      changelog: '## [1.5.88]\n- Фаза 1 аудита (критичные баги и контракты): убран бесконечный цикл Top24 (`top24AttemptedRef`), утечка 6-с таймеров `mpvGetStatus` (`mpvPollTimerRef`), stale `dlnaRemoteEnabled`; исправлены контракты импорта профиля (`{ design }`/`{ layout }`), обновления `yt-dlp` (`libregetBridge.installTool`), обратных индексов `plState.links`/`link_dates` в `sqliteMediaRows.ts` и ключей `seeds`/`peers` в `refresh_torrent_seeds` (без `results.first()`); исправлены баги Observability v2 (`rafTick`, счётчик сессии, база RAM, `flush` перед очисткой, `UI_BOOT_EXPECTED`); добавлены `asrx:audio-exclusive`, вынесен `run_watchdog_tick` из телеметрии + `Drop`-гвард на `FAILOVER_IN_PROGRESS` и `INFLIGHT_RATINGS`, лог автоостановки `rqbit`, `current_dir` в `tor --verify-config`, `.kill_on_drop(true)` на `yt-dlp`/`gallery-dl` и безопасный `libreget_retry_task`.\n\n## [1.5.87]\n- Доработка Observability v2: полный срез экрана (selected, audio, net) при ошибках и фризах, UI Boot Waterfall (hydrate, sqliteCache, top24, charts), фоновый сторож аномалий CPU/RAM (раз в ~60 с, без спама) и живой Rust-паспорт (сайдкары X/11, SQLite, ОС/CPU/RAM) прямо внутри всех трёх кнопок «Копировать сессию».',
+      version: '1.5.89',
+      changelog: '## [1.5.89]\n- Фаза 2 аудита (безопасность): исправлена санитизация всех VPN-URI/JSON-секретов/Bearer/Cookie в Rust и TS (`activity_store.rs`, `activityLogger.ts`, `uiTraceContext.ts`, `tauriBridge.ts`); токен авторизации на `asrx-cmd://`, домен из реального URL и rate-limit мастер-пароля в `browser_bar.rs` + constant-time MAC в `browser_vault.rs`; вынесен `lan_security.rs` (защита от path traversal `/stream/../`, SSRF в `poster_proxy` и `ffmpeg` remux + лимит 2 потока, Origin-проверка мутаций `:8091` и `/api/cookies` `:18765`); в `asrx-p2p` запрещены пустые `admin_signature`, ротация с `[0u8; 32]` и добавлен 10-с таймаут чтения HTTP; `canonicalize` в `reveal_downloads_folder` и `verify_rqbit_files`; согласованный бэкап SQLite через `VACUUM INTO`; пароль WebDAV больше не хранится в `localStorage`; строгая проверка `checksums.txt` в `updater_apply.rs`; `permissions: contents: read` на уровне workflow `build-tauri.yml`.\n\n## [1.5.88]\n- Фаза 1 аудита (критичные баги и контракты).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

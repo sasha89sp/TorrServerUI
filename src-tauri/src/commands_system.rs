@@ -336,13 +336,14 @@ pub fn reveal_downloads_folder(
     subpath: Option<String>,
 ) -> Result<String, String> {
     let base = crate::backend::process_mgr::resolve_downloads_dir(&backend.userdata_dir);
+    let base_canon = std::fs::canonicalize(&base).unwrap_or_else(|_| base.clone());
+    let ud_canon = std::fs::canonicalize(&backend.userdata_dir).unwrap_or_else(|_| backend.userdata_dir.clone());
     let target = if let Some(sp) = subpath.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
         let candidate = std::path::PathBuf::from(&sp);
-        if candidate.is_dir() && (candidate.starts_with(&base) || candidate.starts_with(&backend.userdata_dir)) {
-            candidate
-        } else {
-            let joined = base.join(&sp);
-            if joined.is_dir() { joined } else { base.clone() }
+        let raw_path = if candidate.is_absolute() { candidate } else { base.join(&sp) };
+        match std::fs::canonicalize(&raw_path) {
+            Ok(canon) if canon.is_dir() && (canon.starts_with(&base_canon) || canon.starts_with(&ud_canon)) => canon,
+            _ => base.clone(),
         }
     } else {
         base.clone()

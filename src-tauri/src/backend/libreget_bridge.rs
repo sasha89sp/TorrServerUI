@@ -164,6 +164,24 @@ async fn handle_bridge_conn(
             write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes(), head_only).await
         }
         ("POST", "/api/cookies") => {
+            let origin = req.headers.get("origin").map(|s| s.trim().to_ascii_lowercase());
+            let allowed = match origin.as_deref() {
+                None | Some("") => true,
+                Some(o) => {
+                    o.starts_with("chrome-extension://")
+                        || o.starts_with("moz-extension://")
+                        || o.starts_with("safari-web-extension://")
+                        || o.starts_with("http://127.0.0.1")
+                        || o.starts_with("http://localhost")
+                        || o.starts_with("tauri://")
+                        || o.starts_with("http://tauri.localhost")
+                        || o.starts_with("https://tauri.localhost")
+                }
+            };
+            if !allowed {
+                let body = json!({ "ok": false, "error": "Forbidden cross-origin cookie write" }).to_string();
+                return write_simple_response(&mut stream, "403 Forbidden", "application/json; charset=utf-8", body.as_bytes(), head_only).await;
+            }
             let parsed: BridgeCookieBody = serde_json::from_slice(&req.body).unwrap_or_default();
             let res = write_domain_cookies_txt(
                 &backend.userdata_dir,

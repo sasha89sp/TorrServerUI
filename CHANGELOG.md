@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.89] - 2026-12-26
+- **Фаза 2 аудита — усиление безопасности:**
+  - **Санитизация логов (`activity_store.rs`, `activityLogger.ts`, `uiTraceContext.ts`, `tauriBridge.ts`):** исправлен обрыв после 1-го VPN-URI, добавлено маскирование JSON-значений в кавычках, `Bearer <token>`, полных строк `Cookie:`/`Set-Cookie:`, расширен список ключей (`token`, `secret`, `pass`, `pwd`, `session`, `x-api-key`, `sid`), добавлена санитизация значений аргументов IPC и сообщений об ошибках.
+  - **Встроенный браузер (`browser_bar.rs`, `browser_vault.rs`):** закрытый Shadow DOM, случайный per-launch токен `t=` на все `asrx-cmd://`, домен логинов берётся из реального `win.url()`, лимит попыток на `vault-unlock` (5 попыток → пауза 60 с), безопасное экранирование JS-строк, constant-time сравнение MAC.
+  - **Локальные мосты и постер-прокси (`lan_security.rs`, `lan_bridge.rs`, `lan_bridge_http.rs`, `poster_proxy.rs`, `libreget_bridge.rs`):** запрет path traversal (`/stream/../`), защита от SSRF в `poster_proxy` и `ffmpeg`-remux (+ семафор на 2 потока), проверка `Origin` на мутациях `POST /torrents` (`:8091`) и `POST /api/cookies` (`:18765`), проверка `Content-Length` до чтения тела постера и уникальные `.tmp`-файлы.
+  - **`asrx-p2p` (`worker_security.rs`, `daemon/http.rs`):** отклонение пустой `admin_signature` в `RoomPinPacket`, отказ от ротации ключей с нулевым `invite_secret`, таймаут 10 с на чтение HTTP-запроса.
+  - **Файлы, БД, обновления и CI (`commands_system.rs`, `commands_system_ops.rs`, `storage_mgr.rs`, `WebDavSyncPanel.tsx`, `updater_apply.rs`, `build-tauri.yml`):** `canonicalize` + проверка границ в `reveal_downloads_folder` и `verify_rqbit_files`; консистентный живой бэкап SQLite через `VACUUM INTO`; пароль WebDAV больше не сохраняется в `localStorage`; при наличии `checksums_url` требуется валидный SHA-256; workflow-level `permissions: contents: read` в `build-tauri.yml`.
+- **Версия (`1.5.88 → 1.5.89`):** синхронно повышена на `+0.01`.
+
 ## [1.5.88] - 2026-12-26
 - **Фаза 1 аудита — быстрые критичные фиксы и сломанные контракты:**
   - **`App.tsx`:** добавлен `top24AttemptedRef` (устранён бесконечный цикл `fetchTop24` при пустом ответе/ошибке); добавлен `mpvPollTimerRef` (устранена утечка накладывающихся 6-с таймеров `mpvGetStatus` и перезапись позиции прошлого видео); `dlnaRemoteEnabled` добавлен в deps `handleCastUrlToTv`; `rows_total` теперь берётся из пула активной вкладки; `top24` фиксируется в `finally`.

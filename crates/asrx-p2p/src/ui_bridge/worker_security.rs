@@ -209,7 +209,7 @@ pub(crate) fn handle_key_rotation(st: &mut WorkerState, rot: KeyRotationPacket) 
     let Some(sec) = st.room_security.get_mut(&rot.room_id) else {
         return Ok(());
     };
-    if !sec.is_admin(&rot.admin_id) || rot.new_epoch <= sec.current_epoch {
+    if !sec.is_admin(&rot.admin_id) || rot.new_epoch <= sec.current_epoch || sec.invite_secret == [0u8; 32] {
         return Ok(());
     }
     let payload = rotation_signing_payload(&rot.room_id, rot.new_epoch, &rot.encrypted_key);
@@ -328,8 +328,8 @@ pub(crate) fn handle_room_pin(
         pin.room_id, pin.target_message_id, pin.is_pinned
     )
     .into_bytes();
-    if !pin.admin_signature.is_empty()
-        && verify_peer_signature(&pin.admin_id, &sign_bytes, &pin.admin_signature).is_err()
+    if pin.admin_signature.is_empty()
+        || verify_peer_signature(&pin.admin_id, &sign_bytes, &pin.admin_signature).is_err()
     {
         return Ok(());
     }

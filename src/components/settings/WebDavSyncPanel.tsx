@@ -46,6 +46,15 @@ const DEFAULT_PREFS: WebDavPrefs = {
   lastSyncAt: '—',
 };
 
+function savePrefsNoSecret(next: WebDavPrefs): void {
+  try {
+    const safe: WebDavPrefs = { ...next, password: '' };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(safe));
+  } catch {
+    // ignore quota errors
+  }
+}
+
 function loadPrefs(): WebDavPrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -91,7 +100,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
           setPrefs((prev) => {
             const next = { ...prev, lastRev: payload.current_revision, lastSyncAt: now };
             try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, password: '' }));
             } catch {
               // ignore
             }
@@ -111,7 +120,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
     setPrefs((prev) => {
       const next = { ...prev, [key]: val };
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, password: '' }));
       } catch {
         // ignore quota errors
       }
@@ -153,7 +162,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
 
   const handleSave = () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      savePrefsNoSecret(prefs);
       if (tauriBridge.isTauri()) {
         void parityBridge.webdavSavePrefs({
           enabled: prefs.enabled,
@@ -231,7 +240,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
         setPrefs((prev) => {
           const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
           try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, password: '' }));
           } catch {
             // ignore
           }
@@ -249,7 +258,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
       setPrefs((prev) => {
         const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, password: '' }));
         } catch {
           // ignore
         }
@@ -280,7 +289,7 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
       setPrefs((prev) => {
         const next = { ...prev, lastRev: nextRev, lastSyncAt: now };
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, password: '' }));
         } catch {
           // ignore
         }

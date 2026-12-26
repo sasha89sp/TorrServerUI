@@ -4,8 +4,11 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, Url};
 use tokio::net::TcpStream;
 
@@ -13,6 +16,31 @@ use crate::backend::activity::emit_activity;
 use crate::backend::browser_vault;
 use crate::backend::lan_bridge_http::ParsedHttpRequest;
 use crate::backend::lan_bridge_playback::write_cors_json;
+
+static BROWSER_TOKENS: OnceLock<(String, String)> = OnceLock::new();
+static UNLOCK_LIMIT: OnceLock<Mutex<(u32, Option<Instant>)>> = OnceLock::new();
+
+fn browser_tokens() -> &'static (String, String) {
+    BROWSER_TOKENS.get_or_init(|| {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let pid = std::process::id();
+        let mut h1 = Sha256::new();
+        h1.update(format!("cmd:{now}:{pid}:{:p}", &BROWSER_TOKENS).as_bytes());
+        let mut h2 = Sha256::new();
+        h2.update(format!("sync:{now}:{pid}:{:p}", &UNLOCK_LIMIT).as_bytes());
+        let t1 = format!("{:x}", h1.finalize())[..32].to_string();
+        let t2 = format!("__asrx_s_{}", &format!("{:x}", h2.finalize())[..20]);
+        (t1, t2)
+    })
+}
+
+fn js_escape_single(raw: &str) -> String {
+    raw.replace('\\', "\\\\")
+        .replace('\'', "\\'")
+        .replace('"', "\\\"")
+        .replace('\n', " ")
+        .replace('\r', " ")
+}
 
 #[derive(Debug, Deserialize)]
 struct BookmarkBody {
@@ -66,16 +94,22 @@ pub async fn handle_browser_api_route(
 }
 
 #[cfg(desktop)]
-fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, domain: &str, toast: Option<(&str, bool)>) {
+fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, _domain: &str, toast: Option<(&str, bool)>) {
     let Some(win) = app.get_webview_window(label) else {
         return;
     };
+    // Always derive login domain from the ACTUAL WebView URL, never from an untrusted query parameter.
+    let actual_domain = win
+        .url()
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
     let (_, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
     let net = serde_json::json!({ "mode": px_mode, "label": px_label });
     let bookmarks = browser_vault::list_bookmarks(userdata_dir);
     let (vault_exists, vault_unlocked) = browser_vault::vault_status(userdata_dir);
-    let logins = if vault_unlocked {
-        browser_vault::list_logins_for_domain(domain)
+    let logins = if vault_unlocked && !actual_domain.is_empty() {
+        browser_vault::list_logins_for_domain(&actual_domain)
     } else {
         Vec::new()
     };
@@ -87,7 +121,8 @@ fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, domain: 
         "logins": logins,
         "toast": toast.map(|(msg, ok)| serde_json::json!({ "msg": msg, "ok": ok })),
     });
-    let js = format!("window.__asrxBrowserSync && window.__asrxBrowserSync({});", payload);
+    let sync_name = &browser_tokens().1;
+    let js = format!("window['{sync_name}'] && window['{sync_name}']({});", payload);
     let _ = win.eval(&js);
 }
 
@@ -97,6 +132,12 @@ pub fn handle_browser_nav_action(app: &AppHandle, label: &str, userdata_dir: &Pa
         return true;
     }
     let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    // Authenticate toolbar actions against the per-launch secret token injected into the closed Shadow DOM closure.
+    let expected_tok = &browser_tokens().0;
+    if q.get("t").map(String::as_str) != Some(expected_tok.as_str()) {
+        emit_activity(app, userdata_dir, "Браузер", "warn", "Отклонён неподписанный asrx-cmd://", url.host_str().unwrap_or(""), "Security", 0, None);
+        return false;
+    }
     let op = url.host_str().unwrap_or("");
     let domain = q.get("domain").map(String::as_str).unwrap_or("");
     match op {
@@ -138,14 +179,33 @@ pub fn handle_browser_nav_action(app: &AppHandle, label: &str, userdata_dir: &Pa
             }
         }
         "vault-unlock" => {
+            if let Ok(mut g) = UNLOCK_LIMIT.get_or_init(|| Mutex::new((0, None))).lock() {
+                if let Some(until) = g.1 {
+                    if Instant::now() < until {
+                        push_browser_sync(app, label, userdata_dir, domain, Some(("Слишком много попыток — подождите 60 с", false)));
+                        return false;
+                    }
+                    g.0 = 0;
+                    g.1 = None;
+                }
+            }
             let pw = q.get("pw").map(String::as_str).unwrap_or("");
             match browser_vault::unlock_or_init_vault(userdata_dir, pw) {
                 Ok(cnt) => {
+                    if let Ok(mut g) = UNLOCK_LIMIT.get_or_init(|| Mutex::new((0, None))).lock() {
+                        *g = (0, None);
+                    }
                     let msg = format!("🔑 Хранилище открыто ({cnt})");
                     emit_activity(app, userdata_dir, "Браузер", "ok", "Хранилище паролей открыто", &format!("Записей: {cnt}"), "Vault", 0, None);
                     push_browser_sync(app, label, userdata_dir, domain, Some((&msg, true)));
                 }
                 Err(err) => {
+                    if let Ok(mut g) = UNLOCK_LIMIT.get_or_init(|| Mutex::new((0, None))).lock() {
+                        g.0 += 1;
+                        if g.0 >= 5 {
+                            g.1 = Some(Instant::now() + Duration::from_secs(60));
+                        }
+                    }
                     emit_activity(app, userdata_dir, "Браузер", "warn", "Ошибка мастер-пароля", &err, "Vault", 0, None);
                     push_browser_sync(app, label, userdata_dir, domain, Some((&err, false)));
                 }
@@ -179,15 +239,18 @@ pub fn build_browser_toolbar_script(
     initial_net_mode: &str,
     initial_net_label: &str,
 ) -> String {
-    let net_mode = initial_net_mode.replace('"', "");
-    let net_label = initial_net_label.replace('"', "");
+    let net_mode = js_escape_single(initial_net_mode);
+    let net_label = js_escape_single(initial_net_label);
+    let (cmd_tok, sync_name) = browser_tokens();
     format!(
         r#"(function(){{
   if (window.top !== window.self) return;
   const LG_API = 'http://127.0.0.1:{libreget_port}';
+  const CMD_TOK = '{cmd_tok}';
   const BAR_ID = 'asrx-browser-toolbar-host';
   function sendCmd(op, params) {{
     const qs = new URLSearchParams(params || {{}});
+    qs.set('t', CMD_TOK);
     const a = document.createElement('a');
     a.href = 'asrx-cmd://' + op + '/?' + qs.toString();
     a.style.display = 'none';
@@ -204,7 +267,7 @@ pub fn build_browser_toolbar_script(
     const host = document.createElement('div');
     host.id = BAR_ID;
     host.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;pointer-events:none;font-family:system-ui,-apple-system,sans-serif;';
-    const shadow = host.attachShadow({{ mode: 'open' }});
+    const shadow = host.attachShadow({{ mode: 'closed' }});
     const style = document.createElement('style');
     style.textContent = `
       .bar {{ pointer-events:auto; display:flex; align-items:center; gap:5px; padding:5px 8px;
@@ -332,7 +395,9 @@ pub fn build_browser_toolbar_script(
       }});
       vaultDd.append(uInp, pInp, saveBtn);
     }}
-    window.__asrxBrowserSync = function(p) {{
+    try {{
+      Object.defineProperty(window, '{sync_name}', {{
+        value: function(p) {{
       if (!p) return;
       if (p.network) {{ netBadge.className = 'net ' + (p.network.mode || 'direct'); netBadge.textContent = p.network.label || 'Прямое'; }}
       if (Array.isArray(p.bookmarks)) state.bookmarks = p.bookmarks;
@@ -341,7 +406,12 @@ pub fn build_browser_toolbar_script(
       if (Array.isArray(p.logins)) state.logins = p.logins;
       if (p.toast && p.toast.msg) showToast(p.toast.msg, p.toast.ok !== false);
       renderBookmarks(); renderVault();
-    }};
+        }},
+        enumerable: false,
+        writable: false,
+        configurable: false
+      }});
+    }} catch {{}}
     const lgBtn = mkBtn('⬇ LibreGet', 'Передать видео/страницу в LibreGet', async () => {{
       const prev = lgBtn.textContent; lgBtn.textContent = '…';
       let streamUrl = '';

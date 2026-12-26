@@ -17,12 +17,16 @@ export interface LogActionOptions {
 
 const SECRET_URI_RE = /\b(vpn|vless|vmess|trojan|hy2|hysteria2|ss):\/\/[^\s"'<>)]{12,}/gi;
 const SECRET_KV_RE =
-  /\b(private[_-]?key|preshared[_-]?key|password|passwd|api[_-]?key|authorization|set-cookie|cookie|access_token|refresh_token|bearer)\s*([:=])\s*[^\s&,;"']+/gi;
+  /\b(private[_-]?key|preshared[_-]?key|password|passwd|pass|pwd|secret|x-api-key|api[_-]?key|proxy-authorization|authorization|set-cookie|cookie|access_token|refresh_token|session[_-]?id|token)\s*"?\s*([:=])\s*(?:"([^"]*)"|(bearer\s+[^\s&,;"']+)|([^\s&,;"']+))/gi;
 
 export function sanitizeClientLogText(raw: string): string {
   if (!raw) return '';
   let out = raw.replace(SECRET_URI_RE, '$1://[redacted]');
-  out = out.replace(SECRET_KV_RE, '$1$2[redacted]');
+  out = out.replace(SECRET_KV_RE, (_m, k: string, sep: string, qv?: string, bv?: string) => {
+    if (qv !== undefined) return `${k}"${sep}"[redacted]"`;
+    if (bv !== undefined) return `${k}${sep}Bearer [redacted]`;
+    return `${k}${sep}[redacted]`;
+  });
   return out.length > 2400 ? `${out.slice(0, 2400)}…[truncated]` : out;
 }
 

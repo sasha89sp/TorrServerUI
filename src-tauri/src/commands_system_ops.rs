@@ -198,8 +198,17 @@ pub async fn verify_rqbit_files(
     let mut checked = 0usize;
     let mut missing = 0usize;
     let mut total_bytes: u64 = 0;
+    let out_root = std::path::Path::new(&detail.output_folder);
+    let out_canon = std::fs::canonicalize(out_root).unwrap_or_else(|_| out_root.to_path_buf());
     for (i, rel) in detail.files.iter().enumerate() {
-        let path = std::path::Path::new(&detail.output_folder).join(rel);
+        let path = out_root.join(rel);
+        let within_root = std::fs::canonicalize(&path)
+            .map(|c| c.starts_with(&out_canon))
+            .unwrap_or(false);
+        if !within_root {
+            missing += 1;
+            continue;
+        }
         if path.is_file() {
             let meta_len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             let expected = detail.file_lengths.get(i).copied().unwrap_or(0);

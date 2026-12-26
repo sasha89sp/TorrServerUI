@@ -171,11 +171,28 @@ async fn stream_ffmpeg_remux(
             }
         }
     }
-    if !media_url.starts_with("http://") && !media_url.starts_with("https://") {
-        return write_simple_response(stream, "400 Bad Request", "text/plain; charset=utf-8", b"Missing url param", head_only).await;
+    if !crate::backend::lan_security::is_allowed_remux_url(&media_url) {
+        return write_simple_response(
+            stream,
+            "403 Forbidden",
+            "text/plain; charset=utf-8",
+            b"Remux allowed only for local/LAN stream URLs",
+            head_only,
+        )
+        .await;
     }
     let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]) else {
         return write_simple_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found", head_only).await;
+    };
+    let Ok(_remux_permit) = crate::backend::lan_security::remux_semaphore().try_acquire() else {
+        return write_simple_response(
+            stream,
+            "429 Too Many Requests",
+            "text/plain; charset=utf-8",
+            b"Too many concurrent ffmpeg remux streams",
+            head_only,
+        )
+        .await;
     };
 
     let header = "HTTP/1.1 200 OK\r\n\
@@ -323,6 +340,17 @@ async fn handle_conn(
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         let parsed_body: serde_json::Value = serde_json::from_str(req_body).unwrap_or_else(|_| serde_json::json!({ "action": "list" }));
         let is_list = parsed_body.get("action").and_then(|v| v.as_str()) == Some("list");
+        let origin = req.headers.get("origin").map(String::as_str);
+        if !is_list && !crate::backend::lan_security::is_trusted_lan_origin(origin) {
+            return write_simple_response(
+                &mut stream,
+                "403 Forbidden",
+                "application/json; charset=utf-8",
+                br#"{"error":"Forbidden cross-origin mutation"}"#,
+                head_only,
+            )
+            .await;
+        }
         if let Ok(resp) = http.post(&list_url).json(&parsed_body).send().await {
             if is_list {
                 if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {

@@ -13,8 +13,17 @@ pub struct HttpRequest {
     pub body: Vec<u8>,
 }
 
-/// Reads a single bounded HTTP/1.1 request from a loopback TCP stream.
+/// Reads a single bounded HTTP/1.1 request from a loopback TCP stream with a 10 s timeout.
 pub async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, String> {
+    tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        read_http_request_inner(stream),
+    )
+    .await
+    .map_err(|_| "HTTP read timeout (10s)".to_string())?
+}
+
+async fn read_http_request_inner(stream: &mut TcpStream) -> Result<HttpRequest, String> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
     let header_end = loop {

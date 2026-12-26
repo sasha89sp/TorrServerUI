@@ -20,6 +20,7 @@ const THUMB_TTL_SECS: u64 = 14 * 86_400;
 const MIN_IMAGE_BYTES: usize = 512;
 const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 static POSTER_ERR_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
+static POSTER_TMP_SEQ: AtomicUsize = AtomicUsize::new(1);
 
 fn thumbs_dir(userdata_dir: &Path) -> PathBuf {
     userdata_dir.join("cache").join("posters").join("thumbs")
@@ -62,7 +63,8 @@ fn write_cached_thumb(userdata_dir: &Path, stem: &str, ext: &str, bytes: &[u8]) 
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
-    let tmp = dir.join(format!("{stem}.tmp"));
+    let seq = POSTER_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!("{stem}.{seq}.tmp"));
     let dst = dir.join(format!("{stem}.{ext}"));
     if fs::write(&tmp, bytes).is_ok() {
         let _ = fs::rename(&tmp, &dst);
@@ -119,7 +121,7 @@ async fn build_poster_clients(userdata_dir: &Path, direct: &Client, url: &str) -
 
 fn build_candidate_urls(primary: &str, imdb_id: Option<&str>) -> Vec<String> {
     let mut urls = Vec::new();
-    if !primary.is_empty() && !is_bogus_poster_url(primary) {
+    if !primary.is_empty() && !is_bogus_poster_url(primary) && crate::backend::lan_security::is_public_http_url(primary) {
         urls.push(primary.to_string());
         if primary.contains("st.kp.yandex.net/images/film_iphone/iphone360_") {
             urls.push(primary.replace("/film_iphone/iphone360_", "/film_big/"));
@@ -207,6 +209,12 @@ pub async fn handle_poster_proxy_route(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("")
                 .to_string();
+            if let Some(cl) = resp.content_length() {
+                if cl > MAX_IMAGE_BYTES as u64 {
+                    errs.push(format!("{label}:too_large({cl})"));
+                    continue;
+                }
+            }
             let Ok(bytes) = resp.bytes().await else {
                 errs.push(format!("{label}:body_err"));
                 continue;

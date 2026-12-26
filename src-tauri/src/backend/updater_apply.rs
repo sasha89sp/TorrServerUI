@@ -46,7 +46,7 @@ pub async fn download_and_install_update(
     let mut expected_sha: Option<String> = None;
     if let Some(csum) = checksums_url.map(str::trim).filter(|s| !s.is_empty()) {
         emit_upd(app, "verifying", 3, 0.0, 0.0, "Проверка контрольной суммы checksums.txt...");
-        if let Ok(resp) = github_get_with_proxy_fallback(
+        let resp = github_get_with_proxy_fallback(
             &backend.http,
             Some(&backend.userdata_dir),
             csum,
@@ -54,14 +54,20 @@ pub async fn download_and_install_update(
             Duration::from_secs(15),
         )
         .await
-        {
-            if resp.status().is_success() {
-                if let Ok(text) = resp.text().await {
-                    let map = parse_sha256_checksums(&text);
-                    expected_sha = map.get(&asset_name.to_ascii_lowercase()).cloned();
-                }
-            }
+        .map_err(|e| format!("Не удалось загрузить checksums.txt для проверки обновления: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("checksums.txt недоступен (HTTP {}) — установка отменена", resp.status().as_u16()));
         }
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| format!("Ошибка чтения checksums.txt: {e}"))?;
+        let map = parse_sha256_checksums(&text);
+        let found = map
+            .get(&asset_name.to_ascii_lowercase())
+            .cloned()
+            .ok_or_else(|| format!("SHA-256 для {asset_name} отсутствует в checksums.txt — установка отменена"))?;
+        expected_sha = Some(found);
     }
 
     emit_upd(
