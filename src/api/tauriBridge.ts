@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.70-tauri-preview',
+      version: '1.5.71-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.70 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.71 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.70',
-      latest_version: 'v1.5.70',
+      current_version: '1.5.71',
+      latest_version: 'v1.5.71',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.70',
-      changelog: '## [1.5.70]\n- Встроенный браузер AsrX (commands.rs, browser_bar.rs, vpn_split.rs): использует собственный proxy_url (AWG :10808 / Tor :10809) и изолированный портативный профиль UserData/WebView2Browser без включения Win Прокси на всю систему.\n- Единые Split Rules (vpn_split.rs): custom_direct_domains, custom_proxy_domains и route_mode из amnezia_settings.json теперь применяются в poster_proxy.rs, updater_net.rs и hum_ytm.rs.\n- Hum (hum_ytm.rs): подборка по умолчанию дополнена русскими хитами, чтобы при европейском выходе VPN не показывались случайные локальные/праздничные треки.\n- Внизу «Настройки → VPN / Tor» добавлена сворачиваемая в 1 строку памятка VpnGuideSection.tsx «Как работает VPN и на что он влияет».',
+      version: '1.5.71',
+      changelog: '## [1.5.71]\n- Мгновенный старт «Фильмы (Lampa TV Matrix)» (< 50 мс): новый хелпер src/utils/sqliteMediaRows.ts строит строки прямо из SQLite asrx_playlist_meta + plState на этапе локальной загрузки.\n- Из блокирующего Promise.all на старте вынесены сетевые запросы getMusicRows() и listMatrixTorrents(); для MatriX добавлен фоновый быстрый повтор (0/1/2/4/6 с) с логированием времени показа кэша и синхронизации в «Реальный монитор».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

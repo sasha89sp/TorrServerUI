@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
-import { installGlobalActivityCapture } from './utils/activityLogger';
+import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
 import { ActivityTracePopover, ZoneGearModal } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar } from './components/BottomStatusBar';
@@ -69,6 +69,7 @@ import {
 import { useMusicDeck } from './hooks/useMusicDeck';
 import { useHumPlayer } from './hooks/useHumPlayer';
 import { useLibreGetAudioPlayer } from './hooks/useLibreGetAudioPlayer';
+import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
 import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
@@ -338,7 +339,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.70');
+  const [appVersion, setAppVersion] = useState<string>('1.5.71');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -550,7 +551,8 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const totalSteps = 11;
+      const bootT0 = performance.now();
+      const totalSteps = 10;
       let doneSteps = 0;
       void tauriBridge.reportBootProgress(18);
       const track = <T,>(p: Promise<T>): Promise<T> =>
@@ -561,17 +563,14 @@ export default function App() {
           setBootProgress(pct);
           void tauriBridge.reportBootProgress(pct);
         });
-      const infoPromiseMediaRows = (): Promise<MediaRow[]> =>
-        tauriBridge.isTauri()
-          ? tauriBridge.listMatrixTorrents()
-          : tauriBridge.getMediaRows();
       try {
-        const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState, metaCache] = await Promise.all([
+        // STAGE 1: instant local/SQLite boot (ZERO network calls — never waits for MatriX or music!)
+        const [info, d, l, s, svcs, tStore, hCfg, dbStates, plState, metaCache] = await Promise.all([
           track(tauriBridge.getRuntimeInfo().catch((): RuntimeInfo => ({
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.70',
+            version: '1.5.71',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -581,15 +580,6 @@ export default function App() {
           track(tauriBridge.loadDesign()),
           track(tauriBridge.loadLayout()),
           track(tauriBridge.loadSettings()),
-          track(infoPromiseMediaRows().catch(() => [])),
-          track(
-            tauriBridge.getMusicRows().catch((err) => {
-              if (alive) {
-                pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
-              }
-              return [] as MediaRow[];
-            })
-          ),
           track(tauriBridge.getServices().catch(() => [])),
           track(tauriBridge.loadTableTabs<PerTabTableStore>(createDefaultPerTabStore())),
           track(tauriBridge.loadHeaderConfig<HeaderConfig>(buildHeaderPreset('compact'))),
@@ -605,7 +595,19 @@ export default function App() {
         if (!alive) return;
         dbStatesRef.current = dbStates;
         sqliteMetaCacheRef.current = metaCache || {};
-        const mergedMedia = mergeDbStates(mRows);
+        const instantMedia = info.is_tauri
+          ? mergeDbStates(buildInstantMediaRowsFromSqlite(sqliteMetaCacheRef.current, plState))
+          : mergeDbStates(await tauriBridge.getMediaRows().catch(() => []));
+        if (instantMedia.length > 0 && info.is_tauri) {
+          logUiAction(
+            'Фильмы',
+            'ok',
+            'Мгновенный показ из кэша SQLite',
+            `Отображено фильмов: ${instantMedia.length} (без ожидания MatriX)`,
+            { source: 'SQLite', durationMs: Math.round(performance.now() - bootT0) }
+          );
+        }
+        const mergedMedia = instantMedia;
         setIsTauri(info.is_tauri);
         if (info.started_minimized) {
           setShowSplash(false);
@@ -641,8 +643,49 @@ export default function App() {
         if (!info.is_tauri) {
           setHistoryRows(mergedMedia);
         }
-        setMusicRows(mergeDbStates(muRows));
         setServices(svcs);
+
+        // STAGE 2: non-blocking background fetches (music + live MatriX with fast retry!)
+        void tauriBridge
+          .getMusicRows()
+          .then((muRows) => {
+            if (alive) setMusicRows(mergeDbStates(muRows));
+          })
+          .catch((err) => {
+            if (alive) {
+              pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          });
+        if (info.is_tauri) {
+          void (async () => {
+            const syncT0 = performance.now();
+            const delays = [0, 1000, 2000, 4000, 6000];
+            for (const waitMs of delays) {
+              if (!alive) return;
+              if (waitMs > 0) {
+                await new Promise((res) => window.setTimeout(res, waitMs));
+              }
+              if (!alive) return;
+              try {
+                const live = await tauriBridge.listMatrixTorrents();
+                if (!alive) return;
+                if (live.length > 0) {
+                  setMediaRows(mergeDbStates(live));
+                  logUiAction(
+                    'Фильмы',
+                    'ok',
+                    'Синхронизация с MatriX завершена',
+                    `Получено раздач: ${live.length}`,
+                    { source: 'MatriX', durationMs: Math.round(performance.now() - syncT0) }
+                  );
+                  return;
+                }
+              } catch {
+                // retry on next backoff tick while MatriX starts up
+              }
+            }
+          })();
+        }
         if (plState) {
           setPlaylistsState(plState);
           setReleasePlaylist((cur) => {

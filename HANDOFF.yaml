@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.70"
+version: "1.5.71"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.71 (мгновенная загрузка «Фильмы (Lampa TV Matrix)» из SQLite):
+  (1) `src/utils/sqliteMediaRows.ts`: `buildInstantMediaRowsFromSqlite` строит `MediaRow[]` из `asrx_playlist_meta` + `plState` (постеры, описания, КП/IMDb, плейлисты) без ожидания `MatriX`.
+  (2) `src/App.tsx`: `getMusicRows()` и `listMatrixTorrents()` вынесены из блокирующего стартового `Promise.all`; добавлен фоновый retry (`0/1/2/4/6 с`) и логирование обеих фаз в «Реальный монитор».
+  (3) Версия синхронно повышена `1.5.70 → 1.5.71` и отправлена в GitHub (`v1.5.71: ...`).
   Выполнена задача v1.5.70 (встроенный браузер через VPN, единые Split Rules, русская подборка Hum, памятка VPN):
   (1) `vpn_split.rs` + `poster_proxy.rs` + `updater_net.rs` + `hum_ytm.rs`: единый матчер `custom_direct_domains` / `custom_proxy_domains` / `route_mode` из `amnezia_settings.json` (исправлен и `poster_proxy`, ранее читавший `settings.json`).
   (2) `commands.rs` + `browser_bar.rs`: `WebviewWindowBuilder::proxy_url` + изолированный `UserData/WebView2Browser` (без включения `Win Прокси` на всю систему).
