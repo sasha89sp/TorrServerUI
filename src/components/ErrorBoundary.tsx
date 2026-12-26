@@ -38,8 +38,8 @@ export class ErrorBoundary extends React.Component<
         style={{
           width: '100vw',
           height: '100vh',
-          background: '#090a0d',
-          color: '#e6eaf0',
+          background: 'var(--bg-base, #090a0d)',
+          color: 'var(--text, #e6eaf0)',
           fontFamily: "'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif",
           display: 'flex',
           alignItems: 'center',
@@ -52,8 +52,8 @@ export class ErrorBoundary extends React.Component<
           style={{
             maxWidth: 540,
             width: '100%',
-            background: '#181a1f',
-            border: '1px solid #2a2f38',
+            background: 'var(--bg-surface, #181a1f)',
+            border: '1px solid var(--border, #2a2f38)',
             borderRadius: 8,
             padding: 20,
             display: 'flex',
@@ -61,10 +61,10 @@ export class ErrorBoundary extends React.Component<
             gap: 12,
           }}
         >
-          <strong style={{ fontSize: 15, color: '#fb7185' }}>
+          <strong style={{ fontSize: 15, color: 'var(--rose, #fb7185)' }}>
             AsrX — сбой отображения интерфейса
           </strong>
-          <div style={{ fontSize: 12.5, color: '#949ba8', lineHeight: 1.45 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted, #949ba8)', lineHeight: 1.45 }}>
             Произошла ошибка при инициализации интерфейса. Вы можете перезагрузить окно или сбросить локальную разметку.
           </div>
           <pre
@@ -72,9 +72,9 @@ export class ErrorBoundary extends React.Component<
               margin: 0,
               padding: 10,
               borderRadius: 5,
-              background: '#111317',
-              border: '1px solid #2a2f38',
-              color: '#e6eaf0',
+              background: 'var(--bg-input, #111317)',
+              border: '1px solid var(--border, #2a2f38)',
+              color: 'var(--text, #e6eaf0)',
               fontSize: 11.2,
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-word',
@@ -91,9 +91,9 @@ export class ErrorBoundary extends React.Component<
               style={{
                 padding: '6px 12px',
                 borderRadius: 5,
-                border: '1px solid #2a2f38',
-                background: '#232327',
-                color: '#e6eaf0',
+                border: '1px solid var(--border, #2a2f38)',
+                background: 'var(--bg-elevated, #232327)',
+                color: 'var(--text, #e6eaf0)',
                 cursor: 'pointer',
                 fontSize: 12,
               }}

@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.82"
+version: "1.5.83"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.83 (все .rs файлы ≤ 500 строк + тема ErrorBoundary):
+  (1) Разбиты без изменения логики: `db_playlists.rs` (500) + `db_playlists_io.rs` (368), `updater.rs` (424) + `updater_apply.rs` (429), `search.rs` (434) + `search_parse.rs` (422), `commands_system.rs` (352) + `commands_system_ops.rs` (301), `lib.rs` (493).
+  (2) `ErrorBoundary.tsx`: переход на CSS-переменные с fallback.
+  (3) Честно остаются отдельными большими задачами / живым тестом: `src/App.tsx` (~6312 строк), `auto_seed_saved_tracks` (создание `.torrent` + раздача в `rqbit`), DPAPI-изоляция кук между профилями WebView2 (`🍪`/`🔑` работают), и живой тест Windows/Tor obfs4/светлой темы.
   v1.5.82 (быстрые победы и экономия в фоне из аудита):
   (1) `App.tsx` + `DlnaRemoteBar.tsx`: добавлен `document.hidden` в опрос сидов и 3-с опрос ТВ.
   (2) `webdav_worker.rs`: mtime-кэш в памяти для `webdav_prefs.json` / `settings.json` (ноль лишнего JSON-парсинга в простое).

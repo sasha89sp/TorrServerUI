@@ -16,6 +16,7 @@ pub mod db_libreget;
 pub mod db_media_pos;
 pub mod db_playlist_meta;
 pub mod db_playlists;
+pub mod db_playlists_io;
 pub mod db_trash;
 pub mod diagnostics;
 pub mod diagnostics_procs;
@@ -68,6 +69,7 @@ pub mod rqbit_client;
 pub mod screenshot;
 pub mod screenshot_png;
 pub mod search;
+pub mod search_parse;
 pub mod search_presets;
 pub mod search_rutor;
 pub mod search_rutracker;
@@ -82,6 +84,7 @@ pub mod tor_config;
 pub mod torrent_bencode;
 pub mod tv_remux;
 pub mod updater;
+pub mod updater_apply;
 pub mod updater_net;
 pub mod vpn_check;
 pub mod vpn_failover;
@@ -136,7 +139,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.82 (Tauri v2)")
+            .user_agent("AsrX/1.5.83 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

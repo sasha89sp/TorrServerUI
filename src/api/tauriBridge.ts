@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.82-tauri-preview',
+      version: '1.5.83-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.82 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.83 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.82',
-      latest_version: 'v1.5.82',
+      current_version: '1.5.83',
+      latest_version: 'v1.5.83',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.82',
-      changelog: '## [1.5.82]\n- Экономия ресурсов в фоне (App.tsx, DlnaRemoteBar.tsx, webdav_worker.rs): добавлена проверка document.hidden для периодического обновления сидов и опроса DLNA-ТВ; конфиг WebDAV кэшируется в памяти по mtime файлов.\n- Надёжность (vpn_failover.rs, webdav_sync.rs): снимок движков сохраняется сразу при переключении/перезапуске VPN-профиля; убран единственный боевой .unwrap() на MKCOL.\n- Светлая тема плееров (HumPlayerBar.tsx, LibreGetPlayerBar.tsx, MusicDeckBar.tsx, SidebarMiniPlayer.tsx): жёсткий цвет бегунка #e0f2fe заменён на var(--bg-elevated).',
+      version: '1.5.83',
+      changelog: '## [1.5.83]\n- Модульная структура Rust ≤ 500 строк (AGENTS.md): все 5 крупных файлов разбиты без изменения логики — db_playlists.rs (500) + db_playlists_io.rs (368), updater.rs (424) + updater_apply.rs (429), search.rs (434) + search_parse.rs (422), commands_system.rs (352) + commands_system_ops.rs (301), lib.rs (493).\n- Светлая/тёмная тема ErrorBoundary.tsx: жёсткие hex-цвета переведены на CSS-переменные с тёмным fallback.\n- Все 231 IPC-вызова и пути generate_handler! сохранены и проверены.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

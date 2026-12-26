@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.83] - 2026-12-26
+- **Все `.rs`-файлы приведены к лимиту ≤ 500 строк (`AGENTS.md`, правило 1):**
+  - `db_playlists.rs` (853) → `db_playlists.rs` (500) + `db_playlists_io.rs` (368);
+  - `updater.rs` (843) → `updater.rs` (424) + `updater_apply.rs` (429) (re-export `pub use` сохраняет все вызовы);
+  - `search.rs` (843) → `search.rs` (434) + `search_parse.rs` (422);
+  - `commands_system.rs` (643) → `commands_system.rs` (352) + `commands_system_ops.rs` (301) (пути в `generate_handler!` в `lib.rs` обновлены);
+  - `lib.rs` сокращён до **493 строк**.
+- **Тема `ErrorBoundary.tsx`:** жёсткие цвета переведены на CSS-переменные с безопасным fallback (`var(--bg-base, #090a0d)` и др.).
+- **Версия (`1.5.82 → 1.5.83`):** синхронно повышена на `+0.01`.
+
 ## [1.5.82] - 2026-12-26
 - **Экономия ресурсов в фоне (`App.tsx`, `DlnaRemoteBar.tsx`, `webdav_worker.rs`):**
   - Добавлена проверка `document.hidden` в периодический опрос сидов (`seeds_refresh_minutes`) и 3-секундный опрос DLNA-ТВ.

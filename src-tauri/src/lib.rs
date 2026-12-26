@@ -16,6 +16,7 @@ pub mod commands_playback;
 pub mod commands_playlists;
 pub mod commands_rest;
 pub mod commands_system;
+pub mod commands_system_ops;
 pub mod commands_trash;
 pub mod commands_tv;
 pub mod platform {
@@ -306,11 +307,7 @@ pub fn run() {
             commands_system::export_profile_archive_zip,
             commands_system::reveal_userdata_folder,
             commands_system::reveal_downloads_folder,
-            commands_system::pick_and_add_torrent_file,
-            commands_system::read_clipboard_text,
-            commands_system::open_local_rqbit_file,
-            commands_system::get_lan_stream_url,
-            commands_system::verify_rqbit_files,
+            commands_system_ops::pick_and_add_torrent_file, commands_system_ops::read_clipboard_text, commands_system_ops::open_local_rqbit_file, commands_system_ops::get_lan_stream_url, commands_system_ops::verify_rqbit_files,
             commands_system::start_sidecar_process,
             commands_system::stop_sidecar_process,
             commands_system::get_running_sidecars,
@@ -319,8 +316,7 @@ pub fn run() {
             commands_system::open_updates_folder,
             commands_system::get_about_bundle_cmd,
             commands_system::open_external_url,
-            commands_system::get_activity_log,
-            commands_system::clear_activity_log,
+            commands_system_ops::get_activity_log, commands_system_ops::clear_activity_log,
             commands_activity::record_ui_activity,
             commands_activity::read_log_source_tail,
             commands_activity::export_unified_log_bundle,
@@ -328,11 +324,7 @@ pub fn run() {
             commands_activity::list_session_screenshots_cmd,
             commands_activity::copy_session_screenshots_clipboard,
             commands_activity::read_screenshot_data_url,
-            commands_system::get_diagnostics_snapshot,
-            commands_system::run_system_self_check_cmd,
-            commands_system::run_diagnostics_one_click_fix,
-            commands_system::clear_crash_log,
-            commands_system::export_diagnostics_report,
+            commands_system_ops::get_diagnostics_snapshot, commands_system_ops::run_system_self_check_cmd, commands_system_ops::run_diagnostics_one_click_fix, commands_system_ops::clear_crash_log, commands_system_ops::export_diagnostics_report,
             commands_metadata::load_metadata_config,
             commands_metadata::save_metadata_config,
             commands_metadata::get_metadata_cache_stats,
