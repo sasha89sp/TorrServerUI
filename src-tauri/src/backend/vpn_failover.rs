@@ -334,6 +334,13 @@ pub async fn run_watchdog_tick(app: &AppHandle, backend: &BackendState) {
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     {
+        struct FailoverGuard;
+        impl Drop for FailoverGuard {
+            fn drop(&mut self) {
+                FAILOVER_IN_PROGRESS.store(false, Ordering::SeqCst);
+            }
+        }
+        let _guard = FailoverGuard;
         let reason = if !proc_alive {
             "Процесс amnezia-box завершился"
         } else {
@@ -347,6 +354,5 @@ pub async fn run_watchdog_tick(app: &AppHandle, backend: &BackendState) {
             true,
         )
         .await;
-        FAILOVER_IN_PROGRESS.store(false, Ordering::SeqCst);
     }
 }

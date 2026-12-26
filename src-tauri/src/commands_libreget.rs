@@ -175,10 +175,12 @@ pub async fn libreget_retry_task(
         extractor: Some(existing.extractor),
         ..Default::default()
     };
-    let _ = backend.db.libreget_delete_task(&id);
     let res = spawn_libreget_download(app.clone(), backend.inner().clone(), req);
     match &res {
-        Ok(task) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id))),
+        Ok(task) => {
+            let _ = backend.db.libreget_delete_task(&id);
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", "running", "Повтор задачи LibreGet", &task.title, "Runner", 0, Some(format!("lg-{}", task.id)));
+        }
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка повтора LibreGet", err, "Runner", 0, None),
     };
     res

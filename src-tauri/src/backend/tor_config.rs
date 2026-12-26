@@ -185,6 +185,9 @@ fn run_tor_verify_probe(bin_path: &Path, torrc_path: &Path) -> String {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(dir) = torrc_path.parent() {
+        cmd.current_dir(dir);
+    }
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;

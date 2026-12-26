@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.88] - 2026-12-26
+- **Фаза 1 аудита — быстрые критичные фиксы и сломанные контракты:**
+  - **`App.tsx`:** добавлен `top24AttemptedRef` (устранён бесконечный цикл `fetchTop24` при пустом ответе/ошибке); добавлен `mpvPollTimerRef` (устранена утечка накладывающихся 6-с таймеров `mpvGetStatus` и перезапись позиции прошлого видео); `dlnaRemoteEnabled` добавлен в deps `handleCastUrlToTv`; `rows_total` теперь берётся из пула активной вкладки; `top24` фиксируется в `finally`.
+  - **Сломанные IPC и индексы SQLite:** `StorageBackupPanel.tsx` шлёт `{ design }` / `{ layout }` вместо `{ config }`; `MusicSettingsPanel.tsx` вызывает `libregetBridge.installTool('ytdlp')`; `sqliteMediaRows.ts` строит обратные карты `hash → (playlistId, addedAt)` из `plState.links` / `link_dates`; `commands_tv.rs` (`refresh_torrent_seeds`) читает ключи `"seeds"` / `"peers"` / `"leechers"` и больше не отравляет кэш через `results.first()`.
+  - **Наблюдаемость (`v1.5.86–v1.5.87`):** `UI_BOOT_EXPECTED = ['sqliteCache', 'top24']` (без 12-с ожидания ленивой вкладки `Музыка`); `rafTick` запускается только при `!perfObs`; кнопка «Текущая сессия» в `DiagnosticsPanel.tsx` считает `sessionEvents.length`; `diagnostics_watch.rs` плавно сдвигает базу RAM после алерта; `activity_store.rs` стартует `JSONL_APPEND_COUNT` с `1`; `activity.rs` делает `flush_activity_writer()` перед очисткой буфера; `activity_writer.rs` не блокирует вызывающий поток на 600 мс и пишет синхронно при отказе треда.
+  - **Аудио, VPN-сторож, Tor, метаданные и LibreGet:** добавлены `asrx:audio-exclusive` в `useHumPlayer` (`startRadioFromTrack`, `togglePlay`) и `useMusicDeck` (`nextTrack`, `prevTrack`, `togglePlay`); `run_watchdog_tick` вынесен из цикла телеметрии + `MissedTickBehavior::Skip` + `Drop`-гвард на `FAILOVER_IN_PROGRESS` + лог автоостановки `rqbit`; `tor_config.rs` задаёт `current_dir` для `tor --verify-config`; `metadata_cache.rs` + `metadata_ratings.rs` добавлен `InflightNotifyGuard` (`Drop`); `.kill_on_drop(true)` на `yt-dlp`/`gallery-dl`; `libreget_retry_task` удаляет старую задачу только после успешного запуска новой.
+- **Версия (`1.5.87 → 1.5.88`):** синхронно повышена на `+0.01`.
+
 ## [1.5.87] - 2026-12-26
 - **Доработка диагностики Observability v2:**
   - **Полный срез экрана (`src/App.tsx`):** `setUiContextProvider` теперь передаёт `selected` (выбранный фильм/трек), `audio` (`hum` / `lg` / `wave`: play/pause и позиция в сек.) и `net` (`AWG`, `Tor`, `MatriX`).

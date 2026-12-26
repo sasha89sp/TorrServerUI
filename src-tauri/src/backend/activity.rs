@@ -238,6 +238,7 @@ pub fn clear_activity_ring() {
 }
 
 pub fn clear_activity_ring_persisted(userdata_dir: &Path) {
+    crate::backend::activity_writer::flush_activity_writer();
     clear_activity_ring();
     clear_persisted_ring(userdata_dir);
 }

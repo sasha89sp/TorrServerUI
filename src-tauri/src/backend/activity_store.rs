@@ -15,7 +15,7 @@ const MAX_JSONL_BYTES: u64 = 12 * 1024 * 1024;
 const MAX_TEXT_LOG_BYTES: u64 = 8 * 1024 * 1024;
 const COMPACT_CHECK_EVERY: usize = 250;
 
-static JSONL_APPEND_COUNT: AtomicUsize = AtomicUsize::new(0);
+static JSONL_APPEND_COUNT: AtomicUsize = AtomicUsize::new(1);
 
 fn logs_dir(userdata_dir: &Path) -> PathBuf {
     userdata_dir.join("Logs")

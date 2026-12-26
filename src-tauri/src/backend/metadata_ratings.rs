@@ -122,7 +122,13 @@ async fn fetch_ratings_dedup(
             return c;
         }
     }
-    let out = fetch_ratings_fresh(
+    let _guard = crate::backend::metadata_cache::InflightNotifyGuard {
+        active: is_leader,
+        map,
+        key: cache_key.to_string(),
+        notify,
+    };
+    fetch_ratings_fresh(
         http,
         userdata_dir,
         process_mgr,
@@ -134,14 +140,7 @@ async fn fetch_ratings_dedup(
         topic_url,
         existing,
     )
-    .await;
-    if is_leader {
-        if let Ok(mut guard) = map.lock() {
-            guard.remove(cache_key);
-        }
-        notify.notify_waiters();
-    }
-    out
+    .await
 }
 
 /// Fetches missing Kinopoisk & IMDb ratings keylessly using RuTor HTML, Wikidata, KP XML, IMDb, and Cinemeta.

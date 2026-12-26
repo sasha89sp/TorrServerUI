@@ -90,7 +90,7 @@ async fn probe_via_ytdlp(
     if let Some(ck) = find_cookie_file_for_url(userdata_dir, url) {
         cmd.args(["--cookies", &ck.to_string_lossy()]);
     }
-    cmd.arg(url);
+    cmd.arg(url).kill_on_drop(true);
 
     let out = tokio::time::timeout(Duration::from_secs(35), cmd.output())
         .await
@@ -245,7 +245,7 @@ async fn probe_via_gallerydl(
     if let Some(ck) = find_cookie_file_for_url(userdata_dir, url) {
         cmd.args(["--cookies", &ck.to_string_lossy()]);
     }
-    cmd.arg(url);
+    cmd.arg(url).kill_on_drop(true);
 
     let out = tokio::time::timeout(Duration::from_secs(30), cmd.output())
         .await

@@ -171,7 +171,7 @@ pub async fn sample_telemetry(backend: &BackendState) -> LiveTelemetryPayload {
     sample_telemetry_bundle(backend).await.0
 }
 
-fn check_rqbit_idle_autostop(backend: &BackendState, payload: &LiveTelemetryPayload) {
+fn check_rqbit_idle_autostop(app: &AppHandle, backend: &BackendState, payload: &LiveTelemetryPayload) {
     let slot = RQBIT_IDLE_SINCE.get_or_init(|| Mutex::new(None));
     let running = backend.process_mgr.is_running("rqbit");
     let busy = payload.offline_count > 0 || payload.dl_bps > 0 || payload.ul_bps > 0;
@@ -200,16 +200,32 @@ fn check_rqbit_idle_autostop(backend: &BackendState, payload: &LiveTelemetryPayl
         false
     };
     if should_stop {
-        let _ = backend.process_mgr.stop(&backend.userdata_dir, "rqbit");
+        let stopped = backend.process_mgr.stop(&backend.userdata_dir, "rqbit");
+        crate::backend::activity::emit_activity(
+            app,
+            &backend.userdata_dir,
+            "rqbit",
+            if stopped.is_ok() { "ok" } else { "warn" },
+            "Автоостановка rqbit (простой)",
+            "rqbit остановлен после 10 мин простоя без активных раздач",
+            "IdleGuard",
+            0,
+            None,
+        );
     }
 }
 
 pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(5000));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
-            crate::backend::vpn_failover::run_watchdog_tick(&app, &backend).await;
+            let wd_app = app.clone();
+            let wd_backend = backend.clone();
+            tauri::async_runtime::spawn(async move {
+                crate::backend::vpn_failover::run_watchdog_tick(&wd_app, &wd_backend).await;
+            });
             #[cfg(desktop)]
             {
                 let hidden = app
@@ -241,7 +257,7 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
                 }
             }
             let payload = sample_telemetry(&backend).await;
-            check_rqbit_idle_autostop(&backend, &payload);
+            check_rqbit_idle_autostop(&app, &backend, &payload);
             let _ = app.emit("asrx://telemetry", &payload);
         }
     });

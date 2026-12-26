@@ -419,7 +419,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.87-tauri-preview',
+      version: '1.5.88-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1162,13 +1162,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.87 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.88 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.87',
-      latest_version: 'v1.5.87',
+      current_version: '1.5.88',
+      latest_version: 'v1.5.88',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1214,8 +1214,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.87',
-      changelog: '## [1.5.87]\n- Доработка Observability v2: полный срез экрана (selected, audio, net) при ошибках и фризах, UI Boot Waterfall (hydrate, sqliteCache, top24, charts), фоновый сторож аномалий CPU/RAM (раз в ~60 с, без спама) и живой Rust-паспорт (сайдкары X/11, SQLite, ОС/CPU/RAM) прямо внутри всех трёх кнопок «Копировать сессию».\n\n## [1.5.86]\n- Расширенная диагностика и наблюдаемость (Observability v2): Паспорт сессии сверху «Копировать сессию» и `AsrX_full_log_*.txt`, Boot Waterfall с таймингами всех фаз старта (Rust + UI hydration), автоперехват медленных (≥ 400 мс) и падающих IPC в `invokeTauri`, детектор подвисаний UI (`LongTask`/`rAF` > 180 мс), связка «клик → последствия», срез состояния экрана при ошибках, лог готовности экрана (`Экран готов`), сторож неожиданных падений сайдкаров с кодом выхода/аптаймом/хвостом лога, фоновая очередь записи логов (`activity_writer.rs`), лимит `details` увеличен до 2400 символов, фильтр «Медленные» и переключатель «Глубокий лог» в Мониторе.',
+      version: '1.5.88',
+      changelog: '## [1.5.88]\n- Фаза 1 аудита (критичные баги и контракты): убран бесконечный цикл Top24 (`top24AttemptedRef`), утечка 6-с таймеров `mpvGetStatus` (`mpvPollTimerRef`), stale `dlnaRemoteEnabled`; исправлены контракты импорта профиля (`{ design }`/`{ layout }`), обновления `yt-dlp` (`libregetBridge.installTool`), обратных индексов `plState.links`/`link_dates` в `sqliteMediaRows.ts` и ключей `seeds`/`peers` в `refresh_torrent_seeds` (без `results.first()`); исправлены баги Observability v2 (`rafTick`, счётчик сессии, база RAM, `flush` перед очисткой, `UI_BOOT_EXPECTED`); добавлены `asrx:audio-exclusive`, вынесен `run_watchdog_tick` из телеметрии + `Drop`-гвард на `FAILOVER_IN_PROGRESS` и `INFLIGHT_RATINGS`, лог автоостановки `rqbit`, `current_dir` в `tor --verify-config`, `.kill_on_drop(true)` на `yt-dlp`/`gallery-dl` и безопасный `libreget_retry_task`.\n\n## [1.5.87]\n- Доработка Observability v2: полный срез экрана (selected, audio, net) при ошибках и фризах, UI Boot Waterfall (hydrate, sqliteCache, top24, charts), фоновый сторож аномалий CPU/RAM (раз в ~60 с, без спама) и живой Rust-паспорт (сайдкары X/11, SQLite, ОС/CPU/RAM) прямо внутри всех трёх кнопок «Копировать сессию».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

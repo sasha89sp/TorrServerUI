@@ -158,12 +158,11 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
   const activeEvents = paused && pausedSnapshot ? pausedSnapshot : events;
 
+  const sessionEvents = useMemo(() => getCurrentSessionEvents(activeEvents), [activeEvents]);
+
   const scopedEvents = useMemo(() => {
-    if (scope === 'session') {
-      return getCurrentSessionEvents(activeEvents);
-    }
-    return activeEvents;
-  }, [activeEvents, scope]);
+    return scope === 'session' ? sessionEvents : activeEvents;
+  }, [activeEvents, scope, sessionEvents]);
 
   const errorCount = scopedEvents.filter((e) => e.status === 'error').length;
   const warnCount = scopedEvents.filter((e) => e.status === 'warn' || e.status === 'retry').length;
@@ -761,7 +760,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
         )}
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
           <UiButton size="xs" variant={scope === 'session' ? 'primary' : 'default'} onClick={() => setScope('session')}>
-            Текущая сессия ({scopedEvents.length})
+            Текущая сессия ({sessionEvents.length})
           </UiButton>
           <UiButton size="xs" variant={scope === 'all' ? 'primary' : 'default'} onClick={() => setScope('all')}>
             Вся история ({activeEvents.length})

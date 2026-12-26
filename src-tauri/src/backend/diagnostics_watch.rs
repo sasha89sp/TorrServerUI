@@ -150,6 +150,10 @@ pub fn spawn_sidecar_exit_watcher(app: AppHandle, backend: std::sync::Arc<Backen
                 if (anomaly_ram || anomaly_cpu) && cooldown_ok {
                     last_anomaly_at = Some(now);
                     last_anomaly_ram_mb = tree.total_ram_mb;
+                    // Drift baseline upward gradually after reporting so legitimate steady cache growth doesn't re-alert forever.
+                    if anomaly_ram && tree.total_ram_mb < 1800.0 {
+                        baseline_ram_mb = Some(tree.total_ram_mb);
+                    }
                     let mut top_procs = tree.processes.clone();
                     top_procs.sort_by(|a, b| b.ram_mb.partial_cmp(&a.ram_mb).unwrap_or(std::cmp::Ordering::Equal));
                     let details = top_procs

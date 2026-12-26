@@ -272,6 +272,8 @@ export default function App() {
   const [trashRows, setTrashRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const top24InFlightRef = useRef(false);
+  const top24AttemptedRef = useRef(false);
+  const mpvPollTimerRef = useRef<number | null>(null);
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>(
     initialSearchState.searchFeedMode === 'query' ? 'query' : 'top24'
   );
@@ -468,7 +470,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.87');
+  const [appVersion, setAppVersion] = useState<string>('1.5.88');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -488,6 +490,10 @@ export default function App() {
   useEffect(() => {
     return () => {
       unmountedRef.current = true;
+      if (mpvPollTimerRef.current !== null) {
+        window.clearInterval(mpvPollTimerRef.current);
+        mpvPollTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -699,7 +705,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.87',
+            version: '1.5.88',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -834,12 +840,12 @@ export default function App() {
         }
         if (!top24InFlightRef.current) {
           top24InFlightRef.current = true;
+          top24AttemptedRef.current = true;
           const topT0 = performance.now();
           void (async () => {
             setSearchBusy(true);
             try {
               const topRows = await tauriBridge.fetchTop24('24h');
-              recordUiBootPhase('top24', performance.now() - topT0);
               if (alive) {
                 const mergedTop = mergeDbStates(topRows);
                 setSearchRows(mergedTop);
@@ -853,6 +859,7 @@ export default function App() {
                 );
               }
             } finally {
+              recordUiBootPhase('top24', performance.now() - topT0);
               top24InFlightRef.current = false;
               if (alive) setSearchBusy(false);
             }
@@ -1310,19 +1317,22 @@ export default function App() {
     };
   }, [activeTab, isTauri, mergeDbStates, musicRows.length, pushToast, waveBusy]);
 
-  // Auto-load RuTor Top24 when opening Search/Top if list is empty (with in-flight guard).
+  // Auto-load RuTor Top24 when opening Search/Top if list is empty (guarded against retry loops).
   useEffect(() => {
     if (
       (activeTab !== 'search_and_top' && activeTab !== 'top') ||
       searchRows.length > 0 ||
       searchBusy ||
       top24InFlightRef.current ||
+      top24AttemptedRef.current ||
       searchFeedMode !== 'top24'
     ) {
       return;
     }
     let alive = true;
     top24InFlightRef.current = true;
+    top24AttemptedRef.current = true;
+    const topT0 = performance.now();
     setSearchBusy(true);
     void tauriBridge
       .fetchTop24('24h')
@@ -1335,13 +1345,14 @@ export default function App() {
         }
       })
       .finally(() => {
+        recordUiBootPhase('top24', performance.now() - topT0);
         top24InFlightRef.current = false;
         if (alive) setSearchBusy(false);
       });
     return () => {
       alive = false;
     };
-  }, [activeTab, searchRows.length, searchBusy, searchFeedMode, pushToast]);
+  }, [activeTab, searchRows.length, searchBusy, searchFeedMode, mergeDbStates, pushToast]);
 
   // Background poster & rating loader for Releases and Search table rows (uses 14-day disk cache).
   useEffect(() => {
@@ -2764,11 +2775,25 @@ export default function App() {
   ]);
   visibleRowsRef.current = visibleRows;
 
+  const activeRowsPoolTotal = isMusic
+    ? musicRows.length
+    : isSearchTab
+      ? searchRows.length
+      : activeTab === 'history'
+        ? historyRows.length
+        : activeTab === 'trash'
+          ? trashRows.length
+          : activeTab === 'favorites'
+            ? favoritesPool.length
+            : activeTab === 'offline_downloads'
+              ? dlCombinedPool.length
+              : mediaRows.length;
+
   screenshotCtxRef.current = {
     active_tab: activeTab,
     settings_sub_tab: settingsSubTab,
     active_playlist: releasePlaylist,
-    rows_total: mediaRows.length,
+    rows_total: activeRowsPoolTotal,
     rows_visible: visibleRows.length,
     search_query: searchQuery,
   };
@@ -3225,6 +3250,10 @@ export default function App() {
           const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
           pushToast(msg);
           if (row.infohash) {
+            if (mpvPollTimerRef.current !== null) {
+              window.clearInterval(mpvPollTimerRef.current);
+              mpvPollTimerRef.current = null;
+            }
             const h = row.infohash.toLowerCase();
             let polls = 0;
             let wasConnected = false;
@@ -3232,13 +3261,17 @@ export default function App() {
               polls += 1;
               if (unmountedRef.current || polls > 1440) {
                 window.clearInterval(pollId);
+                if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
                 return;
               }
               void parityBridge
                 .mpvGetStatus()
                 .then((st) => {
                   if (!st.connected) {
-                    if (wasConnected || polls >= 4) window.clearInterval(pollId);
+                    if (wasConnected || polls >= 4) {
+                      window.clearInterval(pollId);
+                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                    }
                     return;
                   }
                   wasConnected = true;
@@ -3268,9 +3301,13 @@ export default function App() {
                   }
                 })
                 .catch(() => {
-                  if (polls >= 4) window.clearInterval(pollId);
+                  if (polls >= 4) {
+                    window.clearInterval(pollId);
+                    if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                  }
                 });
             }, 6000);
+            mpvPollTimerRef.current = pollId;
           }
         } catch (err) {
           pushToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
@@ -3492,7 +3529,7 @@ export default function App() {
         pushToast(`Ошибка Smart TV: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [isTauri, pushToast]
+    [dlnaRemoteEnabled, isTauri, pushToast]
   );
 
   const [lastAudioOwner, setLastAudioOwner] = useState<AudioOwnerId | null>(() =>

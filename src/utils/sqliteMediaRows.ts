@@ -65,17 +65,42 @@ export function buildInstantMediaRowsFromSqlite(
       plNameById.set(p.id, p.name);
     }
   }
+  // Rust returns links: playlist_id -> infohash[] and link_dates: playlist_id -> { infohash: ts }.
+  const primaryPlByHash = new Map<string, string>();
+  const addedAtByHash = new Map<string, number>();
+  if (plState?.links) {
+    for (const [plId, hashes] of Object.entries(plState.links)) {
+      if (!Array.isArray(hashes)) continue;
+      for (const rawH of hashes) {
+        const h = (rawH || '').trim().toLowerCase();
+        if (h && !primaryPlByHash.has(h)) {
+          primaryPlByHash.set(h, plId);
+        }
+      }
+    }
+  }
+  if (plState?.link_dates) {
+    for (const [plId, datesMap] of Object.entries(plState.link_dates)) {
+      if (!datesMap || typeof datesMap !== 'object') continue;
+      for (const [rawH, ts] of Object.entries(datesMap)) {
+        const h = (rawH || '').trim().toLowerCase();
+        if (!h || !ts) continue;
+        const primary = primaryPlByHash.get(h);
+        if (!addedAtByHash.has(h) || primary === plId) {
+          addedAtByHash.set(h, ts);
+        }
+      }
+    }
+  }
   const rows: MediaRow[] = [];
 
   for (const [rawHash, rec] of Object.entries(metaCache || {})) {
     const hash = (rec.infohash || rawHash || '').trim().toLowerCase();
     if (!hash || !rec.title?.trim()) continue;
 
-    const assignedIds = plState?.links?.[hash] || [];
-    const primaryPlId = assignedIds[0] || '';
+    const primaryPlId = primaryPlByHash.get(hash) || '';
     const playlistName = primaryPlId ? plNameById.get(primaryPlId) || 'Мой' : 'Мой';
-    const dateMap = plState?.link_dates?.[hash];
-    const assignedDate = primaryPlId && dateMap?.[primaryPlId] ? dateMap[primaryPlId] : 0;
+    const assignedDate = addedAtByHash.get(hash) || 0;
     const mediaType: MediaRow['type'] = VALID_TYPES.has(rec.type as MediaRow['type'])
       ? (rec.type as MediaRow['type'])
       : 'Фильм';

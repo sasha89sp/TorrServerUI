@@ -303,6 +303,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const nextTrack = useCallback(() => {
     if (musicRows.length === 0) return;
+    window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     fadeOutTriggeredRef.current = false;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const nextIdx = shuffle
@@ -320,6 +321,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
 
   const prevTrack = useCallback(() => {
     if (musicRows.length === 0) return;
+    window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     fadeOutTriggeredRef.current = false;
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const prevIdx = idx <= 0 ? musicRows.length - 1 : idx - 1;
@@ -632,6 +634,9 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       ensureAudioUnlocked();
       setIsPlaying((v) => {
         const next = !v;
+        if (next) {
+          window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
+        }
         logUiAction(
           'Музыка',
           next ? 'running' : 'ok',

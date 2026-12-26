@@ -235,12 +235,14 @@ export function installGlobalActivityCapture(): () => void {
   const rafTick = (now: number) => {
     const delta = now - lastRafTs;
     lastRafTs = now;
-    if (!perfObs && delta >= 220) {
+    if (delta >= 220) {
       reportFreeze(delta, 'rAF');
     }
     rafId = window.requestAnimationFrame(rafTick);
   };
-  rafId = window.requestAnimationFrame(rafTick);
+  if (!perfObs) {
+    rafId = window.requestAnimationFrame(rafTick);
+  }
 
   // Report frontend boot hydration timing captured in src/main.tsx once and start UI Boot Waterfall.
   initUiBootWaterfall((summary, totalMs) => {

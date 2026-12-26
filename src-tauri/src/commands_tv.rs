@@ -332,11 +332,25 @@ pub async fn refresh_torrent_seeds(
         let mut found = false;
 
         if let Ok(info) = crate::backend::matrix::get_torrent_info(&backend.http, &matrix_url, &hash).await {
-            let s = info.get("connected_seeders").or_else(|| info.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
-            let p = info.get("active_peers").or_else(|| info.get("total_peers")).and_then(|v| v.as_u64()).unwrap_or(0);
-            if s > 0 || p > 0 {
+            let s = info
+                .get("seeds")
+                .or_else(|| info.get("connected_seeders"))
+                .or_else(|| info.get("seeders"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let p = info
+                .get("peers")
+                .or_else(|| info.get("active_peers"))
+                .or_else(|| info.get("total_peers"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let l = info
+                .get("leechers")
+                .and_then(|v| v.as_u64())
+                .unwrap_or_else(|| p.saturating_sub(s));
+            if s > 0 || p > 0 || l > 0 {
                 seeds = s;
-                leechers = p.saturating_sub(s);
+                leechers = l;
                 found = true;
             }
         }
@@ -359,8 +373,7 @@ pub async fn refresh_torrent_seeds(
                         .map(|h| h.eq_ignore_ascii_case(&hash))
                         .unwrap_or(false)
                 });
-                let picked = exact.or_else(|| results.first());
-                if let Some(p) = picked {
+                if let Some(p) = exact {
                     let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
                     let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
                     if s > 0 || l > 0 {

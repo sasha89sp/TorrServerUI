@@ -113,7 +113,7 @@ export function setDeepLogEnabled(enabled: boolean): void {
 }
 
 // Frontend Boot Waterfall accumulator (emits one compact summary once key startup phases complete).
-const UI_BOOT_EXPECTED = ['sqliteCache', 'top24', 'charts'] as const;
+const UI_BOOT_EXPECTED = ['sqliteCache', 'top24'] as const;
 const uiBootPhases = new Map<string, number>();
 let uiBootFlushed = false;
 let uiBootTimer: number | null = null;

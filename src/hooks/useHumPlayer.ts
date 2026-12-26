@@ -700,6 +700,7 @@ export function useHumPlayer(
 
   const startRadioFromTrack = useCallback(
     async (track: HumTrack) => {
+      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
       setRadioEnabled(true);
       setQueue([track]);
       setCurrentIndex(0);
@@ -740,6 +741,9 @@ export function useHumPlayer(
       return;
     }
     const next = !isPlaying;
+    if (next) {
+      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
+    }
     setIsPlaying(next);
     if (engineMode === 'mpv' && isTauriRuntime()) {
       await humBridge.mpvCommand(['set_property', 'pause', !next]).catch(() => undefined);

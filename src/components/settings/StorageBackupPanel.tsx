@@ -94,11 +94,11 @@ export const StorageBackupPanel: React.FC<StorageBackupPanelProps> = ({ userdata
       const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
       let restored = 0;
       if (parsed.design && typeof parsed.design === 'object') {
-        await invokeTauri('save_design_config', { config: parsed.design });
+        await invokeTauri('save_design_config', { design: parsed.design });
         restored++;
       }
       if (parsed.layout && typeof parsed.layout === 'object') {
-        await invokeTauri('save_layout_config', { config: parsed.layout });
+        await invokeTauri('save_layout_config', { layout: parsed.layout });
         restored++;
       }
       if (parsed.settings && typeof parsed.settings === 'object') {

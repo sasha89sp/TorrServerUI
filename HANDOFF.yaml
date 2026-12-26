@@ -1,8 +1,10 @@
 project: AsrX
-version: "1.5.87"
+version: "1.5.88"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.88 (Фаза 1 аудита выполнена — критичные баги, сломанные IPC, Observability v2 edge-cases, аудио/сторож/Tor/LibreGet).
+  Следующий шаг: Фаза 2 аудита (`audit_report_v1_5_87.md` — безопасность: browser_bar, sanitize_log_text, lan_bridge/libreget_bridge/poster_proxy, asrx-p2p token & signatures, process_mgr PID check, storage_mgr VACUUM INTO, updater SHA-256, WebDAV password, CI).
   v1.5.87 (закрыты все 4 пункта Observability v2):
   (1) `App.tsx`: `selected`, `audio`, `net` добавлены в `setUiContextProvider`.
   (2) `uiTraceContext.ts` + `activityLogger.ts` + `App.tsx`: `Сводка старта (UI Waterfall)` (hydrate, sqliteCache, top24, charts).

@@ -41,12 +41,14 @@ fn writer_tx() -> &'static Mutex<Sender<WriterMsg>> {
     })
 }
 
-pub fn enqueue_activity_write(userdata_dir: PathBuf, ev: TauriActivityEvent, urgent: bool) {
-    if let Ok(tx) = writer_tx().lock() {
-        let _ = tx.send(WriterMsg::Write { userdata_dir, ev });
-    }
-    if urgent {
-        flush_activity_writer();
+pub fn enqueue_activity_write(userdata_dir: PathBuf, ev: TauriActivityEvent, _urgent: bool) {
+    let sent = writer_tx()
+        .lock()
+        .map(|tx| tx.send(WriterMsg::Write { userdata_dir: userdata_dir.clone(), ev: ev.clone() }).is_ok())
+        .unwrap_or(false);
+    if !sent {
+        append_text_log_rotated_sync(&userdata_dir, &ev);
+        append_ring_jsonl_sync(&userdata_dir, &ev);
     }
 }
 

@@ -79,7 +79,7 @@ pub async fn search_media_via_ytdlp(
     }
 
     cmd.arg(&search_arg);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
 
     let child = cmd
         .spawn()

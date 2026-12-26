@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { libregetBridge } from '../../api/libregetBridge';
 import { modulesExtBridge } from '../../api/modulesExtBridge';
-import { invokeTauri, tauriBridge } from '../../api/tauriBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_MUSIC_SETTINGS,
   MUSIC_PROVIDER_DEFAULT_ORDER,
@@ -371,8 +372,8 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
                   if (tauriBridge.isTauri()) {
                     onToast('Обновление yt-dlp…');
                     try {
-                      const res = await invokeTauri<{ version?: string; installed?: boolean }>('libreget_install_tool', { tool: 'ytdlp' });
-                      onToast(res?.version ? `yt-dlp обновлён (${res.version})` : 'yt-dlp обновлён');
+                      const msg = await libregetBridge.installTool('ytdlp');
+                      onToast(msg || 'yt-dlp обновлён');
                       return;
                     } catch (err) {
                       onToast(`Ошибка обновления yt-dlp: ${err instanceof Error ? err.message : String(err)}`);
