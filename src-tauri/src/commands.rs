@@ -201,8 +201,8 @@ pub async fn open_rutracker_auth_window(
     #[cfg(desktop)]
     {
         let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
-        let net = crate::commands_playback::detect_browser_network_status(&backend.userdata_dir);
-        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, &net.mode, &net.label);
+        let (px_opt, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(&backend.userdata_dir);
+        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, px_mode, &px_label);
         if let Some(existing) = app.get_webview_window(RUTRACKER_AUTH_LABEL) {
             let _ = existing.show();
             let _ = existing.unminimize();
@@ -214,15 +214,33 @@ pub async fn open_rutracker_auth_window(
             .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
         let nav_app = app.clone();
         let nav_ud = backend.userdata_dir.clone();
-        WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
+        let mut builder = WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
             .title("Браузер AsrX (AWG/Tor)")
             .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
+            .data_directory(backend.userdata_dir.join("WebView2Browser"))
             .initialization_script(&script)
             .on_navigation(move |u| {
                 crate::backend::browser_bar::handle_browser_nav_action(&nav_app, RUTRACKER_AUTH_LABEL, &nav_ud, u)
-            })
+            });
+        if let Some(px_str) = px_opt.as_deref() {
+            if let Ok(px_url) = Url::parse(px_str) {
+                builder = builder.proxy_url(px_url);
+            }
+        }
+        crate::backend::activity::emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Браузер",
+            "ok",
+            "Открыто окно браузера (RuTracker)",
+            &format!("Маршрут окна: {px_label} (изолированный профиль WebView2Browser)"),
+            "BrowserProxy",
+            0,
+            None,
+        );
+        builder
             .build()
             .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
         Ok(())
@@ -325,8 +343,8 @@ pub async fn open_in_app_browser(
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Браузер AsrX".to_string());
         let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
-        let net = crate::commands_playback::detect_browser_network_status(&backend.userdata_dir);
-        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, &net.mode, &net.label);
+        let (px_opt, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(&backend.userdata_dir);
+        let script = crate::backend::browser_bar::build_browser_toolbar_script(port, px_mode, &px_label);
         if let Some(existing) = app.get_webview_window(IN_APP_BROWSER_LABEL) {
             let _ = existing.navigate(parsed);
             let _ = existing.set_title(&win_title);
@@ -338,15 +356,33 @@ pub async fn open_in_app_browser(
         }
         let nav_app = app.clone();
         let nav_ud = backend.userdata_dir.clone();
-        WebviewWindowBuilder::new(&app, IN_APP_BROWSER_LABEL, WebviewUrl::External(parsed))
+        let mut builder = WebviewWindowBuilder::new(&app, IN_APP_BROWSER_LABEL, WebviewUrl::External(parsed))
             .title(&win_title)
             .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
+            .data_directory(backend.userdata_dir.join("WebView2Browser"))
             .initialization_script(&script)
             .on_navigation(move |u| {
                 crate::backend::browser_bar::handle_browser_nav_action(&nav_app, IN_APP_BROWSER_LABEL, &nav_ud, u)
-            })
+            });
+        if let Some(px_str) = px_opt.as_deref() {
+            if let Ok(px_url) = Url::parse(px_str) {
+                builder = builder.proxy_url(px_url);
+            }
+        }
+        crate::backend::activity::emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Браузер",
+            "ok",
+            "Открыт встроенный браузер",
+            &format!("Маршрут окна: {px_label} (без Win Прокси)"),
+            "BrowserProxy",
+            0,
+            None,
+        );
+        builder
             .build()
             .map_err(|err| format!("Не удалось открыть встроенный браузер: {err}"))?;
         Ok(())

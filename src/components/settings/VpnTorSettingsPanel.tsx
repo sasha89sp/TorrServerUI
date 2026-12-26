@@ -11,6 +11,7 @@ import {
   type VpnRoutingScope,
 } from '../../types/modules567';
 import { ArgusIcon } from '../ArgusIcon';
+import { VpnGuideSection } from './VpnGuideSection';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
@@ -1039,6 +1040,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
           </div>
         )}
       </section>
+      <VpnGuideSection />
     </>
   );
 };

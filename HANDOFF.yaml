@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.69"
+version: "1.5.70"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.70 (встроенный браузер через VPN, единые Split Rules, русская подборка Hum, памятка VPN):
+  (1) `vpn_split.rs` + `poster_proxy.rs` + `updater_net.rs` + `hum_ytm.rs`: единый матчер `custom_direct_domains` / `custom_proxy_domains` / `route_mode` из `amnezia_settings.json` (исправлен и `poster_proxy`, ранее читавший `settings.json`).
+  (2) `commands.rs` + `browser_bar.rs`: `WebviewWindowBuilder::proxy_url` + изолированный `UserData/WebView2Browser` (без включения `Win Прокси` на всю систему).
+  (3) `hum_ytm.rs`: `hum_home_picks` ставит русские хиты в начало даже при выходе через зарубежный VPN.
+  (4) `VpnGuideSection.tsx` + `VpnTorSettingsPanel.tsx`: свёрнутая в 1 строку памятка «Как работает VPN и на что он влияет».
+  (5) Версия синхронно повышена `1.5.69 → 1.5.70` и отправлена в GitHub (`v1.5.70: ...`).
   Исправлены ошибки CI TS2451/TS2322 и Vite PARSE_ERROR (v1.5.69):
   (1) `App.tsx`: новый SQLite-кэш ref переименован `playlistMetaCacheRef` → `sqliteMetaCacheRef`.
   (2) `navTreeMeta.ts`: тип `NAV_ITEM_META` расширен до `Partial<Record<string, NavItemTooltipMeta>>` (устранён конфликт с `TabId="constructor"`).

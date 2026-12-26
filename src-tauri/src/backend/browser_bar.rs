@@ -13,7 +13,6 @@ use crate::backend::activity::emit_activity;
 use crate::backend::browser_vault;
 use crate::backend::lan_bridge_http::ParsedHttpRequest;
 use crate::backend::lan_bridge_playback::write_cors_json;
-use crate::commands_playback::detect_browser_network_status;
 
 #[derive(Debug, Deserialize)]
 struct BookmarkBody {
@@ -37,7 +36,8 @@ pub async fn handle_browser_api_route(
     }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/browser/status") => {
-            let net = detect_browser_network_status(userdata_dir);
+            let (_, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
+    let net = serde_json::json!({ "mode": px_mode, "label": px_label });
             let bookmarks = browser_vault::list_bookmarks(userdata_dir);
             let body = serde_json::json!({ "ok": true, "network": net, "bookmarks": bookmarks }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
@@ -70,7 +70,8 @@ fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, domain: 
     let Some(win) = app.get_webview_window(label) else {
         return;
     };
-    let net = detect_browser_network_status(userdata_dir);
+    let (_, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
+    let net = serde_json::json!({ "mode": px_mode, "label": px_label });
     let bookmarks = browser_vault::list_bookmarks(userdata_dir);
     let (vault_exists, vault_unlocked) = browser_vault::vault_status(userdata_dir);
     let logins = if vault_unlocked {

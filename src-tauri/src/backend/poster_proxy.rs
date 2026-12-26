@@ -83,34 +83,10 @@ fn ext_and_mime_for_image(content_type: &str, bytes: &[u8]) -> Option<(&'static 
     None
 }
 
-fn read_configured_ports(userdata_dir: &Path) -> (u16, u16) {
-    let mut awg = 10808u16;
-    let mut tor = 10809u16;
-    if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
-        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(p) = val
-                .pointer("/awg/local_socks_port")
-                .or_else(|| val.pointer("/vpn/local_socks_port"))
-                .and_then(|x| x.as_u64())
-                .filter(|&p| p >= 1024 && p <= 65535)
-            {
-                awg = p as u16;
-            }
-            if let Some(p) = val
-                .pointer("/tor/local_socks_port")
-                .and_then(|x| x.as_u64())
-                .filter(|&p| p >= 1024 && p <= 65535)
-            {
-                tor = p as u16;
-            }
-        }
-    }
-    (awg, tor)
-}
-
-async fn build_poster_clients(userdata_dir: &Path, direct: &Client) -> Vec<(&'static str, Client)> {
-    let (awg_port, tor_port) = read_configured_ports(userdata_dir);
-    let mut out = Vec::new();
+async fn build_poster_clients(userdata_dir: &Path, direct: &Client, url: &str) -> Vec<(&'static str, Client)> {
+    let decision = crate::backend::vpn_split::resolve_route_for_url(userdata_dir, url);
+    let (awg_port, tor_port) = crate::backend::vpn_split::read_proxy_ports(userdata_dir);
+    let mut proxy_clients = Vec::new();
     for (label, port) in [("AWG", awg_port), ("Tor", tor_port)] {
         let addr = format!("127.0.0.1:{port}");
         let alive = tokio::time::timeout(Duration::from_millis(80), TcpStream::connect(&addr))
@@ -125,12 +101,19 @@ async fn build_poster_clients(userdata_dir: &Path, direct: &Client) -> Vec<(&'st
                     .timeout(Duration::from_secs(8))
                     .build()
                 {
-                    out.push((label, c));
+                    proxy_clients.push((label, c));
                 }
             }
         }
     }
-    out.push(("Direct", direct.clone()));
+    let mut out = Vec::new();
+    if decision == crate::backend::vpn_split::SplitDecision::ForceDirect {
+        out.push(("Direct", direct.clone()));
+        out.extend(proxy_clients);
+    } else {
+        out.extend(proxy_clients);
+        out.push(("Direct", direct.clone()));
+    }
     out
 }
 
@@ -195,9 +178,9 @@ pub async fn handle_poster_proxy_route(
         return Ok(true);
     }
 
-    let clients = build_poster_clients(userdata_dir, http).await;
     let mut errs: Vec<String> = Vec::new();
     for url in &candidates {
+        let clients = build_poster_clients(userdata_dir, http, url).await;
         for (label, client) in &clients {
             let resp = match client
                 .get(url)

@@ -41,7 +41,8 @@ pub fn resolve_hum_clients(
         proxy_url: None,
     };
 
-    if mode != "never" && mode != "off" {
+    let split_dec = crate::backend::vpn_split::resolve_route_for_url(userdata_dir, YTM_BASE);
+    if mode != "never" && mode != "off" && split_dec != crate::backend::vpn_split::SplitDecision::ForceDirect {
         if let Some(awg) = awg_opt {
             if let Ok(c) = build_http_client(Some(&awg), 14) {
                 primary_info = HumProxyInfo {
@@ -193,7 +194,20 @@ pub async fn hum_home_picks(
     if let Ok((val, proxy_used)) = post_ytm_json(&clients, "browse", body).await {
         let mut parsed = parse_search_payload(&val, "Подборка дня", "explore", proxy_used.clone(), liked_ids);
         if !parsed.tracks.is_empty() || !parsed.albums.is_empty() || !parsed.playlists.is_empty() {
-            if parsed.tracks.is_empty() {
+            // Keep RU home picks leading even when exiting via an EU/US VPN IP.
+            if let Ok(ru_picks) = hum_search(userdata_dir, process_mgr, fallback_http, "русские хиты новинки", "songs", liked_ids).await {
+                if !ru_picks.tracks.is_empty() {
+                    let mut seen = HashSet::new();
+                    let mut merged = Vec::new();
+                    for t in ru_picks.tracks.into_iter().chain(parsed.tracks.into_iter()) {
+                        if seen.insert(t.video_id.clone()) {
+                            merged.push(t);
+                        }
+                    }
+                    parsed.tracks = merged;
+                    parsed.query = "Подборка РФ + Hum".to_string();
+                }
+            } else if parsed.tracks.is_empty() {
                 if let Ok(extra) = hum_search(userdata_dir, process_mgr, fallback_http, "top hits 2025", "songs", liked_ids).await {
                     parsed.tracks = extra.tracks;
                 }
@@ -201,7 +215,7 @@ pub async fn hum_home_picks(
             return Ok(parsed);
         }
     }
-    hum_search(userdata_dir, process_mgr, fallback_http, "top music hits", "songs", liked_ids).await
+    hum_search(userdata_dir, process_mgr, fallback_http, "русские хиты новинки", "songs", liked_ids).await
 }
 
 pub async fn hum_browse(

@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.70] - 2026-12-26
+- **Встроенный браузер через VPN без `Win Прокси` (`commands.rs`, `browser_bar.rs`, `vpn_split.rs`):** окна `asrx-browser` и `rutracker-auth` получают `WebviewWindowBuilder::proxy_url` (`http://127.0.0.1:10808` для `AWG` / `socks5://127.0.0.1:10809` для `Tor`) и изолированный портативный профиль `UserData/WebView2Browser`; бейдж маршрута отражает реальный прокси окна.
+- **Единые `Split Rules` для Rust-модулей (`vpn_split.rs`, `poster_proxy.rs`, `updater_net.rs`, `hum_ytm.rs`):** списки **`Всегда напрямую`** (`custom_direct_domains`), **`Всегда через VPN`** (`custom_proxy_domains`) и политика `route_mode` из `amnezia_settings.json` теперь управляют порядком маршрутов в постерах, обновлениях и `Hum`.
+- **Русская подборка `Hum` при зарубежном VPN (`hum_ytm.rs`):** `hum_home_picks` ставит в начало русские хиты (`русские хиты новинки`), чтобы выход через EU/US VPN не подменял главную подборку.
+- **Сворачиваемая памятка VPN (`VpnGuideSection.tsx`, `VpnTorSettingsPanel.tsx`):** внизу «Настройки → VPN / Tor» добавлена строка **«Как работает VPN и на что он влияет»** (по умолчанию свёрнута в 1 строку) со схемой работы и таблицей модулей «Через VPN / Напрямую».
+- **Версия (`1.5.69 → 1.5.70`):** синхронно повышена на `+0.01`.
+
 ## [1.5.69] - 2026-12-26
 - **Фикс сборки CI (`App.tsx`, `navTreeMeta.ts`):**
   - Переименован новый SQLite-кэш ref в `App.tsx`: `playlistMetaCacheRef` → **`sqliteMetaCacheRef`** (устранена коллизия `TS2451` / `PARSE_ERROR` с существующим `playlistMetaCacheRef` на строке 1724).

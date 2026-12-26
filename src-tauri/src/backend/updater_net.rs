@@ -70,6 +70,25 @@ pub async fn github_get_with_proxy_fallback(
     accept: Option<&str>,
     timeout: Duration,
 ) -> Result<Response, String> {
+    let force_proxy = userdata_dir
+        .map(|d| crate::backend::vpn_split::resolve_route_for_url(d, url) == crate::backend::vpn_split::SplitDecision::ForceProxy)
+        .unwrap_or(false);
+    if force_proxy {
+        if let Some(proxy_url) = resolve_active_socks_proxy(userdata_dir) {
+            if let Some(client) = build_proxy_client(&proxy_url, timeout) {
+                let mut req = client.get(url);
+                if let Some(a) = accept {
+                    req = req.header("Accept", a);
+                }
+                if let Ok(resp) = req.send().await {
+                    if resp.status().is_success() {
+                        return Ok(resp);
+                    }
+                }
+            }
+        }
+    }
+
     let mut direct_req = http.get(url).timeout(timeout);
     if let Some(a) = accept {
         direct_req = direct_req.header("Accept", a);
