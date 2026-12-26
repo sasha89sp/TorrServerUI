@@ -1,6 +1,34 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
 import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
+import {
+  readLastActiveTab,
+  readTabState,
+  writeLastActiveTab,
+  writeTabState,
+} from './utils/tabStateStore';
+
+const RESTORABLE_TABS: readonly TabId[] = [
+  'search_and_top', 'search', 'top', 'releases', 'offline_downloads',
+  'offline_downloads_search', 'history', 'favorites', 'trash', 'all_playlists',
+  'music', 'my_music', 'my_tracks', 'queue', 'music_playlists', 'my_wave',
+  'hum', 'my_wave_sub', 'my_wave_all_playlists', 'libreget', 'community', 'settings',
+];
+const RESTORABLE_SETTINGS_TABS: readonly SettingsTabId[] = [
+  'appearance', 'layout', 'system', 'animations', 'matrix', 'search_cfg',
+  'metadata', 'downloads', 'vpn', 'webdav', 'storage', 'music', 'p2p',
+  'notifications', 'diagnostics', 'about',
+];
+function metaNormTitleKey(title: string): string {
+  const cleaned = title
+    .toLowerCase()
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(2160p|1080p|720p|4k|uhd|hdr\d*|sdr|dolby|vision|web-?dl\w*|webrip\w*|bdrip|hdtv\w*|avc|hevc|x26[45]|dovi|sub|rus|eng|dub|s\d+e?\d*)\b/gi, ' ')
+    .replace(/[^a-zа-яё0-9]+/gi, ' ')
+    .trim();
+  return cleaned.split(' ').slice(0, 5).join(' ');
+}
 import { ActivityTracePopover, ZoneGearModal } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar } from './components/BottomStatusBar';
@@ -180,18 +208,61 @@ export default function App() {
   const [splashReplay, setSplashReplay] = useState(false);
   const [bootProgress, setBootProgress] = useState(0);
 
-  const [activeTab, setActiveTab] = useState<TabId>('search_and_top');
-  const [settingsSubTab, setSettingsSubTab] = useState<SettingsTabId>('appearance');
+  const initialSearchState = useMemo(
+    () =>
+      readTabState<{
+        searchFeedMode: 'top24' | 'query';
+        searchQuery: string;
+        searchTabQuery: string;
+        searchType: string;
+        searchTracker: string;
+        searchSort: string;
+        searchPeriod: string;
+        searchGenre: string;
+        topSource: 'chart' | 'trackers';
+        topPeriod: string;
+        onlyMine: boolean;
+        searchRows: MediaRow[];
+      }>('search_state', {
+        searchFeedMode: 'top24',
+        searchQuery: '',
+        searchTabQuery: '',
+        searchType: 'all',
+        searchTracker: 'all',
+        searchSort: 'seeds',
+        searchPeriod: 'all',
+        searchGenre: 'all',
+        topSource: 'chart',
+        topPeriod: 'week',
+        onlyMine: false,
+        searchRows: [],
+      }),
+    []
+  );
+  const [activeTab, setActiveTab] = useState<TabId>(
+    () => readLastActiveTab(RESTORABLE_TABS, 'search_and_top') as TabId
+  );
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsTabId>(() => {
+    const saved = readTabState<{ settingsSubTab?: string }>('app_shell', {}).settingsSubTab;
+    return saved && (RESTORABLE_SETTINGS_TABS as readonly string[]).includes(saved)
+      ? (saved as SettingsTabId)
+      : 'appearance';
+  });
   const [highlightTraceId, setHighlightTraceId] = useState<string | undefined>(undefined);
 
   const [mediaRows, setMediaRows] = useState<MediaRow[]>([]);
   const mediaRowsRef = useRef(mediaRows);
   mediaRowsRef.current = mediaRows;
-  const [searchRows, setSearchRows] = useState<MediaRow[]>([]);
+  const [searchRows, setSearchRows] = useState<MediaRow[]>(() =>
+    Array.isArray(initialSearchState.searchRows) ? initialSearchState.searchRows : []
+  );
   const [historyRows, setHistoryRows] = useState<MediaRow[]>([]);
   const [trashRows, setTrashRows] = useState<MediaRow[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
-  const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>('top24');
+  const top24InFlightRef = useRef(false);
+  const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>(
+    initialSearchState.searchFeedMode === 'query' ? 'query' : 'top24'
+  );
   const [searchPreset, setSearchPreset] = useState<SearchPresetId>(() => {
     try {
       const raw = window.localStorage.getItem('asrx_search_preset_v1');
@@ -246,8 +317,8 @@ export default function App() {
   } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchTabQuery, setSearchTabQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchState.searchQuery || '');
+  const [searchTabQuery, setSearchTabQuery] = useState(initialSearchState.searchTabQuery || '');
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
@@ -308,14 +379,54 @@ export default function App() {
     () => loadPlaylistMetaCache()
   );
   const [releaseSort, setReleaseSort] = useState<string>('new');
-  const [searchType, setSearchType] = useState<string>('all');
-  const [searchTracker, setSearchTracker] = useState<string>('all');
-  const [searchSort, setSearchSort] = useState<string>('seeds');
-  const [searchPeriod, setSearchPeriod] = useState<string>('all');
-  const [searchGenre, setSearchGenre] = useState<string>('all');
-  const [topSource, setTopSource] = useState<'chart' | 'trackers'>('chart');
-  const [topPeriod, setTopPeriod] = useState<string>('week');
-  const [onlyMine, setOnlyMine] = useState<boolean>(false);
+  const [searchType, setSearchType] = useState<string>(initialSearchState.searchType || 'all');
+  const [searchTracker, setSearchTracker] = useState<string>(initialSearchState.searchTracker || 'all');
+  const [searchSort, setSearchSort] = useState<string>(initialSearchState.searchSort || 'seeds');
+  const [searchPeriod, setSearchPeriod] = useState<string>(initialSearchState.searchPeriod || 'all');
+  const [searchGenre, setSearchGenre] = useState<string>(initialSearchState.searchGenre || 'all');
+  const [topSource, setTopSource] = useState<'chart' | 'trackers'>(
+    initialSearchState.topSource === 'trackers' ? 'trackers' : 'chart'
+  );
+  const [topPeriod, setTopPeriod] = useState<string>(initialSearchState.topPeriod || 'week');
+  const [onlyMine, setOnlyMine] = useState<boolean>(Boolean(initialSearchState.onlyMine));
+
+  useEffect(() => {
+    writeLastActiveTab(activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    writeTabState('app_shell', { settingsSubTab });
+  }, [settingsSubTab]);
+
+  useEffect(() => {
+    writeTabState('search_state', {
+      searchFeedMode,
+      searchQuery,
+      searchTabQuery,
+      searchType,
+      searchTracker,
+      searchSort,
+      searchPeriod,
+      searchGenre,
+      topSource,
+      topPeriod,
+      onlyMine,
+      searchRows: searchRows.slice(0, 100),
+    });
+  }, [
+    searchFeedMode,
+    searchQuery,
+    searchTabQuery,
+    searchType,
+    searchTracker,
+    searchSort,
+    searchPeriod,
+    searchGenre,
+    topSource,
+    topPeriod,
+    onlyMine,
+    searchRows,
+  ]);
   const [downloadCfg, setDownloadCfg] = useState<DownloadSettingsConfig>(DEFAULT_DOWNLOAD_SETTINGS);
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [runningSidecars, setRunningSidecars] = useState<string[]>([]);
@@ -339,7 +450,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.74');
+  const [appVersion, setAppVersion] = useState<string>('1.5.75');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -570,7 +681,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.74',
+            version: '1.5.75',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1171,17 +1282,19 @@ export default function App() {
     };
   }, [activeTab, isTauri, mergeDbStates, musicRows.length, pushToast, waveBusy]);
 
-  // Auto-load RuTor Top24 when opening Search/Top if list is empty.
+  // Auto-load RuTor Top24 when opening Search/Top if list is empty (with in-flight guard).
   useEffect(() => {
     if (
       (activeTab !== 'search_and_top' && activeTab !== 'top') ||
       searchRows.length > 0 ||
       searchBusy ||
+      top24InFlightRef.current ||
       searchFeedMode !== 'top24'
     ) {
       return;
     }
     let alive = true;
+    top24InFlightRef.current = true;
     setSearchBusy(true);
     void tauriBridge
       .fetchTop24('24h')
@@ -1194,6 +1307,7 @@ export default function App() {
         }
       })
       .finally(() => {
+        top24InFlightRef.current = false;
         if (alive) setSearchBusy(false);
       });
     return () => {
@@ -1308,7 +1422,10 @@ export default function App() {
             ? historyRows
             : favoritesPool;
     const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
-    const attemptKey = (r: MediaRow) => `${r.title.toLowerCase()}|${r.topic_url || ''}`;
+    const attemptKey = (r: MediaRow) => {
+      const norm = metaNormTitleKey(r.title);
+      return norm.length >= 2 ? `t:${norm}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
+    };
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
     const needsMeta = (r: MediaRow) =>
       !skipTypes.has(r.type) &&
@@ -2718,6 +2835,8 @@ export default function App() {
 
   const loadTop24Feed = useCallback(
     async (period = '24h', showToastFeedback = false) => {
+      if (top24InFlightRef.current && !showToastFeedback) return;
+      top24InFlightRef.current = true;
       setSearchBusy(true);
       setSearchFeedMode('top24');
       try {
@@ -2734,6 +2853,7 @@ export default function App() {
           pushToast(`Топ-24 недоступен: ${err instanceof Error ? err.message : String(err)}`);
         }
       } finally {
+        top24InFlightRef.current = false;
         setSearchBusy(false);
       }
     },
@@ -2749,10 +2869,15 @@ export default function App() {
     setActiveTab(tab);
     setQualityFilter('Все');
     const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
-    if (!targetIsSearch) {
-      setSearchQuery('');
-    }
-    if (tab === 'top' || (targetIsSearch && searchRows.length === 0 && !searchBusy)) {
+    if (tab === 'top' && searchRows.length === 0 && !searchBusy && !top24InFlightRef.current) {
+      void loadTop24Feed('24h', false);
+    } else if (
+      targetIsSearch &&
+      searchFeedMode === 'top24' &&
+      searchRows.length === 0 &&
+      !searchBusy &&
+      !top24InFlightRef.current
+    ) {
       void loadTop24Feed('24h', false);
     }
     if (tab === 'history' && isTauri) {

@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.74 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.75 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -21,11 +21,11 @@ pub struct RutorTopicMeta {
 }
 
 const NOISE_TAIL_WORDS: &[&str] = &[
-    "webdl", "web-dl", "web-dlrip", "webdlrip", "web", "webrip", "rip", "bd", "bdrip",
-    "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip", "tvrip", "satrip", "camrip",
-    "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265", "1080p", "2160p",
-    "720p", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision", "sub", "rus", "eng",
-    "dub", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts",
+    "webdl", "web-dl", "web-dlrip", "web-dlrip-avc", "webdlrip", "web", "webrip", "webrip-avc",
+    "rip", "rip-avc", "bd", "bdrip", "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip",
+    "tvrip", "satrip", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
+    "1080p", "2160p", "720p", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision", "sub",
+    "rus", "eng", "dub", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",
     "лицензия", "дубляж", "озвучка", "многоголосый",
 ];
 
@@ -102,12 +102,14 @@ fn strip_noise_tail(s: &str) -> String {
 
 pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
     let year = extract_release_year(raw_title);
-    let pre = strip_parenthetical_tags(&split_camel_case(raw_title));
+    let no_channel = crate::backend::metadata_translit::strip_tv_channel_prefix(raw_title);
+    let pre = strip_parenthetical_tags(&split_camel_case(&no_channel));
     let (raw_variants, v_year) = split_media_title_variants(&pre);
     let mut out = Vec::new();
     for v in raw_variants {
-        let cleaned = strip_noise_tail(&v);
-        let candidate = if cleaned.len() >= 2 { cleaned } else { v };
+        let stripped_v = crate::backend::metadata_translit::strip_tv_channel_prefix(&v);
+        let cleaned = strip_noise_tail(&stripped_v);
+        let candidate = if cleaned.len() >= 2 { cleaned } else { stripped_v };
         if candidate.len() >= 2 && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&candidate)) {
             out.push(candidate);
         }

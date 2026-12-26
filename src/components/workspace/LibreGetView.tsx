@@ -14,6 +14,7 @@ import type {
   LibreGetToolUpdateInfo,
 } from '../../types/libreget';
 import { ArgusIcon } from '../ArgusIcon';
+import { readTabState, writeTabState } from '../../utils/tabStateStore';
 import { LibreGetPlayerBar } from './LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './LibreGetRightPanel';
 import type { MusicPlayerPosition } from './MusicDeckBar';
@@ -95,7 +96,38 @@ function toQueueItem(item: LibreGetSearchResult): LibreGetQueueItem {
   };
 }
 
+interface LibreGetPersistedState {
+  urlInput: string;
+  toolChoice: LibreGetToolChoice;
+  filter: QueueFilter;
+  taskSearch: string;
+  searchResults: LibreGetSearchResult[];
+  searchProvider: 'auto' | 'youtube' | 'soundcloud';
+  lastSearchQuery: string;
+  inputMode: 'search' | 'url';
+  mediaCategory: 'all' | 'clips' | 'music' | 'movies';
+  rightOpen: boolean;
+  rightTab: LibreGetRightTab;
+}
+
 export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast, onCastUrlToTv }) => {
+  const initState = useMemo(
+    () =>
+      readTabState<LibreGetPersistedState>('libreget', {
+        urlInput: '',
+        toolChoice: 'auto',
+        filter: 'all',
+        taskSearch: '',
+        searchResults: [],
+        searchProvider: 'auto',
+        lastSearchQuery: '',
+        inputMode: 'search',
+        mediaCategory: 'all',
+        rightOpen: true,
+        rightTab: 'probe',
+      }),
+    []
+  );
   // Default mode: 'audio' (per user request; persisted portably in localStorage)
   const [viewMode, setViewMode] = useState<LibreGetViewMode>(() => {
     try {
@@ -112,8 +144,8 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
     }
   });
 
-  const [urlInput, setUrlInput] = useState('');
-  const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>('auto');
+  const [urlInput, setUrlInput] = useState(initState.urlInput);
+  const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>(initState.toolChoice);
   const [quality, setQuality] = useState<LibreGetQualityPreset>('audio_mp3');
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<LibreGetProbeResult | null>(null);
@@ -121,15 +153,15 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [embedSubs, setEmbedSubs] = useState(false);
 
   const [tasks, setTasks] = useState<LibreGetTask[]>([]);
-  const [filter, setFilter] = useState<QueueFilter>('all');
-  const [taskSearch, setTaskSearch] = useState('');
+  const [filter, setFilter] = useState<QueueFilter>(initState.filter);
+  const [taskSearch, setTaskSearch] = useState(initState.taskSearch);
 
-  const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>([]);
+  const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>(initState.searchResults);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>('auto');
-  const [lastSearchQuery, setLastSearchQuery] = useState('');
-  const [inputMode, setInputMode] = useState<'search' | 'url'>('search');
-  const [mediaCategory, setMediaCategory] = useState<'all' | 'clips' | 'music' | 'movies'>('all');
+  const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>(initState.searchProvider);
+  const [lastSearchQuery, setLastSearchQuery] = useState(initState.lastSearchQuery);
+  const [inputMode, setInputMode] = useState<'search' | 'url'>(initState.inputMode);
+  const [mediaCategory, setMediaCategory] = useState<'all' | 'clips' | 'music' | 'movies'>(initState.mediaCategory);
 
   const [cfg, setCfg] = useState<LibreGetConfig | null>(null);
   const [tools, setTools] = useState<LibreGetToolsStatus | null>(null);
@@ -141,8 +173,24 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [showFilters, setShowFilters] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
-  const [rightTab, setRightTab] = useState<LibreGetRightTab>('probe');
+  const [rightOpen, setRightOpen] = useState(initState.rightOpen);
+  const [rightTab, setRightTab] = useState<LibreGetRightTab>(initState.rightTab);
+
+  useEffect(() => {
+    writeTabState<LibreGetPersistedState>('libreget', {
+      urlInput,
+      toolChoice,
+      filter,
+      taskSearch,
+      searchResults: searchResults.slice(0, 40),
+      searchProvider,
+      lastSearchQuery,
+      inputMode,
+      mediaCategory,
+      rightOpen,
+      rightTab,
+    });
+  }, [urlInput, toolChoice, filter, taskSearch, searchResults, searchProvider, lastSearchQuery, inputMode, mediaCategory, rightOpen, rightTab]);
   const [cookieDomain, setCookieDomain] = useState('');
   const [cookieText, setCookieText] = useState('');
   const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');

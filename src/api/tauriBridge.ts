@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.74-tauri-preview',
+      version: '1.5.75-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.74 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.75 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.74',
-      latest_version: 'v1.5.74',
+      current_version: '1.5.75',
+      latest_version: 'v1.5.75',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.74',
-      changelog: '## [1.5.74]\n- CI (build-tauri.yml): на push теперь собирается только Windows x64 portable (быстрее и экономнее для текущих тестов). Android, macOS, Linux и полная сборка всех платформ доступны через ручной Run workflow (выпадающий список platforms + опция publish_release). Кроссплатформенная проверка cargo check (Linux) и TS в ci-check.yml сохранена.',
+      version: '1.5.75',
+      changelog: '## [1.5.75]\n- LibreGet (libreget_audio.rs, useLibreGetAudioPlayer.ts): аудиопоток теперь идёт через локальный аудио-прокси hum_audio_proxy с тем же маршрутом AWG/Tor/Direct, что и yt-dlp; добавлены кэш на 10 мин, single-flight дедупликация повторных кликов (без обрыва первого запроса и двойного yt-dlp), --socket-timeout 10, таймаут 30с и логи playing/waiting.\n- Hum (useHumPlayer.ts): убран фейковый тикер прогресса в Tauri desktop, исправлен ложный setIsPlaying(true) при AbortError, добавлено состояние буферизации и логи waiting/playing/canplay.\n- Дедуп и чистка логов (App.tsx, metadata_match.rs, metadata_translit.rs): in-flight защита от двойного RuTor Top24 на старте, дедупликация рейтингов по нормализованному названию, очистка WEB-DLRip-AVC/WEBRip-AVC/p1/p2 и префиксов ТВ-каналов (Nat Geo Wild:, Viasat History: и др.).\n- Память состояния всех вкладок (tabStateStore.ts): запоминаются последняя активная вкладка (открывается при перезапуске), подраздел настроек, поиск/фильтры/результаты Поиска (перестали очищаться при уходе с вкладки), кэш и вкладки Hum, результаты/фильтры LibreGet, комната/черновик Сообщества.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

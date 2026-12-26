@@ -80,6 +80,8 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
   const init = loadAudioPrefs();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const reqSeqRef = useRef(0);
+  const resolvingUrlRef = useRef<string | null>(null);
+  const waitingLoggedRef = useRef(false);
 
   const [queue, setQueue] = useState<LibreGetQueueItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
@@ -133,7 +135,14 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
 
   const loadAndPlayItem = useCallback(
     async (item: LibreGetQueueItem) => {
+      // Guard against duplicate clicks on the same URL while yt-dlp extraction is already running.
+      if (resolvingUrlRef.current === item.url) {
+        logUiAction('LibreGet', 'ok', 'Повторный клик объединён', item.title, { source: 'LibreGetPlayer' });
+        return;
+      }
       const mySeq = ++reqSeqRef.current;
+      resolvingUrlRef.current = item.url;
+      waitingLoggedRef.current = false;
       window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'libreget' } }));
       setIsResolving(true);
       setIsPlaying(false);
@@ -150,12 +159,37 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
           el.src = directUrl;
           el.volume = muted ? 0 : Math.max(0, Math.min(1, volume));
           el.muted = muted;
+          const onFirstPlaying = () => {
+            el.removeEventListener('playing', onFirstPlaying);
+            logUiAction(
+              'LibreGet',
+              'ok',
+              'Звук пошёл (LibreGet Audio)',
+              `${item.title} (rs=${el.readyState}, ns=${el.networkState}, dur=${Number.isFinite(el.duration) ? Math.round(el.duration) : '?'}s)`,
+              { source: 'HTML5 Audio' }
+            );
+          };
+          const onWaiting = () => {
+            if (waitingLoggedRef.current) return;
+            waitingLoggedRef.current = true;
+            logUiAction(
+              'LibreGet',
+              'warn',
+              'Буферизация LibreGet',
+              `${item.title} (rs=${el.readyState}, ns=${el.networkState})`,
+              { source: 'HTML5 Audio' }
+            );
+          };
+          el.addEventListener('playing', onFirstPlaying, { once: true });
+          el.addEventListener('waiting', onWaiting, { once: true });
           await el.play().catch((err) => {
+            if (err instanceof DOMException && err.name === 'AbortError') return;
             if (reqSeqRef.current === mySeq) {
               const msg = err instanceof Error ? err.message : String(err);
               onToast(`Ошибка воспроизведения аудио: ${msg}`);
               logUiAction('LibreGet', 'error', 'Ошибка HTML5 Audio (LibreGet)', msg, { source: 'HTML5 Audio' });
             }
+            throw err;
           });
         }
         if (reqSeqRef.current !== mySeq) return;
@@ -163,12 +197,17 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
         setIsPlaying(true);
         logUiAction('LibreGet', 'ok', 'Воспроизведение LibreGet', item.title, { source: 'LibreGetPlayer' });
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         if (reqSeqRef.current !== mySeq) return;
         const msg = err instanceof Error ? err.message : String(err);
         setIsResolving(false);
         setIsPlaying(false);
         logUiAction('LibreGet', 'error', 'Ошибка аудио LibreGet', msg, { source: 'LibreGetPlayer' });
         onToast(msg);
+      } finally {
+        if (resolvingUrlRef.current === item.url) {
+          resolvingUrlRef.current = null;
+        }
       }
     },
     [muted, volume, onToast]
@@ -229,6 +268,7 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
 
   const stop = useCallback(() => {
     reqSeqRef.current++;
+    resolvingUrlRef.current = null;
     const el = audioRef.current;
     if (el) {
       el.pause();

@@ -13,6 +13,7 @@ import type {
   HumTrack,
 } from '../../types/hum';
 import { ArgusIcon } from '../ArgusIcon';
+import { readTabState, writeTabState } from '../../utils/tabStateStore';
 import { HumLyricsPanel } from './HumLyricsPanel';
 import { HumPlayerBar } from './HumPlayerBar';
 import type { MusicPlayerPosition } from './MusicDeckBar';
@@ -86,22 +87,66 @@ const HumAlbumCover: React.FC<{ url?: string; size?: number }> = ({ url, size = 
   );
 };
 
+interface HumPersistedState {
+  subView: HumSubView;
+  query: string;
+  filter: HumSearchFilter;
+  activePreset: string;
+  libTab: 'liked' | 'history';
+  showLyrics: boolean;
+  showAlbums: boolean;
+  homeData: HumSearchResult | null;
+  searchData: HumSearchResult | null;
+  browseData: HumBrowseResult | null;
+}
+
 export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
-  const [subView, setSubView] = useState<HumSubView>('explore');
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<HumSearchFilter>('songs');
+  const initState = useMemo(
+    () =>
+      readTabState<HumPersistedState>('hum', {
+        subView: 'explore',
+        query: '',
+        filter: 'songs',
+        activePreset: '',
+        libTab: 'liked',
+        showLyrics: true,
+        showAlbums: true,
+        homeData: null,
+        searchData: null,
+        browseData: null,
+      }),
+    []
+  );
+  const [subView, setSubView] = useState<HumSubView>(initState.subView);
+  const [query, setQuery] = useState(initState.query);
+  const [filter, setFilter] = useState<HumSearchFilter>(initState.filter);
   const [loading, setLoading] = useState(false);
   const [proxyInfo, setProxyInfo] = useState<HumProxyInfo>({ mode: 'auto', label: 'Прямое', proxy_url: null });
-  const [homeData, setHomeData] = useState<HumSearchResult | null>(null);
-  const [searchData, setSearchData] = useState<HumSearchResult | null>(null);
-  const [browseData, setBrowseData] = useState<HumBrowseResult | null>(null);
+  const [homeData, setHomeData] = useState<HumSearchResult | null>(initState.homeData);
+  const [searchData, setSearchData] = useState<HumSearchResult | null>(initState.searchData);
+  const [browseData, setBrowseData] = useState<HumBrowseResult | null>(initState.browseData);
   const [likedTracks, setLikedTracks] = useState<HumTrack[]>([]);
   const [historyTracks, setHistoryTracks] = useState<HumTrack[]>([]);
-  const [libTab, setLibTab] = useState<'liked' | 'history'>('liked');
-  const [showLyrics, setShowLyrics] = useState(true);
-  const [showAlbums, setShowAlbums] = useState(true);
-  const [activePreset, setActivePreset] = useState('');
+  const [libTab, setLibTab] = useState<'liked' | 'history'>(initState.libTab);
+  const [showLyrics, setShowLyrics] = useState(initState.showLyrics);
+  const [showAlbums, setShowAlbums] = useState(initState.showAlbums);
+  const [activePreset, setActivePreset] = useState(initState.activePreset);
   const [savingId, setSavingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    writeTabState<HumPersistedState>('hum', {
+      subView,
+      query,
+      filter,
+      activePreset,
+      libTab,
+      showLyrics,
+      showAlbums,
+      homeData: homeData ? { ...homeData, tracks: homeData.tracks.slice(0, 60), albums: homeData.albums.slice(0, 24) } : null,
+      searchData: searchData ? { ...searchData, tracks: searchData.tracks.slice(0, 60), albums: searchData.albums.slice(0, 24) } : null,
+      browseData: browseData ? { ...browseData, tracks: browseData.tracks.slice(0, 80) } : null,
+    });
+  }, [subView, query, filter, activePreset, libTab, showLyrics, showAlbums, homeData, searchData, browseData]);
   const [playerPos, setPlayerPos] = useState<MusicPlayerPosition>(() => {
     try {
       return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
@@ -156,9 +201,16 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   }, [onToast]);
 
   useEffect(() => {
-    void loadExplore();
+    if (!initState.homeData) {
+      void loadExplore();
+    } else {
+      void humBridge
+        .getProxyInfo()
+        .then(setProxyInfo)
+        .catch(() => undefined);
+    }
     refreshLibrary();
-  }, [loadExplore, refreshLibrary]);
+  }, [initState.homeData, loadExplore, refreshLibrary]);
 
   const runSearch = useCallback(
     async (nextFilter = filter, overrideQuery?: string) => {

@@ -9,6 +9,7 @@ import { tauriBridge } from '../api/tauriBridge';
 import type { P2pSettings } from '../types/modules567';
 import type { P2pMessageRecord } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
+import { readTabState, writeTabState } from '../utils/tabStateStore';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
 import { GaugeTile, MetricTile } from './workspace/TopStatusWidgets';
@@ -78,16 +79,33 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     loadJson<Record<string, Record<string, number>>>(LS_REACTIONS, {})
   );
 
-  const [roomId, setRoomId] = useState('ru');
-  const [roomFilter, setRoomFilter] = useState('');
-  const [roomKind, setRoomKind] = useState<RoomKind>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [drawer, setDrawer] = useState<DrawerTab>('p2p');
-  const [p2pTab, setP2pTab] = useState<'net' | 'contacts' | 'diag'>('net');
+  const initState = useMemo(
+    () =>
+      readTabState('community', {
+        roomId: 'ru',
+        roomFilter: '',
+        roomKind: 'all' as RoomKind,
+        searchQuery: '',
+        drawer: 'p2p' as DrawerTab,
+        p2pTab: 'net' as 'net' | 'contacts' | 'diag',
+        draft: '',
+      }),
+    []
+  );
+  const [roomId, setRoomId] = useState(initState.roomId);
+  const [roomFilter, setRoomFilter] = useState(initState.roomFilter);
+  const [roomKind, setRoomKind] = useState<RoomKind>(initState.roomKind);
+  const [searchQuery, setSearchQuery] = useState(initState.searchQuery);
+  const [drawer, setDrawer] = useState<DrawerTab>(initState.drawer);
+  const [p2pTab, setP2pTab] = useState<'net' | 'contacts' | 'diag'>(initState.p2pTab);
   const [openMsgMenuId, setOpenMsgMenuId] = useState<number | null>(null);
 
   const [messages, setMessages] = useState<P2pMessageRecord[]>([]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initState.draft);
+
+  useEffect(() => {
+    writeTabState('community', { roomId, roomFilter, roomKind, searchQuery, drawer, p2pTab, draft });
+  }, [roomId, roomFilter, roomKind, searchQuery, drawer, p2pTab, draft]);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [ticketInput, setTicketInput] = useState('');
   const [filePathInput, setFilePathInput] = useState('');

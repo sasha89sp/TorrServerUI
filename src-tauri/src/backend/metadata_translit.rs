@@ -202,3 +202,23 @@ pub fn translit_latin_to_ru(input: &str) -> Option<String> {
         None
     }
 }
+
+const TV_CHANNEL_PREFIXES: &[&str] = &[
+    "nat geo wild:", "national geographic:", "viasat history:", "viasat nature:",
+    "viasat explore:", "animal planet:", "discovery channel:", "discovery:",
+    "bbc earth:", "bbc:", "hbo:", "history:", "netflix:",
+];
+
+pub fn strip_tv_channel_prefix(s: &str) -> String {
+    let trimmed = s.trim();
+    let low = trimmed.to_lowercase();
+    for p in TV_CHANNEL_PREFIXES {
+        if low.starts_with(p) {
+            let rest = trimmed[p.len()..].trim();
+            if rest.len() >= 2 {
+                return rest.to_string();
+            }
+        }
+    }
+    trimmed.to_string()
+}

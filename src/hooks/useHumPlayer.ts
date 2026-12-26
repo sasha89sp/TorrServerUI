@@ -105,6 +105,7 @@ export function useHumPlayer(
   const [currentIndex, setCurrentIndex] = useState<number>(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loadingStream, setLoadingStream] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [progressSec, setProgressSec] = useState(0);
   const [realDurSec, setRealDurSec] = useState<number>(0);
   const [volume, setVolumeState] = useState<number>(init.volume);
@@ -260,11 +261,37 @@ export function useHumPlayer(
       setIsPlaying(false);
     };
 
+    const onWaiting = () => {
+      setIsBuffering(true);
+      logUiAction(
+        'Hum',
+        'warn',
+        'Буферизация аудио Hum',
+        `${activeTrackIdRef.current || 'track'} (rs=${audio.readyState}, ns=${audio.networkState}, t=${Math.round(audio.currentTime)}s)`,
+        { source: 'WebAudio' }
+      );
+    };
+    const onPlaying = () => {
+      setIsBuffering(false);
+      logUiAction(
+        'Hum',
+        'ok',
+        'Звук пошёл (Hum WebAudio)',
+        `${activeTrackIdRef.current || 'track'} (rs=${audio.readyState}, vol=${Math.round(audio.volume * 100)}%, muted=${audio.muted})`,
+        { source: 'WebAudio' }
+      );
+    };
+    const onCanPlay = () => {
+      setIsBuffering(false);
+    };
     audio.addEventListener('loadedmetadata', onMeta);
     audio.addEventListener('durationchange', onMeta);
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
+    audio.addEventListener('waiting', onWaiting);
+    audio.addEventListener('playing', onPlaying);
+    audio.addEventListener('canplay', onCanPlay);
     return () => {
       audio.pause();
       audio.removeAttribute('src');
@@ -274,14 +301,17 @@ export function useHumPlayer(
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
+      audio.removeEventListener('waiting', onWaiting);
+      audio.removeEventListener('playing', onPlaying);
+      audio.removeEventListener('canplay', onCanPlay);
       audioRef.current = null;
     };
   }, [onToast]);
 
-  // Preview mode fallback ticker when no real audio src is active
+  // Preview mode fallback ticker ONLY in browser preview (never fake-advance progress in Tauri desktop!)
   useEffect(() => {
-    if (!isPlaying) return;
-    if (engineMode === 'mpv' && isTauriRuntime()) return;
+    if (!isPlaying || isTauriRuntime()) return;
+    if (engineMode === 'mpv') return;
     const a = audioRef.current;
     const curSrc = a?.getAttribute('src') || '';
     if (curSrc.startsWith('http')) return;
@@ -591,11 +621,17 @@ export function useHumPlayer(
           if (playReqSeqRef.current !== reqId) return;
           setIsPlaying(true);
         } else {
+          let aborted = false;
           if (isTauriRuntime() && resolved.url && audio) {
+            setIsBuffering(true);
             audio.src = resolved.url;
             audio.volume = effectiveVolume(1.0);
             await audio.play().catch((playErr: unknown) => {
-              if (playErr instanceof DOMException && playErr.name === 'AbortError') return;
+              if (playErr instanceof DOMException && playErr.name === 'AbortError') {
+                aborted = true;
+                return;
+              }
+              setIsBuffering(false);
               prefetchRef.current.delete(track.video_id);
               const detail = playErr instanceof Error ? `${playErr.name}: ${playErr.message}` : String(playErr);
               logUiAction('Hum', 'error', 'Ошибка audio.play() Hum', `${track.video_id}: ${detail} (${resolved.mime_type}, ${resolved.client_used})`, { source: 'WebAudio' });
@@ -606,7 +642,7 @@ export function useHumPlayer(
             audio.volume = effectiveVolume(1.0);
             await audio.play().catch(() => undefined);
           }
-          if (playReqSeqRef.current !== reqId) return;
+          if (aborted || playReqSeqRef.current !== reqId) return;
           setIsPlaying(true);
         }
       } catch (err) {
@@ -843,7 +879,7 @@ export function useHumPlayer(
     currentIndex,
     currentTrack,
     isPlaying,
-    loadingStream,
+    loadingStream: loadingStream || isBuffering,
     progressSec,
     durationSec,
     volume,
