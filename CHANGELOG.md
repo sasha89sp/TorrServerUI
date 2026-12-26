@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.85] - 2026-12-26
+- **Фикс сборки Rust (`v1.5.83 → v1.5.85`) после разбиения модулей на ≤ 500 строк:**
+  - `src-tauri/src/backend/search.rs` и `search_parse.rs`: поля `JacRedEndpoint` (`url`, `api_key`, `host_label`) сделаны `pub(crate)`, добавлен импорт `Instant`, удалены неиспользуемые импорты (`JoinSet`, `percent_encode_basic`, `HashMap`, `extract_host_label`).
+  - `src-tauri/src/backend/updater.rs`: добавлен импорт `std::path::Path`, удалён неиспользуемый `Instant`.
+  - `src-tauri/src/commands_system.rs`: добавлен импорт `serde_json::Value`.
+  - `src-tauri/src/backend/db_playlists.rs` и `db_playlists_io.rs`: очищены неиспользуемые импорты (`Path`, `Local`, `PLAYLIST_MINE_ID`, `PLAYLIST_SHARED_ID`, `slugify_playlist_id`).
+- **Версия (`1.5.84 → 1.5.85`):** синхронно повышена на `+0.01`.
+
 ## [1.5.84] - 2026-12-26
 - **Снижение CPU у `AsrX.exe` в Диагностике (`src-tauri/src/backend/diagnostics_procs.rs`):** убран тяжёлый опрос CPU/RAM по **всем** процессам Windows (`ProcessesToUpdate::All`). Теперь 1-й проход берёт только PID/PPID-граф (`ProcessRefreshKind::nothing()`), а 2-й запрашивает CPU/RAM **только** для `AsrX.exe`, дочерних `msedgewebview2.exe` и наших сайдкаров.
 - **Удалена устаревшая ветка Slint:** удалены `crates/ui`, `crates/app`, `crates/infra`, `crates/platform` и 4 старых воркфлоу (`build-windows.yml`, `build-macos.yml`, `build-android.yml`, `release.yml`), обновлены `members` в корневом `Cargo.toml`. Активные **`crates/core`**, **`crates/rqbit`** и **`crates/asrx-p2p`** полностью сохранены.

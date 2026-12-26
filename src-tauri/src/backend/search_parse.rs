@@ -1,7 +1,6 @@
 //! JacRed and RuTor JSON payload parsing helpers (split from search.rs).
 
-use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use reqwest::Client;
@@ -10,7 +9,7 @@ use tokio::task::JoinSet;
 use torrserver_core::{clean_media_title, extract_infohash_from_magnet, percent_encode_basic};
 
 use crate::backend::search_rutor::extract_release_group;
-use crate::backend::search::{build_jacred_endpoints, extract_host_label, JacRedEndpoint};
+use crate::backend::search::{build_jacred_endpoints, JacRedEndpoint};
 
 fn first_str<'a>(item: &'a Value, keys: &[&str]) -> &'a str {
     for k in keys {

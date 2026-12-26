@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 
 use crate::backend::db::AppDb;
 use crate::backend::db_playlists::{
-    deduplicate_playlists, ensure_playlist_tables, has_column, has_table, slugify_playlist_id,
-    PlaylistExportResult, PlaylistImportReport, PLAYLIST_MINE_ID, PLAYLIST_SHARED_ID,
+    deduplicate_playlists, ensure_playlist_tables, has_column, has_table,
+    PlaylistExportResult, PlaylistImportReport,
 };
 
 impl AppDb {

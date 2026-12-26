@@ -6,8 +6,6 @@ use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use serde_json::Value;
-use tokio::task::JoinSet;
-use torrserver_core::percent_encode_basic;
 
 use crate::backend::search_rutor::{fetch_rutor_top24, search_rutor_direct};
 use crate::backend::search_rutracker::search_rutracker_direct;
@@ -35,9 +33,9 @@ static TOP_CACHE: OnceLock<Mutex<HashMap<String, (Instant, (Vec<Value>, String))
 
 #[derive(Debug, Clone)]
 pub(crate) struct JacRedEndpoint {
-    url: String,
-    api_key: String,
-    host_label: String,
+    pub(crate) url: String,
+    pub(crate) api_key: String,
+    pub(crate) host_label: String,
 }
 
 #[derive(Debug, Clone)]

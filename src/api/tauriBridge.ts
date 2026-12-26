@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.84-tauri-preview',
+      version: '1.5.85-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.84 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.85 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.84',
-      latest_version: 'v1.5.84',
+      current_version: '1.5.85',
+      latest_version: 'v1.5.85',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.84',
-      changelog: '## [1.5.84]\n- Оптимизация CPU в Диагностике (diagnostics_procs.rs): убран тяжёлый ProcessesToUpdate::All со снятием CPU/RAM по всем процессам Windows — теперь двухпроходное сканирование (PID-граф + метрики только для AsrX, WebView2 и сайдкаров).\n- Удалена старая ветка Slint: crates/ui, crates/app, crates/infra, crates/platform и 4 устаревших CI-воркфлоу (build-windows.yml, build-macos.yml, build-android.yml, release.yml); crates/core, crates/rqbit и crates/asrx-p2p сохранены.\n- Очистка мусора (updater_apply.rs, package.json, StorageBackupPanel.tsx, commands_system_ops.rs): автоочистка старых файлов в UserData/Updates/, удалён неиспользуемый autoprefixer, добавлена кнопка «Очистить кэш браузера» (очищает WebView2Browser_* не трогая cookies и browser_vault.enc).',
+      version: '1.5.85',
+      changelog: '## [1.5.85]\n- Фикс сборки Rust после разбиения модулей v1.5.83: поля JacRedEndpoint сделаны pub(crate), добавлены импорты Instant/Path/serde_json::Value, убраны 8 предупреждений о неиспользуемых импортах.\n\n## [1.5.84]\n- Оптимизация CPU в Диагностике (diagnostics_procs.rs): убран тяжёлый ProcessesToUpdate::All со снятием CPU/RAM по всем процессам Windows — теперь двухпроходное сканирование (PID-граф + метрики только для AsrX, WebView2 и сайдкаров).\n- Удалена старая ветка Slint: crates/ui, crates/app, crates/infra, crates/platform и 4 устаревших CI-воркфлоу (build-windows.yml, build-macos.yml, build-android.yml, release.yml); crates/core, crates/rqbit и crates/asrx-p2p сохранены.\n- Очистка мусора (updater_apply.rs, package.json, StorageBackupPanel.tsx, commands_system_ops.rs): автоочистка старых файлов в UserData/Updates/, удалён неиспользуемый autoprefixer, добавлена кнопка «Очистить кэш браузера» (очищает WebView2Browser_* не трогая cookies и browser_vault.enc).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

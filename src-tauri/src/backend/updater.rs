@@ -1,6 +1,7 @@
 //! GitHub Releases checker, full self-updater (download + SHA-256 + Windows ZIP/EXE hot-swap), and About bundle.
 
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Duration;
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};

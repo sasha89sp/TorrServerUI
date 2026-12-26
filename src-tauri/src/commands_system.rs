@@ -3,6 +3,7 @@
 use std::process::Command;
 use std::sync::Arc;
 
+use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;

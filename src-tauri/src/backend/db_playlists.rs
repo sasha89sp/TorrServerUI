@@ -4,9 +4,8 @@
 //! so old Slint databases open/import seamlessly with preserved order & sorting.
 
 use std::collections::HashMap;
-use std::path::Path;
 
-use chrono::{Local, Utc};
+use chrono::Utc;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
