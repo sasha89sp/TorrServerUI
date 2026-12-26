@@ -11,6 +11,17 @@ import type { P2pMessageRecord } from '../types/stage3';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
+import { GaugeTile, MetricTile } from './workspace/TopStatusWidgets';
+
+const P2P_STACK_MODULES: [string, string][] = [
+  ['iroh (QUIC)', 'P2P Direct / Relay'],
+  ['iroh-gossip', 'Децентрализованные комнаты'],
+  ['ChaCha20 + Ed25519', 'E2E шифрование и ключи'],
+  ['Argon2 + BIP-39', 'Сид-фраза / профиль'],
+  ['SQLite WAL', 'Локальный архив чата'],
+  ['BLAKE3 + zstd', 'FileTicket и сжатие'],
+  ['asrx-p2p (:17890)', 'Локальный сайдкар-демон'],
+];
 
 interface CommunityViewProps {
   onToast: (msg: string) => void;
@@ -337,78 +348,164 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   const dbCat = storageCats.find((c) => c.id.includes('db') || c.label.toLowerCase().includes('баз'));
   const cacheCat = storageCats.find((c) => c.id.includes('cache') || c.label.toLowerCase().includes('кэш'));
+  const dbBytesTotal = (daemon?.chat_db_bytes || 0) + (daemon?.blobs_bytes || 0);
+  const dbSizeLabel =
+    dbBytesTotal > 0
+      ? dbBytesTotal >= 1024 * 1024
+        ? `${(dbBytesTotal / (1024 * 1024)).toFixed(1)} МБ`
+        : `${Math.round(dbBytesTotal / 1024)} КБ`
+      : dbCat?.size_text || '—';
+  const dbGaugePct = dbBytesTotal > 0 ? Math.min(100, (dbBytesTotal / (5 * 1024 * 1024)) * 100) : 0;
 
   return (
-    <div ref={rootRef} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      {/* Top P2P Identity & Toolbar */}
-      <div className="settings-head-row" style={{ background: 'var(--bg-surface)', gap: 8, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <ArgusIcon name="users" size={15} />
-          <strong style={{ fontSize: 12.6 }}>
-            {displayName} <span className="mono" style={{ color: 'var(--text-dim)', fontWeight: 400 }}>#{nodeIdShort}</span>
-          </strong>
-          {nodeIdFull && (
-            <UiButton
-              size="xs"
-              onClick={() => {
-                navigator.clipboard?.writeText(nodeIdFull).catch(() => undefined);
-                onToast('Node ID скопирован');
-              }}
-              title="Копировать Node ID"
-            >
-              <ArgusIcon name="copy" size={11} />
-            </UiButton>
-          )}
-          <UiBadge tone={daemonOnline ? 'emerald' : 'default'}>
-            {daemonOnline ? `${relayOnly ? 'Relay-only' : 'Direct/Relay'} • ${peersCount} пир.` : 'P2P выкл.'}
-          </UiBadge>
-          {relayOnly && <UiBadge tone="accent">IP скрыт</UiBadge>}
+    <div ref={rootRef} style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', background: 'var(--bg-table)' }}>
+      {/* CENTER COLUMN: thin module strip -> 62px status bar -> compact toolbar -> rooms + chat */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+        {/* 1. Thin info line showing room + real P2P module stack */}
+        <div
+          style={{
+            minHeight: 30,
+            padding: '4px 12px',
+            background: 'var(--bg-chrome)',
+            borderBottom: '1px solid var(--border-soft)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            flexWrap: 'wrap',
+            flexShrink: 0,
+            fontSize: 11.4,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <ArgusIcon name="users" size={14} />
+            <strong style={{ color: 'var(--text)', fontSize: 12 }}>Сообщество</strong>
+            <span style={{ color: 'var(--text-dim)' }}>→</span>
+            <span style={{ color: 'var(--accent)', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              #{activeRoom.name}
+            </span>
+            {relayOnly && <UiBadge tone="accent">IP скрыт</UiBadge>}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            {['iroh QUIC', 'gossip', 'E2E', 'SQLite WAL', 'BLAKE3'].map((chip) => (
+              <span
+                key={chip}
+                className="mono"
+                style={{
+                  fontSize: 9.8,
+                  padding: '1px 5px',
+                  borderRadius: 4,
+                  border: '1px solid var(--border-soft)',
+                  background: 'var(--bg-surface)',
+                  color: 'var(--text-muted)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {chip}
+              </span>
+            ))}
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <input
-            type="text"
-            className="argus-inp"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Поиск по сообщениям…"
-            style={{ width: narrow ? 120 : 155, height: 24, fontSize: 11 }}
+        {/* 2. Unified 62px Status Bar (.z4-bar) */}
+        <div
+          className="z4-bar"
+          style={{
+            height: 62,
+            minHeight: 62,
+            padding: '5px 10px',
+            gap: 6,
+            alignItems: 'center',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          }}
+        >
+          <MetricTile
+            label="Демон P2P"
+            value={daemonOnline ? (relayOnly ? 'Relay' : 'Онлайн') : 'Офлайн'}
+            tone={daemonOnline ? 'emerald' : 'default'}
           />
-          {([
-            ['files', 'Файлы'],
-            ['bookmarks', `Закладки${pinnedMessages.length ? ` (${pinnedMessages.length})` : ''}`],
-            ['p2p', 'P2P'],
-          ] as const).map(([id, lbl]) => (
-            <UiButton key={id} size="xs" variant={drawer === id ? 'accent' : 'default'} onClick={() => setDrawer(drawer === id ? null : id)}>
-              {lbl}
-            </UiButton>
-          ))}
-          <UiButton
-            size="xs"
+          <button
+            type="button"
+            style={{ background: 'transparent', border: 'none', padding: 0, cursor: nodeIdFull ? 'pointer' : 'default', textAlign: 'left', flexShrink: 0 }}
+            onClick={() => {
+              if (!nodeIdFull) return;
+              navigator.clipboard?.writeText(nodeIdFull).catch(() => undefined);
+              onToast('Node ID скопирован');
+            }}
+            title={nodeIdFull ? `Копировать полный Node ID: ${nodeIdFull}` : 'Node ID узла'}
+          >
+            <MetricTile label="Узел (копир.)" value={`#${nodeIdShort}`} tone="accent" />
+          </button>
+          <MetricTile label="Пиры" value={`${peersCount}`} tone={peersCount > 0 ? 'emerald' : 'default'} />
+          <MetricTile label="Комнаты" value={`${allRooms.length}`} />
+          <GaugeTile label="База / Blobs" value={dbSizeLabel} pct={dbGaugePct} color="var(--accent)" />
+          <button
+            type="button"
             disabled={busyToggle}
-            variant={daemonOnline ? 'primary' : 'default'}
+            style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', flexShrink: 0 }}
             onClick={() => void toggleEcoDaemon()}
             title="Включить / выключить фоновый демон asrx-p2p.exe"
           >
-            {busyToggle ? '…' : daemonOnline ? 'Эко: Выкл (активен)' : 'Эко: Вкл'}
-          </UiButton>
+            <MetricTile
+              label="Эко-режим"
+              value={busyToggle ? '…' : daemonOnline ? 'Активен' : 'Сон (Эко)'}
+              tone={daemonOnline ? 'emerald' : 'amber'}
+            />
+          </button>
         </div>
-      </div>
 
-      {/* Main layout (responsive columns) */}
-      <div
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: 'grid',
-          gridTemplateColumns: narrow
-            ? drawer ? '1fr 220px' : '1fr'
-            : drawer ? '210px 1fr 250px' : '210px 1fr',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Left Rooms List (hidden when narrow) */}
-        {!narrow && (
+        {/* 3. Compact Toolbar */}
+        <div
+          style={{
+            padding: '5px 10px',
+            background: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            flexWrap: 'wrap',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.2, color: 'var(--text-muted)' }}>
+            <strong style={{ color: 'var(--text)' }}>{displayName}</strong>
+            <span>· {daemonOnline ? `${relayOnly ? 'Relay-only' : 'Direct/Relay'} • ${peersCount} пир.` : 'P2P выкл.'}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              className="argus-inp"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Поиск по сообщениям…"
+              style={{ width: narrow ? 120 : 175, height: 25, fontSize: 11.2 }}
+            />
+            {([
+              ['files', 'Файлы'],
+              ['bookmarks', `Закладки${pinnedMessages.length ? ` (${pinnedMessages.length})` : ''}`],
+              ['p2p', 'P2P'],
+            ] as const).map(([id, lbl]) => (
+              <UiButton key={id} size="xs" variant={drawer === id ? 'accent' : 'default'} onClick={() => setDrawer(drawer === id ? null : id)}>
+                {lbl}
+              </UiButton>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Rooms + Chat Feed */}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: 'grid',
+            gridTemplateColumns: narrow ? '1fr' : '210px 1fr',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Left Rooms List (hidden when narrow) */}
+          {!narrow && (
           <div className="comm-rooms" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, overflowY: 'auto' }}>
             <div style={{ display: 'flex', gap: 4 }}>
               <input
@@ -627,10 +724,27 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </UiButton>
           </div>
         </div>
+        </div>
+      </div>
 
-        {/* Right Drawer */}
-        {drawer && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, background: 'var(--bg-surface)', overflowY: 'auto', fontSize: 11.2 }}>
+      {/* FULL-HEIGHT RIGHT PANEL (from very top to very bottom) */}
+      {drawer && (
+        <aside
+          style={{
+            width: narrow ? 236 : 284,
+            minWidth: 220,
+            maxWidth: '100vw',
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            padding: 10,
+            background: 'var(--bg-chrome)',
+            borderLeft: '1px solid var(--border)',
+            overflowY: 'auto',
+            fontSize: 11.2,
+          }}
+        >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>
                 {drawer === 'files' ? 'Файлы (iroh)' : drawer === 'bookmarks' ? `Закладки (${pinnedMessages.length})` : 'Панель P2P'}
@@ -739,6 +853,36 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                         Настройки P2P
                       </UiButton>
                     )}
+                    <div
+                      style={{
+                        marginTop: 6,
+                        padding: 8,
+                        borderRadius: 'var(--radius)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-surface)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                      }}
+                    >
+                      <strong style={{ fontSize: 11.2, color: 'var(--text)' }}>Модули сообщества</strong>
+                      {P2P_STACK_MODULES.map(([k, v]) => (
+                        <div
+                          key={k}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                            fontSize: 10.4,
+                            borderBottom: '1px solid var(--border-soft)',
+                            paddingBottom: 3,
+                          }}
+                        >
+                          <span className="mono" style={{ color: 'var(--accent)', whiteSpace: 'nowrap' }}>{k}</span>
+                          <span style={{ color: 'var(--text-dim)', textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {p2pTab === 'contacts' && (
@@ -771,9 +915,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 )}
               </>
             )}
-          </div>
-        )}
-      </div>
+        </aside>
+      )}
     </div>
   );
 };

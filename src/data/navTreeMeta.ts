@@ -72,7 +72,7 @@ export const NAV_ITEM_META: Partial<Record<TabId, NavItemTooltipMeta>> = {
   },
   community: {
     summary:
-      'Локальные и P2P-комнаты на базе asrx-p2p: обмен раздачами, рекомендациями, файлами и плейлистами без центрального сервера.',
+      'Децентрализованный чат и обмен файлами на базе iroh QUIC, iroh-gossip, ChaCha20/Ed25519 (E2E), SQLite WAL и BLAKE3/zstd (asrx-p2p :17890).',
     links: ['asrx-p2p', 'Фильмы (Lampa TV Matrix)', 'Торренты (RQBit Matrix)'],
   },
   history: {

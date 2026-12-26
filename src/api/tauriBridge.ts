@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.67-tauri-preview',
+      version: '1.5.68-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.67 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.68 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.67',
-      latest_version: 'v1.5.67',
+      current_version: '1.5.68',
+      latest_version: 'v1.5.68',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.67',
-      changelog: '## [1.5.67]\n- Единый верхний 62 px статус-бар (с графиками и настройкой ⚙) подключён к разделам «История и Избранное» и «Корзина» (topStatusRegistry.ts, TopStatusConfigModal.tsx), нижний статус-бар программы и весь функционал полностью сохранены.\n- Обновлён мини-аудиоплеер в левом меню (SidebarMiniPlayer.tsx, LeftSidebar.tsx, App.tsx): обложка со свечением, живой мини-эквалайзер, клик по источнику (Волна/Hum/LG) для перехода к разделу, рабочая перемотка с таймкодами, Mute, кнопка лайка ♥ (для Волна и Hum), Назад/Play-Pause/Вперёд/Стоп.',
+      version: '1.5.68',
+      changelog: '## [1.5.68]\n- Редизайн «Сообщество (iroh P2P)» в едином 3-колоночном каркасе AsrX (CommunityView.tsx, argusCatalog.ts, navTreeMeta.ts): тонкая инфо-строка с составом модулей (iroh QUIC, gossip, E2E, SQLite WAL, BLAKE3), верхний 62 px статус-бар (Демон P2P, Узел, Пиры, Комнаты, База/Blobs, Эко-режим), правая панель P2P/Файлы/Закладки от верха до низа с карточкой «Модули сообщества».\n- Зафиксировано правило 13 («Золотой стандарт 3-колоночной компоновки AsrX») в AGENTS.md.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
