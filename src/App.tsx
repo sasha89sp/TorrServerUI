@@ -374,6 +374,8 @@ export default function App() {
     module: string;
     title: string;
     openNotifications?: boolean;
+    openVpn?: boolean;
+    snoozeKey?: string;
   }[]>([]);
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
@@ -471,7 +473,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.93');
+  const [appVersion, setAppVersion] = useState<string>('1.5.95');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -548,6 +550,8 @@ export default function App() {
         module?: string;
         title?: string;
         openNotifications?: boolean;
+        openVpn?: boolean;
+        snoozeKey?: string;
         forcePopup?: boolean;
       }
     ) => {
@@ -563,10 +567,21 @@ export default function App() {
       const level = opts?.level || 'info';
       const title = opts?.title || mod;
       const maxKeep = Math.max(1, prefs.max_visible_popups || 5);
-      const ttlMs = Math.max(2000, Math.min(15000, (prefs.popup_duration_sec || 4) * 1000));
+      const ttlMs = opts?.openVpn
+        ? 10000
+        : Math.max(2000, Math.min(15000, (prefs.popup_duration_sec || 4) * 1000));
       setToasts((prev) => [
         ...prev.slice(-(maxKeep - 1)),
-        { id, msg, level, module: mod, title, openNotifications: opts?.openNotifications },
+        {
+          id,
+          msg,
+          level,
+          module: mod,
+          title,
+          openNotifications: opts?.openNotifications,
+          openVpn: opts?.openVpn,
+          snoozeKey: opts?.snoozeKey,
+        },
       ]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -706,7 +721,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.93',
+            version: '1.5.95',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -982,6 +997,27 @@ export default function App() {
       const msg = payload?.message || 'Встроенный браузер открыт напрямую (без VPN)';
       pushToast(msg, { module: 'Браузер', level: 'warn', title: 'Браузер без VPN', important: true, forcePopup: true });
     });
+    const unsubYoutubeBot = tauriBridge.subscribeYoutubeBotAlert((payload) => {
+      const sk = payload?.snooze_key || `yt_bot_snooze_${payload?.profile_id || 'default'}`;
+      try {
+        const until = Number(window.localStorage.getItem(sk) || '0');
+        if (until > Date.now()) return;
+      } catch {
+        // ignore storage errors
+      }
+      showPopupToast(
+        payload?.message ||
+          'YouTube запросил проверку на бота. При желании смените узел VPN в настройках.',
+        {
+          level: 'warn',
+          module: payload?.module || 'VPN',
+          title: payload?.title || 'YouTube ограничил узел VPN',
+          openVpn: true,
+          snoozeKey: sk,
+          forcePopup: true,
+        }
+      );
+    });
     const unsubNotifications = tauriBridge.subscribeNotifications((ntf: AppNotificationItem) => {
       if (seenNotificationIdsRef.current.has(ntf.id)) return;
       seenNotificationIdsRef.current.add(ntf.id);
@@ -1024,6 +1060,7 @@ export default function App() {
       unsubTel();
       unsubLibreGet();
       unsubBrowserFallback();
+      unsubYoutubeBot();
       unsubNotifications();
       unsubVpnState();
       if (undoTimerRef.current !== null) {
@@ -6401,18 +6438,52 @@ export default function App() {
               </button>
             </div>
             <div className="toast-msg">{t.msg}</div>
-            {t.openNotifications && (
-              <button
-                type="button"
-                className="toast-link"
-                onClick={() => {
-                  dismissToast(t.id);
-                  setActiveTab('settings');
-                  setSettingsSubTab('notifications');
-                }}
-              >
-                Открыть «Уведомления» ↗
-              </button>
+            {(t.openVpn || t.openNotifications) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                {t.openVpn && (
+                  <button
+                    type="button"
+                    className="toast-link"
+                    onClick={() => {
+                      dismissToast(t.id);
+                      setActiveTab('settings');
+                      setSettingsSubTab('vpn');
+                    }}
+                  >
+                    Открыть VPN ↗
+                  </button>
+                )}
+                {t.openVpn && t.snoozeKey && (
+                  <button
+                    type="button"
+                    className="toast-link"
+                    style={{ opacity: 0.8 }}
+                    onClick={() => {
+                      try {
+                        window.localStorage.setItem(t.snoozeKey!, String(Date.now() + 60 * 60 * 1000));
+                      } catch {
+                        // ignore storage errors
+                      }
+                      dismissToast(t.id);
+                    }}
+                  >
+                    Скрыть на 1 ч
+                  </button>
+                )}
+                {t.openNotifications && (
+                  <button
+                    type="button"
+                    className="toast-link"
+                    onClick={() => {
+                      dismissToast(t.id);
+                      setActiveTab('settings');
+                      setSettingsSubTab('notifications');
+                    }}
+                  >
+                    Открыть «Уведомления» ↗
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ))}

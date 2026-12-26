@@ -94,6 +94,8 @@ pub fn spawn_ssdp_responder(
 ) {
     tokio::spawn(async move {
         let mcast_addr: SocketAddr = (SSDP_MCAST, 1900).into();
+        // Warm LAN interface enumeration off the async worker thread before binding SSDP.
+        let _ = tokio::task::spawn_blocking(crate::backend::net_lan::detect_all_lan_ipv4s).await;
         let (sock, can_listen) = match bind_ssdp_multicast_socket() {
             Ok(s) => (s, true),
             Err(_) => {

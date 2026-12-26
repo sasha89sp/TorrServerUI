@@ -53,7 +53,10 @@ export interface AmneziaSettings {
   auto_failover: boolean;
   last_working_config_id: string;
   sys_proxy_enabled: boolean;
+  youtube_route_mode: YoutubeRouteMode;
 }
+
+export type YoutubeRouteMode = 'auto' | 'direct' | 'vpn_only';
 
 export type MusicQualityPref = 'any' | 'prefer_mp3' | 'prefer_flac';
 export type MusicDiscoveryLevel = 'familiar85' | 'balanced75' | 'explore50';
@@ -184,6 +187,7 @@ export const DEFAULT_AMNEZIA_SETTINGS: AmneziaSettings = {
   auto_failover: true,
   last_working_config_id: '',
   sys_proxy_enabled: false,
+  youtube_route_mode: 'auto',
 };
 
 export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {

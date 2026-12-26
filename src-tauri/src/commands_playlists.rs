@@ -273,7 +273,10 @@ pub async fn rqbit_add_torrent(
     backend: State<'_, Arc<BackendState>>,
     link: String,
 ) -> Result<Value, String> {
+    let t0 = std::time::Instant::now();
+    let mut autostarted = false;
     if !probe_rqbit(&backend.http).await {
+        autostarted = true;
         backend.process_mgr.start(&backend.userdata_dir, "rqbit")?;
         let mut ready = false;
         for _ in 0..35 {
@@ -288,15 +291,17 @@ pub async fn rqbit_add_torrent(
         }
     }
     let res = add_rqbit_torrent(&backend.http, &link).await?;
+    let dur_ms = t0.elapsed().as_millis() as u64;
+    let suffix = if autostarted { " (автозапуск rqbit)" } else { "" };
     emit_activity(
         &app,
         &backend.userdata_dir,
         "rqbit",
         "ok",
         "Добавлено в rqbit",
-        &format!("Запущена офлайн-загрузка: {}", link.chars().take(48).collect::<String>()),
+        &format!("Запущена офлайн-загрузка{suffix}: {}", link.chars().take(48).collect::<String>()),
         "rqbit API",
-        25,
+        dur_ms,
         None,
     );
     Ok(res)

@@ -26,6 +26,13 @@ pub struct TauriVpnSettings {
     pub last_working_config_id: String,
     /// Remembered Windows/OS system proxy toggle state across restarts.
     pub sys_proxy_enabled: bool,
+    /// YouTube audio routing mode for Hum & LibreGet: `auto` | `direct` | `vpn_only`.
+    #[serde(default = "default_youtube_route_mode")]
+    pub youtube_route_mode: String,
+}
+
+fn default_youtube_route_mode() -> String {
+    "auto".to_string()
 }
 
 impl Default for TauriVpnSettings {
@@ -36,11 +43,13 @@ impl Default for TauriVpnSettings {
             auto_failover: true,
             last_working_config_id: String::new(),
             sys_proxy_enabled: false,
+            youtube_route_mode: default_youtube_route_mode(),
         }
     }
 }
 
 pub fn normalize_tauri_vpn_settings(mut cfg: TauriVpnSettings) -> TauriVpnSettings {
+    cfg.youtube_route_mode = crate::backend::youtube_route::normalize_youtube_route_mode(&cfg.youtube_route_mode);
     if cfg.base.local_socks_port < 1024 {
         cfg.base.local_socks_port = 10808;
     }

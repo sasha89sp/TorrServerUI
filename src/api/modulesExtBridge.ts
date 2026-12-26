@@ -67,6 +67,10 @@ export const modulesExtBridge = {
         auto_failover: res.auto_failover ?? true,
         last_working_config_id: res.last_working_config_id ?? '',
         sys_proxy_enabled: Boolean(res.sys_proxy_enabled),
+        youtube_route_mode:
+          res.youtube_route_mode === 'direct' || res.youtube_route_mode === 'vpn_only'
+            ? res.youtube_route_mode
+            : 'auto',
         tor: { ...DEFAULT_AMNEZIA_SETTINGS.tor, ...(res.tor ?? {}) },
         traffic: { ...DEFAULT_AMNEZIA_SETTINGS.traffic, ...(res.traffic ?? {}) },
       };
@@ -79,6 +83,10 @@ export const modulesExtBridge = {
       auto_failover: stored.auto_failover ?? true,
       last_working_config_id: stored.last_working_config_id ?? '',
       sys_proxy_enabled: Boolean(stored.sys_proxy_enabled),
+      youtube_route_mode:
+        stored.youtube_route_mode === 'direct' || stored.youtube_route_mode === 'vpn_only'
+          ? stored.youtube_route_mode
+          : 'auto',
       tor: { ...DEFAULT_AMNEZIA_SETTINGS.tor, ...(stored.tor ?? {}) },
       traffic: { ...DEFAULT_AMNEZIA_SETTINGS.traffic, ...(stored.traffic ?? {}) },
     };

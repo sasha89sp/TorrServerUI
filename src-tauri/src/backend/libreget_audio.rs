@@ -107,75 +107,139 @@ pub async fn resolve_audio_proxied(
 
     let cfg = load_libreget_config(&backend.userdata_dir);
     let (clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
-    let (route_label, http_client, proxy_opt) = if cfg.prefer_proxy {
-        clients
-            .first()
-            .cloned()
-            .unwrap_or_else(|| ("Прямое".to_string(), backend.http.clone(), None))
+    let is_yt = crate::backend::youtube_route::is_youtube_url(&trimmed);
+    let plan = if is_yt {
+        crate::backend::youtube_route::order_youtube_clients(&backend.userdata_dir, &clients)
     } else {
-        ("Прямое".to_string(), backend.http.clone(), None)
+        let pick = if cfg.prefer_proxy {
+            clients
+        } else {
+            vec![("Прямое".to_string(), backend.http.clone(), None)]
+        };
+        crate::backend::youtube_route::YoutubeRoutePlan {
+            clients: pick,
+            mode: "auto".to_string(),
+            profile_id: "default_awg".to_string(),
+            profile_name: "AWG".to_string(),
+            cooldown_active: false,
+        }
     };
 
-    let mut args = vec![
-        "--no-playlist".to_string(),
-        "--no-warnings".to_string(),
-        "--socket-timeout".to_string(),
-        "10".to_string(),
-        "--retries".to_string(),
-        "1".to_string(),
-        "-f".to_string(),
-        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best".to_string(),
-        "-g".to_string(),
-    ];
-    if let Some(ref p) = proxy_opt {
-        args.push("--proxy".to_string());
-        args.push(p.clone());
-    }
-    args.push(trimmed.clone());
-
-    let mut cmd = tokio::process::Command::new(&ytdlp_bin);
-    cmd.args(&args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(target_os = "windows")]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+    if plan.clients.is_empty() {
+        let msg = if is_yt && plan.mode == "vpn_only" {
+            "YouTube настроен на режим «Только через VPN», но VPN не запущен".to_string()
+        } else {
+            "Нет доступных маршрутов сети для извлечения аудио".to_string()
+        };
+        return Err(msg);
     }
 
-    let output = tokio::time::timeout(Duration::from_secs(30), cmd.output())
-        .await
-        .map_err(|_| "Таймаут извлечения аудиопотока yt-dlp (30с)".to_string())?
-        .map_err(|e| format!("Ошибка запуска yt-dlp: {e}"))?;
+    let mut chosen: Option<(String, reqwest::Client, String)> = None;
+    let mut last_err = String::new();
+    let mut saw_bot_on_proxy = false;
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stream_url = stdout
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with("http://") || line.starts_with("https://"))
-        .map(str::to_string);
-    let dur = t0.elapsed().as_millis() as u64;
+    for (route_label, http_client, proxy_opt) in &plan.clients {
+        let mut args = vec![
+            "--no-playlist".to_string(),
+            "--no-warnings".to_string(),
+            "--socket-timeout".to_string(),
+            "10".to_string(),
+            "--retries".to_string(),
+            "1".to_string(),
+            "-f".to_string(),
+            "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best".to_string(),
+            "-g".to_string(),
+        ];
+        if let Some(ref p) = proxy_opt {
+            args.push("--proxy".to_string());
+            args.push(p.clone());
+        }
+        args.push(trimmed.clone());
 
-    let Some(found) = stream_url else {
+        let mut cmd = tokio::process::Command::new(&ytdlp_bin);
+        cmd.args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(target_os = "windows")]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        let output = match tokio::time::timeout(Duration::from_secs(24), cmd.output()).await {
+            Ok(Ok(o)) => o,
+            Ok(Err(e)) => {
+                last_err = format!("ошибка запуска yt-dlp: {e}");
+                continue;
+            }
+            Err(_) => {
+                last_err = format!("таймаут yt-dlp ({route_label})");
+                continue;
+            }
+        };
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if let Some(found) = stdout
+            .lines()
+            .map(str::trim)
+            .find(|line| line.starts_with("http://") || line.starts_with("https://"))
+            .map(str::to_string)
+        {
+            chosen = Some((found, http_client.clone(), route_label.clone()));
+            break;
+        }
+
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let err_tail = stderr.lines().last().unwrap_or("пустой ответ yt-dlp").to_string();
+        let (err_tail, is_bot) = crate::backend::hum_stream_cache::summarize_ytdlp_error(&stderr);
+        last_err = format!("{err_tail} ({route_label})");
+        if is_yt && is_bot && proxy_opt.is_some() {
+            saw_bot_on_proxy = true;
+            crate::backend::youtube_route::record_youtube_bot_check(&plan.profile_id);
+        }
+    }
+
+    let dur = t0.elapsed().as_millis() as u64;
+    let Some((found, http_client, route_label)) = chosen else {
+        if is_yt && saw_bot_on_proxy {
+            crate::backend::youtube_route::maybe_emit_youtube_bot_notice(
+                Some(app),
+                &backend.userdata_dir,
+                "LibreGet",
+                &plan.profile_id,
+                &plan.profile_name,
+                &plan.mode,
+                false,
+            );
+        }
         emit_activity(
             app,
             &backend.userdata_dir,
             "LibreGet",
-            "error",
+            if saw_bot_on_proxy { "warn" } else { "error" },
             "Не удалось извлечь аудиопоток LibreGet",
-            &format!("{label} ({route_label}): {err_tail}"),
+            &format!("{label}: {last_err}"),
             "yt-dlp",
             dur,
             None,
         );
-        return Err(format!("Не удалось извлечь аудио: {err_tail}"));
+        return Err(format!("Не удалось извлечь аудио: {last_err}"));
     };
 
-    let referer = if trimmed.contains("youtube.com") || trimmed.contains("youtu.be") {
+    if is_yt && saw_bot_on_proxy && route_label == "Прямое" {
+        crate::backend::youtube_route::maybe_emit_youtube_bot_notice(
+            Some(app),
+            &backend.userdata_dir,
+            "LibreGet",
+            &plan.profile_id,
+            &plan.profile_name,
+            &plan.mode,
+            true,
+        );
+    }
+
+    let referer = if is_yt {
         Some("https://www.youtube.com/".to_string())
     } else {
         None
@@ -196,6 +260,7 @@ pub async fn resolve_audio_proxied(
     .unwrap_or(found);
 
     let is_proxied = local_url.starts_with("http://127.0.0.1:");
+    let cd_tag = if plan.cooldown_active { " · cooldown VPN" } else { "" };
     cache_set(cache_key, local_url.clone());
     emit_activity(
         app,
@@ -204,7 +269,7 @@ pub async fn resolve_audio_proxied(
         "ok",
         "Аудиопоток LibreGet извлечён",
         &format!(
-            "{label} · {mime} · маршрут: {route_label}{}",
+            "{label} · {mime} · маршрут: {route_label}{cd_tag}{}",
             if is_proxied { " (аудио-прокси)" } else { " (напрямую)" }
         ),
         "yt-dlp",

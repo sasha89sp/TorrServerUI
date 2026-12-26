@@ -91,6 +91,12 @@ pub async fn save_vpn_config(
     let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &config)?;
     sync_entry_priorities(&backend.userdata_dir, &normalized.base.configs_meta);
 
+    if prev.base.active_config_id != normalized.base.active_config_id
+        || prev.youtube_route_mode != normalized.youtube_route_mode
+    {
+        crate::backend::youtube_route::reset_youtube_vpn_cooldown();
+    }
+
     let needs_vpn_restart = prev.base.active_config_id != normalized.base.active_config_id
         || prev.disabled_config_ids != normalized.disabled_config_ids
         || prev.base.local_socks_port != normalized.base.local_socks_port

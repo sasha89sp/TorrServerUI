@@ -9,6 +9,7 @@ import {
   type SysProxyTarget,
   type VpnRouteMode,
   type VpnRoutingScope,
+  type YoutubeRouteMode,
 } from '../../types/modules567';
 import { ArgusIcon } from '../ArgusIcon';
 import { VpnGuideSection } from './VpnGuideSection';
@@ -299,6 +300,50 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
                 onToast(v ? 'Автоперебор VPN-профилей включён' : 'Автоперебор VPN-профилей выключен');
               }}
               label="Перебор"
+            />
+          }
+        />
+
+        <UiSettingsRow
+          icon="music"
+          title="Маршрут YouTube (Hum и LibreGet)"
+          subtitle="В режиме «Авто» при проверке на бота поток уходит напрямую на 15 мин без отключения VPN для остального. Сбрасывается при смене профиля VPN."
+          statusNode={
+            <UiBadge
+              tone={
+                cfg.youtube_route_mode === 'direct'
+                  ? 'amber'
+                  : cfg.youtube_route_mode === 'vpn_only'
+                    ? 'accent'
+                    : 'emerald'
+              }
+            >
+              {cfg.youtube_route_mode === 'direct'
+                ? 'Напрямую'
+                : cfg.youtube_route_mode === 'vpn_only'
+                  ? 'Только VPN'
+                  : 'Авто'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={cfg.youtube_route_mode || 'auto'}
+              options={[
+                { value: 'auto', label: 'Авто (AWG → напрямую)' },
+                { value: 'direct', label: 'Сразу напрямую' },
+                { value: 'vpn_only', label: 'Только через VPN' },
+              ]}
+              onChange={(v) => {
+                const nextMode = v as YoutubeRouteMode;
+                patch('youtube_route_mode', nextMode);
+                onToast(
+                  nextMode === 'direct'
+                    ? 'YouTube (Hum/LibreGet): сразу напрямую'
+                    : nextMode === 'vpn_only'
+                      ? 'YouTube (Hum/LibreGet): только через VPN'
+                      : 'YouTube (Hum/LibreGet): авто (откат на прямое на 15 мин при bot-check)'
+                );
+              }}
             />
           }
         />

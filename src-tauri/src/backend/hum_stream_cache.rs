@@ -139,3 +139,48 @@ pub async fn begin_music_inflight(key: &str) -> Option<impl Drop> {
         active: true,
     })
 }
+
+/// Normalizes noisy `yt-dlp` stderr into a short single-line message and flags YouTube bot-checks.
+/// Returns `(concise_message, is_bot_check)`.
+pub fn summarize_ytdlp_error(stderr: &str) -> (String, bool) {
+    let raw = stderr.trim();
+    if raw.is_empty() {
+        return ("пустой ответ yt-dlp".to_string(), false);
+    }
+    let low = raw.to_ascii_lowercase();
+    if low.contains("not a bot")
+        || low.contains("sign in to confirm")
+        || low.contains("confirm you")
+        || low.contains("http error 429")
+        || low.contains("too many requests")
+    {
+        return (
+            "YouTube запросил проверку на бота (IP прокси/сети помечен)".to_string(),
+            true,
+        );
+    }
+    if low.contains("timed out") || low.contains("timeout") {
+        return ("таймаут соединения yt-dlp".to_string(), false);
+    }
+    let picked = raw
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("ошибка yt-dlp");
+    let stripped = picked
+        .split(" See  http")
+        .next()
+        .unwrap_or(picked)
+        .split(" See http")
+        .next()
+        .unwrap_or(picked)
+        .split(" Also see http")
+        .next()
+        .unwrap_or(picked)
+        .trim();
+    let short: String = stripped.chars().take(160).collect();
+    let msg = if short.is_empty() { "ошибка yt-dlp".to_string() } else { short };
+    (msg, false)
+}
+

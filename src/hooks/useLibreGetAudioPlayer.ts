@@ -238,8 +238,12 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
         const msg = err instanceof Error ? err.message : String(err);
         setIsResolving(false);
         setIsPlaying(false);
-        logUiAction('LibreGet', 'error', 'Ошибка аудио LibreGet', msg, { source: 'LibreGetPlayer' });
-        onToast(msg);
+        // Backend IPC already records the authoritative error row; keep player notice concise.
+        const shortMsg = msg.length > 180 ? `${msg.slice(0, 177)}…` : msg;
+        logUiAction('LibreGet', 'warn', 'Воспроизведение LibreGet остановлено', shortMsg, {
+          source: 'LibreGetPlayer',
+        });
+        onToast(shortMsg);
       } finally {
         if (resolvingUrlRef.current === item.url) {
           resolvingUrlRef.current = null;

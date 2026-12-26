@@ -464,9 +464,9 @@ export function useHumPlayer(
     return () => window.clearInterval(id);
   }, [sleepTimerMin, engineMode, effectiveVolume, onToast]);
 
-  // Prefetch next track stream in background
+  // Prefetch next track stream in background only while Hum is actively playing
   useEffect(() => {
-    if (currentIndex < 0 || queue.length === 0) return;
+    if (!isPlaying || currentIndex < 0 || queue.length === 0) return;
     const nextIdx = currentIndex + 1 < queue.length ? currentIndex + 1 : repeatMode === 'queue' ? 0 : -1;
     if (nextIdx < 0 || nextIdx === currentIndex) return;
     const nextItem = queue[nextIdx];
@@ -487,7 +487,7 @@ export function useHumPlayer(
       .finally(() => {
         prefetchBusyRef.current.delete(nextItem.video_id);
       });
-  }, [currentIndex, queue, repeatMode]);
+  }, [isPlaying, currentIndex, queue, repeatMode]);
 
   // Endless radio auto-replenish when <= 2 tracks remain
   useEffect(() => {

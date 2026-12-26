@@ -309,8 +309,16 @@ pub async fn resolve_media_metadata(
         let cfg = load_metadata_settings(&backend.userdata_dir);
         if cfg.sync_posters_to_matrix {
             if let Some(poster) = meta.poster_url.as_deref() {
-                let mtx_url = backend.matrix_url.read().await.clone();
-                sync_poster_to_matrix(&backend.http, &mtx_url, hash, poster, &meta.title).await;
+                if crate::backend::metadata_cache::should_sync_poster_to_matrix(hash, poster) {
+                    let mtx_url = backend.matrix_url.read().await.clone();
+                    let http = backend.http.clone();
+                    let hash_owned = hash.to_string();
+                    let poster_owned = poster.to_string();
+                    let title_owned = meta.title.clone();
+                    tokio::spawn(async move {
+                        sync_poster_to_matrix(&http, &mtx_url, &hash_owned, &poster_owned, &title_owned).await;
+                    });
+                }
             }
         }
     }

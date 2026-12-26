@@ -33,6 +33,27 @@ impl Drop for InflightNotifyGuard<'_> {
 
 pub const CACHE_TTL_SECS: i64 = 14 * 86_400;
 
+static SYNCED_MATRIX_POSTERS: std::sync::OnceLock<Mutex<HashMap<String, String>>> = std::sync::OnceLock::new();
+
+/// Returns `true` only if `(infohash, poster_url)` has not already been pushed to MatriX in this session.
+pub fn should_sync_poster_to_matrix(infohash: &str, poster_url: &str) -> bool {
+    let hash = infohash.trim().to_ascii_lowercase();
+    let poster = poster_url.trim();
+    if hash.len() < 32 || !poster.starts_with("http") {
+        return false;
+    }
+    let map = SYNCED_MATRIX_POSTERS.get_or_init(|| Mutex::new(HashMap::new()));
+    let Ok(mut guard) = map.lock() else { return false; };
+    if guard.get(&hash).map(String::as_str) == Some(poster) {
+        return false;
+    }
+    if guard.len() > 2_000 {
+        guard.clear();
+    }
+    guard.insert(hash, poster.to_string());
+    true
+}
+
 /// Best-effort push of a resolved poster URL back into TorrServer MatriX so Lampa/Smart TV see it.
 pub async fn sync_poster_to_matrix(
     http: &Client,

@@ -2,6 +2,30 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.95] - 2026-12-26
+- **Маршрут YouTube для `Hum` и `LibreGet` (`youtube_route.rs`, `vpn_state.rs`, `VpnTorSettingsPanel.tsx`):**
+  - В «Настройки → VPN / Tor» добавлен селект **«Маршрут YouTube (Hum и LibreGet)»**: **`Авто (AWG → напрямую)`** (по умолчанию), **`Сразу напрямую`** и **`Только через VPN`**.
+  - В режиме `Авто` при `bot_check` от YouTube текущий узел VPN уходит в 15-минутный cooldown только для `yt-dlp`/InnerTube, поток автоматически запускается напрямую (VPN для остального продолжает работать). Cooldown сбрасывается при смене профиля VPN, перезапуске `amnezia-box` или изменении режима.
+  - В `LibreGet` (`libreget_audio.rs`) добавлен полный перебор маршрутов с откатом на `Прямое` при `bot_check` / сбое `AWG`.
+- **Умное уведомление (`asrx://youtube-bot-alert`, `App.tsx`):**
+  - Дедупликация 1 раз в час на профиль; добавлены кнопки **«Открыть VPN ↗»** и **«Скрыть на 1 ч»** (сохраняется в `localStorage`) + запись в журнал «Настройки → Уведомления».
+- **Версия (`1.5.94 → 1.5.95`):** синхронно повышена на `+0.01`.
+
+## [1.5.94] - 2026-12-26
+- **yt-dlp / Hum / LibreGet (диагностика и чистые логи):**
+  - Добавлен общий хелпер `summarize_ytdlp_error` в `src-tauri/src/backend/hum_stream_cache.rs`: нормализует проверку на бота YouTube, таймауты и вырезает длинные wiki-ссылки.
+  - `hum_stream.rs`: включён захват `stderr` (вместо `Stdio::null()`), при `bot_check` мгновенно отменяется лишний второй запуск `extractor_args=None` на том же прокси, в «Реальном мониторе» пишется точная причина (`bot_check` / ошибка / `timeout`).
+  - `libreget_audio.rs` + `useLibreGetAudioPlayer.ts`: короткий человекочитаемый текст ошибки и `warn` на стороне плеера (без тройного спама `ERROR` и дампа ссылок wiki).
+- **Hum prefetch (`useHumPlayer.ts`):**
+  - Фоновая предзагрузка следующего трека выполняется только при `isPlaying === true` — убраны лишние запуски `yt-dlp` на старте приложения и при работе в других вкладках.
+- **Метаданные (`metadata_cache.rs`, `commands_metadata.rs`):**
+  - Добавлена сессионная дедупликация `should_sync_poster_to_matrix(infohash, poster_url)`, а `sync_poster_to_matrix` вынесен в фоновый `tokio::spawn` — повторные обращения к кэшированным карточкам больше не задерживают UI на ~680 мс.
+- **LAN-мост / SSDP (`net_lan.rs`, `lan_bridge.rs`, `dlna_server.rs`, `commands_tv.rs`):**
+  - TTL кэша LAN IP увеличен с 5 до 30 с, добавлен неблокирующий `detect_lan_ip_fast()` с фоновым обновлением, прогрев `detect_all_lan_ipv4s` для SSDP вынесен в `spawn_blocking`, в `lan_bridge_start` пишется реальное время `elapsed()`.
+- **rqbit (`commands_playlists.rs`):**
+  - В `rqbit_add_torrent` измеряется реальное время `elapsed()` вместо захардкоженных `25 ms` (с пометкой автозапуска `rqbit`).
+- **Версия (`1.5.93 → 1.5.94`):** синхронно повышена на `+0.01`. (Политика маршрутизации YouTube через VPN/Direct + настройка/уведомление будут согласованы и добавлены следующим шагом.)
+
 ## [1.5.93] - 2026-12-26
 - **Hum / Моя волна (ускорение в 8–10× и без дублей):**
   - Добавлен `src-tauri/src/backend/hum_stream_cache.rs` (TTL-кэш 10 мин + single-flight `Notify` для `hum_resolve_stream` и `music_resolve_stream_url`).

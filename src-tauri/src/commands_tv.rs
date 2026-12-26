@@ -19,6 +19,7 @@ pub async fn lan_bridge_start(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<LanBridgeStatus, String> {
+    let t0 = std::time::Instant::now();
     let mtx = backend.matrix_url.read().await.clone();
     let dl_cfg: torrserver_core::downloads::DownloadSettings =
         crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
@@ -34,7 +35,7 @@ pub async fn lan_bridge_start(
         "Smart LAN Bridge запущен",
         &st.base_url,
         "HTTP :8091 + DLNA",
-        5,
+        t0.elapsed().as_millis() as u64,
         None,
     );
     crate::backend::engine_restore::save_running_engines_snapshot(

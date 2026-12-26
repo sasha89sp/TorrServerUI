@@ -216,13 +216,41 @@ pub fn refresh_all_lan_ipv4s() -> Vec<Ipv4Addr> {
     ips
 }
 
+static LAN_REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn detect_all_lan_ipv4s() -> Vec<Ipv4Addr> {
     if let Ok(guard) = LAN_CACHE.get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new()))).lock() {
-        if guard.0.elapsed() < Duration::from_secs(5) && !guard.1.is_empty() {
+        if guard.0.elapsed() < Duration::from_secs(30) && !guard.1.is_empty() {
             return guard.1.clone();
         }
     }
     refresh_all_lan_ipv4s()
+}
+
+/// Non-blocking LAN IP lookup: returns cached IP immediately and refreshes stale cache in a background thread.
+pub fn detect_lan_ip_fast() -> String {
+    let cached = LAN_CACHE
+        .get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new())))
+        .lock()
+        .ok()
+        .map(|g| (g.0.elapsed(), g.1.first().copied()));
+    if let Some((age, first_opt)) = cached {
+        if age >= Duration::from_secs(30) || first_opt.is_none() {
+            if !LAN_REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                std::thread::spawn(|| {
+                    let _ = refresh_all_lan_ipv4s();
+                    LAN_REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+        }
+        if let Some(ip) = first_opt {
+            return ip.to_string();
+        }
+    }
+    udp_probe_local_ipv4("8.8.8.8:80")
+        .or_else(|| udp_probe_local_ipv4("192.168.1.1:80"))
+        .map(|ip| ip.to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_string())
 }
 
 pub fn detect_lan_ip() -> String {

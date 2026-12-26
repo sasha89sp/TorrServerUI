@@ -210,6 +210,7 @@ pub async fn start_vpn_with_failover(
         DIRECT_FALLBACK_ACTIVE.store(false, Ordering::Relaxed);
         CONSECUTIVE_HEALTH_FAILS.store(0, Ordering::Relaxed);
         LAST_PROBE_EPOCH_SECS.store(now_epoch_secs(), Ordering::Relaxed);
+        crate::backend::youtube_route::reset_youtube_vpn_cooldown();
 
         let chk_tail = read_log_source_lines(userdata_dir, "vpn_check", 6);
         let details = if chk_tail.is_empty() && errors.is_empty() {

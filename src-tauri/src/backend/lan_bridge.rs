@@ -71,7 +71,7 @@ impl LanBridgeState {
     }
 
     pub fn status(&self) -> LanBridgeStatus {
-        let ip = detect_lan_ip();
+        let ip = crate::backend::net_lan::detect_lan_ip_fast();
         let base = format!("http://{ip}:{}", self.port);
         LanBridgeStatus {
             running: self.running.load(Ordering::Relaxed),

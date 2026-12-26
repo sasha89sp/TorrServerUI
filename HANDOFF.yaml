@@ -1,13 +1,20 @@
 project: AsrX
-version: "1.5.93"
+version: "1.5.95"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.95 (маршрутизация YouTube для Hum/LibreGet: youtube_route.rs с режимами auto/direct/vpn_only в «Настройки → VPN / Tor»,
+  15-мин cooldown узла VPN при bot_check с автосбросом при смене профиля/перезапуске amnezia-box, откат LibreGet на Прямое,
+  редкое уведомление `asrx://youtube-bot-alert` с кнопками «Открыть VPN ↗» и «Скрыть на 1 ч»).
+  Следующий шаг: проверить Windows/Android сборку CI v1.5.95 и живой лог Hum/LibreGet.
+  v1.5.94 (фикс узких мест по живому логу v1.5.93: захват stderr и отмена лишнего повтора yt-dlp при bot_check в hum_stream.rs,
+  общий summarize_ytdlp_error в hum_stream_cache.rs, короткие логи без тройного ERROR в LibreGet, prefetch Hum только при isPlaying,
+  дедуп + фоновый spawn для sync_poster_to_matrix, неблокирующий detect_lan_ip_fast() с TTL 30 с и spawn_blocking для SSDP,
+  реальный elapsed() в lan_bridge_start и rqbit_add_torrent).
   v1.5.93 (разбор живого лога v1.5.92: hum_stream_cache TTL+single-flight и yt-dlp первым, music_stream_proxy HTTP-провайдеры до Hum,
   честное предупреждение `Прямое (без VPN)` при откате WebView2 0x8007139F, тихий boot retry для list_matrix_torrents,
   SEO-фильтр музыки по artist+title без лимита длительности, фикс 4K/ДБ/Movie и strict_year, LRCLIB 4s/404,
   кэш-проверка restore_missing_playlist_torrents до MatriX, синхронный сброс <audio> и честный контекст лога).
-  Следующий шаг: проверить Windows/Android сборку CI v1.5.93 и сверить живой лог после запуска.
   v1.5.92 (фикс CI: invokeTauri в MusicSettingsPanel, E0308 в commands_libreget; удалён неиспользуемый crates/rqbit из workspace).
   v1.5.91 (Фаза 4A аудита выполнена — дебаунс UI-кэшей, O(n) сортировка, HeaderStatusBar/App deps, негативный кэш постеров/текстов, индексы+транзакция SQLite, EOF-чтение логов, троттлинг Range-хитов, Windows CI check + core tests).
   Все быстрые, безопасные, визуальные и производительные пункты аудита закрыты (v1.5.88 → v1.5.91).

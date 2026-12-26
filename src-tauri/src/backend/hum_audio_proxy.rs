@@ -49,6 +49,10 @@ pub fn init_relay_logger(app: AppHandle, userdata_dir: PathBuf) {
     let _ = RELAY_LOG.set(RelayLogCtx { app, userdata_dir });
 }
 
+pub fn get_relay_app_handle() -> Option<AppHandle> {
+    RELAY_LOG.get().map(|ctx| ctx.app.clone())
+}
+
 pub fn log_module_event(module: &str, status: &str, title: &str, message: &str, details: Option<String>) {
     if let Some(ctx) = RELAY_LOG.get() {
         emit_activity_detailed(

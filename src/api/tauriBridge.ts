@@ -413,6 +413,22 @@ export const tauriBridge = {
     return listenTauriEvent<{ intended?: string; reason?: string; message?: string }>('asrx://browser-proxy-fallback', fn);
   },
 
+  subscribeYoutubeBotAlert(
+    fn: (payload: {
+      module?: string;
+      mode?: string;
+      profile_id?: string;
+      profile_name?: string;
+      fell_back_direct?: boolean;
+      title?: string;
+      message?: string;
+      snooze_key?: string;
+    }) => void
+  ): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent('asrx://youtube-bot-alert', fn);
+  },
+
   async finishSplashTransition(): Promise<void> {
     if (isTauriRuntime()) {
       await invokeTauri('finish_splash_transition').catch(() => undefined);
@@ -427,7 +443,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.93-tauri-preview',
+      version: '1.5.95-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1184,13 +1200,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.93 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.95 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.93',
-      latest_version: 'v1.5.93',
+      current_version: '1.5.95',
+      latest_version: 'v1.5.95',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1236,8 +1252,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.93',
-      changelog: '## [1.5.93]\n- Hum / Моя волна: `yt-dlp` первым (без таймаутов Tor/InnerTube), TTL-кэш 10 мин + single-flight (`hum_stream_cache.rs`), быстрые HTTP-провайдеры до YouTube Music.\n- Встроенный браузер: при откате WebView2 `0x8007139F` честно показывает `Прямое (без VPN)` в панели браузера и шлёт уведомление/лог.\n- Старт / Монитор: тихий `retry` при ожидании `MatriX` на холодном старте, честные `rows_total` и активный аудиоплеер в контексте лога.\n- Музыка: усилен SEO-фильтр по `artist` + `title` (часовые миксы сохранены).\n- Метаданные / LRCLIB / Плейлисты: фикс `4K`/`ДБ`/`Movie` и строгого года для IMDb/Cinemeta, LRCLIB 4s без лишних Tor/404-повторов, кеш-проверка `restore_missing_playlist_torrents` до опроса MatriX.\n\n## [1.5.92]\n- Фикс CI после Фазы 1–4.',
+      version: '1.5.95',
+      changelog: '## [1.5.95]\n- YouTube (`Hum` / `LibreGet`): добавлен модуль `youtube_route.rs` с 3 режимами маршрутизации (`Авто`, `Сразу напрямую`, `Только через VPN`), настройкой в «Настройки → VPN / Tor», 15-мин cooldown на узел VPN при `bot_check` (с автосбросом при смене профиля/перезапуске VPN) и умным редким уведомлением с кнопками «Открыть VPN ↗» и «Скрыть на 1 ч».\n\n## [1.5.94]\n- Диагностика `yt-dlp`, отключение idle prefetch `Hum`, фоновый дедуп постеров MatriX, неблокирующий `detect_lan_ip_fast()`, реальный `elapsed()` в `rqbit_add_torrent` и `lan_bridge_start`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
