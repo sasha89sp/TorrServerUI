@@ -72,7 +72,7 @@ fn derive_stream_byte(key: &[u8], salt: &[u8], counter: usize) -> u8 {
     h.finalize()[0]
 }
 
-fn keystream_xor(data: &[u8], key: &[u8], salt: &[u8]) -> Vec<u8> {
+pub(crate) fn keystream_xor(data: &[u8], key: &[u8], salt: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(data.len());
     for (i, &b) in data.iter().enumerate() {
         out.push(b ^ derive_stream_byte(key, salt, i));
@@ -94,7 +94,7 @@ fn local_machine_key() -> Vec<u8> {
     h.finalize().to_vec()
 }
 
-fn master_password_key(password: &str, salt: &[u8]) -> Vec<u8> {
+pub(crate) fn master_password_key(password: &str, salt: &[u8]) -> Vec<u8> {
     let mut buf = Vec::new();
     buf.extend_from_slice(password.as_bytes());
     buf.extend_from_slice(salt);

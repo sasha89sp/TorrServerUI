@@ -212,12 +212,17 @@ pub async fn open_rutracker_auth_window(
         }
         let url = Url::parse(RUTRACKER_LOGIN_URL)
             .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
+        let nav_app = app.clone();
+        let nav_ud = backend.userdata_dir.clone();
         WebviewWindowBuilder::new(&app, RUTRACKER_AUTH_LABEL, WebviewUrl::External(url))
             .title("Браузер AsrX (AWG/Tor)")
             .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
             .initialization_script(&script)
+            .on_navigation(move |u| {
+                crate::backend::browser_bar::handle_browser_nav_action(&nav_app, RUTRACKER_AUTH_LABEL, &nav_ud, u)
+            })
             .build()
             .map_err(|err| format!("Failed to open RuTracker auth window: {err}"))?;
         Ok(())
@@ -331,12 +336,17 @@ pub async fn open_in_app_browser(
             let _ = existing.eval(&script);
             return Ok(());
         }
+        let nav_app = app.clone();
+        let nav_ud = backend.userdata_dir.clone();
         WebviewWindowBuilder::new(&app, IN_APP_BROWSER_LABEL, WebviewUrl::External(parsed))
             .title(&win_title)
             .inner_size(1180.0, 760.0)
             .resizable(true)
             .center()
             .initialization_script(&script)
+            .on_navigation(move |u| {
+                crate::backend::browser_bar::handle_browser_nav_action(&nav_app, IN_APP_BROWSER_LABEL, &nav_ud, u)
+            })
             .build()
             .map_err(|err| format!("Не удалось открыть встроенный браузер: {err}"))?;
         Ok(())

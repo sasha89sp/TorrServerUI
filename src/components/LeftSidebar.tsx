@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
-import { NAV_GROUP_OF, resolveOrderedNavItems } from '../data/argusCatalog';
+import { loadNavTreeMode, saveNavTreeMode } from '../data/navTreeMeta';
 import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
+import { SidebarNavList } from './SidebarNavList';
 import { UiSurface } from './primitives/UiSurface';
 
 interface LeftSidebarProps {
@@ -78,6 +79,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const powerModes = powerModesProp ?? powerModesLocal;
   const [winProxyOn, setWinProxyOn] = useState(Boolean(winProxyEnabled));
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
+  const [treeMode, setTreeMode] = useState<boolean>(() => loadNavTreeMode());
+
+  useEffect(() => {
+    const onTree = (e: Event) => {
+      setTreeMode(Boolean((e as CustomEvent<boolean>).detail));
+    };
+    window.addEventListener('asrx:nav-tree-mode', onTree);
+    return () => window.removeEventListener('asrx:nav-tree-mode', onTree);
+  }, []);
 
   useEffect(() => {
     if (typeof winProxyEnabled === 'boolean') {
@@ -165,6 +175,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          {!isRail && (
+            <button
+              type="button"
+              className={`btn-icon gear-btn${treeMode ? ' accent' : ''}`}
+              style={{ width: 20, height: 20, color: treeMode ? 'var(--accent)' : undefined }}
+              onClick={() => {
+                const next = !treeMode;
+                setTreeMode(next);
+                saveNavTreeMode(next);
+              }}
+              title={treeMode ? 'Дерево связей: Вкл (нажмите для плоского списка)' : 'Дерево связей: Выкл (нажмите, чтобы показать связи модулей)'}
+            >
+              <ArgusIcon name="layers" size={12} />
+            </button>
+          )}
           {!isRail && onSwapSides && (
             <button
               type="button"
@@ -193,46 +218,16 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
       </div>
 
-      <div className="z1-list">
-        {(() => {
-          const navList = resolveOrderedNavItems(layout.nav_order);
-          return navList.map((item, idx) => {
-            const prevItem = idx > 0 ? navList[idx - 1] : null;
-            const showSep =
-              Boolean(prevItem) &&
-              (NAV_GROUP_OF[prevItem!.id] ?? prevItem!.id) !== (NAV_GROUP_OF[item.id] ?? item.id);
-            const active =
-              activeTab === item.id ||
-              (item.id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||
-              (item.id === 'history' && activeTab === 'favorites');
-            const badgeVal =
-              item.id === 'releases'
-                ? String(releasesCount)
-                : item.id === 'offline_downloads'
-                  ? String(downloadsCount)
-                  : item.id === 'trash'
-                    ? trashCount > 0
-                      ? String(trashCount)
-                      : undefined
-                    : item.badge;
-            return (
-              <React.Fragment key={item.id}>
-                {showSep && <div className="z1-sep" role="separator" />}
-                <button
-                  type="button"
-                  className={`z1-row z-row-item${active ? ' active' : ''}`}
-                  onClick={() => onSelectTab(item.id)}
-                  title={item.label}
-                >
-                  <ArgusIcon name={item.icon} size={15} />
-                  <span className="z1-label">{item.label}</span>
-                  {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
-                </button>
-              </React.Fragment>
-            );
-          });
-        })()}
-      </div>
+      <SidebarNavList
+        activeTab={activeTab}
+        layout={layout}
+        isRail={isRail}
+        treeMode={treeMode}
+        releasesCount={releasesCount}
+        downloadsCount={downloadsCount}
+        trashCount={trashCount}
+        onSelectTab={onSelectTab}
+      />
 
       {miniAudio && (
         <div

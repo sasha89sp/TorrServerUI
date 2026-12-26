@@ -924,8 +924,24 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                 ))
               ) : windowEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={visibleCols.length + 2} style={{ textAlign: 'center', padding: 36, color: 'var(--text-dim)' }}>
-                    <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                  <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none', height: 140 }}>
+                    <div
+                      style={{
+                        position: 'sticky',
+                        left: 0,
+                        width: '100%',
+                        maxWidth: 'min(100vw, 100cqw)',
+                        boxSizing: 'border-box',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 10,
+                        padding: '36px 16px',
+                        color: 'var(--text-dim)',
+                        textAlign: 'center',
+                      }}
+                    >
                       <span>Ничего не найдено. Измените запрос или сбросьте фильтры.</span>
                       {emptyActionLabel && onEmptyAction && (
                         <button type="button" className="argus-btn xs" onClick={onEmptyAction}>

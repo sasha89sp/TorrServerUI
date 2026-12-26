@@ -283,3 +283,18 @@ pub fn set_window_state_remember(
     );
     Ok(saved)
 }
+
+#[tauri::command]
+pub fn get_playlist_meta_cache(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<std::collections::HashMap<String, crate::backend::db_playlist_meta::PlaylistMetaRecord>, String> {
+    backend.db.get_playlist_meta_map()
+}
+
+#[tauri::command]
+pub fn save_playlist_meta_cache(
+    backend: State<'_, Arc<BackendState>>,
+    items: Vec<crate::backend::db_playlist_meta::PlaylistMetaRecord>,
+) -> Result<usize, String> {
+    backend.db.upsert_playlist_meta_batch(&items)
+}

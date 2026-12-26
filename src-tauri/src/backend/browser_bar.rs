@@ -1,13 +1,16 @@
-//! Built-in browser (`asrx-browser`) Shadow DOM navigation toolbar & LAN Bridge bookmark API.
-//! Provides Back/Forward/Reload, editable URL bar, SQLite bookmarks dropdown,
-//! LibreGet capture button, and honest network route badge (`Прямое` / `VPN` / `Tor`).
+//! Built-in browser (`asrx-browser` / `rutracker-auth`) Shadow DOM toolbar.
+//! Uses `on_navigation` (`asrx-cmd://`) so bookmarks, cookies, and master-password logins
+//! work reliably on EVERY `https://` site even when Lampa LAN Bridge (:8091) is stopped.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
+use tauri::{AppHandle, Manager, Url};
 use tokio::net::TcpStream;
 
-use crate::backend::db_media_pos::BrowserBookmark;
+use crate::backend::activity::emit_activity;
+use crate::backend::browser_vault;
 use crate::backend::lan_bridge_http::ParsedHttpRequest;
 use crate::backend::lan_bridge_playback::write_cors_json;
 use crate::commands_playback::detect_browser_network_status;
@@ -17,35 +20,6 @@ struct BookmarkBody {
     url: String,
     #[serde(default)]
     title: String,
-}
-
-fn open_db(userdata_dir: &Path) -> Result<rusqlite::Connection, String> {
-    let conn = rusqlite::Connection::open(userdata_dir.join("app_data.db"))
-        .map_err(|e| format!("open db failed: {e}"))?;
-    let _ = conn.execute_batch("PRAGMA busy_timeout = 5000;");
-    crate::backend::db_media_pos::ensure_browser_bookmarks_table(&conn)?;
-    Ok(conn)
-}
-
-fn list_bookmarks_raw(userdata_dir: &Path) -> Vec<BrowserBookmark> {
-    let Ok(conn) = open_db(userdata_dir) else {
-        return Vec::new();
-    };
-    let Ok(mut stmt) = conn.prepare(
-        "SELECT id, url, title, created_at FROM asrx_browser_bookmarks ORDER BY created_at DESC LIMIT 200",
-    ) else {
-        return Vec::new();
-    };
-    stmt.query_map([], |r| {
-        Ok(BrowserBookmark {
-            id: r.get(0)?,
-            url: r.get(1)?,
-            title: r.get(2)?,
-            created_at: r.get(3)?,
-        })
-    })
-    .map(|it| it.flatten().collect())
-    .unwrap_or_default()
 }
 
 pub async fn handle_browser_api_route(
@@ -64,7 +38,7 @@ pub async fn handle_browser_api_route(
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/browser/status") => {
             let net = detect_browser_network_status(userdata_dir);
-            let bookmarks = list_bookmarks_raw(userdata_dir);
+            let bookmarks = browser_vault::list_bookmarks(userdata_dir);
             let body = serde_json::json!({ "ok": true, "network": net, "bookmarks": bookmarks }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
             Ok(true)
@@ -74,39 +48,129 @@ pub async fn handle_browser_api_route(
                 write_cors_json(stream, "400 Bad Request", br#"{"ok":false}"#, head_only).await?;
                 return Ok(true);
             };
-            let u = b.url.trim();
-            if !u.starts_with("http://") && !u.starts_with("https://") {
-                write_cors_json(stream, "400 Bad Request", br#"{"ok":false,"error":"invalid_url"}"#, head_only).await?;
-                return Ok(true);
-            }
-            let title = if b.title.trim().is_empty() { u } else { b.title.trim() };
-            if let Ok(conn) = open_db(userdata_dir) {
-                let now = chrono::Utc::now().timestamp();
-                let _ = conn.execute(
-                    "INSERT INTO asrx_browser_bookmarks(url, title, created_at) VALUES(?1, ?2, ?3)
-                     ON CONFLICT(url) DO UPDATE SET title = excluded.title, created_at = excluded.created_at",
-                    rusqlite::params![u, title, now],
-                );
-            }
-            let body = serde_json::json!({ "ok": true, "bookmarks": list_bookmarks_raw(userdata_dir) }).to_string();
+            let _ = browser_vault::toggle_bookmark(userdata_dir, &b.url, &b.title);
+            let body = serde_json::json!({ "ok": true, "bookmarks": browser_vault::list_bookmarks(userdata_dir) }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
             Ok(true)
         }
         ("POST", "/api/browser/bookmark-delete") => {
             if let Ok(b) = serde_json::from_slice::<BookmarkBody>(&req.body) {
-                if let Ok(conn) = open_db(userdata_dir) {
-                    let _ = conn.execute(
-                        "DELETE FROM asrx_browser_bookmarks WHERE url = ?1",
-                        rusqlite::params![b.url.trim()],
-                    );
-                }
+                let _ = browser_vault::delete_bookmark(userdata_dir, &b.url);
             }
-            let body = serde_json::json!({ "ok": true, "bookmarks": list_bookmarks_raw(userdata_dir) }).to_string();
+            let body = serde_json::json!({ "ok": true, "bookmarks": browser_vault::list_bookmarks(userdata_dir) }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
             Ok(true)
         }
         _ => Ok(false),
     }
+}
+
+#[cfg(desktop)]
+fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, domain: &str, toast: Option<(&str, bool)>) {
+    let Some(win) = app.get_webview_window(label) else {
+        return;
+    };
+    let net = detect_browser_network_status(userdata_dir);
+    let bookmarks = browser_vault::list_bookmarks(userdata_dir);
+    let (vault_exists, vault_unlocked) = browser_vault::vault_status(userdata_dir);
+    let logins = if vault_unlocked {
+        browser_vault::list_logins_for_domain(domain)
+    } else {
+        Vec::new()
+    };
+    let payload = serde_json::json!({
+        "network": net,
+        "bookmarks": bookmarks,
+        "vault_exists": vault_exists,
+        "vault_unlocked": vault_unlocked,
+        "logins": logins,
+        "toast": toast.map(|(msg, ok)| serde_json::json!({ "msg": msg, "ok": ok })),
+    });
+    let js = format!("window.__asrxBrowserSync && window.__asrxBrowserSync({});", payload);
+    let _ = win.eval(&js);
+}
+
+#[cfg(desktop)]
+pub fn handle_browser_nav_action(app: &AppHandle, label: &str, userdata_dir: &Path, url: &Url) -> bool {
+    if url.scheme() != "asrx-cmd" {
+        return true;
+    }
+    let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
+    let op = url.host_str().unwrap_or("");
+    let domain = q.get("domain").map(String::as_str).unwrap_or("");
+    match op {
+        "sync" => push_browser_sync(app, label, userdata_dir, domain, None),
+        "bookmark-toggle" => {
+            let target_url = q.get("url").map(String::as_str).unwrap_or("");
+            let title = q.get("title").map(String::as_str).unwrap_or("");
+            match browser_vault::toggle_bookmark(userdata_dir, target_url, title) {
+                Ok((added, _)) => {
+                    let msg = if added { "★ Закладка сохранена" } else { "Закладка удалена" };
+                    emit_activity(app, userdata_dir, "Браузер", "ok", msg, target_url, "SQLite", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((msg, true)));
+                }
+                Err(err) => {
+                    emit_activity(app, userdata_dir, "Браузер", "error", "Ошибка закладки", &err, "SQLite", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((&err, false)));
+                }
+            }
+        }
+        "bookmark-delete" => {
+            let target_url = q.get("url").map(String::as_str).unwrap_or("");
+            match browser_vault::delete_bookmark(userdata_dir, target_url) {
+                Ok(_) => push_browser_sync(app, label, userdata_dir, domain, Some(("Закладка удалена", true))),
+                Err(err) => push_browser_sync(app, label, userdata_dir, domain, Some((&err, false))),
+            }
+        }
+        "save-cookies" => {
+            let cookies = q.get("cookies").map(String::as_str).unwrap_or("");
+            match browser_vault::save_cookies_file(userdata_dir, domain, cookies) {
+                Ok((path, cnt)) => {
+                    let msg = format!("🍪 Сохранено {cnt} cookies");
+                    emit_activity(app, userdata_dir, "Браузер", "ok", "Cookies сохранены", &format!("{domain}: {cnt} шт. -> {}", path.display()), "Cookies", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((&msg, true)));
+                }
+                Err(err) => {
+                    emit_activity(app, userdata_dir, "Браузер", "warn", "Cookies не сохранены", &err, "Cookies", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((&err, false)));
+                }
+            }
+        }
+        "vault-unlock" => {
+            let pw = q.get("pw").map(String::as_str).unwrap_or("");
+            match browser_vault::unlock_or_init_vault(userdata_dir, pw) {
+                Ok(cnt) => {
+                    let msg = format!("🔑 Хранилище открыто ({cnt})");
+                    emit_activity(app, userdata_dir, "Браузер", "ok", "Хранилище паролей открыто", &format!("Записей: {cnt}"), "Vault", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((&msg, true)));
+                }
+                Err(err) => {
+                    emit_activity(app, userdata_dir, "Браузер", "warn", "Ошибка мастер-пароля", &err, "Vault", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some((&err, false)));
+                }
+            }
+        }
+        "vault-save" => {
+            let u = q.get("user").map(String::as_str).unwrap_or("");
+            let pw = q.get("pw").map(String::as_str).unwrap_or("");
+            match browser_vault::save_login(userdata_dir, domain, u, pw) {
+                Ok(_) => {
+                    emit_activity(app, userdata_dir, "Браузер", "ok", "Логин сохранён", &format!("Домен: {domain}"), "Vault", 0, None);
+                    push_browser_sync(app, label, userdata_dir, domain, Some(("🔑 Логин сохранён", true)));
+                }
+                Err(err) => push_browser_sync(app, label, userdata_dir, domain, Some((&err, false))),
+            }
+        }
+        "vault-delete" => {
+            let u = q.get("user").map(String::as_str).unwrap_or("");
+            match browser_vault::delete_login(userdata_dir, domain, u) {
+                Ok(_) => push_browser_sync(app, label, userdata_dir, domain, Some(("Логин удалён", true))),
+                Err(err) => push_browser_sync(app, label, userdata_dir, domain, Some((&err, false))),
+            }
+        }
+        _ => {}
+    }
+    false
 }
 
 pub fn build_browser_toolbar_script(
@@ -120,13 +184,21 @@ pub fn build_browser_toolbar_script(
         r#"(function(){{
   if (window.top !== window.self) return;
   const LG_API = 'http://127.0.0.1:{libreget_port}';
-  const BR_API = 'http://127.0.0.1:8091';
   const BAR_ID = 'asrx-browser-toolbar-host';
+  function sendCmd(op, params) {{
+    const qs = new URLSearchParams(params || {{}});
+    const a = document.createElement('a');
+    a.href = 'asrx-cmd://' + op + '/?' + qs.toString();
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    a.remove();
+  }}
   function mountBar() {{
     if (!document.body || document.getElementById(BAR_ID)) return;
     if (!document.body.dataset.asrxPadTop) {{
       document.body.dataset.asrxPadTop = document.body.style.paddingTop || '0px';
-      document.body.style.paddingTop = '40px';
+      document.body.style.paddingTop = '42px';
     }}
     const host = document.createElement('div');
     host.id = BAR_ID;
@@ -134,114 +206,141 @@ pub fn build_browser_toolbar_script(
     const shadow = host.attachShadow({{ mode: 'open' }});
     const style = document.createElement('style');
     style.textContent = `
-      .bar {{ pointer-events:auto; display:flex; align-items:center; gap:6px; padding:5px 8px;
-        background:rgba(12,15,22,0.95); border-bottom:1px solid rgba(255,255,255,0.14);
+      .bar {{ pointer-events:auto; display:flex; align-items:center; gap:5px; padding:5px 8px;
+        background:rgba(12,15,22,0.96); border-bottom:1px solid rgba(255,255,255,0.14);
         backdrop-filter:blur(8px); color:#e5e7eb; font-size:12px; box-sizing:border-box; }}
       .bar.mini {{ width:auto; right:auto; margin:6px; border-radius:8px; border:1px solid rgba(255,255,255,0.16); }}
       button {{ border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.06); color:#e5e7eb;
         border-radius:6px; padding:3px 7px; cursor:pointer; font:inherit; line-height:1.2; white-space:nowrap; }}
-      button:hover {{ background:rgba(255,255,255,0.14); }}
-      .addr {{ flex:1; min-width:120px; border:1px solid rgba(255,255,255,0.16); background:rgba(0,0,0,0.45);
-        color:#f8fafc; border-radius:6px; padding:4px 8px; font:inherit; outline:none; }}
-      .addr:focus {{ border-color:#22d3ee; }}
+      button:hover {{ background:rgba(255,255,255,0.15); }}
+      .addr, .inp {{ border:1px solid rgba(255,255,255,0.16); background:rgba(0,0,0,0.45);
+        color:#f8fafc; border-radius:6px; padding:4px 8px; font:inherit; outline:none; box-sizing:border-box; }}
+      .addr {{ flex:1; min-width:110px; }}
+      .addr:focus, .inp:focus {{ border-color:#22d3ee; }}
       .net {{ padding:2px 7px; border-radius:999px; font-weight:600; font-size:11px; white-space:nowrap;
         border:1px solid rgba(255,255,255,0.14); background:rgba(148,163,184,0.16); color:#cbd5e1; }}
       .net.vpn {{ background:rgba(16,185,129,0.18); border-color:rgba(16,185,129,0.4); color:#6ee7b7; }}
       .net.tor {{ background:rgba(168,85,247,0.2); border-color:rgba(168,85,247,0.45); color:#d8b4fe; }}
       .lg {{ color:#22d3ee; border-color:rgba(34,211,238,0.35); }}
-      .dd {{ pointer-events:auto; position:fixed; top:38px; right:10px; width:min(360px,calc(100vw - 20px));
-        max-height:280px; overflow:auto; background:rgba(12,15,22,0.98); border:1px solid rgba(255,255,255,0.16);
-        border-radius:8px; padding:6px; box-shadow:0 12px 32px rgba(0,0,0,0.55); display:none; }}
-      .dd.open {{ display:block; }}
-      .bm-row {{ display:flex; align-items:center; gap:6px; padding:5px 6px; border-radius:6px; }}
-      .bm-row:hover {{ background:rgba(255,255,255,0.08); }}
-      .bm-link {{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-        color:#e5e7eb; text-decoration:none; cursor:pointer; }}
-      .bm-empty {{ padding:8px; color:#94a3b8; text-align:center; }}
+      .dd {{ pointer-events:auto; position:fixed; top:40px; right:10px; width:min(340px,calc(100vw - 20px));
+        max-height:320px; overflow:auto; background:rgba(12,15,22,0.98); border:1px solid rgba(255,255,255,0.16);
+        border-radius:8px; padding:8px; box-shadow:0 12px 32px rgba(0,0,0,0.55); display:none; color:#e5e7eb; font-size:12px; }}
+      .dd.open {{ display:flex; flex-direction:column; gap:6px; }}
+      .row {{ display:flex; align-items:center; gap:6px; padding:4px 6px; border-radius:6px; }}
+      .row:hover {{ background:rgba(255,255,255,0.08); }}
+      .link {{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; color:#e5e7eb; text-decoration:none; }}
+      .toast {{ pointer-events:none; position:fixed; top:46px; left:50%; transform:translateX(-50%);
+        padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:600; display:none;
+        background:rgba(16,185,129,0.92); color:#041b13; box-shadow:0 6px 18px rgba(0,0,0,0.4); }}
+      .toast.err {{ background:rgba(244,63,94,0.92); color:#fff; }}
+      .empty {{ padding:6px; color:#94a3b8; text-align:center; font-size:11.5px; }}
     `;
-    const bar = document.createElement('div');
-    bar.className = 'bar';
+    const bar = document.createElement('div'); bar.className = 'bar';
     const mkBtn = (txt, title, fn, cls) => {{
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = txt; b.title = title;
-      if (cls) b.className = cls;
-      b.onclick = fn; return b;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.title = title;
+      if (cls) b.className = cls; b.onclick = fn; return b;
     }};
-    const addr = document.createElement('input');
-    addr.type = 'text'; addr.className = 'addr'; addr.value = location.href; addr.title = 'Введите URL и нажмите Enter';
+    const addr = document.createElement('input'); addr.type = 'text'; addr.className = 'addr'; addr.value = location.href;
     addr.addEventListener('keydown', (e) => {{
       if (e.key === 'Enter') {{
-        let v = addr.value.trim();
-        if (!v) return;
+        let v = addr.value.trim(); if (!v) return;
         if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
         location.href = v;
       }}
     }});
-    const netBadge = document.createElement('span');
-    netBadge.className = 'net {net_mode}';
-    netBadge.textContent = '{net_label}';
-    netBadge.title = 'Маршрут сети браузера (через системный Win Прокси)';
-
-    let bookmarks = [];
-    const dd = document.createElement('div');
-    dd.className = 'dd';
-    const starBtn = mkBtn('☆', 'Добавить / убрать закладку', async () => {{
-      const exists = bookmarks.some(b => b.url === location.href);
-      const ep = exists ? '/api/browser/bookmark-delete' : '/api/browser/bookmark';
-      try {{
-        const r = await fetch(BR_API + ep, {{
-          method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify({{ url: location.href, title: document.title || location.hostname }})
-        }});
-        const j = await r.json();
-        if (j && Array.isArray(j.bookmarks)) bookmarks = j.bookmarks;
-        renderBookmarks();
-      }} catch {{}}
+    const netBadge = document.createElement('span'); netBadge.className = 'net {net_mode}'; netBadge.textContent = '{net_label}';
+    const toastEl = document.createElement('div'); toastEl.className = 'toast';
+    let toastTimer = null;
+    function showToast(msg, ok) {{
+      toastEl.textContent = msg; toastEl.className = ok ? 'toast' : 'toast err'; toastEl.style.display = 'block';
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => {{ toastEl.style.display = 'none'; }}, 2600);
+    }}
+    let state = {{ bookmarks: [], vault_exists: false, vault_unlocked: false, logins: [] }};
+    const bmDd = document.createElement('div'); bmDd.className = 'dd';
+    const vaultDd = document.createElement('div'); vaultDd.className = 'dd';
+    const starBtn = mkBtn('☆', 'Добавить / убрать закладку', () => {{
+      sendCmd('bookmark-toggle', {{ url: location.href, title: document.title || location.hostname, domain: location.hostname }});
     }});
     const listBtn = mkBtn('▾', 'Закладки браузера', () => {{
-      dd.classList.toggle('open');
-      if (dd.classList.contains('open')) refreshStatus();
+      vaultDd.classList.remove('open'); bmDd.classList.toggle('open');
+      if (bmDd.classList.contains('open')) sendCmd('sync', {{ domain: location.hostname }});
+    }});
+    const keyBtn = mkBtn('🔑', 'Логины и пароли (мастер-пароль)', () => {{
+      bmDd.classList.remove('open'); vaultDd.classList.toggle('open');
+      if (vaultDd.classList.contains('open')) sendCmd('sync', {{ domain: location.hostname }});
+    }});
+    const cookieBtn = mkBtn('🍪', 'Сохранить cookies сайта, чтобы не слетала сессия', () => {{
+      sendCmd('save-cookies', {{ domain: location.hostname, cookies: document.cookie || '' }});
     }});
     function renderBookmarks() {{
-      const saved = bookmarks.some(b => b.url === location.href);
-      starBtn.textContent = saved ? '★' : '☆';
-      starBtn.style.color = saved ? '#fbbf24' : '#e5e7eb';
-      dd.innerHTML = '';
-      if (!bookmarks.length) {{
-        const em = document.createElement('div'); em.className = 'bm-empty'; em.textContent = 'Закладок пока нет';
-        dd.appendChild(em); return;
+      const saved = state.bookmarks.some(b => b.url === location.href);
+      starBtn.textContent = saved ? '★' : '☆'; starBtn.style.color = saved ? '#fbbf24' : '#e5e7eb';
+      bmDd.innerHTML = '';
+      if (!state.bookmarks.length) {{
+        const em = document.createElement('div'); em.className = 'empty'; em.textContent = 'Закладок пока нет'; bmDd.appendChild(em); return;
       }}
-      bookmarks.forEach(bm => {{
-        const row = document.createElement('div'); row.className = 'bm-row';
-        const link = document.createElement('a'); link.className = 'bm-link';
-        link.textContent = bm.title || bm.url; link.title = bm.url;
-        link.onclick = () => {{ dd.classList.remove('open'); location.href = bm.url; }};
-        const del = mkBtn('×', 'Удалить закладку', async () => {{
-          try {{
-            const r = await fetch(BR_API + '/api/browser/bookmark-delete', {{
-              method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
-              body: JSON.stringify({{ url: bm.url }})
-            }});
-            const j = await r.json();
-            if (j && Array.isArray(j.bookmarks)) bookmarks = j.bookmarks;
-            renderBookmarks();
-          }} catch {{}}
-        }});
-        row.appendChild(link); row.appendChild(del); dd.appendChild(row);
+      state.bookmarks.forEach(bm => {{
+        const r = document.createElement('div'); r.className = 'row';
+        const a = document.createElement('a'); a.className = 'link'; a.textContent = bm.title || bm.url; a.title = bm.url;
+        a.onclick = () => {{ bmDd.classList.remove('open'); location.href = bm.url; }};
+        const del = mkBtn('×', 'Удалить закладку', () => sendCmd('bookmark-delete', {{ url: bm.url, domain: location.hostname }}));
+        r.append(a, del); bmDd.appendChild(r);
       }});
     }}
-    async function refreshStatus() {{
-      try {{
-        const r = await fetch(BR_API + '/api/browser/status');
-        const j = await r.json();
-        if (j && j.network) {{
-          netBadge.className = 'net ' + (j.network.mode || 'direct');
-          netBadge.textContent = j.network.label || 'Прямое';
-        }}
-        if (j && Array.isArray(j.bookmarks)) bookmarks = j.bookmarks;
-        renderBookmarks();
-      }} catch {{}}
+    function autofill(u, p) {{
+      const pwEl = document.querySelector('input[type="password"]');
+      const userEl = document.querySelector('input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="mail" i], input[type="text"]');
+      if (userEl) {{ userEl.value = u; userEl.dispatchEvent(new Event('input', {{ bubbles: true }})); }}
+      if (pwEl) {{ pwEl.value = p; pwEl.dispatchEvent(new Event('input', {{ bubbles: true }})); }}
+      vaultDd.classList.remove('open');
+      showToast('✓ Логин и пароль подставлены', true);
     }}
+    function renderVault() {{
+      vaultDd.innerHTML = '';
+      if (!state.vault_unlocked) {{
+        const lbl = document.createElement('div'); lbl.className = 'empty';
+        lbl.textContent = state.vault_exists ? 'Введите единый мастер-пароль для открытия логинов:' : 'Создайте единый мастер-пароль для браузера (мин. 4 симв.):';
+        const pwInp = document.createElement('input'); pwInp.type = 'password'; pwInp.className = 'inp'; pwInp.placeholder = 'Мастер-пароль';
+        const go = mkBtn(state.vault_exists ? 'Открыть' : 'Создать', 'Разблокировать хранилище', () => {{
+          if (pwInp.value.trim()) sendCmd('vault-unlock', {{ pw: pwInp.value.trim(), domain: location.hostname }});
+        }});
+        vaultDd.append(lbl, pwInp, go); return;
+      }}
+      const title = document.createElement('div'); title.style.fontWeight = '600'; title.textContent = 'Логины для ' + location.hostname;
+      vaultDd.appendChild(title);
+      if (!state.logins.length) {{
+        const em = document.createElement('div'); em.className = 'empty'; em.textContent = 'Нет сохранённых логинов для этого сайта'; vaultDd.appendChild(em);
+      }} else {{
+        state.logins.forEach(en => {{
+          const r = document.createElement('div'); r.className = 'row';
+          const lbl = document.createElement('span'); lbl.className = 'link'; lbl.textContent = en.username;
+          lbl.onclick = () => autofill(en.username, en.password);
+          const fill = mkBtn('Вставить', 'Подставить в форму', () => autofill(en.username, en.password));
+          const del = mkBtn('×', 'Удалить', () => sendCmd('vault-delete', {{ domain: en.domain, user: en.username }}));
+          r.append(lbl, fill, del); vaultDd.appendChild(r);
+        }});
+      }}
+      const uInp = document.createElement('input'); uInp.type = 'text'; uInp.className = 'inp'; uInp.placeholder = 'Логин / email';
+      const pInp = document.createElement('input'); pInp.type = 'password'; pInp.className = 'inp'; pInp.placeholder = 'Пароль';
+      const grab = document.querySelector('input[type="password"]');
+      const grabU = document.querySelector('input[type="email"], input[name*="user" i], input[name*="login" i], input[name*="mail" i]');
+      if (grabU && grabU.value) uInp.value = grabU.value;
+      if (grab && grab.value) pInp.value = grab.value;
+      const saveBtn = mkBtn('Сохранить логин', 'Зашифровать и сохранить', () => {{
+        sendCmd('vault-save', {{ domain: location.hostname, user: uInp.value, pw: pInp.value }});
+      }});
+      vaultDd.append(uInp, pInp, saveBtn);
+    }}
+    window.__asrxBrowserSync = function(p) {{
+      if (!p) return;
+      if (p.network) {{ netBadge.className = 'net ' + (p.network.mode || 'direct'); netBadge.textContent = p.network.label || 'Прямое'; }}
+      if (Array.isArray(p.bookmarks)) state.bookmarks = p.bookmarks;
+      if (typeof p.vault_exists === 'boolean') state.vault_exists = p.vault_exists;
+      if (typeof p.vault_unlocked === 'boolean') state.vault_unlocked = p.vault_unlocked;
+      if (Array.isArray(p.logins)) state.logins = p.logins;
+      if (p.toast && p.toast.msg) showToast(p.toast.msg, p.toast.ok !== false);
+      renderBookmarks(); renderVault();
+    }};
     const lgBtn = mkBtn('⬇ LibreGet', 'Передать видео/страницу в LibreGet', async () => {{
       const prev = lgBtn.textContent; lgBtn.textContent = '…';
       let streamUrl = '';
@@ -267,17 +366,15 @@ pub fn build_browser_toolbar_script(
     }}, 'lg');
     let collapsed = false;
     const toggleBtn = mkBtn('−', 'Свернуть / развернуть панель', () => {{
-      collapsed = !collapsed;
-      bar.classList.toggle('mini', collapsed);
-      dd.classList.remove('open');
-      document.body.style.paddingTop = collapsed ? (document.body.dataset.asrxPadTop || '0px') : '40px';
-      [backBtn, fwdBtn, relBtn, addr, starBtn, listBtn, lgBtn].forEach(el => {{ el.style.display = collapsed ? 'none' : ''; }});
+      collapsed = !collapsed; bar.classList.toggle('mini', collapsed);
+      bmDd.classList.remove('open'); vaultDd.classList.remove('open');
+      document.body.style.paddingTop = collapsed ? (document.body.dataset.asrxPadTop || '0px') : '42px';
+      [backBtn, fwdBtn, relBtn, addr, starBtn, listBtn, keyBtn, cookieBtn, lgBtn].forEach(el => {{ el.style.display = collapsed ? 'none' : ''; }});
       toggleBtn.textContent = collapsed ? '☰' : '−';
     }});
     const syncAddr = () => {{
       if (document.activeElement !== addr && shadow.activeElement !== addr && addr.value !== location.href) {{
-        addr.value = location.href;
-        renderBookmarks();
+        addr.value = location.href; renderBookmarks();
       }}
     }};
     window.addEventListener('popstate', syncAddr);
@@ -286,10 +383,10 @@ pub fn build_browser_toolbar_script(
     const backBtn = mkBtn('←', 'Назад', () => history.back());
     const fwdBtn = mkBtn('→', 'Вперёд', () => history.forward());
     const relBtn = mkBtn('↻', 'Обновить', () => location.reload());
-    bar.append(backBtn, fwdBtn, relBtn, addr, starBtn, listBtn, netBadge, lgBtn, toggleBtn);
-    shadow.append(style, bar, dd);
+    bar.append(backBtn, fwdBtn, relBtn, addr, starBtn, listBtn, keyBtn, cookieBtn, netBadge, lgBtn, toggleBtn);
+    shadow.append(style, bar, bmDd, vaultDd, toastEl);
     document.body.appendChild(host);
-    refreshStatus();
+    sendCmd('sync', {{ domain: location.hostname }});
   }}
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountBar);
   else mountBar();

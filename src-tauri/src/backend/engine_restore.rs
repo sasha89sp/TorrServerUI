@@ -4,6 +4,9 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static EXIT_SNAPSHOT_SAVED: AtomicBool = AtomicBool::new(false);
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -117,6 +120,18 @@ pub fn save_running_engines_snapshot(
         }
     }
     engines
+}
+
+pub fn save_exit_snapshot_once(
+    userdata_dir: &Path,
+    process_mgr: &ProcessManager,
+    lan_bridge_on: bool,
+    libreget_bridge_on: bool,
+) -> Vec<String> {
+    if EXIT_SNAPSHOT_SAVED.swap(true, Ordering::SeqCst) {
+        return Vec::new();
+    }
+    save_running_engines_snapshot(userdata_dir, process_mgr, lan_bridge_on, libreget_bridge_on)
 }
 
 pub fn load_running_engines_snapshot(userdata_dir: &Path) -> Option<EngineSessionSnapshot> {

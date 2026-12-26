@@ -179,6 +179,12 @@ pub fn start_sidecar_process(
         15,
         None,
     );
+    crate::backend::engine_restore::save_running_engines_snapshot(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        backend.lan_bridge.is_running(),
+        backend.libreget_bridge.status(&backend.userdata_dir).running,
+    );
     Ok(info)
 }
 
@@ -205,6 +211,14 @@ pub fn stop_sidecar_process(
         10,
         None,
     );
+    if stopped {
+        crate::backend::engine_restore::save_running_engines_snapshot(
+            &backend.userdata_dir,
+            &backend.process_mgr,
+            backend.lan_bridge.is_running(),
+            backend.libreget_bridge.status(&backend.userdata_dir).running,
+        );
+    }
     Ok(stopped)
 }
 

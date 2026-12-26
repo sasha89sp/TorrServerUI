@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.5.65"
+version: "1.5.66"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.66 (браузер: фикс закладок + Cookies + пароли, SQLite-кэш Фильмов, фикс снимка движков, центр пустой таблицы, Дерево связей + переименования меню):
+  (1) `browser_vault.rs` + `browser_bar.rs` + `smart_prefs.rs` + `commands.rs`: нативный перехват `on_navigation` (`asrx-cmd://`) вместо хрупкого `:8091`, кнопка `🍪` сохранения cookies в `UserData/cookies/<domain>.txt`, `🔑` хранилище логинов под единым мастер-паролем (`UserData/browser_vault.enc`) с автозаполнением.
+  (2) `commands_playback.rs` + `parityBridge.ts` + `App.tsx`: `get_playlist_meta_cache` / `save_playlist_meta_cache` подключены к `asrx_playlist_meta` для мгновенного показа и сохранения постеров, описаний и КП/IMDb.
+  (3) `engine_restore.rs` + `lib.rs` + `commands_system.rs`: `save_exit_snapshot_once` строго ДО `stop_all()` при выходе из трея + обновление снимка на старте/стопе сайдкара.
+  (4) `UnifiedTableV2.tsx`: `position: sticky; left: 0` для центрирования пустого состояния широких таблиц.
+  (5) `argusCatalog.ts` + `navTreeMeta.ts` + `SidebarNavList.tsx` + `LeftSidebar.tsx` + `argus-layout.css`: переименования (`Фильмы (Lampa TV Matrix)`, `Торренты (RQBit Matrix)`, `Музыка (Торренты...)`), `Дерево связей` (по умолчанию Вкл), hover-карточки описаний.
+  (6) Версия синхронно повышена `1.5.65 → 1.5.66` и отправлена в GitHub (`v1.5.66: ...`).
   Выполнена задача v1.5.65 (редизайн «Настроек» в 3-колоночном каркасе с правым вертикальным меню и верхним 62 px статус-баром):
   (1) `SettingsRightNav.tsx` + `argus-layout.css`: правое меню на всю высоту (Поиск + Капсулы в самом верху, ниже 16 разделов по 4 группам с живыми счётчиками, внизу Логи/F9 и О прогр.), адаптивный drawer на `< 960 px` / `bp-sm` / `bp-xs`.
   (2) `SettingsView.tsx` + `App.tsx`: тонкая статус-строка + живой 62 px статус-бар (Сайдкары, Сеть, WebDAV, Уведомления, CPU/RAM, Раздел, Диагностика ↗) над контентом настроек; переданы 3 опциональных пропса (`appVersion`, `telemetry`, `runningSidecarsCount`); `BottomStatusBar` полностью сохранён.

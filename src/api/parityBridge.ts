@@ -490,4 +490,51 @@ export const parityBridge = {
     if (!isTauriRuntime()) return remember;
     return invokeTauri<boolean>('set_window_state_remember', { remember });
   },
+  async getPlaylistMetaCache(): Promise<
+    Record<
+      string,
+      {
+        infohash: string;
+        title: string;
+        year: number;
+        type: string;
+        studio: string;
+        tracker: string;
+        quality: string;
+        hdr: string;
+        size_gb: number;
+        files: string[];
+        poster_url?: string | null;
+        kp?: number | null;
+        imdb?: number | null;
+        description?: string | null;
+        source: string;
+      }
+    >
+  > {
+    if (!isTauriRuntime()) return {};
+    return invokeTauri('get_playlist_meta_cache');
+  },
+  async savePlaylistMetaCache(
+    items: Array<{
+      infohash: string;
+      title: string;
+      year: number;
+      type: string;
+      studio: string;
+      tracker: string;
+      quality: string;
+      hdr: string;
+      size_gb: number;
+      files: string[];
+      poster_url?: string | null;
+      kp?: number | null;
+      imdb?: number | null;
+      description?: string | null;
+      source: string;
+    }>
+  ): Promise<number> {
+    if (!isTauriRuntime() || items.length === 0) return 0;
+    return invokeTauri<number>('save_playlist_meta_cache', { items });
+  },
 };

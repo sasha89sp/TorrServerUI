@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.65-tauri-preview',
+      version: '1.5.66-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.65 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.66 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.65',
-      latest_version: 'v1.5.65',
+      current_version: '1.5.66',
+      latest_version: 'v1.5.66',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.65',
-      changelog: '## [1.5.65]\n- Редизайн «Настроек» в 3-колоночном каркасе (SettingsRightNav.tsx, SettingsView.tsx, argus-layout.css, App.tsx): правое вертикальное меню на всю высоту (в самом верху — Поиск Ctrl+F и рядом кнопка Капсулы: Вкл/Выкл, ниже — все 16 разделов по 4 группам с живыми счётчиками совпадений и уведомлений, внизу — Логи/F9 и О прогр.), по центру — тонкая статус-строка, живой 62 px статус-бар (Сайдкары, Сеть, WebDAV, Уведомления, CPU/RAM, Раздел) и содержимое настроек на всю оставшуюся высоту. Нижний статус-бар программы полностью сохранён.',
+      version: '1.5.66',
+      changelog: '## [1.5.66]\n- Встроенный браузер (browser_bar.rs, browser_vault.rs, commands.rs): закладки переведены на нативный перехват asrx-cmd:// (без зависимости от HTTP :8091 и Mixed Content), добавлена кнопка 🍪 сохранения cookies и 🔑 хранилище логинов/паролей под единым мастер-паролем (UserData/browser_vault.enc).\n- Постоянный кэш SQLite asrx_playlist_meta подключён к загрузке и автосохранению «Фильмы (Lampa TV Matrix)» (0 мс показ постеров, описаний и КП/IMDb).\n- Фикс восстановления движков при выходе из трея (save_exit_snapshot_once ДО stop_all() + мгновенное сохранение снимка при старте/стопе сайдкаров).\n- Центрирование пустого состояния широких таблиц (UnifiedTableV2.tsx).\n- Левое меню: Дерево связей (по умолчанию Вкл), карточки описаний при наведении, переименование: Фильмы (Lampa TV Matrix), Торренты (RQBit Matrix), Музыка (Торренты...).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

@@ -214,6 +214,13 @@ export default function App() {
   }, []);
   const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
+  const playlistMetaCacheRef = useRef<Record<string, {
+    infohash: string; title: string; year: number; type: string; studio: string;
+    tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
+    poster_url?: string | null; kp?: number | null; imdb?: number | null;
+    description?: string | null; source: string;
+  }>>({});
+  const playlistMetaSavedSigRef = useRef<Map<string, string>>(new Map());
   const posterInFlightRef = useRef<Set<string>>(new Set());
   const visibleRowsRef = useRef<MediaRow[]>([]);
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
@@ -330,7 +337,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.65');
+  const [appVersion, setAppVersion] = useState<string>('1.5.66');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -364,11 +371,26 @@ export default function App() {
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
+    const metaMap = playlistMetaCacheRef.current;
     return rows.map((r) => {
-      const st = r.infohash ? map[r.infohash.toLowerCase()] as (Partial<MediaRow> & { resume_text?: string }) : undefined;
-      if (!st) return r;
-      const resume = st.resume_text && st.resume_text.trim() ? st.resume_text.trim() : r.resume;
-      return { ...r, ...st, resume };
+      const h = r.infohash ? r.infohash.toLowerCase() : '';
+      const meta = h ? metaMap[h] : undefined;
+      const withMeta: MediaRow = meta
+        ? {
+            ...r,
+            poster_url: r.poster_url || meta.poster_url || undefined,
+            kp: r.kp && r.kp > 0 ? r.kp : (meta.kp ?? r.kp),
+            imdb: r.imdb && r.imdb > 0 ? r.imdb : (meta.imdb ?? r.imdb),
+            description: r.description && r.description.trim() ? r.description : (meta.description || r.description),
+            year: r.year > 0 ? r.year : (meta.year || r.year),
+            quality: r.quality && r.quality !== '—' ? r.quality : (meta.quality || r.quality),
+            hdr: r.hdr && r.hdr !== '—' ? r.hdr : (meta.hdr || r.hdr),
+          }
+        : r;
+      const st = h ? (map[h] as (Partial<MediaRow> & { resume_text?: string }) | undefined) : undefined;
+      if (!st) return withMeta;
+      const resume = st.resume_text && st.resume_text.trim() ? st.resume_text.trim() : withMeta.resume;
+      return { ...withMeta, ...st, resume };
     });
   }, []);
 
@@ -543,12 +565,12 @@ export default function App() {
           ? tauriBridge.listMatrixTorrents()
           : tauriBridge.getMediaRows();
       try {
-        const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState] = await Promise.all([
+        const [info, d, l, s, mRows, muRows, svcs, tStore, hCfg, dbStates, plState, metaCache] = await Promise.all([
           track(tauriBridge.getRuntimeInfo().catch((): RuntimeInfo => ({
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.65',
+            version: '1.5.66',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -577,9 +599,11 @@ export default function App() {
             }
             return null;
           })),
+          track(parityBridge.getPlaylistMetaCache().catch(() => ({}))),
         ]);
         if (!alive) return;
         dbStatesRef.current = dbStates;
+        playlistMetaCacheRef.current = metaCache || {};
         const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
         if (info.started_minimized) {
@@ -900,6 +924,46 @@ export default function App() {
     }
     prevProxyUpRef.current = proxyUp;
   }, [isTauri, telemetry.awg_mode, telemetry.tor_on, runningSidecars, mediaRows, searchRows, historyRows, rqbitRows]);
+
+  // Persist enriched release metadata/posters/ratings into SQLite `asrx_playlist_meta` (debounced).
+  useEffect(() => {
+    if (!isTauri || mediaRows.length === 0) return;
+    const timer = window.setTimeout(() => {
+      const toSave: Array<Parameters<typeof parityBridge.savePlaylistMetaCache>[0][number]> = [];
+      for (const r of mediaRows) {
+        const h = (r.infohash || '').trim().toLowerCase();
+        if (!h || !r.title) continue;
+        const hasRich = Boolean(r.poster_url) || (r.kp ?? 0) > 0 || (r.imdb ?? 0) > 0 || Boolean(r.description && r.description.trim());
+        if (!hasRich) continue;
+        const sig = `${r.poster_url || ''}|${r.kp ?? ''}|${r.imdb ?? ''}|${(r.description || '').slice(0, 60)}`;
+        if (playlistMetaSavedSigRef.current.get(h) === sig) continue;
+        playlistMetaSavedSigRef.current.set(h, sig);
+        const rec = {
+          infohash: h,
+          title: r.title,
+          year: r.year || 0,
+          type: r.type || 'Фильм',
+          studio: r.studio || 'Плейлист',
+          tracker: r.tracker || 'TorrServer',
+          quality: r.quality || '—',
+          hdr: r.hdr || '—',
+          size_gb: r.size_gb || 0,
+          files: r.files || [],
+          poster_url: r.poster_url || null,
+          kp: r.kp && r.kp > 0 ? r.kp : null,
+          imdb: r.imdb && r.imdb > 0 ? r.imdb : null,
+          description: r.description || null,
+          source: 'matrix_cache',
+        };
+        playlistMetaCacheRef.current[h] = rec;
+        toSave.push(rec);
+      }
+      if (toSave.length > 0) {
+        void parityBridge.savePlaylistMetaCache(toSave).catch(() => undefined);
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [isTauri, mediaRows]);
 
   // Real clipboard monitor (paused while window is hidden; also checks on focus).
   useEffect(() => {

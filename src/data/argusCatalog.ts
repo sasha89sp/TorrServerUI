@@ -193,9 +193,9 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
 
 export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string }[] = [
   { id: 'search_and_top', label: 'Поиск', icon: 'search' },
-  { id: 'releases', label: 'Раздачи (Lampa ТВ)', icon: 'bolt', badge: '6' },
-  { id: 'offline_downloads', label: 'Загрузки (Офлайн)', icon: 'download', badge: '3' },
-  { id: 'my_wave', label: 'Моя волна', icon: 'music' },
+  { id: 'releases', label: 'Фильмы (Lampa TV Matrix)', icon: 'bolt', badge: '6' },
+  { id: 'offline_downloads', label: 'Торренты (RQBit Matrix)', icon: 'download', badge: '3' },
+  { id: 'my_wave', label: 'Музыка (Торренты...)', icon: 'music' },
   { id: 'hum', label: 'Hum', icon: 'radio' },
   { id: 'libreget', label: 'LibreGet', icon: 'libreget' },
   { id: 'community', label: 'Сообщество', icon: 'users' },
