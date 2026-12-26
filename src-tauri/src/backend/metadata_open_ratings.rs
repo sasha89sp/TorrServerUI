@@ -1,9 +1,31 @@
 //! Open/keyless rating & ID fetchers: Kinopoisk XML, IMDb suggest, IMDb JSON-LD HTML, and Cinemeta.
 //! Every function returns a compact diagnostic string so Real-Time Monitor shows why a rating hit or missed.
 
-use std::time::Duration;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::Client;
+
+static IMDB_SG_DIRECT_COOLDOWN: AtomicI64 = AtomicI64::new(0);
+static CINEMETA_DIRECT_COOLDOWN: AtomicI64 = AtomicI64::new(0);
+const DIRECT_COOLDOWN_SECS: i64 = 120;
+
+fn now_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn is_on_cooldown(slot: &AtomicI64, label: &str) -> bool {
+    label == "Прямое" && now_unix_secs() < slot.load(Ordering::Relaxed)
+}
+
+fn mark_cooldown(slot: &AtomicI64, label: &str) {
+    if label == "Прямое" {
+        slot.store(now_unix_secs() + DIRECT_COOLDOWN_SECS, Ordering::Relaxed);
+    }
+}
 use serde_json::Value;
 use torrserver_core::percent_encode_basic;
 
@@ -181,6 +203,10 @@ pub async fn lookup_imdb_id_suggest(
     let url = format!("https://v3.sg.media-imdb.com/suggestion/{first}/{encoded}.json");
     let mut notes: Vec<String> = Vec::new();
     for (label, http) in clients {
+        if is_on_cooldown(&IMDB_SG_DIRECT_COOLDOWN, label) {
+            notes.push(format!("{label}:cooldown"));
+            continue;
+        }
         let resp = match http
             .get(&url)
             .header("User-Agent", BROWSER_UA)
@@ -190,6 +216,7 @@ pub async fn lookup_imdb_id_suggest(
         {
             Ok(r) => r,
             Err(e) => {
+                mark_cooldown(&IMDB_SG_DIRECT_COOLDOWN, label);
                 notes.push(format!("{label}:err({e})"));
                 continue;
             }
@@ -259,6 +286,10 @@ pub async fn fetch_cinemeta_by_id(
     let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
     let mut notes = Vec::new();
     for (label, http) in clients {
+        if is_on_cooldown(&CINEMETA_DIRECT_COOLDOWN, label) {
+            notes.push(format!("{label}:cooldown"));
+            continue;
+        }
         for kind in kinds {
             let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json");
             let resp = match http
@@ -270,6 +301,7 @@ pub async fn fetch_cinemeta_by_id(
             {
                 Ok(r) => r,
                 Err(e) => {
+                    mark_cooldown(&CINEMETA_DIRECT_COOLDOWN, label);
                     notes.push(format!("{label}/{kind}:err({e})"));
                     break;
                 }
@@ -313,6 +345,10 @@ pub async fn search_cinemeta_rating(
     let mut best: Option<(i32, Option<f64>, Option<String>, Option<String>)> = None;
     let mut notes = Vec::new();
     for (label, http) in clients {
+        if is_on_cooldown(&CINEMETA_DIRECT_COOLDOWN, label) {
+            notes.push(format!("{label}:cooldown"));
+            continue;
+        }
         let mut reachable = false;
         for kind in kinds {
             let url = format!(
@@ -328,6 +364,7 @@ pub async fn search_cinemeta_rating(
             {
                 Ok(r) => r,
                 Err(e) => {
+                    mark_cooldown(&CINEMETA_DIRECT_COOLDOWN, label);
                     notes.push(format!("{label}/{kind}:err({e})"));
                     break;
                 }

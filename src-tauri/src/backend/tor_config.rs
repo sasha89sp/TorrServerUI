@@ -123,10 +123,30 @@ pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
         if let Some((lb_path, _)) =
             find_binary_on_disk(userdata_dir, &["lyrebird.exe", "liblyrebird.so", "lyrebird"])
         {
+            #[cfg(target_os = "windows")]
+            let effective_lb = {
+                let is_ascii = lb_path.to_string_lossy().is_ascii() || windows_short_path(&lb_path).is_some();
+                if !is_ascii {
+                    let dst = dir.join(lb_path.file_name().unwrap_or_default());
+                    if (!dst.exists() || fs::metadata(&dst).ok().map(|m| m.len()) != fs::metadata(&lb_path).ok().map(|m| m.len()))
+                        && fs::copy(&lb_path, &dst).is_ok()
+                    {
+                        dst
+                    } else if dst.exists() {
+                        dst
+                    } else {
+                        lb_path
+                    }
+                } else {
+                    lb_path
+                }
+            };
+            #[cfg(not(target_os = "windows"))]
+            let effective_lb = lb_path;
             torrc.push_str("UseBridges 1\n");
             torrc.push_str(&format!(
                 "ClientTransportPlugin obfs4,snowflake,webtunnel exec {}\n",
-                format_torrc_path(&lb_path)
+                format_torrc_path(&effective_lb)
             ));
         } else if needs_pt {
             return Err(

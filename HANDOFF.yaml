@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.5.80"
+version: "1.5.81"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.81 (гидратация ui_state до рендера, снимок движков после boot, ASCII-копия lyrebird для Tor, 2-мин cooldown imdb_sg/cinemeta, lib.rs ≤ 501 строк):
+  (1) `main.tsx`: `initPortableUiState()` с таймаутом 600 мс до `createRoot().render()`.
+  (2) `boot.rs`: `save_running_engines_snapshot` сразу после автостарта движков и мостов.
+  (3) `tor_config.rs`: копирование не-ASCII `lyrebird.exe` в ASCII-совместимый `tor_dir`.
+  (4) `metadata_open_ratings.rs`: 2-мин cooldown для `imdb_sg`/`cinemeta` на «Прямое» (без влияния на `kp_xml`).
+  (5) Осталось по техдолгу (без спешки, по одному модулю): разбиение `db_playlists.rs`, `updater.rs`, `search.rs`, `commands_system.rs` и `App.tsx`, плюс `auto_seed_saved_tracks` (помечен «Скоро»).
   v1.5.80 (фикс вылета браузера WebView2 0x8007139F + убран дубль нижнего мини-плеера):
   (1) `commands.rs`: `build_browser_window_safe` с отдельными профилями `WebView2Browser_<route>`, откатом при `0x8007139F` и логированием после `.build()`.
   (2) `App.tsx`: `UnifiedMiniAudioBar` скрывается при видимом левом меню с `SidebarMiniPlayer` (остаётся фоллбэком для мобильного/скрытого меню).

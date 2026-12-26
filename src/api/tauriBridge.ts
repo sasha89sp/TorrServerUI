@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.80-tauri-preview',
+      version: '1.5.81-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.80 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.81 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.80',
-      latest_version: 'v1.5.80',
+      current_version: '1.5.81',
+      latest_version: 'v1.5.81',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.80',
-      changelog: '## [1.5.80]\n- Браузер WebView2 (commands.rs): устранён вылет HRESULT(0x8007139F) при смене маршрута direct/AWG/Tor — каждый маршрут получает отдельный профиль WebView2Browser_<route>, добавлен автоматический откат без конфликтующего data_directory и без прокси при сбое среды WebView2; лог «Открыт» пишется только после успешного создания окна.\n- Убран дублирующий нижний мини-плеер (App.tsx): UnifiedMiniAudioBar больше не отображается, когда видно левое меню с SidebarMiniPlayer (остаётся фоллбэком только для мобильного/скрытого меню).',
+      version: '1.5.81',
+      changelog: '## [1.5.81]\n- Мгновенный перенос на чистый ПК (main.tsx): UserData/ui_state.json подгружается ДО первого рендера React (с таймаутом безопасности 600 мс) — все вкладки, фильтры и последний трек восстанавливаются уже с первого запуска.\n- Снимок движков сразу после автостарта (boot.rs): engines_last_session.json обновляется после запуска сайдкаров и мостов при старте.\n- Tor obfs4 на Windows с кириллицей (tor_config.rs): lyrebird.exe автоматически копируется в ASCII-совместимую папку tor_dir.\n- Cooldown 2 мин для недоступных напрямую imdb_sg и cinemeta (metadata_open_ratings.rs): исключает лишние задержки по 6–18 с при выключенном AWG (не затрагивая КиноПоиск XML).\n- lib.rs возвращён в лимит ≤ 500 строк.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

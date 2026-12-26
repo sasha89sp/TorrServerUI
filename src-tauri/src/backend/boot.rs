@@ -200,6 +200,12 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 .start(boot_handle.clone(), boot_backend.clone(), lg_cfg.bridge_port)
                 .await;
         }
+        crate::backend::engine_restore::save_running_engines_snapshot(
+            &boot_backend.userdata_dir,
+            &boot_backend.process_mgr,
+            boot_backend.lan_bridge.is_running(),
+            boot_backend.libreget_bridge.status(&boot_backend.userdata_dir).running,
+        );
         crate::backend::webdav_worker::spawn_webdav_worker(boot_handle.clone(), boot_backend.clone());
         let _ = boot_handle.emit("asrx://engines-booted", true);
     });
