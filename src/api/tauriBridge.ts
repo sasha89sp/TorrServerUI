@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.73-tauri-preview',
+      version: '1.5.74-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.73 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.74 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.73',
-      latest_version: 'v1.5.73',
+      current_version: '1.5.74',
+      latest_version: 'v1.5.74',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.73',
-      changelog: '## [1.5.73]\n- Фикс сборки CI (vpn_split.rs): заменён ошибочный матч cfg.base.route_mode (VpnRouteMode) на cfg.base.routing_scope (VpnRoutingScope::BypassRuLan / ProxyListOnly / All), добавлены .by/.kz в список RU/СНГ-доменов.',
+      version: '1.5.74',
+      changelog: '## [1.5.74]\n- CI (build-tauri.yml): на push теперь собирается только Windows x64 portable (быстрее и экономнее для текущих тестов). Android, macOS, Linux и полная сборка всех платформ доступны через ручной Run workflow (выпадающий список platforms + опция publish_release). Кроссплатформенная проверка cargo check (Linux) и TS в ci-check.yml сохранена.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

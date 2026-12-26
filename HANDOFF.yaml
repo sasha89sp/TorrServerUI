@@ -1,8 +1,9 @@
 project: AsrX
-version: "1.5.73"
+version: "1.5.74"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.74 (CI build-tauri.yml): на push собирается только Windows x64 portable; в Run workflow (workflow_dispatch) выбор platforms (windows/all/android/macos/linux) и publish_release. В разработке сохраняется полная кроссплатформенность (ci-check.yml продолжает проверять Linux cargo check + TS). В обсуждении: фиксы LibreGet, Hum, дедуп RuTor Top24 и рейтингов, а также запоминание состояния всех вкладок.
   Фикс сборки CI v1.5.73 (`src-tauri/src/backend/vpn_split.rs`): `cfg.base.route_mode` → `cfg.base.routing_scope` (`VpnRoutingScope::BypassRuLan / ProxyListOnly / All`) + `.by`/`.kz`. В обсуждении: фиксы LibreGet (дедуп/кэш/аудио-прокси), Hum (прогресс/AbortError/буферизация), дедуп RuTor Top24 и рейтингов, а также запоминание состояния всех вкладок между переключениями и перезапусками.
   Выполнена задача v1.5.72 (Настройки: убрана тонкая строка, сохранён 62 px статус-бар и выровнен BottomStatusBar; фикс снимка движков при автообновлении; память «Питание / ОЗУ»):
   (1) `SettingsView.tsx` + `App.tsx`: удалена тонкая верхняя инфо-строка, оставлен статус-бар 62 px (`.z4-bar`) с `Найдено` и мобильной кнопкой `Разделы ▾` справа; `bottomSlot` перенесён внутрь центральной колонки настроек, чтобы `SettingsRightNav` шёл от верха до низа (Правило 13); `<audio>` для LibreGet оставлен смонтированным в `.center-workspace`.

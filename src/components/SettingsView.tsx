@@ -114,7 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sessionShotCount = 0,
   onCopySessionScreenshot,
   onCaptureScreenshot,
-  appVersion = '1.5.73',
+  appVersion = '1.5.74',
   telemetry,
   runningSidecarsCount = 0,
   bottomSlot,

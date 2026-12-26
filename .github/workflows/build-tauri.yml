@@ -4,10 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Target platforms (all, windows, macos, linux, android)"
+        description: "Target platforms (default: windows)"
         required: false
-        type: string
-        default: "all"
+        type: choice
+        default: "windows"
+        options:
+          - windows
+          - all
+          - android
+          - macos
+          - linux
+      publish_release:
+        description: "Publish GitHub prerelease for manual run"
+        required: false
+        type: boolean
+        default: false
       refresh_sidecars:
         description: "Force fresh download/build of all sidecar caches"
         required: false
@@ -29,7 +40,7 @@ permissions:
 
 jobs:
   build-windows-portable:
-    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows' }}
+    if: ${{ github.event_name == 'push' || inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'windows' }}
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
@@ -342,7 +353,7 @@ jobs:
           if-no-files-found: error
 
   build-android:
-    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'android' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'android') }}
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -602,7 +613,7 @@ jobs:
 
   publish-tauri-prerelease:
     needs: [build-windows-portable, build-android, build-macos, build-linux]
-    if: always() && github.event_name == 'push'
+    if: ${{ always() && (github.event_name == 'push' || inputs.publish_release == true) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -650,7 +661,7 @@ jobs:
           name: "AsrX v${{ steps.ver.outputs.version }} Tauri v2 (build #${{ github.run_number }})"
           prerelease: true
           make_latest: "false"
-          body: "Автоматическая сборка AsrX v${{ steps.ver.outputs.version }} Tauri v2 (Windows x64 + Android arm64 + macOS + Linux AppImage, с встроенным amnezia-box) для коммита ${{ github.sha }}."
+          body: "Автоматическая сборка AsrX v${{ steps.ver.outputs.version }} Tauri v2 (на push: Windows x64 portable; остальные платформы — через Run workflow) для коммита ${{ github.sha }}."
           files: |
             release-assets/*.zip
             release-assets/*.exe
@@ -661,7 +672,7 @@ jobs:
           fail_on_unmatched_files: false
 
   build-macos:
-    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'macos' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'macos') }}
     runs-on: macos-latest
     env:
       CARGO_TERM_COLOR: always
@@ -771,7 +782,7 @@ jobs:
           if-no-files-found: error
 
   build-linux:
-    if: ${{ inputs.platforms == '' || inputs.platforms == 'all' || inputs.platforms == 'linux' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'linux') }}
     runs-on: ubuntu-22.04
     env:
       CARGO_TERM_COLOR: always

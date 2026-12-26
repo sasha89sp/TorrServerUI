@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.74] - 2026-12-26
+- **CI (`.github/workflows/build-tauri.yml`):**
+  - На обычный `push` теперь собирается только **Windows x64 portable** (для текущих тестов).
+  - В ручном запуске **Run workflow (`workflow_dispatch`)** добавлен выпадающий список **`platforms`** (`windows`, `all`, `android`, `macos`, `linux`) и флаг **`publish_release`** (по умолчанию `false`).
+  - Кроссплатформенная разработка сохраняется: `ci-check.yml` по-прежнему гоняет `tsc --noEmit`, `vite build` и `cargo check` на Linux при каждом пуше.
+- **Версия (`1.5.73 → 1.5.74`):** синхронно повышена на `+0.01`.
+
 ## [1.5.73] - 2026-12-26
 - **Фикс сборки CI (`src-tauri/src/backend/vpn_split.rs`):** устранён `error[E0599]` — вместо `cfg.base.route_mode` (`VpnRouteMode`: `Proxy | SystemProxy | Tun`) использовано правильное поле **`cfg.base.routing_scope`** (`VpnRoutingScope`: `BypassRuLan | ProxyListOnly | All`); в `is_ru_domain` добавлены `.by` и `.kz`.
 - **Версия (`1.5.72 → 1.5.73`):** синхронно повышена на `+0.01`.
