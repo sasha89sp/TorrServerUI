@@ -251,6 +251,9 @@ pub async fn lookup_imdb_id_suggest(
                 if sim < 48 || (strict_year && !year_ok) {
                     continue;
                 }
+                if strict_year && cy.is_none() && sim < 92 {
+                    continue;
+                }
                 if !strict_year && !year_ok && sim < 68 {
                     continue;
                 }
@@ -388,6 +391,9 @@ pub async fn search_cinemeta_rating(
                     });
                 let year_ok = year_matches(iy, year_hint, 1);
                 if sim < 48 || (strict_year && !year_ok) {
+                    continue;
+                }
+                if strict_year && iy.is_none() && sim < 92 {
                     continue;
                 }
                 if !strict_year && !year_ok && sim < 68 {

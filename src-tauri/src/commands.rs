@@ -195,7 +195,8 @@ fn build_browser_window_safe(
     label: &str,
     title: &str,
     url: Url,
-    script: &str,
+    libreget_port: u16,
+    px_mode: &str,
     px_opt: Option<&str>,
     px_label: &str,
 ) -> Result<(), String> {
@@ -203,14 +204,19 @@ fn build_browser_window_safe(
         .to_ascii_lowercase()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
+        .collect::<String>()
+        .split('_')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
     let profile_dir = userdata_dir.join(format!("WebView2Browser_{route_slug}"));
     let _ = std::fs::create_dir_all(&profile_dir);
-    let try_build = |use_dir: bool, use_px: Option<&str>| {
+    let proxied_script = crate::backend::browser_bar::build_browser_toolbar_script(libreget_port, px_mode, px_label);
+    let try_build = |use_dir: bool, use_px: Option<&str>, script_str: &str| {
         let (nav_app, nav_ud, lbl) = (app.clone(), userdata_dir.to_path_buf(), label.to_string());
         let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
             .title(title).inner_size(1180.0, 760.0).resizable(true).center()
-            .initialization_script(script)
+            .initialization_script(script_str)
             .on_navigation(move |u| crate::backend::browser_bar::handle_browser_nav_action(&nav_app, &lbl, &nav_ud, u));
         if use_dir { b = b.data_directory(profile_dir.clone()); }
         if let Some(p) = use_px.and_then(|s| Url::parse(s).ok()) { b = b.proxy_url(p); }
@@ -219,15 +225,38 @@ fn build_browser_window_safe(
     let log = |lvl: &str, ttl: &str, msg: &str| {
         crate::backend::activity::emit_activity(app, userdata_dir, "Браузер", lvl, ttl, msg, "BrowserProxy", 0, None);
     };
-    match try_build(true, px_opt) {
-        Ok(_) => { log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (профиль WebView2Browser_{route_slug})")); Ok(()) }
+    match try_build(true, px_opt, &proxied_script) {
+        Ok(_) => {
+            crate::backend::browser_bar::set_browser_direct_fallback(false);
+            log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (профиль WebView2Browser_{route_slug})"));
+            Ok(())
+        }
         Err(e1) => {
             log("warn", "Откат профиля WebView2 браузера", &format!("{px_label}: {e1}"));
-            match try_build(false, px_opt) {
-                Ok(_) => { log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (общий профиль)")); Ok(()) }
+            match try_build(false, px_opt, &proxied_script) {
+                Ok(_) => {
+                    crate::backend::browser_bar::set_browser_direct_fallback(false);
+                    log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (общий профиль)"));
+                    Ok(())
+                }
                 Err(e2) if px_opt.is_some() => {
-                    log("warn", "Откат браузера на прямой режим", &format!("{px_label}: {e2}"));
-                    try_build(false, None).map(|_| ()).map_err(|e3| format!("Не удалось открыть встроенный браузер: {e3}"))
+                    let direct_script = crate::backend::browser_bar::build_browser_toolbar_script(
+                        libreget_port,
+                        "direct",
+                        "Прямое (без VPN)",
+                    );
+                    let res = try_build(false, None, &direct_script);
+                    if res.is_ok() {
+                        crate::backend::browser_bar::set_browser_direct_fallback(true);
+                        let warn_msg = format!("Браузер открыт напрямую (без {px_label}) из-за ограничения WebView2: {e2}");
+                        log("warn", "Открыт встроенный браузер (Direct, без VPN)", &warn_msg);
+                        let _ = app.emit("asrx://browser-proxy-fallback", serde_json::json!({
+                            "intended": px_label,
+                            "reason": format!("{e2}"),
+                            "message": format!("Встроенный браузер открыт напрямую (без {px_label})"),
+                        }));
+                    }
+                    res.map(|_| ()).map_err(|e3| format!("Не удалось открыть встроенный браузер: {e3}"))
                 }
                 Err(e2) => Err(format!("Не удалось открыть встроенный браузер: {e2}")),
             }
@@ -259,7 +288,7 @@ pub async fn open_rutracker_auth_window(
         }
         let url = Url::parse(RUTRACKER_LOGIN_URL)
             .map_err(|err| format!("Invalid RuTracker URL: {err}"))?;
-        build_browser_window_safe(&app, &backend.userdata_dir, RUTRACKER_AUTH_LABEL, "Браузер AsrX (AWG/Tor)", url, &script, px_opt.as_deref(), &px_label)
+        build_browser_window_safe(&app, &backend.userdata_dir, RUTRACKER_AUTH_LABEL, "Браузер AsrX (AWG/Tor)", url, port, px_mode, px_opt.as_deref(), &px_label)
     }
 }
 
@@ -370,7 +399,7 @@ pub async fn open_in_app_browser(
             let _ = existing.eval(&script);
             return Ok(());
         }
-        build_browser_window_safe(&app, &backend.userdata_dir, IN_APP_BROWSER_LABEL, &win_title, parsed, &script, px_opt.as_deref(), &px_label)
+        build_browser_window_safe(&app, &backend.userdata_dir, IN_APP_BROWSER_LABEL, &win_title, parsed, port, px_mode, px_opt.as_deref(), &px_label)
     }
 }
 

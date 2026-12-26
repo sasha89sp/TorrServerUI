@@ -281,6 +281,18 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     }
   };
 
+  const stopAndClearAudio = useCallback(() => {
+    currentAudioSrcRef.current = '';
+    setResolvedUrl('');
+    setRealDurSec(null);
+    setProgressSec(0);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+  }, []);
+
   const playTrack = (row: MediaRow) => {
     window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     ensureAudioUnlocked();
@@ -293,11 +305,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       });
       return;
     }
+    stopAndClearAudio();
     logUiAction('Музыка', 'running', 'Нажата кнопка Play (Музыка)', `${row.artist || ''} — ${row.title} (${row.tracker || row.studio || 'источник'})`, { source: 'MusicDeck' });
     fadeOutTriggeredRef.current = false;
     setCurrentTrackId(row.id);
-    setProgressSec(0);
-    setRealDurSec(null);
     setIsPlaying(true);
   };
 
@@ -305,6 +316,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     if (musicRows.length === 0) return;
     window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     fadeOutTriggeredRef.current = false;
+    stopAndClearAudio();
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const nextIdx = shuffle
       ? Math.floor(Math.random() * musicRows.length)
@@ -314,24 +326,21 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     const nextRow = musicRows[nextIdx];
     setActiveTrack(nextRow);
     setCurrentTrackId(nextRow.id);
-    setProgressSec(0);
-    setRealDurSec(null);
     setIsPlaying(true);
-  }, [currentTrack?.id, musicRows, shuffle]);
+  }, [currentTrack?.id, musicRows, shuffle, stopAndClearAudio]);
 
   const prevTrack = useCallback(() => {
     if (musicRows.length === 0) return;
     window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     fadeOutTriggeredRef.current = false;
+    stopAndClearAudio();
     const idx = musicRows.findIndex((r) => r.id === currentTrack?.id);
     const prevIdx = idx <= 0 ? musicRows.length - 1 : idx - 1;
     const prevRow = musicRows[prevIdx];
     setActiveTrack(prevRow);
     setCurrentTrackId(prevRow.id);
-    setProgressSec(0);
-    setRealDurSec(null);
     setIsPlaying(true);
-  }, [currentTrack?.id, musicRows]);
+  }, [currentTrack?.id, musicRows, stopAndClearAudio]);
 
   // Apply ReplayGain + volume directly on HTML5 Audio (no CORS taint) with optional JS fade ramps.
   const applyGain = useCallback(

@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -19,6 +20,19 @@ use crate::backend::lan_bridge_playback::write_cors_json;
 
 static BROWSER_TOKENS: OnceLock<(String, String)> = OnceLock::new();
 static UNLOCK_LIMIT: OnceLock<Mutex<(u32, Option<Instant>)>> = OnceLock::new();
+static BROWSER_DIRECT_FALLBACK: AtomicBool = AtomicBool::new(false);
+
+pub fn set_browser_direct_fallback(active: bool) {
+    BROWSER_DIRECT_FALLBACK.store(active, Ordering::Relaxed);
+}
+
+fn effective_browser_network(userdata_dir: &Path) -> (&'static str, String) {
+    if BROWSER_DIRECT_FALLBACK.load(Ordering::Relaxed) {
+        return ("direct", "Прямое (без VPN)".to_string());
+    }
+    let (_, mode, label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
+    (mode, label)
+}
 
 fn browser_tokens() -> &'static (String, String) {
     BROWSER_TOKENS.get_or_init(|| {
@@ -64,8 +78,8 @@ pub async fn handle_browser_api_route(
     }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/browser/status") => {
-            let (_, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
-    let net = serde_json::json!({ "mode": px_mode, "label": px_label });
+            let (px_mode, px_label) = effective_browser_network(userdata_dir);
+            let net = serde_json::json!({ "mode": px_mode, "label": px_label });
             let bookmarks = browser_vault::list_bookmarks(userdata_dir);
             let body = serde_json::json!({ "ok": true, "network": net, "bookmarks": bookmarks }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
@@ -104,7 +118,7 @@ fn push_browser_sync(app: &AppHandle, label: &str, userdata_dir: &Path, _domain:
         .ok()
         .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_default();
-    let (_, px_mode, px_label) = crate::backend::vpn_split::resolve_browser_proxy(userdata_dir);
+    let (px_mode, px_label) = effective_browser_network(userdata_dir);
     let net = serde_json::json!({ "mode": px_mode, "label": px_label });
     let bookmarks = browser_vault::list_bookmarks(userdata_dir);
     let (vault_exists, vault_unlocked) = browser_vault::vault_status(userdata_dir);

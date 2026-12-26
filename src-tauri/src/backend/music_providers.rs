@@ -81,6 +81,32 @@ fn extract_class_text(html: &str, class_name: &str) -> Option<String> {
     if cleaned.is_empty() { None } else { Some(cleaned) }
 }
 
+fn is_seo_music_spam(artist: &str, title: &str) -> bool {
+    let t = title.trim();
+    let a = artist.trim();
+    if t.chars().count() > 68 {
+        return true;
+    }
+    let hay = format!("{} {}", a.to_lowercase(), t.to_lowercase());
+    const SPAM_KEYWORDS: &[&str] = &[
+        "хитовый чел",
+        "домашние хиты",
+        "ровный фон",
+        "русские хиты 2026",
+        "трек для вечеринки",
+        "русские танцевальные новинки",
+        "ночные хиты",
+        "дип хаус для",
+        "в спортзал",
+        "для пробежки",
+        "фоновая музыка",
+        "музыка в машину",
+        "музыкальные новинки",
+        "сборник лучших",
+    ];
+    SPAM_KEYWORDS.iter().any(|kw| hay.contains(kw))
+}
+
 async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
     let q = percent_encode_basic(query);
     let mut last_err = String::new();
@@ -106,14 +132,8 @@ async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec
             let Ok(v) = serde_json::from_str::<Value>(&decode_basic(raw_attr)) else { continue; };
             let url = v.get("url").and_then(Value::as_str).unwrap_or("").trim();
             let title = v.get("title").and_then(Value::as_str).unwrap_or("").trim();
-            if !url.starts_with("http") || title.is_empty() { continue; }
-            let t_low = title.to_lowercase();
-            let is_seo_mix = title.chars().count() > 68
-                || ["в спортзал", "для пробежки", "фоновая музыка", "музыка в машину", "музыкальные новинки", "сборник лучших"]
-                    .iter()
-                    .any(|kw| t_low.contains(kw));
-            if is_seo_mix { continue; }
             let artist = v.get("artist").and_then(Value::as_str).unwrap_or("Hitmotop").trim();
+            if !url.starts_with("http") || title.is_empty() || is_seo_music_spam(artist, title) { continue; }
             let cover = v.get("img").and_then(Value::as_str).filter(|u| u.starts_with("http")).unwrap_or("");
             let id = format!("hm-{:x}", fnv1a(url.as_bytes()));
             out.push(make_music_row(id, title, artist, "Hitmotop", "MP3", 320, 0, "Hitmotop", url, cover, "56, 189, 248", out.len()));
@@ -160,6 +180,7 @@ async fn search_sefon(http: &Client, query: &str, limit: usize) -> Result<Vec<Va
             };
             let Some(title) = extract_class_text(block, "song_name") else { continue; };
             let artist = extract_class_text(block, "artist_name").unwrap_or_else(|| "Sefon".to_string());
+            if is_seo_music_spam(&artist, &title) { continue; }
             let id = format!("sf-{:x}", fnv1a(stream_url.as_bytes()));
             out.push(make_music_row(id, &title, &artist, "Sefon", "MP3", 320, 0, "Sefon", &stream_url, "", "96, 165, 250", out.len()));
         }
@@ -378,6 +399,9 @@ pub async fn search_configured_providers(
                     for row in list {
                         let title = row.get("title").and_then(Value::as_str).unwrap_or("");
                         let artist = row.get("artist").and_then(Value::as_str).unwrap_or("");
+                        if is_seo_music_spam(artist, title) {
+                            continue;
+                        }
                         let src = row.get("source").and_then(Value::as_str).unwrap_or("");
                         let rel = music_query_track_relevance(title, artist, "", clean);
                         let bonus = providers.priority_bonus(src);

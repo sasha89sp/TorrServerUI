@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.5.92 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.5.93 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -24,13 +24,13 @@ const NOISE_TAIL_WORDS: &[&str] = &[
     "webdl", "web-dl", "web-dlrip", "web-dlrip-avc", "webdlrip", "web", "webrip", "webrip-avc",
     "rip", "rip-avc", "bd", "bdrip", "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip",
     "tvrip", "satrip", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
-    "1080p", "2160p", "720p", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision", "sub",
-    "rus", "eng", "dub", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",
-    "лицензия", "дубляж", "озвучка", "многоголосый",
+    "1080p", "2160p", "720p", "4k", "2k", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision",
+    "sub", "rus", "eng", "dub", "db", "movie", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",
+    "лицензия", "дубляж", "озвучка", "многоголосый", "дб", "оригинал",
 ];
 
 const EXTRA_TAIL_MEDIA_WORDS: &[&str] = &[
-    "фильм", "фильмы", "сериал", "мини-сериал", "мультфильм", "кино",
+    "фильм", "фильмы", "сериал", "мини-сериал", "мультфильм", "кино", "movie",
 ];
 
 pub fn round_one(val: f64) -> f64 {
@@ -46,7 +46,8 @@ fn split_camel_case(input: &str) -> String {
             let next = chars.get(i + 1).copied();
             let prev_lower = prev.is_lowercase() || prev.is_ascii_digit();
             let next_lower = next.map(|n| n.is_lowercase()).unwrap_or(false);
-            if c.is_uppercase() && (prev_lower || (prev.is_uppercase() && next_lower)) {
+            let is_res_tag = prev.is_ascii_digit() && matches!(c, 'K' | 'k' | 'P' | 'p');
+            if c.is_uppercase() && !is_res_tag && (prev_lower || (prev.is_uppercase() && next_lower)) {
                 out.push(' ');
             } else if c.is_ascii_digit() && prev.is_alphabetic() && prev != 'S' && prev != 's' {
                 out.push(' ');
@@ -100,6 +101,22 @@ fn strip_noise_tail(s: &str) -> String {
     words.join(" ")
 }
 
+fn is_garbage_variant(s: &str) -> bool {
+    let t = s.trim();
+    if t.chars().filter(|c| c.is_alphabetic()).count() < 2 {
+        return true;
+    }
+    let low = t.to_lowercase();
+    let compact = low.replace(' ', "");
+    if matches!(compact.as_str(), "4k" | "2k" | "8k" | "hd" | "uhd" | "hdr" | "sdr" | "дб" | "db" | "movie" | "film") {
+        return true;
+    }
+    low.split_whitespace().all(|w| {
+        let cw = w.trim_matches(|c: char| !c.is_alphanumeric());
+        cw.is_empty() || cw.chars().all(|c| c.is_ascii_digit()) || NOISE_TAIL_WORDS.contains(&cw)
+    })
+}
+
 pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
     let year = extract_release_year(raw_title);
     let no_channel = crate::backend::metadata_translit::strip_tv_channel_prefix(raw_title);
@@ -110,14 +127,15 @@ pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
         let stripped_v = crate::backend::metadata_translit::strip_tv_channel_prefix(&v);
         let cleaned = strip_noise_tail(&stripped_v);
         let candidate = if cleaned.len() >= 2 { cleaned } else { stripped_v };
-        if candidate.len() >= 2 && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&candidate)) {
+        if !is_garbage_variant(&candidate) && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&candidate)) {
             out.push(candidate);
         }
     }
     for v in out.clone() {
         for part in crate::backend::metadata_translit::split_mixed_ru_en(&v) {
-            if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&part)) {
-                out.push(part);
+            let cleaned_p = strip_noise_tail(&part);
+            if !is_garbage_variant(&cleaned_p) && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&cleaned_p)) {
+                out.push(cleaned_p);
             }
         }
     }
@@ -193,24 +211,10 @@ pub fn is_bogus_poster_url(url: &str) -> bool {
         return true;
     }
     const BAD_SUBSTRS: &[&str] = &[
-        "imdb_logo",
-        "imdb-share",
-        "imdb_share",
-        "social_share",
-        "amazon-adsystem",
-        "nopicture",
-        "no-poster",
-        "noposter",
-        "no_poster",
-        "default-image",
-        "default_avatar",
-        "placeholder",
-        "/images/g/01/imdb/",
-        "/images/g/01/m/",
-        "rating.kinopoisk.ru",
-        "rutor.info/s/",
-        "rutor.is/s/",
-        "fastpic.org/thumb",
+        "imdb_logo", "imdb-share", "imdb_share", "social_share", "amazon-adsystem",
+        "nopicture", "no-poster", "noposter", "no_poster", "default-image", "default_avatar",
+        "placeholder", "/images/g/01/imdb/", "/images/g/01/m/", "rating.kinopoisk.ru",
+        "rutor.info/s/", "rutor.is/s/", "fastpic.org/thumb",
     ];
     BAD_SUBSTRS.iter().any(|b| low.contains(b))
 }
@@ -269,20 +273,10 @@ pub fn strip_html_to_text(html: &str) -> String {
             _ => {}
         }
     }
-    out.replace("&nbsp;", " ")
-        .replace("&#160;", " ")
-        .replace("&amp;", "&")
-        .replace("&quot;", "\"")
-        .replace("&#039;", "'")
-        .replace("&apos;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&ndash;", "-")
-        .replace("&mdash;", "-")
-        .replace('\u{00a0}', " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    out.replace("&nbsp;", " ").replace("&#160;", " ").replace("&amp;", "&").replace("&quot;", "\"")
+        .replace("&#039;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">")
+        .replace("&ndash;", "-").replace("&mdash;", "-").replace('\u{00a0}', " ")
+        .split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn parse_rating_value(token: &str) -> Option<f64> {

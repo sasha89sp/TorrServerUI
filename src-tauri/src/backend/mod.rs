@@ -30,6 +30,7 @@ pub mod hum_audio_chunk;
 pub mod hum_audio_proxy;
 pub mod hum_lyrics;
 pub mod hum_stream;
+pub mod hum_stream_cache;
 pub mod hum_types;
 pub mod hum_ytm;
 pub mod hum_ytm_parse;
@@ -142,7 +143,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.92 (Tauri v2)")
+            .user_agent("AsrX/1.5.93 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

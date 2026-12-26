@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.92"
+version: "1.5.93"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.93 (разбор живого лога v1.5.92: hum_stream_cache TTL+single-flight и yt-dlp первым, music_stream_proxy HTTP-провайдеры до Hum,
+  честное предупреждение `Прямое (без VPN)` при откате WebView2 0x8007139F, тихий boot retry для list_matrix_torrents,
+  SEO-фильтр музыки по artist+title без лимита длительности, фикс 4K/ДБ/Movie и strict_year, LRCLIB 4s/404,
+  кэш-проверка restore_missing_playlist_torrents до MatriX, синхронный сброс <audio> и честный контекст лога).
+  Следующий шаг: проверить Windows/Android сборку CI v1.5.93 и сверить живой лог после запуска.
   v1.5.92 (фикс CI: invokeTauri в MusicSettingsPanel, E0308 в commands_libreget; удалён неиспользуемый crates/rqbit из workspace).
   v1.5.91 (Фаза 4A аудита выполнена — дебаунс UI-кэшей, O(n) сортировка, HeaderStatusBar/App deps, негативный кэш постеров/текстов, индексы+транзакция SQLite, EOF-чтение логов, троттлинг Range-хитов, Windows CI check + core tests).
   Все быстрые, безопасные, визуальные и производительные пункты аудита закрыты (v1.5.88 → v1.5.91).

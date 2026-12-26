@@ -173,9 +173,6 @@ pub async fn restore_playlist_hashes_batch(
     items: Vec<RestoreHashInput>,
 ) -> Result<RestorePlaylistBatchResult, String> {
     let t0 = Instant::now();
-    let matrix_url = backend.matrix_url.read().await.clone();
-    let probe = probe_matrix(&backend.http, &matrix_url).await;
-
     let mut seen = HashSet::new();
     let mut clean_items = Vec::new();
     for item in items {
@@ -199,10 +196,80 @@ pub async fn restore_playlist_hashes_batch(
             resolved: 0,
             pending: 0,
             failed: 0,
-            matrix_online: probe.online,
+            matrix_online: false,
         });
     }
 
+    let saved_meta = backend.db.get_playlist_meta_map().unwrap_or_default();
+    let link_dates = backend.db.list_playlist_link_dates();
+    let hashes_only: Vec<String> = clean_items.iter().map(|(h, _)| h.clone()).collect();
+    let history_hints = backend.db.lookup_history_hints(&hashes_only);
+    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
+    let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
+    let states_map = states.as_object();
+
+    let miss_file = backend.userdata_dir.join("cache").join("restore_miss.json");
+    let now_ts = chrono::Utc::now().timestamp();
+    let mut miss_map: HashMap<String, i64> = std::fs::read_to_string(&miss_file)
+        .ok()
+        .and_then(|s| serde_json::from_str::<HashMap<String, i64>>(&s).ok())
+        .unwrap_or_default();
+
+    let mut rows_out: Vec<Value> = Vec::new();
+    let mut resolved = 0usize;
+    let mut pending = 0usize;
+    let mut failed = 0usize;
+    let mut trace_notes: Vec<String> = Vec::new();
+    let mut to_save: Vec<PlaylistMetaRecord> = Vec::new();
+    let mut to_fetch: Vec<(String, String)> = Vec::new();
+    let mut miss_dirty = false;
+
+    for (hash, pl_name) in clean_items {
+        if let Some(rec) = saved_meta.get(&hash) {
+            if is_real_title(&rec.title, &hash) {
+                let added_at = link_dates.get(&hash).copied().unwrap_or(0);
+                rows_out.push(meta_record_to_missing_row(rec, &pl_name, added_at, states_map, &seeds_cache));
+                resolved += 1;
+                trace_notes.push(format!("{} -> SQLite кеш ({})", &hash[..10], rec.title));
+                continue;
+            }
+        }
+        let cached_miss = miss_map.get(&hash).copied().map(|ts| now_ts - ts < 86_400).unwrap_or(false);
+        if cached_miss {
+            failed += 1;
+            trace_notes.push(format!("{} -> пропуск (кеш промаха 24ч)", &hash[..10]));
+            continue;
+        }
+        to_fetch.push((hash, pl_name));
+    }
+
+    if to_fetch.is_empty() {
+        let total_batch = resolved + pending + failed;
+        let status = if failed > 0 && resolved == 0 && pending == 0 { "warn" } else { "ok" };
+        emit_activity_detailed(
+            app,
+            &backend.userdata_dir,
+            "Плейлисты",
+            status,
+            "Восстановление инфо SQLite",
+            &format!("Пакет {total_batch}: найдено {resolved}, недоступно {failed} (из кеша)"),
+            "SQLite / Cache",
+            t0.elapsed().as_millis() as u64,
+            None,
+            if trace_notes.is_empty() { None } else { Some(trace_notes.join(" | ")) },
+            None,
+        );
+        return Ok(RestorePlaylistBatchResult {
+            rows: rows_out,
+            resolved,
+            pending,
+            failed,
+            matrix_online: false,
+        });
+    }
+
+    let matrix_url = backend.matrix_url.read().await.clone();
+    let probe = probe_matrix(&backend.http, &matrix_url).await;
     let mut existing_map: HashMap<String, Value> = HashMap::new();
     if probe.online {
         let existing_list = list_torrents(&backend.http, &matrix_url).await.unwrap_or_default();
@@ -213,24 +280,8 @@ pub async fn restore_playlist_hashes_batch(
         }
     }
 
-    let saved_meta = backend.db.get_playlist_meta_map().unwrap_or_default();
-    let link_dates = backend.db.list_playlist_link_dates();
-    let hashes_only: Vec<String> = clean_items.iter().map(|(h, _)| h.clone()).collect();
-    let history_hints = backend.db.lookup_history_hints(&hashes_only);
-    let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
-    let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
-    let states_map = states.as_object();
-    let (proxy_clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
-
-    let mut rows_out: Vec<Value> = Vec::new();
-    let mut resolved = 0usize;
-    let mut pending = 0usize;
-    let mut failed = 0usize;
-    let mut trace_notes: Vec<String> = Vec::new();
-    let mut to_save: Vec<PlaylistMetaRecord> = Vec::new();
-    let mut to_fetch: Vec<(String, String)> = Vec::new();
-
-    for (hash, pl_name) in clean_items {
+    let mut remaining_fetch: Vec<(String, String)> = Vec::new();
+    for (hash, pl_name) in to_fetch {
         if let Some(mut ex) = existing_map.remove(&hash) {
             let t = ex.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if let Some(obj) = ex.as_object_mut() {
@@ -248,30 +299,10 @@ pub async fn restore_playlist_hashes_batch(
             rows_out.push(ex);
             continue;
         }
-        if let Some(rec) = saved_meta.get(&hash) {
-            if is_real_title(&rec.title, &hash) {
-                let added_at = link_dates.get(&hash).copied().unwrap_or(0);
-                rows_out.push(meta_record_to_missing_row(rec, &pl_name, added_at, states_map, &seeds_cache));
-                resolved += 1;
-                trace_notes.push(format!("{} -> SQLite кеш ({})", &hash[..10], rec.title));
-                continue;
-            }
-        }
-        let miss_file = backend.userdata_dir.join("cache").join("restore_miss.json");
-        let now_ts = chrono::Utc::now().timestamp();
-        let cached_miss = std::fs::read_to_string(&miss_file)
-            .ok()
-            .and_then(|s| serde_json::from_str::<HashMap<String, i64>>(&s).ok())
-            .and_then(|m| m.get(&hash).copied())
-            .map(|ts| now_ts - ts < 86_400)
-            .unwrap_or(false);
-        if cached_miss {
-            failed += 1;
-            trace_notes.push(format!("{} -> пропуск (кеш промаха 24ч)", &hash[..10]));
-            continue;
-        }
-        to_fetch.push((hash, pl_name));
+        remaining_fetch.push((hash, pl_name));
     }
+    let to_fetch = remaining_fetch;
+    let (proxy_clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
 
     for chunk in to_fetch.chunks(6) {
         let mut set = JoinSet::new();
@@ -346,14 +377,8 @@ pub async fn restore_playlist_hashes_batch(
                     failed += 1;
                     trace_notes.push(format!("{} -> {via}: {err}", &hash[..10]));
                     if via == "torrents-cache" {
-                        let miss_file = backend.userdata_dir.join("cache").join("restore_miss.json");
-                        if let Some(p) = miss_file.parent() { let _ = std::fs::create_dir_all(p); }
-                        let mut m: HashMap<String, i64> = std::fs::read_to_string(&miss_file)
-                            .ok()
-                            .and_then(|s| serde_json::from_str(&s).ok())
-                            .unwrap_or_default();
-                        m.insert(hash, chrono::Utc::now().timestamp());
-                        if let Ok(bytes) = serde_json::to_vec(&m) { let _ = std::fs::write(&miss_file, bytes); }
+                        miss_map.insert(hash, chrono::Utc::now().timestamp());
+                        miss_dirty = true;
                     }
                 }
                 Err(err) => {
@@ -364,6 +389,14 @@ pub async fn restore_playlist_hashes_batch(
         }
     }
 
+    if miss_dirty {
+        if let Some(p) = miss_file.parent() {
+            let _ = std::fs::create_dir_all(p);
+        }
+        if let Ok(bytes) = serde_json::to_vec(&miss_map) {
+            let _ = std::fs::write(&miss_file, bytes);
+        }
+    }
     if !to_save.is_empty() {
         let _ = backend.db.upsert_playlist_meta_batch(&to_save);
     }

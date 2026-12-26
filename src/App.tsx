@@ -471,7 +471,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.92');
+  const [appVersion, setAppVersion] = useState<string>('1.5.93');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -706,7 +706,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.92',
+            version: '1.5.93',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -805,7 +805,7 @@ export default function App() {
               }
               if (!alive) return;
               try {
-                const live = await tauriBridge.listMatrixTorrents();
+                const live = await tauriBridge.listMatrixTorrents(true);
                 if (!alive) return;
                 if (live.length > 0) {
                   setMediaRows(mergeDbStates(live));
@@ -978,6 +978,10 @@ export default function App() {
         level: 'info',
       });
     });
+    const unsubBrowserFallback = tauriBridge.subscribeBrowserProxyFallback((payload) => {
+      const msg = payload?.message || 'Встроенный браузер открыт напрямую (без VPN)';
+      pushToast(msg, { module: 'Браузер', level: 'warn', title: 'Браузер без VPN', important: true, forcePopup: true });
+    });
     const unsubNotifications = tauriBridge.subscribeNotifications((ntf: AppNotificationItem) => {
       if (seenNotificationIdsRef.current.has(ntf.id)) return;
       seenNotificationIdsRef.current.add(ntf.id);
@@ -1019,6 +1023,7 @@ export default function App() {
       unsubTrace();
       unsubTel();
       unsubLibreGet();
+      unsubBrowserFallback();
       unsubNotifications();
       unsubVpnState();
       if (undoTimerRef.current !== null) {
@@ -2789,29 +2794,35 @@ export default function App() {
               ? dlCombinedPool.length
               : mediaRows.length;
 
+  const isNonTableTab = activeTab === 'community' || activeTab === 'libreget' || activeTab === 'hum' || activeTab === 'settings';
+
   screenshotCtxRef.current = {
     active_tab: activeTab,
     settings_sub_tab: settingsSubTab,
-    active_playlist: releasePlaylist,
-    rows_total: activeRowsPoolTotal,
-    rows_visible: visibleRows.length,
+    active_playlist: isNonTableTab ? '' : releasePlaylist,
+    rows_total: isNonTableTab ? 0 : activeRowsPoolTotal,
+    rows_visible: isNonTableTab ? 0 : visibleRows.length,
     search_query: searchQuery,
   };
 
   const uiLiveExtraRef = useRef<{ selected?: string; audio?: string; net?: string }>({});
 
   useEffect(() => {
-    setUiContextProvider(() => ({
-      tab: screenshotCtxRef.current.active_tab,
-      subTab: screenshotCtxRef.current.settings_sub_tab,
-      playlist: screenshotCtxRef.current.active_playlist,
-      rowsTotal: screenshotCtxRef.current.rows_total,
-      rowsVisible: screenshotCtxRef.current.rows_visible,
-      query: screenshotCtxRef.current.search_query,
-      selected: uiLiveExtraRef.current.selected,
-      audio: uiLiveExtraRef.current.audio,
-      net: uiLiveExtraRef.current.net,
-    }));
+    setUiContextProvider(() => {
+      const curTab = screenshotCtxRef.current.active_tab;
+      const nonTable = curTab === 'community' || curTab === 'libreget' || curTab === 'hum' || curTab === 'settings';
+      return {
+        tab: curTab,
+        subTab: screenshotCtxRef.current.settings_sub_tab,
+        playlist: nonTable ? undefined : screenshotCtxRef.current.active_playlist,
+        rowsTotal: nonTable ? undefined : screenshotCtxRef.current.rows_total,
+        rowsVisible: nonTable ? undefined : screenshotCtxRef.current.rows_visible,
+        query: screenshotCtxRef.current.search_query,
+        selected: uiLiveExtraRef.current.selected,
+        audio: uiLiveExtraRef.current.audio,
+        net: uiLiveExtraRef.current.net,
+      };
+    });
     return () => setUiContextProvider(null);
   }, []);
 
@@ -2819,9 +2830,13 @@ export default function App() {
     const t0 = performance.now();
     const raf = window.requestAnimationFrame(() => {
       const ms = Math.max(0, Math.round(performance.now() - t0));
-      const vis = visibleRowsRef.current.length;
-      const tot = screenshotCtxRef.current.rows_total ?? vis;
-      logUiAction('Навигация', ms >= 300 ? 'warn' : 'ok', 'Экран готов', `${activeTab} · строк ${vis}/${tot} · ${ms} ms`, {
+      const nonTable = activeTab === 'community' || activeTab === 'libreget' || activeTab === 'hum' || activeTab === 'settings';
+      const vis = screenshotCtxRef.current.rows_visible;
+      const tot = screenshotCtxRef.current.rows_total;
+      const msg = nonTable
+        ? `${activeTab} · ${ms} ms`
+        : `${activeTab} · строк ${vis}/${tot} · ${ms} ms`;
+      logUiAction('Навигация', ms >= 300 ? 'warn' : 'ok', 'Экран готов', msg, {
         source: 'Render',
         durationMs: ms,
       });
@@ -2849,13 +2864,19 @@ export default function App() {
 
   uiLiveExtraRef.current = {
     selected: selectedRow?.title ? selectedRow.title.slice(0, 48) : undefined,
-    audio: humPlayer.currentTrack
-      ? `hum:${humPlayer.isPlaying ? 'play' : 'pause'}@${Math.round(humPlayer.progressSec)}s`
-      : libreAudioPlayer.currentTrack
-        ? `lg:${libreAudioPlayer.isPlaying ? 'play' : 'pause'}@${Math.round(libreAudioPlayer.progressSec)}s`
-        : deck.currentTrack
-          ? `wave:${deck.isPlaying ? 'play' : 'pause'}@${Math.round(deck.progressSec)}s`
-          : undefined,
+    audio: humPlayer.currentTrack && humPlayer.isPlaying
+      ? `hum:play@${Math.round(humPlayer.progressSec)}s`
+      : libreAudioPlayer.currentTrack && libreAudioPlayer.isPlaying
+        ? `lg:play@${Math.round(libreAudioPlayer.progressSec)}s`
+        : deck.currentTrack && deck.isPlaying
+          ? `wave:play@${Math.round(deck.progressSec)}s`
+          : humPlayer.currentTrack
+            ? `hum:pause@${Math.round(humPlayer.progressSec)}s`
+            : libreAudioPlayer.currentTrack
+              ? `lg:pause@${Math.round(libreAudioPlayer.progressSec)}s`
+              : deck.currentTrack
+                ? `wave:pause@${Math.round(deck.progressSec)}s`
+                : undefined,
     net: `AWG:${telemetry.awg_mode === 'on' ? 'вкл' : telemetry.awg_mode === 'auto' ? 'авто' : 'выкл'} Tor:${telemetry.tor_on ? 'вкл' : 'выкл'} MatriX:${telemetry.online ? 'онл' : 'офф'}`,
   };
 

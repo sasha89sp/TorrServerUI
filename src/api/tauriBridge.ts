@@ -152,7 +152,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
 
 function reportIpcEvent(
   cmd: string,
-  status: 'ok' | 'warn' | 'error',
+  status: 'ok' | 'warn' | 'error' | 'retry',
   title: string,
   message: string,
   durationMs: number,
@@ -408,6 +408,11 @@ export const tauriBridge = {
     return listenTauriEvent<boolean>('asrx://engines-booted', () => fn());
   },
 
+  subscribeBrowserProxyFallback(fn: (payload: { intended?: string; reason?: string; message?: string }) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<{ intended?: string; reason?: string; message?: string }>('asrx://browser-proxy-fallback', fn);
+  },
+
   async finishSplashTransition(): Promise<void> {
     if (isTauriRuntime()) {
       await invokeTauri('finish_splash_transition').catch(() => undefined);
@@ -422,7 +427,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.92-tauri-preview',
+      version: '1.5.93-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -757,11 +762,25 @@ export const tauriBridge = {
     };
   },
 
-  async listMatrixTorrents(): Promise<MediaRow[]> {
+  async listMatrixTorrents(quietBootRetry = false): Promise<MediaRow[]> {
     if (isTauriRuntime()) {
       try {
+        if (quietBootRetry && window.__TAURI_INTERNALS__?.invoke) {
+          return (await window.__TAURI_INTERNALS__.invoke('list_matrix_torrents')) as MediaRow[];
+        }
         return await invokeTauri<MediaRow[]>('list_matrix_torrents');
-      } catch {
+      } catch (err) {
+        if (quietBootRetry) {
+          const msg = err instanceof Error ? err.message : String(err);
+          reportIpcEvent(
+            'list_matrix_torrents',
+            'retry',
+            'Ожидание запуска MatriX',
+            msg,
+            0,
+            'Стартовая синхронизация'
+          );
+        }
         return [];
       }
     }
@@ -1165,13 +1184,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.92 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.93 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.92',
-      latest_version: 'v1.5.92',
+      current_version: '1.5.93',
+      latest_version: 'v1.5.93',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1217,8 +1236,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.92',
-      changelog: '## [1.5.92]\n- Фикс CI после Фазы 1–4: восстановлен импорт `invokeTauri` в `MusicSettingsPanel.tsx` (для `libreget_pick_folder`), убрана лишняя `;` в `commands_libreget.rs` (`E0308`), из workspace удалён неиспользуемый крейт `crates/rqbit` (Tauri работает через внешний `rqbit.exe`).\n\n## [1.5.91]\n- Фаза 4 аудита (ускорение и CI).',
+      version: '1.5.93',
+      changelog: '## [1.5.93]\n- Hum / Моя волна: `yt-dlp` первым (без таймаутов Tor/InnerTube), TTL-кэш 10 мин + single-flight (`hum_stream_cache.rs`), быстрые HTTP-провайдеры до YouTube Music.\n- Встроенный браузер: при откате WebView2 `0x8007139F` честно показывает `Прямое (без VPN)` в панели браузера и шлёт уведомление/лог.\n- Старт / Монитор: тихий `retry` при ожидании `MatriX` на холодном старте, честные `rows_total` и активный аудиоплеер в контексте лога.\n- Музыка: усилен SEO-фильтр по `artist` + `title` (часовые миксы сохранены).\n- Метаданные / LRCLIB / Плейлисты: фикс `4K`/`ДБ`/`Movie` и строгого года для IMDb/Cinemeta, LRCLIB 4s без лишних Tor/404-повторов, кеш-проверка `restore_missing_playlist_torrents` до опроса MatriX.\n\n## [1.5.92]\n- Фикс CI после Фазы 1–4.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

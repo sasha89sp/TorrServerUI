@@ -142,6 +142,23 @@ pub async fn resolve_music_track_with_fallback(
     let query = format!("{} {}", artist.unwrap_or("").trim(), title.unwrap_or("").trim())
         .trim()
         .to_string();
+    let cache_key = if !raw.is_empty() && !is_preview {
+        format!("url|{raw}")
+    } else if !query.is_empty() {
+        format!("q|{}", query.to_lowercase())
+    } else {
+        format!("raw|{raw}")
+    };
+    if let Some(cached) = crate::backend::hum_stream_cache::get_cached_music_url(&cache_key) {
+        return Ok(cached);
+    }
+    let _flight = crate::backend::hum_stream_cache::begin_music_inflight(&cache_key).await;
+    if _flight.is_none() {
+        if let Some(cached) = crate::backend::hum_stream_cache::get_cached_music_url(&cache_key) {
+            return Ok(cached);
+        }
+    }
+
     if query.is_empty() {
         if is_preview {
             if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
@@ -156,27 +173,19 @@ pub async fn resolve_music_track_with_fallback(
             "Музыка",
             "ok",
             "Поиск полной версии трека",
-            &format!("«{query}» имеет 30с превью → поиск полной аудиозаписи"),
+            &format!("«{query}» имеет 30с превью → быстрые провайдеры, затем Hum"),
             Some(raw.to_string()),
         );
     }
 
-    let empty_likes = std::collections::HashSet::new();
-    if let Ok(ytm_res) = hum_search(userdata_dir, process_mgr, http, &query, "songs", &empty_likes).await {
-        for track in ytm_res.tracks.into_iter().take(2) {
-            if let Ok(resolved) = hum_resolve_stream(userdata_dir, process_mgr, http, &track.video_id).await {
-                return Ok(resolved.url);
-            }
-        }
-    }
-
+    // 1. Fast HTTP providers first (Hitmotop / Sefon / Audius, ~1-2s) to avoid 30s+ YouTube lookup delays.
     let cfg: MusicSettings = load_section(userdata_dir, "music_settings.json", "music");
     let candidates = search_configured_providers(
         http,
         userdata_dir,
         &query,
         6,
-        cfg.ytdlp_enabled,
+        false,
         &cfg.providers,
     )
     .await;
@@ -184,11 +193,27 @@ pub async fn resolve_music_track_with_fallback(
         let Some(cand_url) = row.get("stream_url").and_then(Value::as_str).map(str::trim) else {
             continue;
         };
-        if cand_url.is_empty() || cand_url == raw || is_preview_stream_url(cand_url) {
+        if cand_url.is_empty()
+            || cand_url == raw
+            || is_preview_stream_url(cand_url)
+            || cand_url.starts_with("ytm://")
+        {
             continue;
         }
         if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
+            crate::backend::hum_stream_cache::put_cached_music_url(&cache_key, &verified);
             return Ok(verified);
+        }
+    }
+
+    // 2. YouTube Music / Hum fast yt-dlp resolver as full-track fallback.
+    let empty_likes = std::collections::HashSet::new();
+    if let Ok(ytm_res) = hum_search(userdata_dir, process_mgr, http, &query, "songs", &empty_likes).await {
+        for track in ytm_res.tracks.into_iter().take(2) {
+            if let Ok(resolved) = hum_resolve_stream(userdata_dir, process_mgr, http, &track.video_id).await {
+                crate::backend::hum_stream_cache::put_cached_music_url(&cache_key, &resolved.url);
+                return Ok(resolved.url);
+            }
         }
     }
 
@@ -201,12 +226,13 @@ pub async fn resolve_music_track_with_fallback(
                 continue;
             }
             if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, cand_url).await {
+                crate::backend::hum_stream_cache::put_cached_music_url(&cache_key, &verified);
                 return Ok(verified);
             }
         }
     }
 
-    // If no full track could be resolved, fall back to the 30-second preview as a graceful last resort
+    // 3. Last resort: 30-second preview (not cached so next play can still find a full version).
     if is_preview {
         if let Ok(verified) = resolve_music_stream_url(http, userdata_dir, process_mgr, raw).await {
             log_module_event(

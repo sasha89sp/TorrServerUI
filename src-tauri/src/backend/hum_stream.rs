@@ -344,7 +344,7 @@ fn run_ytdlp_stream_once(
 }
 
 fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Option<(String, u64)> {
-    // Try TV/Android-SDKless/Web client chain first (resilient past 1 MiB), then default yt-dlp config.
+    // Prefer TV/Android-SDKless/Web client chain first (resilient past 1 MiB).
     if let Some(hit) = run_ytdlp_stream_once(
         bin,
         page_url,
@@ -354,6 +354,44 @@ fn run_ytdlp_stream_sync(bin: &Path, page_url: &str, proxy: Option<&str>) -> Opt
         return Some(hit);
     }
     run_ytdlp_stream_once(bin, page_url, proxy, None)
+}
+
+async fn resolve_via_ytdlp_fast(
+    userdata_dir: &Path,
+    vid: &str,
+    clients: &[(String, Client, Option<String>)],
+    notes: &mut Vec<String>,
+) -> Option<HumStreamResult> {
+    let ytdlp = find_ytdlp_exe(userdata_dir)?;
+    let page_url = format!("https://music.youtube.com/watch?v={vid}");
+    // Skip slow/flaky Tor for YouTube player unless no non-Tor route exists.
+    let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));
+    let filtered: Vec<&(String, Client, Option<String>)> = clients
+        .iter()
+        .filter(|(lbl, _, _)| !has_non_tor || !lbl.eq_ignore_ascii_case("Tor"))
+        .collect();
+    for (label, client, proxy_opt) in filtered {
+        let step_t0 = Instant::now();
+        let (bin, pu, p_str) = (ytdlp.clone(), page_url.clone(), proxy_opt.clone());
+        let ytdlp_res = tokio::task::spawn_blocking(move || run_ytdlp_stream_sync(&bin, &pu, p_str.as_deref())).await;
+        let Ok(Some((resolved, dur_sec))) = ytdlp_res else {
+            if notes.len() < 8 { notes.push(format!("yt-dlp/{label}: empty ({}ms)", step_t0.elapsed().as_millis())); }
+            continue;
+        };
+        let mime = probe_audio_stream_detailed(client, &resolved, YTDLP_UA, Some("https://music.youtube.com/"))
+            .await.unwrap_or_else(|_| "audio/mp4".to_string());
+        if let Err(err1m) = probe_googlevideo_past_1mib(client, &resolved, YTDLP_UA, dur_sec).await {
+            if notes.len() < 8 { notes.push(format!("yt-dlp/{label}: {err1m}")); }
+            continue;
+        }
+        if let Ok(local_url) = register_proxied_audio(resolved, YTDLP_UA.to_string(), Some("https://music.youtube.com/".to_string()), mime.clone(), client.clone()).await {
+            return Some(HumStreamResult {
+                video_id: vid.to_string(), url: local_url, mime_type: mime, bitrate: 160,
+                duration_sec: dur_sec, client_used: "yt-dlp".to_string(), proxy_used: label.clone(),
+            });
+        }
+    }
+    None
 }
 
 pub async fn hum_resolve_stream(
@@ -366,91 +404,70 @@ pub async fn hum_resolve_stream(
     if vid.is_empty() {
         return Err("Пустой video_id".to_string());
     }
-    let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
-    let (stream_opt, ios_fallback, notes) = resolve_via_innertube_player(&clients, vid).await;
-    if let Some(stream) = stream_opt {
-        if !notes.is_empty() {
-            crate::backend::hum_audio_proxy::log_module_event(
-                "Hum",
-                "retry",
-                "Подбор клиента Hum",
-                &format!("{vid}: выбран {} ({})", stream.client_used, stream.proxy_used),
-                Some(notes.join(" | ")),
-            );
+    if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) {
+        return Ok(cached);
+    }
+    let Some(_flight_guard) = crate::backend::hum_stream_cache::begin_hum_inflight(vid).await else {
+        if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) {
+            return Ok(cached);
         }
+        // Leader failed or returned uncached IOS fallback; run fresh resolution below.
+        let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
+        let mut notes = Vec::new();
+        if let Some(stream) = resolve_via_ytdlp_fast(userdata_dir, vid, &clients, &mut notes).await {
+            crate::backend::hum_stream_cache::put_cached_hum_stream(vid, &stream);
+            return Ok(stream);
+        }
+        return Err(format!("Повторный резолв {vid} не удался [{}]", notes.join("; ")));
+    };
+    if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) {
+        return Ok(cached);
+    }
+
+    let t0 = Instant::now();
+    let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
+    let mut notes = Vec::new();
+
+    // 1. Fast path: yt-dlp first (AWG/Direct, ~4s) matching LibreGet Audio reliability.
+    if let Some(stream) = resolve_via_ytdlp_fast(userdata_dir, vid, &clients, &mut notes).await {
+        crate::backend::hum_stream_cache::put_cached_hum_stream(vid, &stream);
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Hum",
+            "ok",
+            "Подбор клиента Hum (yt-dlp)",
+            &format!("{vid}: {} ({}, {}ms)", stream.mime_type, stream.proxy_used, t0.elapsed().as_millis()),
+            if notes.is_empty() { None } else { Some(notes.join(" | ")) },
+        );
         return Ok(stream);
     }
-    if let Some(ytdlp) = find_ytdlp_exe(userdata_dir) {
-        let page_url = format!("https://music.youtube.com/watch?v={vid}");
-        let mut ytdlp_notes = notes.clone();
-        for (label, client, proxy_opt) in clients {
-            let bin = ytdlp.clone();
-            let pu = page_url.clone();
-            let p_str = proxy_opt.clone();
-            if let Ok(Some((resolved, dur_sec))) = tokio::task::spawn_blocking(move || {
-                run_ytdlp_stream_sync(&bin, &pu, p_str.as_deref())
-            })
-            .await
-            {
-                let mime = probe_audio_stream_detailed(&client, &resolved, YTDLP_UA, Some("https://music.youtube.com/"))
-                    .await
-                    .unwrap_or_else(|_| "audio/mp4".to_string());
-                if let Err(err1m) = probe_googlevideo_past_1mib(&client, &resolved, YTDLP_UA, dur_sec).await {
-                    if ytdlp_notes.len() < 8 {
-                        ytdlp_notes.push(format!("yt-dlp/{label}: {err1m}"));
-                    }
-                    continue;
-                }
-                if let Ok(local_url) = register_proxied_audio(
-                    resolved,
-                    YTDLP_UA.to_string(),
-                    Some("https://music.youtube.com/".to_string()),
-                    mime.clone(),
-                    client,
-                )
-                .await
-                {
-                    if !ytdlp_notes.is_empty() {
-                        crate::backend::hum_audio_proxy::log_module_event(
-                            "Hum",
-                            "retry",
-                            "Подбор клиента Hum (yt-dlp)",
-                            &format!("{vid}: выбран yt-dlp ({label})"),
-                            Some(ytdlp_notes.join(" | ")),
-                        );
-                    }
-                    return Ok(HumStreamResult {
-                        video_id: vid.to_string(),
-                        url: local_url,
-                        mime_type: mime,
-                        bitrate: 160,
-                        duration_sec: dur_sec,
-                        client_used: "yt-dlp".to_string(),
-                        proxy_used: label,
-                    });
-                }
-            }
-        }
-        if let Some(ios) = ios_fallback {
-            crate::backend::hum_audio_proxy::log_module_event(
-                "Hum",
-                "warn",
-                "Fallback на IOS (сбой yt-dlp)",
-                &format!("{vid}: выбран {} (возможен обрыв на 1МБ)", ios.client_used),
-                Some(ytdlp_notes.join(" | ")),
-            );
-            return Ok(ios);
-        }
-        return Err(format!(
-            "Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){}",
-            if ytdlp_notes.is_empty() { String::new() } else { format!(" [{}]", ytdlp_notes.join("; ")) }
-        ));
+
+    // 2. Fallback: InnerTube player (skipping Tor when AWG/Direct exist to avoid 10s timeouts).
+    let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));
+    let it_clients: Vec<(String, Client, Option<String>)> = if has_non_tor {
+        clients.iter().filter(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor")).cloned().collect()
+    } else {
+        clients.clone()
+    };
+    let (stream_opt, ios_fallback, it_notes) = resolve_via_innertube_player(&it_clients, vid).await;
+    for n in it_notes {
+        if notes.len() < 10 { notes.push(n); }
+    }
+    if let Some(stream) = stream_opt {
+        crate::backend::hum_stream_cache::put_cached_hum_stream(vid, &stream);
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Hum",
+            "retry",
+            "Подбор клиента Hum (InnerTube)",
+            &format!("{vid}: выбран {} ({}, {}ms)", stream.client_used, stream.proxy_used, t0.elapsed().as_millis()),
+            if notes.is_empty() { None } else { Some(notes.join(" | ")) },
+        );
+        return Ok(stream);
     }
     if let Some(ios) = ios_fallback {
         crate::backend::hum_audio_proxy::log_module_event(
             "Hum",
             "warn",
-            "Fallback на IOS (yt-dlp не найден)",
+            "Fallback на IOS (сбой yt-dlp)",
             &format!("{vid}: выбран {} (возможен обрыв на 1МБ)", ios.client_used),
             Some(notes.join(" | ")),
         );
@@ -461,5 +478,5 @@ pub async fn hum_resolve_stream(
     } else {
         format!(" [{}]", notes.join("; "))
     };
-    Err(format!("Не удалось получить рабочий аудиопоток трека (включите AWG/Tor или установите yt-dlp.exe){reason}"))
+    Err(format!("Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){reason}"))
 }

@@ -137,16 +137,23 @@ fn build_payload_from_lrc_item(track_id: &str, item: &Value, source: &str) -> Op
 }
 
 async fn get_lrclib_json(clients: &[(String, Client, Option<String>)], url: &str) -> Option<Value> {
-    for (_, client, _) in clients {
+    let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));
+    for (lbl, client, _) in clients {
+        if has_non_tor && lbl.eq_ignore_ascii_case("Tor") {
+            continue;
+        }
         let Ok(resp) = client
             .get(url)
-            .header("User-Agent", "AsrX-Hum/1.5.15 (https://github.com)")
-            .timeout(Duration::from_secs(9))
+            .header("User-Agent", "AsrX-Hum/1.5.93 (https://github.com)")
+            .timeout(Duration::from_secs(4))
             .send()
             .await
         else {
             continue;
         };
+        if resp.status().as_u16() == 404 {
+            return None;
+        }
         if resp.status().is_success() {
             if let Ok(val) = resp.json::<Value>().await {
                 return Some(val);
