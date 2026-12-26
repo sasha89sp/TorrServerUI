@@ -28,6 +28,15 @@ pub struct SaveMediaPositionInput {
     /// When true, clears any previously stored episode label/index (e.g. old `С1` on a movie).
     #[serde(default)]
     pub is_movie: bool,
+    /// Optional raw filename or playlist item title for smart `S01E03` / `1x03` parsing.
+    #[serde(default)]
+    pub file_name: String,
+    /// Optional total number of episodes/video files in the torrent.
+    #[serde(default)]
+    pub total_episodes: i64,
+    /// Optional client label (e.g. `Samsung TV (192.168.1.42)`).
+    #[serde(default)]
+    pub device_label: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -189,15 +198,26 @@ pub fn apply_media_position(
     } else {
         prev_dur
     };
+    let parsed_ep = if input.is_movie {
+        None
+    } else {
+        crate::backend::db_episodes::parse_episode_code(&input.file_name)
+            .or_else(|| crate::backend::db_episodes::parse_episode_code(&ep_label))
+            .or_else(|| crate::backend::db_episodes::parse_episode_code(&input.title))
+    };
     let final_ep_idx = if input.is_movie {
         0
     } else if ep_idx > 0 {
         ep_idx
+    } else if let Some((_, ep_num, _)) = parsed_ep {
+        ep_num
     } else {
         prev_ep_idx
     };
     let final_ep_label = if input.is_movie {
         String::new()
+    } else if let Some((_, _, code)) = parsed_ep {
+        code
     } else if !ep_label.is_empty() {
         ep_label
     } else if ep_idx > 0 && ep_idx != prev_ep_idx {
@@ -205,8 +225,39 @@ pub fn apply_media_position(
     } else {
         prev_ep_label
     };
-    let resume_text = format_resume_text(final_pos, final_ep_idx, &final_ep_label);
-    let auto_watched = final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
+
+    let ep_auto_watched = final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
+    let ep_sum = crate::backend::db_episodes::upsert_episode_progress(
+        conn,
+        &hash,
+        final_ep_idx,
+        &final_ep_label,
+        final_pos,
+        final_dur,
+        ep_auto_watched,
+        &input.device_label,
+        &src,
+    )
+    .unwrap_or_default();
+
+    let total_eps = input.total_episodes.max(ep_sum.total_known);
+    let series_mode = !input.is_movie && (final_ep_idx > 0 || ep_sum.episodes.len() > 1 || total_eps > 1);
+    let auto_watched = if series_mode {
+        input.total_episodes > 1 && ep_sum.watched_count >= input.total_episodes
+    } else {
+        ep_auto_watched
+    };
+    let resume_text = if series_mode {
+        crate::backend::db_episodes::format_series_resume_text(
+            final_pos,
+            final_ep_idx,
+            &final_ep_label,
+            ep_sum.watched_count,
+            total_eps,
+        )
+    } else {
+        format_resume_text(final_pos, 0, "")
+    };
     let watched_i = if prev_watched != 0 || auto_watched { 1i64 } else { 0i64 };
 
     conn.execute(

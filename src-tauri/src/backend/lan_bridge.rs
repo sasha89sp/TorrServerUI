@@ -256,6 +256,7 @@ async fn handle_conn(
     port: u16,
     dlna_flag: Arc<AtomicBool>,
 ) -> std::io::Result<()> {
+    let peer_ip = stream.peer_addr().map(|a| a.ip().to_string()).unwrap_or_else(|_| "unknown".to_string());
     let Some(req) = read_http_request(&mut stream).await else {
         return Ok(());
     };
@@ -293,7 +294,13 @@ async fn handle_conn(
         return Ok(());
     }
 
-    if crate::backend::lan_bridge_playback::handle_playback_position_route(&mut stream, userdata_dir, &req, head_only)
+    if crate::backend::lan_bridge_playback::handle_playback_position_route(&mut stream, userdata_dir, &peer_ip, &req, head_only)
+        .await
+        .map_err(std::io::Error::other)?
+    {
+        return Ok(());
+    }
+    if crate::backend::lan_bridge_playback::handle_viewed_route(&mut stream, http, matrix_url, userdata_dir, &peer_ip, &req, head_only)
         .await
         .map_err(std::io::Error::other)?
     {
@@ -313,6 +320,7 @@ async fn handle_conn(
     let smart_prefs = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
     let sort_ctx = crate::backend::lan_bridge_sort::load_lampa_sort_context(userdata_dir);
     if req.path == "/lampa-sync.js" {
+        crate::backend::lan_bridge_playback::log_lampa_plugin_fetch(userdata_dir, &peer_ip, &req, smart_prefs.publish_lampa);
         if !smart_prefs.publish_lampa {
             return write_simple_response(
                 &mut stream,
@@ -399,7 +407,7 @@ async fn handle_conn(
     }
 
     if req.path.starts_with("/stream") || req.path.starts_with("/play/") {
-        crate::backend::lan_bridge_playback::record_stream_hit_from_query(userdata_dir, &req.path, &req.query);
+        crate::backend::lan_bridge_playback::record_stream_hit_from_query(userdata_dir, &peer_ip, &req);
         return proxy_matrix_stream(&mut stream, matrix_url, &req, head_only).await;
     }
 

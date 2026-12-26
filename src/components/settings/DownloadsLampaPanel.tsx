@@ -25,6 +25,7 @@ import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
 import { ModuleVpnToggle } from '../workspace/ModuleVpnToggle';
+import { LampaSyncGuideCard } from './LampaSyncGuideCard';
 
 interface DownloadsLampaPanelProps {
   onToast: (msg: string) => void;
@@ -604,11 +605,11 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             </div>
           }
         />
-        <div style={{ padding: '10px 16px', fontSize: 11.2, color: 'var(--text-muted)', lineHeight: 1.5, background: 'var(--bg-input)' }}>
-          <strong style={{ color: 'var(--text)' }}>Синхронизация Smart TV Lampa — 2 варианта:</strong><br />
-          1) <b>Без плагина</b>: укажите адрес <span className="mono">{lanStatus?.base_url || 'http://127.0.0.1:8091'}</span> прямо в настройках TorrServer внутри Lampa.<br />
-          2) <b>С плагином синхронизации</b>: добавьте расширение <span className="mono">{lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'}</span> для двусторонней отметки просмотренных серий.
-        </div>
+        <LampaSyncGuideCard
+          baseUrl={lanStatus?.base_url || 'http://127.0.0.1:8091'}
+          pluginUrl={lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'}
+          onToast={onToast}
+        />
       </section>
     </>
   );

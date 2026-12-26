@@ -692,4 +692,18 @@ export const parityBridge = {
     if (!isTauriRuntime() || items.length === 0) return 0;
     return invokeTauri<number>('save_playlist_meta_cache', { items });
   },
+  async getLampaTvClients(): Promise<TvClientRecord[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<TvClientRecord[]>('get_lampa_tv_clients');
+  },
 };
+
+export interface TvClientRecord {
+  client_key: string;
+  label: string;
+  ip: string;
+  has_plugin: boolean;
+  ua_short: string;
+  last_seen: number;
+}
+
