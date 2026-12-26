@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.0] - 2026-12-26
+- **Фикс сборки Rust CI (Linux/Windows):**
+  - `src-tauri/src/backend/module_vpn.rs`: исправлена ошибка `E0061` (удалён лишний аргумент `userdata_dir` при вызове `emit_app_notification`).
+  - `src-tauri/src/commands_system_ops.rs`: удалён неиспользуемый импорт `launch_external_player`.
+  - `src-tauri/src/backend/hum_stream.rs`: убран лишний `mut` при чтении `err_pipe`.
+- **Версия (`1.5.99 → 1.6.0`):** синхронно повышена по правилу перехода `x.y.99 → x.(y+1).0`.
+
 ## [1.5.99] - 2026-12-26
 - **Двусторонняя синхронизация ТВ (`Samsung TV` ↔ `Android TV` ↔ ПК `mpv`/`VLC`/`DLNA`):**
   - Добавлен `src-tauri/src/backend/lampa_sync_js.rs`: плагин `lampa-sync.js` теперь запрашивает `GET /api/playback-position?infohash=...&file_index=...` при старте и автоматически перематывает на сохранённое место с другого ТВ/ПК (учитывая настройку «Автопродолжение с места остановки» и уведомление Lampa). Исправлено ложное определение `is_movie=true` при пустом `playlist`.

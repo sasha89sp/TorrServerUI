@@ -475,7 +475,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.99-tauri-preview',
+      version: '1.6.0-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1232,13 +1232,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.99 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.0 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.99',
-      latest_version: 'v1.5.99',
+      current_version: '1.6.0',
+      latest_version: 'v1.6.0',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1284,8 +1284,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.99',
-      changelog: '## [1.5.99]\n- Двусторонняя синхронизация ТВ (Samsung / Android TV / ПК): `GET + POST /api/playback-position`, автопродолжение в `lampa-sync.js`, прокси/хранилище `/viewed` для синхронизации галочек серий **даже без плагина**.\n- По-серийный учёт в SQLite (`asrx_episode_progress`), парсер `S02E05` / `2x05` / `05 серия`, формат `С1Е3 · 12:40 (3/8)`, защита от ложного «весь сериал просмотрен» и ложного `is_movie=true`.\n- Сворачиваемая карточка-инструкция «Как работает синхронизация ТВ» и живой список подключавшихся устройств в «Настройки → Загрузки / Lampa».\n\n## [1.5.98]\n- Диагностическое логирование мульти-ТВ синхронизации Lampa.',
+      version: '1.6.0',
+      changelog: '## [1.6.0]\n- Фикс сборки CI (`E0061` в `module_vpn.rs`: лишний аргумент `userdata_dir` в `emit_app_notification`).\n- Убраны предупреждения компиляции в `commands_system_ops.rs` (неиспользуемый импорт) и `hum_stream.rs` (лишний `mut`).\n\n## [1.5.99]\n- Двусторонняя синхронизация ТВ (`Samsung TV` ↔ `Android TV` ↔ ПК), `/viewed` без плагина, по-серийный SQLite-учёт и сворачиваемая карточка-инструкция в настройках.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

@@ -1,13 +1,14 @@
 project: AsrX
-version: "1.5.99"
+version: "1.6.0"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.6.0 (фикс CI: E0061 в module_vpn.rs при вызове emit_app_notification, убраны warning в commands_system_ops.rs и hum_stream.rs).
+  Следующий шаг: проверить зелёную сборку Windows/Android CI v1.6.0 и живой тест синка серий Samsung ↔ Android TV.
   v1.5.99 (двусторонняя синхронизация Lampa Samsung↔Android TV↔ПК: db_episodes.rs с таблицами asrx_episode_progress
   и asrx_tv_clients + parse_episode_code, lampa_sync_js.rs с GET+POST автопродолжением и защитой от ложного is_movie,
   поддержка TorrServer /viewed без плагина в lan_bridge_playback.rs, команда get_lampa_tv_clients и сворачиваемая
   карточка LampaSyncGuideCard в «Настройки → Загрузки / Lampa»).
-  Следующий шаг: проверить Windows/Android сборку CI v1.5.99 и живой тест синка серий Samsung ↔ Android TV (с плагином и без).
   v1.5.98 (диагностическое логирование мульти-ТВ синхронизации Lampa в lan_bridge.rs и lan_bridge_playback.rs:
   device+IP+UA, загрузка lampa-sync.js, stream hit без плагина, prev->next, предупреждение сброса серии is_movie=true,
   логирование 403/400/405).

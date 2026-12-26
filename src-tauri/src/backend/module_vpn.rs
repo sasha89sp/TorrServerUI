@@ -241,7 +241,7 @@ pub fn maybe_emit_module_vpn_alert(
     };
 
     if let Some(app) = app_opt {
-        emit_app_notification(app, userdata_dir, lbl, "warn", &title, &message);
+        emit_app_notification(app, lbl, "warn", &title, &message);
         let payload = ModuleVpnAlertPayload {
             module: key,
             module_label: lbl.to_string(),

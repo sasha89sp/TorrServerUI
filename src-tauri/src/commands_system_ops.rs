@@ -12,7 +12,6 @@ use crate::backend::diagnostics::{
     collect_diagnostics_snapshot, export_diagnostics_file, run_one_click_fix,
     run_system_self_check, DiagnosticsSnapshot, SelfCheckItem,
 };
-use crate::backend::sidecars::launch_external_player;
 use crate::backend::BackendState;
 
 #[tauri::command]

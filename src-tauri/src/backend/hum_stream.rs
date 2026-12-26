@@ -305,7 +305,7 @@ fn run_ytdlp_stream_once(
     let err_reader = std::thread::spawn(move || -> String {
         use std::io::Read;
         let mut buf = Vec::new();
-        if let Some(mut e) = err_pipe { let _ = e.take(16 * 1024).read_to_end(&mut buf); }
+        if let Some(e) = err_pipe { let _ = e.take(16 * 1024).read_to_end(&mut buf); }
         String::from_utf8_lossy(&buf).to_string()
     });
     let deadline = Instant::now() + Duration::from_secs(16);
