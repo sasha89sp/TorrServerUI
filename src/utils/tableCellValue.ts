@@ -92,7 +92,7 @@ export function getCellRawValue(
     case 'imdb': return row.imdb ?? -1;
     case 'library': return row.in_lib;
     case 'watched': return row.watched;
-    case 'resume_pos': return row.resume || '—';
+    case 'resume_pos': return row.resume && row.resume !== '00:00' ? row.resume : '—';
     case 'launch_count': return row.opens;
     case 'rec': return row.kp && row.kp >= 8.3 ? 'Топ' : '—';
     case 'files_count': return row.files.length;

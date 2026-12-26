@@ -37,6 +37,7 @@ interface UnifiedTableV2Props {
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
   isTrashTab?: boolean;
+  getRowPlayState?: (row: MediaRow) => 'playing' | 'paused' | 'idle';
 }
 
 const OVERSCAN = 6;
@@ -90,6 +91,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   emptyActionLabel,
   onEmptyAction,
   isTrashTab = false,
+  getRowPlayState,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -1083,6 +1085,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               onStartRowDrag={startRowDrag}
                               onToggleCheck={onToggleCheck}
                               onRowAction={handleCellRowAction}
+                              rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
                             />
                             {showProg && spec.id === 'title' && (
                               <div className="vt-prog-line">

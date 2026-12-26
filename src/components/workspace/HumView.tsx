@@ -18,6 +18,7 @@ import { HumLyricsPanel } from './HumLyricsPanel';
 import { HumPlayerBar } from './HumPlayerBar';
 import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
+import { ModuleVpnToggle } from './ModuleVpnToggle';
 
 const HUM_QUICK_PRESETS: { label: string; query: string }[] = [
   { label: 'РФ', query: 'русские хиты новинки' },
@@ -725,6 +726,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             <MetricTile label="Таймер" value={formatHumTime(player.sleepRemainingSec)} tone="amber" />
           )}
           <div style={{ flex: 1, minWidth: 8 }} />
+          <ModuleVpnToggle module="hum" compact onToast={onToast} />
           <span style={{ fontSize: 10.5, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
             ● Hum · LRCLIB
           </span>

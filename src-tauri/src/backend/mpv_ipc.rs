@@ -37,14 +37,27 @@ pub fn launch_mpv_with_ipc(
     let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["mpv.exe", "mpv"]) else {
         return Err("Встроенный mpv не найден рядом с AsrX.exe или в UserData/Bin/".to_string());
     };
+    launch_mpv_with_ipc_bin(userdata_dir, &bin_path, media_url, title, start_secs, &[])
+}
+
+pub fn launch_mpv_with_ipc_bin(
+    userdata_dir: &Path,
+    bin_path: &Path,
+    media_url: &str,
+    title: &str,
+    start_secs: Option<u64>,
+    extra_args: &[String],
+) -> Result<u32, String> {
     let ipc_path = default_ipc_path();
-    let mut cmd = Command::new(&bin_path);
+    let mut cmd = Command::new(bin_path);
     cmd.arg(format!("--input-ipc-server={ipc_path}"))
+        .arg("--force-window=immediate")
         .arg(format!("--force-media-title={title}"))
         .arg("--keep-open=no");
     if let Ok(raw) = std::fs::read_to_string(userdata_dir.join("player_settings.json")) {
         if let Ok(val) = serde_json::from_str::<Value>(&raw) {
-            if let Some(rm) = val.get("render_mode").and_then(Value::as_str) {
+            let section = val.get("player").unwrap_or(&val);
+            if let Some(rm) = section.get("render_mode").and_then(Value::as_str) {
                 match rm {
                     "gpu" => {
                         cmd.arg("--vo=gpu");
@@ -55,14 +68,25 @@ pub fn launch_mpv_with_ipc(
                     _ => {}
                 }
             }
-            if let Some(extra) = val.get("extra_args").and_then(Value::as_str) {
-                for tok in extra.split_whitespace() {
-                    cmd.arg(tok);
+            if extra_args.is_empty() {
+                if let Some(extra) = section
+                    .get("extra_args")
+                    .or_else(|| section.get("custom_args"))
+                    .and_then(Value::as_str)
+                {
+                    for tok in extra.split_whitespace() {
+                        cmd.arg(tok);
+                    }
                 }
             }
         }
     }
-    if let Some(ss) = start_secs.filter(|&s| s > 0) {
+    for tok in extra_args {
+        if !tok.is_empty() {
+            cmd.arg(tok);
+        }
+    }
+    if let Some(ss) = start_secs.filter(|&s| s >= 5) {
         cmd.arg(format!("--start={ss}"));
     }
     cmd.arg(media_url)
@@ -108,6 +132,17 @@ pub fn query_mpv_status() -> MpvPlaybackStatus {
         duration_secs: dur,
         paused,
     }
+}
+
+pub fn toggle_mpv_pause() -> Result<bool, String> {
+    let ipc = default_ipc_path();
+    let cur = ipc_get_property(&ipc, "pause")
+        .and_then(|v| v.as_bool())
+        .ok_or_else(|| "mpv IPC не подключён".to_string())?;
+    let next = !cur;
+    let payload = serde_json::json!({ "command": ["set_property", "pause", next] });
+    ipc_send_raw(&ipc, &payload).ok_or_else(|| "Не удалось переключить паузу mpv".to_string())?;
+    Ok(next)
 }
 
 #[derive(Debug, Clone, Serialize)]

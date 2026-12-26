@@ -138,10 +138,15 @@ async fn build_poster_clients(userdata_dir: &Path, direct: &Client, url: &str) -
             }
         }
     }
+    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "lampa");
     let mut out = Vec::new();
-    if decision == crate::backend::vpn_split::SplitDecision::ForceDirect {
+    if mod_vpn == "direct"
+        || (mod_vpn == "auto" && decision == crate::backend::vpn_split::SplitDecision::ForceDirect)
+    {
         out.push(("Direct", direct.clone()));
-        out.extend(proxy_clients);
+        if mod_vpn == "auto" {
+            out.extend(proxy_clients);
+        }
     } else {
         out.extend(proxy_clients);
         out.push(("Direct", direct.clone()));

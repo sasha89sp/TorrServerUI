@@ -99,6 +99,8 @@ pub async fn open_local_rqbit_file(
     rqbit_id: String,
     file_index: Option<usize>,
     custom_player_path: Option<String>,
+    start_secs: Option<u64>,
+    title: Option<String>,
 ) -> Result<String, String> {
     let idx = file_index.unwrap_or(0);
     let detail = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, &rqbit_id).await?;
@@ -123,19 +125,31 @@ pub async fn open_local_rqbit_file(
             idx
         )
     };
-    let msg = launch_external_player(&backend.userdata_dir, &target, custom_player_path.as_deref())?;
+    let effective_title = title.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or(&detail.name);
+    let launched = crate::backend::player_tracker::launch_tracked_player(
+        &backend.userdata_dir,
+        &target,
+        effective_title,
+        start_secs,
+        custom_player_path.as_deref(),
+    )?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Плеер",
-        "ok",
-        "Воспроизведение rqbit",
-        &format!("{msg}: {}", detail.name),
+        if launched.tracked { "ok" } else { "warn" },
+        &format!("Воспроизведение rqbit ({})", launched.mode),
+        &format!(
+            "{}: {}{}",
+            launched.message,
+            effective_title,
+            if launched.start_secs >= 5 { format!(" · старт {}с", launched.start_secs) } else { String::new() }
+        ),
         if target.starts_with("http") { "rqbit HTTP" } else { "Локальный файл" },
         12,
         None,
     );
-    Ok(msg)
+    Ok(launched.message)
 }
 
 #[tauri::command]

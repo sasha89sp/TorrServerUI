@@ -25,16 +25,42 @@ pub struct SaveMediaPositionInput {
     pub episode_label: String,
     #[serde(default)]
     pub source: String,
+    /// When true, clears any previously stored episode label/index (e.g. old `С1` on a movie).
+    #[serde(default)]
+    pub is_movie: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SaveMediaPositionResult {
+    pub infohash: String,
     pub resume_text: String,
     pub auto_watched: bool,
     pub position_secs: i64,
     pub duration_secs: i64,
     pub episode_idx: i64,
     pub episode_label: String,
+}
+
+pub fn emit_media_position_updated(
+    app_opt: Option<&tauri::AppHandle>,
+    source: &str,
+    res: &SaveMediaPositionResult,
+) {
+    let Some(app) = app_opt else {
+        return;
+    };
+    use tauri::Emitter;
+    let payload = json!({
+        "infohash": res.infohash,
+        "resume_text": res.resume_text,
+        "auto_watched": res.auto_watched,
+        "position_secs": res.position_secs,
+        "duration_secs": res.duration_secs,
+        "episode_idx": res.episode_idx,
+        "episode_label": res.episode_label,
+        "source": source,
+    });
+    let _ = app.emit("asrx://media-position-updated", payload);
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,10 +174,31 @@ pub fn apply_media_position(
         )
         .unwrap_or((0, 0, 0, String::new(), 0));
 
-    let final_pos = if pos > 0 { pos } else { prev_pos };
-    let final_dur = if dur > 0 { dur } else { prev_dur };
-    let final_ep_idx = if ep_idx > 0 { ep_idx } else { prev_ep_idx };
-    let final_ep_label = if !ep_label.is_empty() {
+    let switching_episode = !input.is_movie && ep_idx > 0 && prev_ep_idx > 0 && ep_idx != prev_ep_idx;
+    let final_pos = if pos > 0 {
+        pos
+    } else if switching_episode {
+        0
+    } else {
+        prev_pos
+    };
+    let final_dur = if dur > 0 {
+        dur
+    } else if switching_episode {
+        0
+    } else {
+        prev_dur
+    };
+    let final_ep_idx = if input.is_movie {
+        0
+    } else if ep_idx > 0 {
+        ep_idx
+    } else {
+        prev_ep_idx
+    };
+    let final_ep_label = if input.is_movie {
+        String::new()
+    } else if !ep_label.is_empty() {
         ep_label
     } else if ep_idx > 0 && ep_idx != prev_ep_idx {
         String::new()
@@ -191,6 +238,7 @@ pub fn apply_media_position(
     .map_err(|e| format!("save_media_position error: {e}"))?;
 
     Ok(SaveMediaPositionResult {
+        infohash: hash,
         resume_text,
         auto_watched: auto_watched && prev_watched == 0,
         position_secs: final_pos,

@@ -1,12 +1,20 @@
 project: AsrX
-version: "1.5.95"
+version: "1.5.97"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.97 (независимый переключатель VPN по вкладкам: module_vpn.rs + commands_vpn_routes.rs + ModuleVpnToggle.tsx
+  с режимами auto/vpn/direct, по умолчанию auto, во всех 9 вкладках без затрагивания Win Прокси, уведомление
+  asrx://module-vpn-alert с кнопкой быстрого переключения; единая кнопка Play↔Пауза в UnifiedTableV2 и RightInspector
+  для аудио, mpv/VLC через toggle_tracked_player_pause_cmd и DLNA).
+  Следующий шаг: проверить Windows/Android сборку CI v1.5.97 и живой тест переключателя VPN вкладок и кнопки Play↔Пауза.
+  v1.5.96 (единый трекинг «Позиция / Серия»: player_tracker.rs с mpv IPC + --start и VLC localhost HTTP + --start-time,
+  трекинг rqbit, DLNA в фоне + пауза/стоп/автоперемотка, Lampa pause + live-event asrx://media-position-updated,
+  настройка «Автопродолжение с места остановки» по умолчанию вкл, фикс С1 у фильмов, сброс позиции при смене серии,
+  прочерк — вместо 00:00 и события в «Реальный монитор»).
   v1.5.95 (маршрутизация YouTube для Hum/LibreGet: youtube_route.rs с режимами auto/direct/vpn_only в «Настройки → VPN / Tor»,
   15-мин cooldown узла VPN при bot_check с автосбросом при смене профиля/перезапуске amnezia-box, откат LibreGet на Прямое,
   редкое уведомление `asrx://youtube-bot-alert` с кнопками «Открыть VPN ↗» и «Скрыть на 1 ч»).
-  Следующий шаг: проверить Windows/Android сборку CI v1.5.95 и живой лог Hum/LibreGet.
   v1.5.94 (фикс узких мест по живому логу v1.5.93: захват stderr и отмена лишнего повтора yt-dlp при bot_check в hum_stream.rs,
   общий summarize_ytdlp_error в hum_stream_cache.rs, короткие логи без тройного ERROR в LibreGet, prefetch Hum только при isPlaying,
   дедуп + фоновый spawn для sync_poster_to_matrix, неблокирующий detect_lan_ip_fast() с TTL 30 с и spawn_blocking для SSDP,

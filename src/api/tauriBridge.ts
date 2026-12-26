@@ -145,6 +145,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
   'get_diagnostics_snapshot',
   'hum_mpv_status',
   'mpv_get_status',
+  'tracked_player_status',
   'dlna_get_position',
   'save_ui_state',
   'get_session_passport',
@@ -429,6 +430,37 @@ export const tauriBridge = {
     return listenTauriEvent('asrx://youtube-bot-alert', fn);
   },
 
+  subscribeMediaPositionUpdated(
+    fn: (payload: {
+      infohash: string;
+      resume_text: string;
+      auto_watched?: boolean;
+      position_secs?: number;
+      duration_secs?: number;
+      episode_idx?: number;
+      episode_label?: string;
+      source?: string;
+    }) => void
+  ): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent('asrx://media-position-updated', fn);
+  },
+
+  subscribeModuleVpnAlert(
+    fn: (payload: {
+      module: string;
+      module_label: string;
+      mode: string;
+      suggested_mode: string;
+      title: string;
+      message: string;
+      snooze_key: string;
+    }) => void
+  ): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent('asrx://module-vpn-alert', fn);
+  },
+
   async finishSplashTransition(): Promise<void> {
     if (isTauriRuntime()) {
       await invokeTauri('finish_splash_transition').catch(() => undefined);
@@ -443,7 +475,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.95-tauri-preview',
+      version: '1.5.97-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -841,7 +873,7 @@ export const tauriBridge = {
       date_ts: Date.now(),
       in_lib: true,
       watched: false,
-      resume: '00:00',
+      resume: '',
       opens: 0,
       poster_tint: '76, 194, 255',
       poster_code: (payload.title || 'MX').slice(0, 2).toUpperCase(),
@@ -1200,13 +1232,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.95 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.97 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.95',
-      latest_version: 'v1.5.95',
+      current_version: '1.5.97',
+      latest_version: 'v1.5.97',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1252,8 +1284,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.95',
-      changelog: '## [1.5.95]\n- YouTube (`Hum` / `LibreGet`): добавлен модуль `youtube_route.rs` с 3 режимами маршрутизации (`Авто`, `Сразу напрямую`, `Только через VPN`), настройкой в «Настройки → VPN / Tor», 15-мин cooldown на узел VPN при `bot_check` (с автосбросом при смене профиля/перезапуске VPN) и умным редким уведомлением с кнопками «Открыть VPN ↗» и «Скрыть на 1 ч».\n\n## [1.5.94]\n- Диагностика `yt-dlp`, отключение idle prefetch `Hum`, фоновый дедуп постеров MatriX, неблокирующий `detect_lan_ip_fast()`, реальный `elapsed()` в `rqbit_add_torrent` и `lan_bridge_start`.',
+      version: '1.5.97',
+      changelog: '## [1.5.97]\n- Кликабельный переключатель маршрута VPN для каждой из 9 вкладок (`Авто → VPN → Прямое`, по умолчанию `Авто`) без изменения системного `Win Прокси`: Hum, LibreGet, Музыка, Поиск, Фильмы, Торренты, RQbit, Лампа, Сообщества.\n- Уведомление `asrx://module-vpn-alert` с кнопкой быстрого переключения маршрута.\n- Единая кнопка `Play ↔ Пауза` в таблице (`UnifiedTableV2`) и инспекторе (`RightInspector`) для аудио, `mpv`/`VLC` и `DLNA`.\n\n## [1.5.96]\n- Единый трекинг позиции и серии (`mpv` IPC, внешний `VLC` HTTP, `rqbit`, `DLNA`, `Lampa`) и переключатель «Автопродолжение с места остановки».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1775,9 +1807,21 @@ export const tauriBridge = {
     return '';
   },
 
-  async openLocalRqbitFile(rqbitId: string, fileIndex = 0, customPlayerPath?: string): Promise<string> {
+  async openLocalRqbitFile(
+    rqbitId: string,
+    fileIndex = 0,
+    customPlayerPath?: string,
+    startSecs?: number,
+    title?: string
+  ): Promise<string> {
     if (isTauriRuntime()) {
-      return invokeTauri<string>('open_local_rqbit_file', { rqbitId, fileIndex, customPlayerPath });
+      return invokeTauri<string>('open_local_rqbit_file', {
+        rqbitId,
+        fileIndex,
+        customPlayerPath,
+        startSecs: startSecs && startSecs >= 5 ? Math.floor(startSecs) : null,
+        title: title ?? null,
+      });
     }
     return `Preview локального файла rqbit #${rqbitId}`;
   },

@@ -6,7 +6,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
 use crate::backend::db_media_pos::{
-    save_position_and_history_from_userdata, SaveMediaPositionInput,
+    emit_media_position_updated, save_position_and_history_from_userdata, SaveMediaPositionInput,
 };
 use crate::backend::lan_bridge_http::ParsedHttpRequest;
 
@@ -50,7 +50,7 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
     return m ? parseInt(m[1], 10) || 0 : 0;
   }}
   var lastSent = 0;
-  var active = {{ hash: '', title: '', ep: 0, epLabel: '', pos: 0, dur: 0 }};
+  var active = {{ hash: '', title: '', ep: 0, epLabel: '', pos: 0, dur: 0, isMovie: false }};
   function send(force) {{
     if (!active.hash) return;
     var now = Date.now();
@@ -65,8 +65,9 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
           title: active.title,
           position_secs: Math.floor(active.pos || 0),
           duration_secs: Math.floor(active.dur || 0),
-          episode_idx: active.ep || 0,
-          episode_label: active.epLabel || '',
+          episode_idx: active.isMovie ? 0 : (active.ep || 0),
+          episode_label: active.isMovie ? '' : (active.epLabel || ''),
+          is_movie: !!active.isMovie,
           source: 'lampa'
         }})
       }}).catch(function(){{}});
@@ -77,9 +78,12 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
     Lampa.Player.listener.follow('start', function(d) {{
       var url = (d && d.url) || '';
       active.hash = extractHash(url);
-      active.ep = extractIdx(url);
+      var rawEp = extractIdx(url);
+      var hasMulti = !!(d && d.playlist && d.playlist.length > 1);
+      active.isMovie = !hasMulti && rawEp <= 1;
+      active.ep = active.isMovie ? 0 : rawEp;
       active.title = (d && (d.title || (d.card && d.card.title))) || '';
-      active.epLabel = (d && d.playlist_item && d.playlist_item.title) || '';
+      active.epLabel = active.isMovie ? '' : ((d && d.playlist_item && d.playlist_item.title) || '');
       active.pos = 0;
       active.dur = 0;
       send(true);
@@ -88,6 +92,9 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
       if (d && typeof d.current === 'number') active.pos = d.current;
       if (d && typeof d.duration === 'number') active.dur = d.duration;
       send(false);
+    }});
+    Lampa.Player.listener.follow('pause', function() {{
+      send(true);
     }});
     Lampa.Player.listener.follow('destroy', function() {{
       send(true);
@@ -139,15 +146,60 @@ pub async fn handle_playback_position_route(
     };
     match save_position_and_history_from_userdata(userdata_dir, &input, true) {
         Ok(res) => {
+            let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
+            emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
+            log_lampa_sync_throttled(&res.infohash, &input.title, &res.resume_text, res.auto_watched);
             let body = serde_json::json!({ "ok": true, "result": res }).to_string();
             write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
         }
         Err(err) => {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Ошибка синхронизации позиции Lampa",
+                &err,
+                None,
+            );
             let body = serde_json::json!({ "ok": false, "error": err }).to_string();
             write_cors_json(stream, "500 Internal Server Error", body.as_bytes(), head_only).await?;
         }
     }
     Ok(true)
+}
+
+fn log_lampa_sync_throttled(infohash: &str, title: &str, resume_text: &str, auto_watched: bool) {
+    static LAST_LOG: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    let map = LAST_LOG.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if !auto_watched {
+        if let Ok(mut g) = map.lock() {
+            if let Some(ts) = g.get(infohash) {
+                if ts.elapsed().as_secs() < 30 {
+                    return;
+                }
+            }
+            if g.len() > 128 {
+                g.retain(|_, ts| ts.elapsed().as_secs() < 120);
+            }
+            g.insert(infohash.to_string(), std::time::Instant::now());
+        }
+    }
+    let label = if title.trim().is_empty() {
+        infohash.chars().take(10).collect::<String>()
+    } else {
+        title.trim().to_string()
+    };
+    crate::backend::hum_audio_proxy::log_module_event(
+        "Smart TV",
+        "ok",
+        if auto_watched {
+            "Lampa: отмечено «Просмотрено» (≥90%)"
+        } else {
+            "Lampa: позиция синхронизирована"
+        },
+        &format!("{label} · {}", if resume_text.is_empty() { "—" } else { resume_text }),
+        None,
+    );
 }
 
 pub fn record_stream_hit_from_query(userdata_dir: &Path, path: &str, query: &str) {
@@ -193,12 +245,17 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, path: &str, query: &str
         title: String::new(),
         position_secs: 0,
         duration_secs: 0,
-        episode_idx: ep_idx,
+        // Single-file movie requests from Lampa commonly pass index=1; only label >1 here.
+        episode_idx: if ep_idx > 1 { ep_idx } else { 0 },
         episode_label: String::new(),
         source: "lampa".to_string(),
+        is_movie: false,
     };
     let ud = userdata_dir.to_path_buf();
     std::thread::spawn(move || {
-        let _ = save_position_and_history_from_userdata(&ud, &input, true);
+        if let Ok(res) = save_position_and_history_from_userdata(&ud, &input, true) {
+            let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
+            emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
+        }
     });
 }

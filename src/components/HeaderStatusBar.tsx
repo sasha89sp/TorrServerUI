@@ -17,6 +17,7 @@ import {
   RatingsTile,
   SpeedSparkTile,
 } from './workspace/TopStatusWidgets';
+import { ModuleVpnToggle, resolveModuleVpnKeyFromTab } from './workspace/ModuleVpnToggle';
 
 interface HeaderStatusBarProps {
   activeTab: TabId;
@@ -36,6 +37,7 @@ interface HeaderStatusBarProps {
   editMode: boolean;
   searchFeedMode?: 'top24' | 'query';
   searchQuery?: string;
+  onToast?: (msg: string) => void;
 }
 
 const SEMANTIC_TONE: Record<number, 'default' | 'emerald' | 'accent' | 'amber' | 'rose'> = {
@@ -64,8 +66,10 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   editMode,
   searchFeedMode,
   searchQuery,
+  onToast,
 }) => {
   const section = resolveTopStatusSection(activeTab);
+  const vpnModule = resolveModuleVpnKeyFromTab(activeTab);
 
   const stats = useMemo(() => {
     let flacCnt = 0;
@@ -309,6 +313,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
       })}
 
       <div style={{ flex: 1, minWidth: 10 }} />
+      {vpnModule && <ModuleVpnToggle module={vpnModule} compact onToast={onToast} />}
       <UiStatusWidget
         dot
         tone={telemetry.online ? 'emerald' : 'amber'}

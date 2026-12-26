@@ -108,8 +108,21 @@ pub fn order_youtube_clients(
     userdata_dir: &Path,
     clients: &[(String, Client, Option<String>)],
 ) -> YoutubeRoutePlan {
+    order_youtube_clients_for(userdata_dir, "hum", clients)
+}
+
+pub fn order_youtube_clients_for(
+    userdata_dir: &Path,
+    module: &str,
+    clients: &[(String, Client, Option<String>)],
+) -> YoutubeRoutePlan {
     let cfg = load_tauri_vpn_settings(userdata_dir);
-    let mode = normalize_youtube_route_mode(&cfg.youtube_route_mode);
+    let mod_mode = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, module);
+    let mode = match mod_mode.as_str() {
+        "direct" => "direct".to_string(),
+        "vpn" => "vpn_only".to_string(),
+        _ => normalize_youtube_route_mode(&cfg.youtube_route_mode),
+    };
     let (profile_id, profile_name) = active_vpn_profile_info(userdata_dir);
 
     let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));

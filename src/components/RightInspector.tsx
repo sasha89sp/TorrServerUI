@@ -48,6 +48,7 @@ interface RightInspectorProps {
   downloadRows?: MediaRow[];
   onOpenStorageSettings?: () => void;
   onMetadataResolved?: (row: MediaRow, meta: ResolvedMetadata) => void;
+  playState?: 'playing' | 'paused' | 'idle';
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -89,6 +90,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   downloadRows = [],
   onOpenStorageSettings,
   onMetadataResolved,
+  playState = 'idle',
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -786,12 +788,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               }}
             >
               <UiButton variant="primary" style={{ flex: 1 }} onClick={() => onPlayRow(row)}>
-                <ArgusIcon name="play" size={13} />
-                {isMusicRow
-                  ? 'Слушать'
-                  : row.status === 'Офлайн' || row.status === 'Офлайн автономно'
-                    ? 'Открыть'
-                    : 'Смотреть'}
+                <ArgusIcon name={playState === 'playing' ? 'pause' : 'play'} size={13} />
+                {playState === 'playing'
+                  ? 'Пауза'
+                  : playState === 'paused'
+                    ? 'Продолжить'
+                    : isMusicRow
+                      ? 'Слушать'
+                      : row.status === 'Офлайн' || row.status === 'Офлайн автономно'
+                        ? 'Открыть'
+                        : 'Смотреть'}
               </UiButton>
               <UiButton
                 title={isMusicRow ? 'Сохранить офлайн' : row.id.startsWith('rq-') ? 'Показать в папке' : 'Скачать'}

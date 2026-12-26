@@ -7,7 +7,13 @@ use serde::Serialize;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
-use crate::backend::db_media_pos::{BrowserBookmark, SaveMediaPositionInput, SaveMediaPositionResult};
+use crate::backend::db_media_pos::{
+    emit_media_position_updated, BrowserBookmark, SaveMediaPositionInput, SaveMediaPositionResult,
+};
+use crate::backend::player_tracker::{
+    launch_tracked_player, load_auto_resume_enabled, query_tracked_player_status,
+    save_auto_resume_enabled, TrackedPlayerLaunch, TrackedPlayerStatus,
+};
 use crate::backend::BackendState;
 
 #[derive(Debug, Clone, Serialize)]
@@ -24,6 +30,14 @@ pub fn save_media_position(
     input: SaveMediaPositionInput,
 ) -> Result<SaveMediaPositionResult, String> {
     let res = backend.db.save_media_position(&input)?;
+    let src = if input.source.is_empty() { "player" } else { input.source.as_str() };
+    emit_media_position_updated(Some(&app), src, &res);
+
+    let title_label = if input.title.trim().is_empty() {
+        res.infohash.chars().take(10).collect::<String>()
+    } else {
+        input.title.trim().to_string()
+    };
     if res.auto_watched {
         emit_activity(
             &app,
@@ -31,22 +45,115 @@ pub fn save_media_position(
             "История",
             "ok",
             "Автоотметка «Просмотрено» (≥90%)",
-            &format!(
-                "{} · {} ({})",
-                if input.title.trim().is_empty() {
-                    input.infohash.chars().take(10).collect::<String>()
-                } else {
-                    input.title.trim().to_string()
-                },
-                res.resume_text,
-                if input.source.is_empty() { "player" } else { input.source.as_str() }
-            ),
+            &format!("{title_label} · {} ({src})", res.resume_text),
             "SQLite",
             0,
             None,
         );
+    } else {
+        // Log milestone saves without spamming every 3s polling tick.
+        static LAST_LOGGED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (String, i64)>>> =
+            std::sync::OnceLock::new();
+        let should_log = LAST_LOGGED
+            .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+            .lock()
+            .map(|mut map| {
+                let key = format!("{}:{src}", res.infohash);
+                let prev = map.get(&key).cloned();
+                let changed = match prev {
+                    None => true,
+                    Some((ref prev_txt, prev_pos)) => {
+                        (prev_pos < 5 && res.position_secs >= 5)
+                            || (prev_txt != &res.resume_text && (res.position_secs - prev_pos).abs() >= 60)
+                    }
+                };
+                if changed {
+                    if map.len() > 128 {
+                        map.clear();
+                    }
+                    map.insert(key, (res.resume_text.clone(), res.position_secs));
+                }
+                changed
+            })
+            .unwrap_or(false);
+        if should_log {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Плеер",
+                "ok",
+                "Сохранена позиция",
+                &format!(
+                    "{title_label} → {} (источник: {src})",
+                    if res.resume_text.is_empty() { "—" } else { res.resume_text.as_str() }
+                ),
+                "SQLite",
+                0,
+                None,
+            );
+        }
     }
     Ok(res)
+}
+
+#[tauri::command]
+pub fn get_player_auto_resume(backend: State<'_, Arc<BackendState>>) -> bool {
+    load_auto_resume_enabled(&backend.userdata_dir)
+}
+
+#[tauri::command]
+pub fn set_player_auto_resume(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    enabled: bool,
+) -> Result<bool, String> {
+    save_auto_resume_enabled(&backend.userdata_dir, enabled)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плеер",
+        "ok",
+        "Автопродолжение с паузы",
+        if enabled { "Включено (mpv --start / VLC --start-time / DLNA Seek)" } else { "Отключено (всегда с начала)" },
+        "player_settings.json",
+        0,
+        None,
+    );
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub fn launch_tracked_player_cmd(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    url: String,
+    title: String,
+    start_secs: Option<u64>,
+    custom_path: Option<String>,
+) -> Result<TrackedPlayerLaunch, String> {
+    let res = launch_tracked_player(&backend.userdata_dir, &url, &title, start_secs, custom_path.as_deref())?;
+    let status = if res.tracked { "ok" } else { "warn" };
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плеер",
+        status,
+        &format!("Запуск ({})", res.mode),
+        &format!(
+            "{title} · {}{}",
+            res.message,
+            if res.start_secs >= 5 { format!(" · старт {}с", res.start_secs) } else { String::new() }
+        ),
+        if res.mode == "mpv_ipc" { "mpv IPC" } else if res.mode == "vlc_http" { "VLC HTTP" } else { "External" },
+        0,
+        None,
+    );
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn tracked_player_status() -> TrackedPlayerStatus {
+    query_tracked_player_status()
 }
 
 #[tauri::command]

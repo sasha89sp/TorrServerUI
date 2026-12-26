@@ -19,6 +19,7 @@ import { LibreGetPlayerBar } from './LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './LibreGetRightPanel';
 import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
+import { ModuleVpnToggle } from './ModuleVpnToggle';
 
 interface LibreGetViewProps {
   audioPlayer: LibreGetAudioController;
@@ -647,6 +648,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
             />
           )}
           <MetricTile label="Задачи" value={`${counts.active} / ${counts.all}`} tone={counts.active > 0 ? 'accent' : 'default'} />
+          <ModuleVpnToggle module="libreget" compact onToast={onToast} />
 
           {/* Interactive Engines Status Card */}
           <div

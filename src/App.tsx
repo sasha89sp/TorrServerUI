@@ -87,6 +87,7 @@ import { MusicDeckBar, type MusicPlayerPosition } from './components/workspace/M
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { UnifiedMiniAudioBar } from './components/workspace/UnifiedMiniAudioBar';
+import { notifyModuleVpnRoutesChanged } from './components/workspace/ModuleVpnToggle';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
@@ -98,6 +99,8 @@ import {
   parityBridge,
   type DlnaRemoteSession,
   type LampaTvPrefs,
+  type ModuleVpnKey,
+  type ModuleVpnMode,
 } from './api/parityBridge';
 import { libregetBridge } from './api/libregetBridge';
 import { humBridge } from './api/humBridge';
@@ -291,11 +294,20 @@ export default function App() {
   const [showSearchInspector, setShowSearchInspector] = useState(true);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
+  const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
+    infohash: string;
+    source: 'mpv' | 'vlc' | 'dlna';
+    paused: boolean;
+    controlUrl?: string;
+  } | null>(null);
   useEffect(() => {
     const onRemoteChange = (e: Event) => {
       const enabled = Boolean((e as CustomEvent<boolean>).detail);
       setDlnaRemoteEnabledState(enabled);
-      if (!enabled) setDlnaSession(null);
+      if (!enabled) {
+        setDlnaSession(null);
+        setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
+      }
     };
     window.addEventListener('asrx:dlna-remote-changed', onRemoteChange);
     return () => window.removeEventListener('asrx:dlna-remote-changed', onRemoteChange);
@@ -376,6 +388,7 @@ export default function App() {
     openNotifications?: boolean;
     openVpn?: boolean;
     snoozeKey?: string;
+    switchAction?: { label: string; onClick: () => void };
   }[]>([]);
   const [dlFilter, setDlFilter] = useState<DlFilterKey>('all');
   const [releaseFilter, setReleaseFilter] = useState<ReleaseFilterKey>('all');
@@ -471,9 +484,26 @@ export default function App() {
   const lastSeenClipRef = useRef<string>('');
   const prevOnlineRef = useRef<boolean>(false);
   const prevProxyUpRef = useRef<boolean>(false);
-  const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
+  const dbStatesRef = useRef<
+    Record<
+      string,
+      {
+        in_lib?: boolean;
+        watched?: boolean;
+        liked?: boolean;
+        opens?: number;
+        note?: string;
+        position_secs?: number;
+        duration_secs?: number;
+        episode_idx?: number;
+        episode_label?: string;
+        resume_text?: string;
+        last_source?: string;
+      }
+    >
+  >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.95');
+  const [appVersion, setAppVersion] = useState<string>('1.5.97');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -552,6 +582,7 @@ export default function App() {
         openNotifications?: boolean;
         openVpn?: boolean;
         snoozeKey?: string;
+        switchAction?: { label: string; onClick: () => void };
         forcePopup?: boolean;
       }
     ) => {
@@ -581,6 +612,7 @@ export default function App() {
           openNotifications: opts?.openNotifications,
           openVpn: opts?.openVpn,
           snoozeKey: opts?.snoozeKey,
+          switchAction: opts?.switchAction,
         },
       ]);
       window.setTimeout(() => {
@@ -721,7 +753,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.95',
+            version: '1.5.97',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1018,6 +1050,85 @@ export default function App() {
         }
       );
     });
+    const unsubMediaPos = tauriBridge.subscribeMediaPositionUpdated((payload) => {
+      const h = (payload?.infohash || '').toLowerCase();
+      if (!h) return;
+      dbStatesRef.current[h] = {
+        ...dbStatesRef.current[h],
+        position_secs: payload.position_secs,
+        duration_secs: payload.duration_secs,
+        episode_idx: payload.episode_idx,
+        episode_label: payload.episode_label,
+        resume_text: payload.resume_text,
+        last_source: payload.source,
+        ...(payload.auto_watched ? { watched: true } : {}),
+      };
+      const apply = (list: MediaRow[]) =>
+        list.map((x) =>
+          x.infohash.toLowerCase() === h
+            ? {
+                ...x,
+                resume: payload.resume_text || '',
+                watched: x.watched || Boolean(payload.auto_watched),
+              }
+            : x
+        );
+      setMediaRows(apply);
+      setHistoryRows(apply);
+      setSearchRows(apply);
+    });
+    const unsubModuleVpn = tauriBridge.subscribeModuleVpnAlert((payload) => {
+      const sk = payload?.snooze_key || `asrx_modvpn_snooze_${payload?.module || 'all'}`;
+      try {
+        const until = Number(window.localStorage.getItem(sk) || '0');
+        if (until > Date.now()) return;
+      } catch {
+        // ignore storage errors
+      }
+      const modKey = payload?.module as ModuleVpnKey;
+      const targetMode = (payload?.suggested_mode === 'vpn' || payload?.suggested_mode === 'direct'
+        ? payload.suggested_mode
+        : 'auto') as ModuleVpnMode;
+      const switchLabel =
+        targetMode === 'vpn'
+          ? 'Включить VPN'
+          : targetMode === 'direct'
+            ? 'Переключить на прямое'
+            : 'Режим «Авто»';
+      showPopupToast(
+        payload?.message || 'Проверьте маршрут VPN/прямое соединение для текущей вкладки.',
+        {
+          level: 'warn',
+          module: payload?.module_label || 'VPN',
+          title: payload?.title || 'Проблема маршрута вкладки',
+          openVpn: true,
+          snoozeKey: sk,
+          forcePopup: true,
+          switchAction: modKey
+            ? {
+                label: switchLabel,
+                onClick: () => {
+                  void parityBridge
+                    .setModuleVpnMode(modKey, targetMode)
+                    .then((updated) => {
+                      notifyModuleVpnRoutesChanged(updated);
+                      logUiAction(
+                        'VPN-маршрут',
+                        'ok',
+                        `Быстрое переключение: ${payload?.module_label || modKey}`,
+                        `→ ${switchLabel}`
+                      );
+                      pushToast(`${payload?.module_label || modKey}: ${switchLabel}`);
+                    })
+                    .catch((err) => {
+                      pushToast(`Ошибка переключения: ${err instanceof Error ? err.message : String(err)}`);
+                    });
+                },
+              }
+            : undefined,
+        }
+      );
+    });
     const unsubNotifications = tauriBridge.subscribeNotifications((ntf: AppNotificationItem) => {
       if (seenNotificationIdsRef.current.has(ntf.id)) return;
       seenNotificationIdsRef.current.add(ntf.id);
@@ -1061,6 +1172,8 @@ export default function App() {
       unsubLibreGet();
       unsubBrowserFallback();
       unsubYoutubeBot();
+      unsubMediaPos();
+      unsubModuleVpn();
       unsubNotifications();
       unsubVpnState();
       if (undoTimerRef.current !== null) {
@@ -3226,12 +3339,71 @@ export default function App() {
     })();
   };
 
+  const getRowPlayState = useCallback(
+    (row: MediaRow): 'playing' | 'paused' | 'idle' => {
+      const h = (row.infohash || '').toLowerCase();
+      if (deck.currentTrack) {
+        const curH = (deck.currentTrack.infohash || '').toLowerCase();
+        if (deck.currentTrack.id === row.id || (h && curH && h === curH)) {
+          return deck.isPlaying ? 'playing' : 'paused';
+        }
+      }
+      if (activeVideoPlayback && h && activeVideoPlayback.infohash === h) {
+        return activeVideoPlayback.paused ? 'paused' : 'playing';
+      }
+      return 'idle';
+    },
+    [activeVideoPlayback, deck.currentTrack, deck.isPlaying]
+  );
+
   const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
     const isHexHash = /^[0-9a-f]{32,40}$/i.test(row.infohash || '');
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || (row.type === 'Альбом' && !isHexHash))) {
+      const cur = deck.currentTrack;
+      const sameTrack =
+        Boolean(cur) &&
+        (cur!.id === row.id ||
+          (Boolean(row.infohash) &&
+            Boolean(cur!.infohash) &&
+            row.infohash.toLowerCase() === cur!.infohash.toLowerCase()));
+      if (sameTrack) {
+        deck.togglePlay();
+        logUiAction('Аудио', 'ok', deck.isPlaying ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
+        return;
+      }
       deck.playTrack(row);
       pushToast(`Воспроизведение: ${row.title}`);
       return;
+    }
+    if (fileIndex === 1 && row.infohash && activeVideoPlayback && activeVideoPlayback.infohash === row.infohash.toLowerCase()) {
+      const nextPaused = !activeVideoPlayback.paused;
+      if (activeVideoPlayback.source === 'dlna' && activeVideoPlayback.controlUrl) {
+        void parityBridge
+          .controlTv(activeVideoPlayback.controlUrl, nextPaused ? 'pause' : 'play')
+          .then(() => {
+            setActiveVideoPlayback((prev) => (prev ? { ...prev, paused: nextPaused } : null));
+            logUiAction('DLNA', 'ok', nextPaused ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
+            pushToast(`${nextPaused ? 'Пауза' : 'Продолжение'} на ТВ: ${row.title}`);
+          })
+          .catch((err) => {
+            pushToast(`Ошибка DLNA: ${err instanceof Error ? err.message : String(err)}`);
+          });
+        return;
+      }
+      if (isTauri && (activeVideoPlayback.source === 'mpv' || activeVideoPlayback.source === 'vlc')) {
+        void parityBridge
+          .toggleTrackedPlayerPause()
+          .then((pausedNow) => {
+            setActiveVideoPlayback((prev) => (prev ? { ...prev, paused: pausedNow } : null));
+            logUiAction('Плеер', 'ok', pausedNow ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
+            pushToast(`${pausedNow ? 'Пауза' : 'Продолжение'}: ${row.title}`);
+          })
+          .catch((err) => {
+            pushToast(`Плеер не ответил: ${err instanceof Error ? err.message : String(err)}`);
+            setActiveVideoPlayback(null);
+          });
+        return;
+      }
     }
     if (row.infohash) {
       const h = row.infohash.toLowerCase();
@@ -3260,17 +3432,153 @@ export default function App() {
     if (isTauri) {
       void (async () => {
         try {
-          const playerCfg = await modulesBridge.loadPlayer();
+          const isMultiEpisode = (r: MediaRow, idx: number): boolean => {
+            if (r.type === 'Сериал' || idx > 1) return true;
+            const files = r.files || [];
+            if (files.length <= 1) return false;
+            const videoRe = /\.(mkv|mp4|avi|mov|wmv|ts|m2ts|webm|flv|m4v)(\s|$|\))/i;
+            const videoCount = files.filter((f) => videoRe.test(f)).length;
+            return videoCount > 0 ? videoCount > 1 : files.length > 1;
+          };
+
+          const [playerCfg, autoResumeEnabled] = await Promise.all([
+            modulesBridge.loadPlayer(),
+            parityBridge.getPlayerAutoResume(),
+          ]);
           const customPath =
             playerCfg.custom_exe_path?.trim() ||
             settings.device_local.external_player_path?.trim() ||
             undefined;
+          const hash = (row.infohash || '').toLowerCase();
+          const multiEp = isMultiEpisode(row, fileIndex);
+          const epIdx = multiEp ? fileIndex : 0;
+          const epLabel = multiEp ? `С${fileIndex}` : '';
+          const prevState = hash ? dbStatesRef.current[hash] : undefined;
+          const sameEp = !multiEp || !prevState?.episode_idx || prevState.episode_idx === epIdx;
+          const savedPos = prevState?.position_secs ?? 0;
+          const startSecs =
+            autoResumeEnabled && playerCfg.remember_position && sameEp && savedPos >= 5
+              ? Math.floor(savedPos)
+              : undefined;
+
+          const startTrackedPolling = (trackHash: string, sourceLabel: 'mpv' | 'vlc') => {
+            if (mpvPollTimerRef.current !== null) {
+              window.clearInterval(mpvPollTimerRef.current);
+              mpvPollTimerRef.current = null;
+            }
+            let polls = 0;
+            let wasConnected = false;
+            let lastSavedPos = -1;
+            let lastPaused = false;
+            let lastPos = 0;
+            let lastDur = 0;
+
+            const flushPos = (pos: number, dur: number, src: string, force = false) => {
+              const p = Math.floor(pos);
+              const d = Math.floor(dur);
+              if (p < 5) return;
+              if (!force && lastSavedPos >= 0 && Math.abs(p - lastSavedPos) < 5) return;
+              lastSavedPos = p;
+              void parityBridge
+                .saveMediaPosition({
+                  infohash: trackHash,
+                  title: row.title,
+                  position_secs: p,
+                  duration_secs: d,
+                  episode_idx: epIdx,
+                  episode_label: epLabel,
+                  is_movie: !multiEp,
+                  source: src,
+                })
+                .catch(() => undefined);
+            };
+
+            setActiveVideoPlayback({ infohash: trackHash, source: sourceLabel, paused: false });
+            const pollId = window.setInterval(() => {
+              polls += 1;
+              if (unmountedRef.current || polls > 2880) {
+                window.clearInterval(pollId);
+                if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                return;
+              }
+              void parityBridge
+                .trackedPlayerStatus()
+                .then((st) => {
+                  const activeSrc = st.backend === 'vlc' ? 'vlc' : sourceLabel;
+                  if (!st.connected) {
+                    if (wasConnected) {
+                      flushPos(lastPos, lastDur, activeSrc, true);
+                      logUiAction('Плеер', 'ok', 'Плеер закрыт', `${row.title} · посл. ${Math.floor(lastPos)}с (${activeSrc})`);
+                      setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
+                      window.clearInterval(pollId);
+                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                    } else if (polls >= 20) {
+                      logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`);
+                      setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
+                      window.clearInterval(pollId);
+                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                    }
+                    return;
+                  }
+                  if (!wasConnected) {
+                    wasConnected = true;
+                    logUiAction('Плеер', 'ok', `Трекер позиции подключён (${activeSrc})`, row.title);
+                  }
+                  setActiveVideoPlayback((prev) =>
+                    prev && prev.infohash === trackHash && prev.paused === st.paused && prev.source === activeSrc
+                      ? prev
+                      : { infohash: trackHash, source: activeSrc, paused: Boolean(st.paused) }
+                  );
+                  lastPos = st.position_secs || lastPos;
+                  lastDur = st.duration_secs || lastDur;
+                  if (st.paused && !lastPaused && st.position_secs >= 5) {
+                    flushPos(st.position_secs, st.duration_secs, activeSrc, true);
+                    logUiAction('Плеер', 'ok', `Пауза (${activeSrc})`, `${row.title} · ${Math.floor(st.position_secs)}с`);
+                  } else if (st.position_secs >= 5) {
+                    flushPos(st.position_secs, st.duration_secs, activeSrc, false);
+                  }
+                  lastPaused = st.paused;
+                })
+                .catch(() => {
+                  if (polls >= 20) {
+                    setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
+                    window.clearInterval(pollId);
+                    if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                  }
+                });
+            }, 3000);
+            mpvPollTimerRef.current = pollId;
+          };
+
           if (row.id.startsWith('rq-')) {
             const rqId = row.id.slice(3);
-            const msg = await tauriBridge.openLocalRqbitFile(rqId, Math.max(0, fileIndex - 1), customPath);
+            if (hash) {
+              void parityBridge
+                .saveMediaPosition({
+                  infohash: hash,
+                  title: row.title,
+                  episode_idx: epIdx,
+                  episode_label: epLabel,
+                  is_movie: !multiEp,
+                  source: 'mpv',
+                })
+                .catch(() => undefined);
+            }
+            const msg = await tauriBridge.openLocalRqbitFile(
+              rqId,
+              Math.max(0, fileIndex - 1),
+              customPath,
+              startSecs,
+              row.title
+            );
             pushToast(msg);
+            if (hash && !msg.includes('не отслеживается')) {
+              const srcGuess = msg.toLowerCase().includes('vlc') ? 'vlc' : 'mpv';
+              startTrackedPolling(hash, srcGuess);
+            }
             return;
           }
+
           const isSearchResult =
             row.id.startsWith('srch-') ||
             activeTab === 'search_and_top' ||
@@ -3288,86 +3596,24 @@ export default function App() {
             ]);
           }
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
-          if (row.infohash) {
-            const epLabel = row.type === 'Сериал' || fileIndex > 1 ? `С${fileIndex}` : '';
+          const launched = await parityBridge.launchTrackedPlayer(streamUrl, row.title, startSecs, customPath);
+          pushToast(launched.message);
+
+          if (hash) {
+            const initialSrc = launched.mode === 'vlc_http' ? 'vlc' : launched.mode === 'mpv_ipc' ? 'mpv' : 'external';
             void parityBridge
               .saveMediaPosition({
-                infohash: row.infohash,
+                infohash: hash,
                 title: row.title,
-                episode_idx: fileIndex,
+                episode_idx: epIdx,
                 episode_label: epLabel,
-                source: 'mpv',
-              })
-              .then((res) => {
-                if (res?.resume_text) {
-                  const h = row.infohash.toLowerCase();
-                  setMediaRows((prev) => prev.map((x) => (x.infohash.toLowerCase() === h ? { ...x, resume: res.resume_text } : x)));
-                  setHistoryRows((prev) => prev.map((x) => (x.infohash.toLowerCase() === h ? { ...x, resume: res.resume_text } : x)));
-                }
+                is_movie: !multiEp,
+                source: initialSrc,
               })
               .catch(() => undefined);
-          }
-          const msg = await tauriBridge.launchPlayerStream(streamUrl, customPath);
-          pushToast(msg);
-          if (row.infohash) {
-            if (mpvPollTimerRef.current !== null) {
-              window.clearInterval(mpvPollTimerRef.current);
-              mpvPollTimerRef.current = null;
+            if (launched.tracked) {
+              startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv');
             }
-            const h = row.infohash.toLowerCase();
-            let polls = 0;
-            let wasConnected = false;
-            const pollId = window.setInterval(() => {
-              polls += 1;
-              if (unmountedRef.current || polls > 1440) {
-                window.clearInterval(pollId);
-                if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
-                return;
-              }
-              void parityBridge
-                .mpvGetStatus()
-                .then((st) => {
-                  if (!st.connected) {
-                    if (wasConnected || polls >= 4) {
-                      window.clearInterval(pollId);
-                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
-                    }
-                    return;
-                  }
-                  wasConnected = true;
-                  if (st.position_secs >= 5) {
-                    void parityBridge
-                      .saveMediaPosition({
-                        infohash: h,
-                        title: row.title,
-                        position_secs: Math.floor(st.position_secs),
-                        duration_secs: Math.floor(st.duration_secs),
-                        episode_idx: fileIndex,
-                        source: 'mpv',
-                      })
-                      .then((res) => {
-                        if (!res) return;
-                        const apply = (list: MediaRow[]) =>
-                          list.map((x) =>
-                            x.infohash.toLowerCase() === h
-                              ? { ...x, resume: res.resume_text || x.resume, watched: x.watched || res.auto_watched }
-                              : x
-                          );
-                        setMediaRows(apply);
-                        setHistoryRows(apply);
-                        setSearchRows(apply);
-                      })
-                      .catch(() => undefined);
-                  }
-                })
-                .catch(() => {
-                  if (polls >= 4) {
-                    window.clearInterval(pollId);
-                    if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
-                  }
-                });
-            }, 6000);
-            mpvPollTimerRef.current = pollId;
           }
         } catch (err) {
           pushToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
@@ -3442,6 +3688,19 @@ export default function App() {
           const url = await tauriBridge.getLanStreamUrl(targetKey, 1, fileName);
           const remuxLegacy = getLegacyTvRemuxMode() === 'always';
           const savedCtrl = preferredControlUrl || getPreferredDlnaTv();
+          const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
+          const dlnaHash = (r.infohash || '').toLowerCase();
+          const dlnaMultiEp =
+            r.type === 'Сериал' ||
+            (r.files || []).filter((f) => /\.(mkv|mp4|avi|mov|wmv|ts|m2ts|webm|flv|m4v)(\s|$|\))/i.test(f)).length > 1;
+          const dlnaSavedPos = dlnaHash ? dbStatesRef.current[dlnaHash]?.position_secs ?? 0 : 0;
+          const dlnaEpCtx = {
+            episodeIdx: dlnaMultiEp ? 1 : 0,
+            episodeLabel: dlnaMultiEp ? 'С1' : '',
+            isMovie: !dlnaMultiEp,
+            autoResume: dlnaAutoResume,
+            savedPositionSecs: dlnaSavedPos >= 15 ? Math.floor(dlnaSavedPos) : 0,
+          };
           if (isTauri) {
             if (savedCtrl) {
               try {
@@ -3464,7 +3723,16 @@ export default function App() {
                     title: r.title,
                     infohash: r.infohash,
                     posterUrl: r.poster_url,
+                    ...dlnaEpCtx,
                     startedAt: Date.now(),
+                  });
+                }
+                if (r.infohash) {
+                  setActiveVideoPlayback({
+                    infohash: r.infohash.toLowerCase(),
+                    source: 'dlna',
+                    paused: false,
+                    controlUrl: savedCtrl,
                   });
                 }
                 pushToast(`Отправлено на ТВ: ${r.title}`);
@@ -3505,7 +3773,16 @@ export default function App() {
                   title: r.title,
                   infohash: r.infohash,
                   posterUrl: r.poster_url,
+                  ...dlnaEpCtx,
                   startedAt: Date.now(),
+                });
+              }
+              if (r.infohash) {
+                setActiveVideoPlayback({
+                  infohash: r.infohash.toLowerCase(),
+                  source: 'dlna',
+                  paused: false,
+                  controlUrl: tvs[0].control_url,
                 });
               }
               pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
@@ -4752,6 +5029,7 @@ export default function App() {
                 onOpenZoneModal={setZoneModalId}
                 onPlayRow={(r) => handlePlayRow(r, 1)}
                 onPlayFile={(r, idx) => handlePlayRow(r, idx)}
+                playState={selectedRow ? getRowPlayState(selectedRow) : 'idle'}
                 onOpenTrailer={(r) => {
                   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${r.title} ${r.year > 1900 ? r.year : ''} трейлер`.trim())}`;
                   void tauriBridge.openExternalUrl(url).catch((err) => {
@@ -4904,7 +5182,10 @@ export default function App() {
               {dlnaSession && dlnaRemoteEnabled && (
                 <DlnaRemoteBar
                   session={dlnaSession}
-                  onClose={() => setDlnaSession(null)}
+                  onClose={() => {
+                    setDlnaSession(null);
+                    setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
+                  }}
                   onToast={pushToast}
                 />
               )}
@@ -5207,6 +5488,7 @@ export default function App() {
                       editMode={editMode}
                       searchFeedMode={searchFeedMode}
                       searchQuery={isSearchTab ? searchTabQuery : searchQuery}
+                      onToast={pushToast}
                     />
                     <UnifiedHeader
                       activeTab={activeTab}
@@ -5997,6 +6279,7 @@ export default function App() {
                         onToggleCheck={handleToggleCheck}
                         onToggleCheckAll={handleToggleCheckAll}
                         onRowAction={handleRowAction}
+                        getRowPlayState={getRowPlayState}
                         onUpdateConfig={handleUpdateTableConfig}
                         onOpenTableConfig={handleOpenTableModal}
                         lanBaseUrl={
@@ -6438,8 +6721,20 @@ export default function App() {
               </button>
             </div>
             <div className="toast-msg">{t.msg}</div>
-            {(t.openVpn || t.openNotifications) && (
+            {(t.switchAction || t.openVpn || t.openNotifications) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                {t.switchAction && (
+                  <button
+                    type="button"
+                    className="toast-link"
+                    onClick={() => {
+                      dismissToast(t.id);
+                      t.switchAction!.onClick();
+                    }}
+                  >
+                    {t.switchAction.label}
+                  </button>
+                )}
                 {t.openVpn && (
                   <button
                     type="button"

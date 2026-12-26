@@ -13,6 +13,7 @@ import { readTabState, writeTabState } from '../utils/tabStateStore';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
 import { GaugeTile, MetricTile } from './workspace/TopStatusWidgets';
+import { ModuleVpnToggle } from './workspace/ModuleVpnToggle';
 
 const P2P_STACK_MODULES: [string, string][] = [
   ['iroh (QUIC)', 'P2P Direct / Relay'],
@@ -407,6 +408,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             {relayOnly && <UiBadge tone="accent">IP скрыт</UiBadge>}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            <ModuleVpnToggle module="community" compact onToast={onToast} />
             {['iroh QUIC', 'gossip', 'E2E', 'SQLite WAL', 'BLAKE3'].map((chip) => (
               <span
                 key={chip}

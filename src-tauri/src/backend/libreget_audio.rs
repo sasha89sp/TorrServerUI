@@ -109,7 +109,7 @@ pub async fn resolve_audio_proxied(
     let (clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
     let is_yt = crate::backend::youtube_route::is_youtube_url(&trimmed);
     let plan = if is_yt {
-        crate::backend::youtube_route::order_youtube_clients(&backend.userdata_dir, &clients)
+        crate::backend::youtube_route::order_youtube_clients_for(&backend.userdata_dir, "libreget", &clients)
     } else {
         let pick = if cfg.prefer_proxy {
             clients

@@ -1,0 +1,429 @@
+//! Unified video player launcher & playback position tracker for `mpv` (IPC pipe/socket)
+//! and external `VLC` (localhost-only HTTP status interface with ephemeral password).
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::backend::mpv_ipc::{launch_mpv_with_ipc_bin, query_mpv_status};
+use crate::backend::sidecars::{find_binary_on_disk, launch_external_player};
+
+#[derive(Debug, Clone)]
+enum ActiveTrackedBackend {
+    None,
+    Mpv,
+    Vlc { port: u16, password: String },
+}
+
+fn active_backend() -> &'static Mutex<ActiveTrackedBackend> {
+    static ACTIVE: OnceLock<Mutex<ActiveTrackedBackend>> = OnceLock::new();
+    ACTIVE.get_or_init(|| Mutex::new(ActiveTrackedBackend::None))
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrackedPlayerLaunch {
+    /// One of `"mpv_ipc"`, `"vlc_http"`, or `"external"`.
+    pub mode: String,
+    pub tracked: bool,
+    pub pid: u32,
+    pub start_secs: u64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrackedPlayerStatus {
+    pub connected: bool,
+    pub position_secs: f64,
+    pub duration_secs: f64,
+    pub paused: bool,
+    /// One of `"mpv"`, `"vlc"`, or `"none"`.
+    pub backend: String,
+}
+
+fn read_player_settings_json(userdata_dir: &Path) -> Value {
+    let Ok(raw) = std::fs::read_to_string(userdata_dir.join("player_settings.json")) else {
+        return Value::Object(serde_json::Map::new());
+    };
+    serde_json::from_str::<Value>(&raw).unwrap_or_else(|_| Value::Object(serde_json::Map::new()))
+}
+
+pub fn load_auto_resume_enabled(userdata_dir: &Path) -> bool {
+    let val = read_player_settings_json(userdata_dir);
+    val.get("auto_resume")
+        .or_else(|| val.get("player").and_then(|p| p.get("auto_resume")))
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+pub fn save_auto_resume_enabled(userdata_dir: &Path, enabled: bool) -> Result<(), String> {
+    let path = userdata_dir.join("player_settings.json");
+    let mut val = read_player_settings_json(userdata_dir);
+    if !val.is_object() {
+        val = Value::Object(serde_json::Map::new());
+    }
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("auto_resume".to_string(), Value::Bool(enabled));
+    }
+    let _ = std::fs::create_dir_all(userdata_dir);
+    let body = serde_json::to_string_pretty(&val)
+        .map_err(|e| format!("serialize player_settings.json failed: {e}"))?;
+    std::fs::write(&path, body).map_err(|e| format!("write player_settings.json failed: {e}"))
+}
+
+fn load_player_remember_position(userdata_dir: &Path) -> bool {
+    let val = read_player_settings_json(userdata_dir);
+    let section = val.get("player").unwrap_or(&val);
+    section
+        .get("remember_position")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+fn load_player_custom_args(userdata_dir: &Path) -> Vec<String> {
+    let val = read_player_settings_json(userdata_dir);
+    let section = val.get("player").unwrap_or(&val);
+    let mut out = Vec::new();
+    for key in ["extra_args", "custom_args"] {
+        if let Some(s) = section.get(key).and_then(Value::as_str) {
+            for tok in s.split_whitespace() {
+                if !tok.is_empty() {
+                    out.push(tok.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+fn exe_file_name_lower(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn is_mpv_exe(path: &Path) -> bool {
+    let n = exe_file_name_lower(path);
+    n == "mpv.exe" || n == "mpv"
+}
+
+fn is_vlc_exe(path: &Path) -> bool {
+    let n = exe_file_name_lower(path);
+    n == "vlc.exe" || n == "vlc"
+}
+
+fn pick_ephemeral_port() -> Result<u16, String> {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Не удалось выделить локальный порт для VLC: {e}"))?;
+    listener
+        .local_addr()
+        .map(|a| a.port())
+        .map_err(|e| format!("Не удалось определить порт VLC: {e}"))
+}
+
+fn generate_ephemeral_password() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id() as u128;
+    let mixed = nanos ^ (pid.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    format!("{mixed:016x}")
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((bytes.len() + 2) / 3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn set_active_backend(next: ActiveTrackedBackend) {
+    if let Ok(mut g) = active_backend().lock() {
+        *g = next;
+    }
+}
+
+fn launch_vlc_with_http(
+    userdata_dir: &Path,
+    vlc_path: &Path,
+    media_url: &str,
+    title: &str,
+    start_secs: u64,
+    extra_args: &[String],
+) -> Result<(u32, u16, String), String> {
+    let port = pick_ephemeral_port()?;
+    let password = generate_ephemeral_password();
+    let mut cmd = Command::new(vlc_path);
+    cmd.arg("--extraintf=http")
+        .arg("--http-host=127.0.0.1")
+        .arg(format!("--http-port={port}"))
+        .arg(format!("--http-password={password}"))
+        .arg(format!("--meta-title={title}"));
+    if start_secs >= 5 {
+        cmd.arg(format!("--start-time={start_secs}"));
+    }
+    for tok in extra_args {
+        cmd.arg(tok);
+    }
+    cmd.arg(media_url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить VLC {}: {e}", vlc_path.display()))?;
+    crate::platform::process_guard::assign_child(&child, true);
+    let pid = child.id();
+    crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "vlc_player", pid);
+    Ok((pid, port, password))
+}
+
+pub fn launch_tracked_player(
+    userdata_dir: &Path,
+    media_url: &str,
+    title: &str,
+    requested_start_secs: Option<u64>,
+    custom_player_path: Option<&str>,
+) -> Result<TrackedPlayerLaunch, String> {
+    let target = media_url.trim();
+    if target.is_empty() {
+        return Err("Пустой URL или путь файла".to_string());
+    }
+    let auto_resume = load_auto_resume_enabled(userdata_dir);
+    let remember = load_player_remember_position(userdata_dir);
+    let effective_start = if auto_resume && remember {
+        requested_start_secs.filter(|&s| s >= 5).unwrap_or(0)
+    } else {
+        0
+    };
+    let start_opt = (effective_start >= 5).then_some(effective_start);
+    let extra_args = load_player_custom_args(userdata_dir);
+
+    // 1. Custom player explicitly chosen by user.
+    if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(custom);
+        if p.is_file() {
+            if is_mpv_exe(p) {
+                let pid = launch_mpv_with_ipc_bin(userdata_dir, p, target, title, start_opt, &extra_args)?;
+                set_active_backend(ActiveTrackedBackend::Mpv);
+                return Ok(TrackedPlayerLaunch {
+                    mode: "mpv_ipc".to_string(),
+                    tracked: true,
+                    pid,
+                    start_secs: effective_start,
+                    message: format!("Запущен mpv (IPC): {}", p.display()),
+                });
+            }
+            if is_vlc_exe(p) {
+                let (pid, port, password) =
+                    launch_vlc_with_http(userdata_dir, p, target, title, effective_start, &extra_args)?;
+                set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+                return Ok(TrackedPlayerLaunch {
+                    mode: "vlc_http".to_string(),
+                    tracked: true,
+                    pid,
+                    start_secs: effective_start,
+                    message: format!("Запущен VLC (локальный HTTP :{port})"),
+                });
+            }
+            let msg = launch_external_player(userdata_dir, target, Some(custom))?;
+            set_active_backend(ActiveTrackedBackend::None);
+            return Ok(TrackedPlayerLaunch {
+                mode: "external".to_string(),
+                tracked: false,
+                pid: 0,
+                start_secs: 0,
+                message: format!("{msg} (позиция не отслеживается)"),
+            });
+        }
+    }
+
+    // 2. Built-in mpv next to AsrX.exe or inside UserData/Bin/.
+    let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
+    if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+        let pid = launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args)?;
+        set_active_backend(ActiveTrackedBackend::Mpv);
+        return Ok(TrackedPlayerLaunch {
+            mode: "mpv_ipc".to_string(),
+            tracked: true,
+            pid,
+            start_secs: effective_start,
+            message: if effective_start >= 5 {
+                format!("Запущен встроенный mpv (IPC, с {effective_start}с)")
+            } else {
+                format!("Запущен встроенный mpv (IPC): {}", mpv_path.display())
+            },
+        });
+    }
+
+    // 3. Fallback to OS / browser launcher (position cannot be tracked).
+    let msg = launch_external_player(userdata_dir, target, custom_player_path)?;
+    set_active_backend(ActiveTrackedBackend::None);
+    Ok(TrackedPlayerLaunch {
+        mode: "external".to_string(),
+        tracked: false,
+        pid: 0,
+        start_secs: 0,
+        message: format!("{msg} (позиция не отслеживается)"),
+    })
+}
+
+fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(280)) else {
+        return TrackedPlayerStatus {
+            connected: false,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            backend: "vlc".to_string(),
+        };
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(300)));
+    let auth = base64_encode(format!(":{password}").as_bytes());
+    let req = format!(
+        "GET /requests/status.json HTTP/1.1\r\n\
+         Host: 127.0.0.1:{port}\r\n\
+         Authorization: Basic {auth}\r\n\
+         Connection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return TrackedPlayerStatus {
+            connected: false,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            backend: "vlc".to_string(),
+        };
+    }
+    let mut raw = Vec::with_capacity(4096);
+    if stream.read_to_end(&mut raw).is_err() || raw.is_empty() {
+        return TrackedPlayerStatus {
+            connected: false,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            backend: "vlc".to_string(),
+        };
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let Some((_, body)) = text.split_once("\r\n\r\n") else {
+        return TrackedPlayerStatus {
+            connected: false,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            backend: "vlc".to_string(),
+        };
+    };
+    let Ok(val) = serde_json::from_str::<Value>(body.trim()) else {
+        return TrackedPlayerStatus {
+            connected: false,
+            position_secs: 0.0,
+            duration_secs: 0.0,
+            paused: false,
+            backend: "vlc".to_string(),
+        };
+    };
+    let state = val
+        .get("state")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let length = val.get("length").and_then(Value::as_f64).unwrap_or(0.0).max(0.0);
+    let time = val
+        .get("time")
+        .and_then(Value::as_f64)
+        .filter(|&t| t >= 0.0)
+        .unwrap_or_else(|| {
+            val.get("position")
+                .and_then(Value::as_f64)
+                .map(|p| (p.clamp(0.0, 1.0)) * length)
+                .unwrap_or(0.0)
+        });
+    TrackedPlayerStatus {
+        connected: true,
+        position_secs: time,
+        duration_secs: length,
+        paused: state == "paused",
+        backend: "vlc".to_string(),
+    }
+}
+
+pub fn query_tracked_player_status() -> TrackedPlayerStatus {
+    let snapshot = active_backend()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or(ActiveTrackedBackend::None);
+    match snapshot {
+        ActiveTrackedBackend::Vlc { port, password } => query_vlc_http_status(port, &password),
+        ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
+            let st = query_mpv_status();
+            TrackedPlayerStatus {
+                connected: st.connected,
+                position_secs: st.position_secs,
+                duration_secs: st.duration_secs,
+                paused: st.paused,
+                backend: if st.connected { "mpv".to_string() } else { "none".to_string() },
+            }
+        }
+    }
+}
+
+fn toggle_vlc_http_pause(port: u16, password: &str) -> Result<bool, String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(320))
+        .map_err(|_| "VLC HTTP не подключён".to_string())?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(450)));
+    let auth = base64_encode(format!(":{password}").as_bytes());
+    let req = format!(
+        "GET /requests/status.json?command=pl_pause HTTP/1.1\r\n\
+         Host: 127.0.0.1:{port}\r\n\
+         Authorization: Basic {auth}\r\n\
+         Connection: close\r\n\r\n"
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| format!("VLC pause write: {e}"))?;
+    let mut raw = Vec::with_capacity(4096);
+    let _ = stream.read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.trim()).unwrap_or("");
+    let val: Value = serde_json::from_str(body)
+        .map_err(|_| "Не удалось прочитать ответ VLC".to_string())?;
+    let st = val
+        .get("state")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    Ok(st == "paused")
+}
+
+pub fn toggle_tracked_player_pause() -> Result<bool, String> {
+    let snapshot = active_backend()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or(ActiveTrackedBackend::None);
+    match snapshot {
+        ActiveTrackedBackend::Vlc { port, password } => toggle_vlc_http_pause(port, &password),
+        ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
+            crate::backend::mpv_ipc::toggle_mpv_pause()
+        }
+    }
+}

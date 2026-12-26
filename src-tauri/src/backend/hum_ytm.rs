@@ -41,8 +41,14 @@ pub fn resolve_hum_clients(
         proxy_url: None,
     };
 
+    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "hum");
     let split_dec = crate::backend::vpn_split::resolve_route_for_url(userdata_dir, YTM_BASE);
-    if mode != "never" && mode != "off" && split_dec != crate::backend::vpn_split::SplitDecision::ForceDirect {
+    let use_proxies = match mod_vpn.as_str() {
+        "direct" => false,
+        "vpn" => true,
+        _ => mode != "never" && mode != "off" && split_dec != crate::backend::vpn_split::SplitDecision::ForceDirect,
+    };
+    if use_proxies {
         if let Some(awg) = awg_opt {
             if let Ok(c) = build_http_client(Some(&awg), 14) {
                 primary_info = HumProxyInfo {
@@ -66,7 +72,7 @@ pub fn resolve_hum_clients(
             }
         }
     }
-    if mode != "always" || out.is_empty() {
+    if (mod_vpn != "vpn" && mode != "always") || out.is_empty() {
         out.push(("Прямое".to_string(), fallback_http.clone(), None));
     }
     (out, primary_info)

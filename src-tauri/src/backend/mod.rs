@@ -59,6 +59,7 @@ pub mod metadata_ratings;
 pub mod metadata_translit;
 pub mod metadata_wikidata;
 pub mod mpv_ipc;
+pub mod module_vpn;
 pub mod music;
 pub mod music_providers;
 pub mod music_resolve;
@@ -68,6 +69,7 @@ pub mod os_url;
 pub mod os_utils;
 pub mod p2p_client;
 pub mod playlist_restore;
+pub mod player_tracker;
 pub mod poster_proxy;
 pub mod process_mgr;
 pub mod rqbit_client;
@@ -144,7 +146,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.5.95 (Tauri v2)")
+            .user_agent("AsrX/1.5.97 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

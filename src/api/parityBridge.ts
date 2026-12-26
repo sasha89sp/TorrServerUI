@@ -55,6 +55,11 @@ export interface DlnaRemoteSession {
   title: string;
   infohash?: string;
   posterUrl?: string;
+  episodeIdx?: number;
+  episodeLabel?: string;
+  isMovie?: boolean;
+  autoResume?: boolean;
+  savedPositionSecs?: number;
   startedAt: number;
 }
 
@@ -66,15 +71,58 @@ export interface SaveMediaPositionInput {
   episode_idx?: number;
   episode_label?: string;
   source?: string;
+  is_movie?: boolean;
 }
 
 export interface SaveMediaPositionResult {
+  infohash?: string;
   resume_text: string;
   auto_watched: boolean;
   position_secs: number;
   duration_secs: number;
   episode_idx: number;
   episode_label: string;
+}
+
+export interface TrackedPlayerLaunch {
+  mode: 'mpv_ipc' | 'vlc_http' | 'external' | string;
+  tracked: boolean;
+  pid: number;
+  start_secs: number;
+  message: string;
+}
+
+export interface TrackedPlayerStatus {
+  connected: boolean;
+  position_secs: number;
+  duration_secs: number;
+  paused: boolean;
+  backend: 'mpv' | 'vlc' | 'none' | string;
+}
+
+export type ModuleVpnKey =
+  | 'hum'
+  | 'libreget'
+  | 'music'
+  | 'search'
+  | 'movies'
+  | 'torrents'
+  | 'rqbit'
+  | 'lampa'
+  | 'community';
+
+export type ModuleVpnMode = 'auto' | 'vpn' | 'direct';
+
+export interface ModuleVpnStatus {
+  module: ModuleVpnKey | string;
+  mode: ModuleVpnMode | string;
+  effective_route: 'vpn' | 'tor' | 'direct' | string;
+  vpn_available: boolean;
+  tor_available: boolean;
+  proxy_url?: string | null;
+  tor_proxy_url?: string | null;
+  scope_note: string;
+  warning?: string | null;
 }
 
 export interface BrowserBookmarkItem {
@@ -365,6 +413,113 @@ export const parityBridge = {
   },
   async mpvGetStatus(): Promise<{ connected: boolean; position_secs: number; duration_secs: number; paused: boolean }> {
     return invokeTauri('mpv_get_status');
+  },
+  async getPlayerAutoResume(): Promise<boolean> {
+    if (!isTauriRuntime()) {
+      try {
+        const raw = localStorage.getItem('asrx.player_auto_resume.v1');
+        if (raw === '0' || raw === 'false') return false;
+      } catch {
+        // ignore storage errors
+      }
+      return true;
+    }
+    return invokeTauri<boolean>('get_player_auto_resume').catch(() => true);
+  },
+  async setPlayerAutoResume(enabled: boolean): Promise<boolean> {
+    if (!isTauriRuntime()) {
+      try {
+        localStorage.setItem('asrx.player_auto_resume.v1', enabled ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return enabled;
+    }
+    return invokeTauri<boolean>('set_player_auto_resume', { enabled });
+  },
+  async launchTrackedPlayer(
+    url: string,
+    title: string,
+    startSecs?: number,
+    customPath?: string
+  ): Promise<TrackedPlayerLaunch> {
+    return invokeTauri<TrackedPlayerLaunch>('launch_tracked_player_cmd', {
+      url,
+      title,
+      startSecs: startSecs && startSecs >= 5 ? Math.floor(startSecs) : null,
+      customPath: customPath ?? null,
+    });
+  },
+  async trackedPlayerStatus(): Promise<TrackedPlayerStatus> {
+    return invokeTauri<TrackedPlayerStatus>('tracked_player_status');
+  },
+  async toggleTrackedPlayerPause(): Promise<boolean> {
+    return invokeTauri<boolean>('toggle_tracked_player_pause_cmd');
+  },
+  async getAllModuleVpnRoutes(): Promise<ModuleVpnStatus[]> {
+    const keys: ModuleVpnKey[] = [
+      'hum',
+      'libreget',
+      'music',
+      'search',
+      'movies',
+      'torrents',
+      'rqbit',
+      'lampa',
+      'community',
+    ];
+    if (!isTauriRuntime()) {
+      let saved: Record<string, string> = {};
+      try {
+        saved = JSON.parse(localStorage.getItem('asrx.module_vpn_routes.v1') || '{}') as Record<string, string>;
+      } catch {
+        saved = {};
+      }
+      return keys.map((k) => {
+        const m = saved[k] === 'vpn' || saved[k] === 'direct' ? saved[k] : 'auto';
+        return {
+          module: k,
+          mode: m,
+          effective_route: m === 'direct' ? 'direct' : 'vpn',
+          vpn_available: true,
+          tor_available: false,
+          scope_note:
+            k === 'movies' || k === 'torrents' || k === 'rqbit'
+              ? 'Метаданные, постеры и трекеры (P2P напрямую)'
+              : k === 'lampa'
+                ? 'Прокси постеров для ТВ (видеопоток LAN напрямую)'
+                : 'Все сетевые запросы вкладки',
+          warning: null,
+        };
+      });
+    }
+    return invokeTauri<ModuleVpnStatus[]>('get_all_module_vpn_routes');
+  },
+  async setModuleVpnMode(module: ModuleVpnKey, mode: ModuleVpnMode): Promise<ModuleVpnStatus> {
+    if (!isTauriRuntime()) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('asrx.module_vpn_routes.v1') || '{}') as Record<string, string>;
+        saved[module] = mode;
+        localStorage.setItem('asrx.module_vpn_routes.v1', JSON.stringify(saved));
+      } catch {
+        // ignore storage errors
+      }
+      return {
+        module,
+        mode,
+        effective_route: mode === 'direct' ? 'direct' : 'vpn',
+        vpn_available: true,
+        tor_available: false,
+        scope_note:
+          module === 'movies' || module === 'torrents' || module === 'rqbit'
+            ? 'Метаданные, постеры и трекеры (P2P напрямую)'
+            : module === 'lampa'
+              ? 'Прокси постеров для ТВ (видеопоток LAN напрямую)'
+              : 'Все сетевые запросы вкладки',
+        warning: null,
+      };
+    }
+    return invokeTauri<ModuleVpnStatus>('set_module_vpn_mode', { module, mode });
   },
   async loadLampaTvPrefs(): Promise<LampaTvPrefs> {
     if (!isTauriRuntime()) {

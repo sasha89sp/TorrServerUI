@@ -24,6 +24,7 @@ import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
+import { ModuleVpnToggle } from '../workspace/ModuleVpnToggle';
 
 interface DownloadsLampaPanelProps {
   onToast: (msg: string) => void;
@@ -117,7 +118,10 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             <ArgusIcon name="download" size={14} />
             Офлайн-загрузчик (rqbit / aria2c / Hybrid / MatriX)
           </span>
-          <UiBadge tone="accent">{cfg.backend}</UiBadge>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <ModuleVpnToggle module="rqbit" compact onToast={onToast} />
+            <UiBadge tone="accent">{cfg.backend}</UiBadge>
+          </span>
         </div>
 
         <UiSettingsRow
@@ -293,7 +297,10 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             <ArgusIcon name="tv" size={14} />
             Smart LAN Bridge для Lampa и Smart TV
           </span>
-          <UiBadge tone={cfg.lan_bridge_enabled ? 'emerald' : 'default'}>:{cfg.lan_bridge_port}</UiBadge>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <ModuleVpnToggle module="lampa" compact onToast={onToast} />
+            <UiBadge tone={cfg.lan_bridge_enabled ? 'emerald' : 'default'}>:{cfg.lan_bridge_port}</UiBadge>
+          </span>
         </div>
 
         <UiSettingsRow

@@ -216,11 +216,16 @@ fn build_search_run_config(
         .as_ref()
         .and_then(|v| v.get("rutracker_cookie").and_then(|k| k.as_str()).map(String::from))
         .unwrap_or_default();
-    let (vpn_proxy, tor_proxy) = crate::backend::search_smart::resolve_active_proxies(
-        &backend.userdata_dir,
-        &backend.process_mgr,
-        &sc.rutracker_proxy,
-    );
+    let search_vpn_mode = crate::backend::module_vpn::load_module_vpn_mode(&backend.userdata_dir, "search");
+    let (vpn_proxy, tor_proxy) = if search_vpn_mode == "direct" {
+        (None, None)
+    } else {
+        crate::backend::search_smart::resolve_active_proxies(
+            &backend.userdata_dir,
+            &backend.process_mgr,
+            &sc.rutracker_proxy,
+        )
+    };
     let jacred_url = mirror_override
         .map(|m| m.trim().to_string())
         .filter(|m| !m.is_empty())

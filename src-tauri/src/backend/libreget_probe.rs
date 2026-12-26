@@ -56,8 +56,12 @@ pub fn looks_like_gallery_url(raw_url: &str) -> bool {
 }
 
 pub fn resolve_libreget_proxy(backend: &BackendState) -> Option<String> {
+    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(&backend.userdata_dir, "libreget");
+    if mod_vpn == "direct" {
+        return None;
+    }
     let cfg = load_libreget_config(&backend.userdata_dir);
-    if !cfg.prefer_proxy {
+    if mod_vpn == "auto" && !cfg.prefer_proxy {
         return None;
     }
     let (primary, tor) = resolve_active_proxies(&backend.userdata_dir, &backend.process_mgr, "");

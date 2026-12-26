@@ -19,6 +19,7 @@ pub mod commands_system;
 pub mod commands_system_ops;
 pub mod commands_trash;
 pub mod commands_tv;
+pub mod commands_vpn_routes;
 pub mod platform {
     pub mod os_icon;
     pub mod process_guard;
@@ -475,7 +476,7 @@ pub fn run() {
             commands_libreget::libreget_import_cookies,
             commands_libreget::libreget_search_media,
             commands_libreget::libreget_resolve_audio,
-            commands_playback::save_media_position, commands_playback::list_browser_bookmarks, commands_playback::add_browser_bookmark, commands_playback::remove_browser_bookmark, commands_playback::get_browser_network_status,
+            commands_playback::save_media_position, commands_playback::get_player_auto_resume, commands_playback::set_player_auto_resume, commands_playback::launch_tracked_player_cmd, commands_playback::tracked_player_status, commands_vpn_routes::get_all_module_vpn_routes, commands_vpn_routes::set_module_vpn_mode, commands_vpn_routes::toggle_tracked_player_pause_cmd, commands_playback::list_browser_bookmarks, commands_playback::add_browser_bookmark, commands_playback::remove_browser_bookmark, commands_playback::get_browser_network_status,
             commands_playback::get_engine_restore_mode, commands_playback::set_engine_restore_mode,
             commands_playback::load_smart_playlists_prefs, commands_playback::save_smart_playlists_prefs, commands_playback::apply_secret_store_mode,
             commands_playback::get_window_state_remember, commands_playback::set_window_state_remember, commands_playback::get_playlist_meta_cache, commands_playback::save_playlist_meta_cache, commands_playback::load_ui_state, commands_playback::save_ui_state,

@@ -26,13 +26,19 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
   const [lanIp, setLanIp] = useState('127.0.0.1');
   const [latestTag, setLatestTag] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [autoResume, setAutoResume] = useState(true);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([modulesBridge.loadEngine(), modulesBridge.loadPlayer()]).then(([e, p]) => {
+    void Promise.all([
+      modulesBridge.loadEngine(),
+      modulesBridge.loadPlayer(),
+      parityBridge.getPlayerAutoResume(),
+    ]).then(([e, p, ar]) => {
       if (!active) return;
       setEng(e);
       setPlayer(p);
+      setAutoResume(ar !== false);
       const url = e.mode === 'local' ? `http://127.0.0.1:${e.port}` : e.remote_url;
       if (tauriBridge.isTauri()) {
         void tauriBridge.probeMatrix(url).then((res) => {
@@ -418,7 +424,7 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
         <UiSettingsRow
           icon="play"
           title="Использовать встроенный плеер MPV"
-          subtitle="Рекомендуется: память позиции и переключение дорожек"
+          subtitle="Встроенный MPV (IPC) и внешний VLC (локальный HTTP) автоматически отслеживают позицию и серию"
           statusNode={<UiBadge tone={player.use_embedded_player ? 'emerald' : 'default'}>{player.use_embedded_player ? 'MPV' : 'Внешний'}</UiBadge>}
           controlNode={<UiSwitch checked={player.use_embedded_player} onChange={(v) => patchPlayer('use_embedded_player', v)} label="Вкл" />}
         />
@@ -442,9 +448,26 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
         <UiSettingsRow
           icon="bookmark"
           title="Запоминать позицию воспроизведения"
-          subtitle="Автоматическое продолжение с места остановки"
+          subtitle="Фиксировать время и серию в «Позиция / Серия» (MPV, VLC, DLNA, Lampa)"
           statusNode={<UiBadge tone={player.remember_position ? 'emerald' : 'default'}>{player.remember_position ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={player.remember_position} onChange={(v) => patchPlayer('remember_position', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="history"
+          title="Автопродолжение с места остановки"
+          subtitle="По умолчанию включено: mpv --start, VLC --start-time и автоперемотка DLNA"
+          statusNode={<UiBadge tone={autoResume ? 'emerald' : 'default'}>{autoResume ? 'Вкл' : 'С начала'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={autoResume}
+              onChange={(v) => {
+                setAutoResume(v);
+                void parityBridge.setPlayerAutoResume(v);
+                onToast(v ? 'Автопродолжение с паузы включено' : 'Автопродолжение отключено (всегда с начала)');
+              }}
+              label="Вкл"
+            />
+          }
         />
         <UiSettingsRow
           icon="sliders"

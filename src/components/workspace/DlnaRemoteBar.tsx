@@ -46,8 +46,38 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
   const [busyRemux, setBusyRemux] = useState(false);
   const [resumePromptSec, setResumePromptSec] = useState<number | null>(null);
   const lastSavedRef = useRef(0);
+  const autoSeekedRef = useRef(false);
+  const pollErrCountRef = useRef(0);
 
   const mediaKey = session.mediaUrl || session.title;
+
+  const persistDlnaPosition = (pos: number, dur: number, force = false) => {
+    const safePos = Math.floor(Math.max(0, pos));
+    const safeDur = Math.floor(Math.max(0, dur));
+    if (!force && (safePos < 5 || Math.abs(safePos - lastSavedRef.current) < 5)) return;
+    if (safePos < 1 && !force) return;
+    lastSavedRef.current = safePos;
+    saveDlnaPosition(mediaKey, session.title, safePos, safeDur);
+    if (session.infohash) {
+      void parityBridge
+        .saveMediaPosition({
+          infohash: session.infohash,
+          title: session.title,
+          position_secs: safePos,
+          duration_secs: safeDur,
+          episode_idx: session.isMovie ? 0 : (session.episodeIdx ?? 0),
+          episode_label: session.isMovie ? '' : (session.episodeLabel ?? ''),
+          is_movie: Boolean(session.isMovie),
+          source: 'dlna',
+        })
+        .then((res) => {
+          if (res?.auto_watched) {
+            onToast(`Отмечено просмотренным (≥90%): ${session.title}`);
+          }
+        })
+        .catch(() => undefined);
+    }
+  };
 
   useEffect(() => {
     setPosSecs(0);
@@ -55,9 +85,14 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
     setSelectedAudio(0);
     setSelectedSub(null);
     setAspectMode('fit');
+    lastSavedRef.current = 0;
+    autoSeekedRef.current = false;
+    pollErrCountRef.current = 0;
     const saved = getSavedDlnaPosition(mediaKey);
-    if (saved && saved.positionSecs >= 15) {
-      setResumePromptSec(saved.positionSecs);
+    const dbSaved = session.savedPositionSecs && session.savedPositionSecs >= 15 ? session.savedPositionSecs : 0;
+    const candidate = dbSaved || (saved && saved.positionSecs >= 15 ? saved.positionSecs : 0);
+    if (candidate >= 15 && !session.autoResume) {
+      setResumePromptSec(candidate);
     } else {
       setResumePromptSec(null);
     }
@@ -94,50 +129,92 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
     return () => {
       cancelled = true;
     };
-  }, [mediaKey, session.mediaUrl, session.renderingControlUrl]);
+  }, [mediaKey, session.autoResume, session.mediaUrl, session.renderingControlUrl, session.savedPositionSecs]);
 
   useEffect(() => {
     let alive = true;
+    const savedLocal = getSavedDlnaPosition(mediaKey);
+    const resumeTarget =
+      session.savedPositionSecs && session.savedPositionSecs >= 15
+        ? session.savedPositionSecs
+        : savedLocal && savedLocal.positionSecs >= 15
+          ? savedLocal.positionSecs
+          : 0;
+
     const poll = async () => {
       try {
         const p = await parityBridge.dlnaGetPosition(session.controlUrl);
         if (!alive) return;
+        pollErrCountRef.current = 0;
         if (seeking === null) setPosSecs(p.rel_time_secs);
         if (p.duration_secs > 0) setDurSecs(p.duration_secs);
-        if (p.transport_state) setTransportState(p.transport_state.toUpperCase());
-        if (p.rel_time_secs >= 5 && Math.abs(p.rel_time_secs - lastSavedRef.current) >= 5) {
-          lastSavedRef.current = p.rel_time_secs;
-          saveDlnaPosition(mediaKey, session.title, p.rel_time_secs, p.duration_secs);
-          if (session.infohash) {
-            void parityBridge
-              .saveMediaPosition({
-                infohash: session.infohash,
-                title: session.title,
-                position_secs: Math.floor(p.rel_time_secs),
-                duration_secs: Math.floor(p.duration_secs),
-                source: 'dlna',
-              })
-              .then((res) => {
-                if (res?.auto_watched) {
-                  onToast(`Отмечено просмотренным (≥90%): ${session.title}`);
-                }
-              })
-              .catch(() => undefined);
-          }
+        const stUpper = (p.transport_state || '').toUpperCase();
+        if (stUpper) setTransportState(stUpper);
+
+        if (
+          session.autoResume &&
+          !autoSeekedRef.current &&
+          resumeTarget >= 15 &&
+          stUpper.includes('PLAY') &&
+          p.rel_time_secs < 10
+        ) {
+          autoSeekedRef.current = true;
+          void parityBridge
+            .dlnaSeek(session.controlUrl, resumeTarget)
+            .then(() => {
+              onToast(`DLNA: продолжено с ${fmtTime(resumeTarget)}`);
+              logUiAction('Smart TV', 'ok', 'DLNA автопродолжение', `${session.title} → ${fmtTime(resumeTarget)}`);
+            })
+            .catch((err) => {
+              setResumePromptSec(resumeTarget);
+              logUiAction(
+                'Smart TV',
+                'warn',
+                'DLNA автоперемотка недоступна',
+                `${session.title}: ${err instanceof Error ? err.message : String(err)}`
+              );
+            });
+          return;
         }
-      } catch {
-        // silent poll failure
+
+        if (stUpper.includes('PAUS')) {
+          persistDlnaPosition(p.rel_time_secs, p.duration_secs, p.rel_time_secs >= 5 && p.rel_time_secs !== lastSavedRef.current);
+        } else if (p.rel_time_secs >= 5) {
+          persistDlnaPosition(p.rel_time_secs, p.duration_secs, false);
+        }
+      } catch (err) {
+        pollErrCountRef.current += 1;
+        if (pollErrCountRef.current === 1 || pollErrCountRef.current % 10 === 0) {
+          logUiAction(
+            'Smart TV',
+            'warn',
+            'DLNA GetPositionInfo ошибка',
+            `${session.title} (#${pollErrCountRef.current}): ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
       }
     };
     void poll();
     const id = window.setInterval(() => {
-      if (!document.hidden) void poll();
+      void poll();
     }, 3000);
     return () => {
       alive = false;
       window.clearInterval(id);
     };
-  }, [mediaKey, seeking, session.controlUrl, session.title]);
+  }, [
+    mediaKey,
+    onToast,
+    seeking,
+    session.autoResume,
+    session.controlUrl,
+    session.episodeIdx,
+    session.episodeLabel,
+    session.infohash,
+    session.isMovie,
+    session.savedPositionSecs,
+    session.title,
+  ]);
 
   const isPaused = transportState.includes('PAUS');
   const isStopped = transportState.includes('STOP');
@@ -147,8 +224,8 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
       await parityBridge.controlTv(session.controlUrl, action);
       setTransportState(action === 'play' ? 'PLAYING' : action === 'pause' ? 'PAUSED_PLAYBACK' : 'STOPPED');
       logUiAction('Smart TV', 'ok', `DLNA пульт: ${action}`, session.title);
-      if (action === 'stop') {
-        saveDlnaPosition(mediaKey, session.title, posSecs, durSecs);
+      if (action === 'pause' || action === 'stop') {
+        persistDlnaPosition(posSecs, durSecs, posSecs >= 5);
       }
     } catch (err) {
       onToast(`DLNA ${action}: ${err instanceof Error ? err.message : String(err)}`);
@@ -160,7 +237,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({ session, onClose, 
     setPosSecs(target);
     try {
       await parityBridge.dlnaSeek(session.controlUrl, target);
-      saveDlnaPosition(mediaKey, session.title, target, durSecs);
+      persistDlnaPosition(target, durSecs, true);
     } catch (err) {
       // Fallback to ffmpeg remux seek if TV rejects REL_TIME Seek
       onToast(`Перемотка ТВ недоступна напрямую — пробую через remux (${fmtTime(target)})`);

@@ -24,6 +24,7 @@ interface TableCellRendererProps {
   onStartRowDrag?: (e: React.PointerEvent, row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
+  rowPlayState?: 'playing' | 'paused' | 'idle';
 }
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
@@ -97,6 +98,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   onStartRowDrag,
   onToggleCheck,
   onRowAction,
+  rowPlayState = 'idle',
 }) => {
   if (spec.id === 'select_cb') {
     const alwaysCls =
@@ -119,24 +121,33 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     const isLiked = spec.id === 'act_like' && row.liked;
     const isWatched = spec.id === 'act_watched' && row.watched;
     const isInPl = spec.id === 'act_add_playlist' && inPlaylist;
+    const isPlayAct = spec.id === 'act_play';
+    const isPlayingNow = isPlayAct && rowPlayState === 'playing';
+    const isPausedNow = isPlayAct && rowPlayState === 'paused';
     const isDanger = spec.id === 'act_delete_disk';
+    const glyph = isPlayingNow ? 'pause' : spec.actionGlyph || 'more';
+    const title = isPlayingNow
+      ? 'Пауза'
+      : isPausedNow
+        ? 'Продолжить'
+        : isInPl
+          ? `${spec.label} (в плейлисте · не «Библ.»)`
+          : spec.id === 'act_add_playlist'
+            ? 'Добавить в плейлист'
+            : spec.label;
     return (
       <button
         type="button"
-        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched || isInPl ? ' active' : ''}`}
+        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow ? ' active' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onRowAction(spec.id, row, e);
         }}
-        title={
-          isInPl
-            ? `${spec.label} (в плейлисте · не «Библ.»)`
-            : spec.id === 'act_add_playlist'
-              ? 'Добавить в плейлист'
-              : spec.label
-        }
+        title={title}
+        aria-label={isPlayAct ? `${title}: ${row.title}` : undefined}
+        aria-pressed={isPlayAct ? isPlayingNow : undefined}
       >
-        <ArgusIcon name={spec.actionGlyph || 'more'} size={13} />
+        <ArgusIcon name={glyph} size={13} />
       </button>
     );
   }

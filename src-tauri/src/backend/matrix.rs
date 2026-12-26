@@ -267,7 +267,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         "date_ts": date_ts_ms,
         "in_lib": false,
         "watched": false,
-        "resume": "00:00",
+        "resume": "",
         "opens": 0,
         "poster_tint": "56, 189, 248",
         "poster_code": if poster_code.is_empty() { "AX".to_string() } else { poster_code },
