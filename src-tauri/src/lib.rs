@@ -322,7 +322,7 @@ pub fn run() {
             commands_system_ops::get_activity_log, commands_system_ops::clear_activity_log,
             commands_activity::record_ui_activity,
             commands_activity::read_log_source_tail,
-            commands_activity::export_unified_log_bundle,
+            commands_activity::export_unified_log_bundle, commands_activity::get_session_passport,
             commands_activity::capture_monitor_screenshot,
             commands_activity::list_session_screenshots_cmd,
             commands_activity::copy_session_screenshots_clipboard,

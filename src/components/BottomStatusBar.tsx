@@ -9,7 +9,7 @@ import type {
   LiveTelemetry,
   TelemetryBarPosition,
 } from '../types/argus';
-import { formatSessionLogText } from '../utils/activityFormat';
+import { buildFullSessionLogText } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
@@ -64,7 +64,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.5.86',
+  appVersion = '1.5.87',
   telemetry,
   speedHistory,
   design,
@@ -94,14 +94,15 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   }, []);
 
   const handleCopySession = () => {
-    const { text, count } = formatSessionLogText(events);
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(text).catch(() => undefined);
-    }
-    setCopiedSession(true);
-    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = window.setTimeout(() => setCopiedSession(false), 1600);
-    onToast?.(`Скопирована текущая сессия (${count} строк)`);
+    void buildFullSessionLogText(events).then(({ text, count }) => {
+      if (navigator.clipboard) {
+        void navigator.clipboard.writeText(text).catch(() => undefined);
+      }
+      setCopiedSession(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedSession(false), 1600);
+      onToast?.(`Скопирована сессия с паспортом (${count} строк)`);
+    });
   };
 
   useEffect(() => {

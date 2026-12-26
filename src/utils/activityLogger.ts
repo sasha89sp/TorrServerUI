@@ -5,7 +5,7 @@
  */
 import { isTauriRuntime, tauriBridge } from '../api/tauriBridge';
 import type { ActivityStatus } from '../types/argus';
-import { formatUiSnapshotSuffix, recordClickTrace } from './uiTraceContext';
+import { formatUiSnapshotSuffix, initUiBootWaterfall, recordClickTrace, recordUiBootPhase } from './uiTraceContext';
 
 export interface LogActionOptions {
   source?: string;
@@ -242,10 +242,17 @@ export function installGlobalActivityCapture(): () => void {
   };
   rafId = window.requestAnimationFrame(rafTick);
 
-  // Report frontend boot hydration timing captured in src/main.tsx once.
+  // Report frontend boot hydration timing captured in src/main.tsx once and start UI Boot Waterfall.
+  initUiBootWaterfall((summary, totalMs) => {
+    logUiAction('Система', totalMs > 10000 ? 'warn' : 'ok', 'Сводка старта (UI Waterfall)', `UI загрузился за ${totalMs} ms: ${summary}`, {
+      source: 'BootUI',
+      durationMs: totalMs,
+    });
+  });
   const bootStats = (window as unknown as { __asrxBootStats?: { hydrateMs: number; mountMs: number } }).__asrxBootStats;
   if (bootStats) {
     (window as unknown as { __asrxBootStats?: unknown }).__asrxBootStats = undefined;
+    recordUiBootPhase('hydrate', bootStats.hydrateMs);
     recordPerfSpan('Система', 'Гидратация UI (ui_state.json)', bootStats.hydrateMs, `viewport=${window.innerWidth}x${window.innerHeight}`);
   }
 

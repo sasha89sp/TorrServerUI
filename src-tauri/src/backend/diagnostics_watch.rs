@@ -64,12 +64,18 @@ fn module_for_sidecar(id: &str) -> &'static str {
 }
 
 /// Periodically drains unexpected sidecar exits and logs exit code, uptime, and log tail.
+/// Also runs a lightweight idle CPU/RAM anomaly check every ~60 s (no spam when healthy).
 pub fn spawn_sidecar_exit_watcher(app: AppHandle, backend: std::sync::Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_secs(4));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut tick_count: u64 = 0;
+        let mut baseline_ram_mb: Option<f64> = None;
+        let mut last_anomaly_ram_mb: f64 = 0.0;
+        let mut last_anomaly_at: Option<Instant> = None;
         loop {
             ticker.tick().await;
+            tick_count = tick_count.wrapping_add(1);
             let running = backend.process_mgr.list_running(&backend.userdata_dir);
             let now = Instant::now();
             let mut uptimes: HashMap<String, u64> = HashMap::new();
@@ -122,6 +128,53 @@ pub fn spawn_sidecar_exit_watcher(app: AppHandle, backend: std::sync::Arc<Backen
                     details,
                     None,
                 );
+            }
+
+            // Every ~60 s check targeted process tree for abnormal idle RAM growth or UI CPU spike.
+            if tick_count % 15 == 0 {
+                let tree = crate::backend::diagnostics_procs::measure_process_tree(&backend);
+                let base = *baseline_ram_mb.get_or_insert(tree.total_ram_mb);
+                let ui_cpu = tree
+                    .processes
+                    .iter()
+                    .find(|p| p.role == "UI")
+                    .map(|p| p.cpu_pct)
+                    .unwrap_or(0.0);
+                let ram_jump = tree.total_ram_mb - base;
+                let anomaly_ram = ram_jump >= 350.0 || tree.total_ram_mb >= 1800.0;
+                let anomaly_cpu = ui_cpu >= 20.0;
+                let cooldown_ok = last_anomaly_at
+                    .map(|t| t.elapsed() >= Duration::from_secs(300))
+                    .unwrap_or(true)
+                    || (tree.total_ram_mb - last_anomaly_ram_mb >= 250.0);
+                if (anomaly_ram || anomaly_cpu) && cooldown_ok {
+                    last_anomaly_at = Some(now);
+                    last_anomaly_ram_mb = tree.total_ram_mb;
+                    let mut top_procs = tree.processes.clone();
+                    top_procs.sort_by(|a, b| b.ram_mb.partial_cmp(&a.ram_mb).unwrap_or(std::cmp::Ordering::Equal));
+                    let details = top_procs
+                        .iter()
+                        .take(5)
+                        .map(|p| format!("{}({}) cpu={:.1}% ram={:.0}MB", p.name, p.role, p.cpu_pct, p.ram_mb))
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    emit_activity_detailed(
+                        &app,
+                        &backend.userdata_dir,
+                        "Диагностика",
+                        "warn",
+                        "Аномалия ресурсов",
+                        &format!(
+                            "Группа AsrX: RAM {:.0} MB (база {:.0}, Δ{:+.0} MB) · UI CPU {:.1}% · всего CPU {:.1}%",
+                            tree.total_ram_mb, base, ram_jump, ui_cpu, tree.total_cpu_pct
+                        ),
+                        "ResourceWatch",
+                        0,
+                        None,
+                        Some(details),
+                        None,
+                    );
+                }
             }
         }
     });

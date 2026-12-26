@@ -66,12 +66,33 @@ export function formatSessionPassportHeader(session: ActivityEvent[]): string {
   return lines.join('\n');
 }
 
-export function formatSessionLogText(events: ActivityEvent[]): { text: string; count: number } {
+export function formatSessionLogText(events: ActivityEvent[], rustPassport?: string): { text: string; count: number } {
   const session = getCurrentSessionEvents(events);
   const header = formatSessionPassportHeader(session);
   const body = session.map(formatActivityEventLine).join('\n');
+  const fullHeader = rustPassport?.trim() ? `${header}\n${rustPassport.trim()}` : header;
   return {
-    text: body ? `${header}\n${body}` : header,
+    text: body ? `${fullHeader}\n${body}` : fullHeader,
     count: session.length,
   };
+}
+
+/**
+ * Fetches the live Rust session passport (OS, CPU/RAM, SQLite WAL, 11/11 sidecars)
+ * with a 450 ms safety timeout and prepends it to the current session log text.
+ */
+export async function buildFullSessionLogText(events: ActivityEvent[]): Promise<{ text: string; count: number }> {
+  let rustPassport = '';
+  try {
+    const { isTauriRuntime, tauriBridge } = await import('../api/tauriBridge');
+    if (isTauriRuntime()) {
+      rustPassport = await Promise.race([
+        tauriBridge.getSessionPassport(),
+        new Promise<string>((resolve) => window.setTimeout(() => resolve(''), 450)),
+      ]);
+    }
+  } catch {
+    rustPassport = '';
+  }
+  return formatSessionLogText(events, rustPassport);
 }

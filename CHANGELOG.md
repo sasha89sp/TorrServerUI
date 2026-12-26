@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.87] - 2026-12-26
+- **Доработка диагностики Observability v2:**
+  - **Полный срез экрана (`src/App.tsx`):** `setUiContextProvider` теперь передаёт `selected` (выбранный фильм/трек), `audio` (`hum` / `lg` / `wave`: play/pause и позиция в сек.) и `net` (`AWG`, `Tor`, `MatriX`).
+  - **UI Boot Waterfall (`src/utils/uiTraceContext.ts`, `src/utils/activityLogger.ts`, `src/App.tsx`):** собираются тайминги `hydrate`, `sqliteCache`, `top24`, `charts` и пишется одна строка `Сводка старта (UI Waterfall)` (или по таймауту 12 с).
+  - **Фоновый сторож аномалий CPU/RAM (`src-tauri/src/backend/diagnostics_watch.rs`):** раз в ~60 с проверяет целевое дерево процессов `AsrX`; при скачке RAM `≥ 350 MB` от базы, `RAM ≥ 1800 MB` или `UI CPU ≥ 20%` пишет `[WARN] Аномалия ресурсов` (кулдаун 5 мин, без спама).
+  - **Rust-паспорт в кнопках «Копировать сессию» (`commands_activity.rs`, `lib.rs`, `tauriBridge.ts`, `activityFormat.ts`, `BottomStatusBar.tsx`, `ActivityTracePopover.tsx`, `DiagnosticsPanel.tsx`):** добавлена команда `get_session_passport`; все 3 кнопки «Копировать сессию» автоматически подтягивают живой Rust-паспорт (ОС/CPU/RAM, `SQLite WAL`, сайдкары `X/11` с PID и размером) с таймаутом 450 мс.
+- **Версия (`1.5.86 → 1.5.87`):** синхронно повышена на `+0.01`.
+
 ## [1.5.86] - 2026-12-26
 - **Максимальная наблюдаемость и диагностика (Observability v2):**
   - **Фоновая очередь записи логов** (`src-tauri/src/backend/activity_writer.rs`): `torrserver-ui.log` и `activity-ring.jsonl` пишутся в выделенном потоке `asrx-log-writer` (мгновенный `flush` на `ERROR`, в трее и при выходе), не блокируя UI; лимит `sanitize_log_text`/`sanitizeClientLogText` поднят до `2400` символов.

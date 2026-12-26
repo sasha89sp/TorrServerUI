@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tauriBridge } from './api/tauriBridge';
 import { installGlobalActivityCapture, logUiAction } from './utils/activityLogger';
-import { setUiContextProvider } from './utils/uiTraceContext';
+import { recordUiBootPhase, setUiContextProvider } from './utils/uiTraceContext';
 import {
   readLastAudioOwner,
   writeLastAudioOwner,
@@ -468,7 +468,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.86');
+  const [appVersion, setAppVersion] = useState<string>('1.5.87');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -699,7 +699,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.86',
+            version: '1.5.87',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -728,12 +728,14 @@ export default function App() {
           ? mergeDbStates(buildInstantMediaRowsFromSqlite(sqliteMetaCacheRef.current, plState))
           : mergeDbStates(await tauriBridge.getMediaRows().catch(() => []));
         if (instantMedia.length > 0 && info.is_tauri) {
+          const sqlMs = Math.round(performance.now() - bootT0);
+          recordUiBootPhase('sqliteCache', sqlMs);
           logUiAction(
             'Фильмы',
             'ok',
             'Мгновенный показ из кэша SQLite',
             `Отображено фильмов: ${instantMedia.length} (без ожидания MatriX)`,
-            { source: 'SQLite', durationMs: Math.round(performance.now() - bootT0) }
+            { source: 'SQLite', durationMs: sqlMs }
           );
         }
         const mergedMedia = instantMedia;
@@ -832,10 +834,12 @@ export default function App() {
         }
         if (!top24InFlightRef.current) {
           top24InFlightRef.current = true;
+          const topT0 = performance.now();
           void (async () => {
             setSearchBusy(true);
             try {
               const topRows = await tauriBridge.fetchTop24('24h');
+              recordUiBootPhase('top24', performance.now() - topT0);
               if (alive) {
                 const mergedTop = mergeDbStates(topRows);
                 setSearchRows(mergedTop);
@@ -1278,11 +1282,13 @@ export default function App() {
     }
     musicAutoTriedRef.current = true;
     let alive = true;
+    const chartsT0 = performance.now();
     setWaveBusy(true);
     void modulesExtBridge
       .fetchMusicCharts(35)
       .then((rows) => {
         if (!alive) return;
+        recordUiBootPhase('charts', performance.now() - chartsT0);
         const merged = mergeDbStates(rows);
         if (merged.length > 0) {
           setMusicRows(merged);
@@ -2767,6 +2773,8 @@ export default function App() {
     search_query: searchQuery,
   };
 
+  const uiLiveExtraRef = useRef<{ selected?: string; audio?: string; net?: string }>({});
+
   useEffect(() => {
     setUiContextProvider(() => ({
       tab: screenshotCtxRef.current.active_tab,
@@ -2775,6 +2783,9 @@ export default function App() {
       rowsTotal: screenshotCtxRef.current.rows_total,
       rowsVisible: screenshotCtxRef.current.rows_visible,
       query: screenshotCtxRef.current.search_query,
+      selected: uiLiveExtraRef.current.selected,
+      audio: uiLiveExtraRef.current.audio,
+      net: uiLiveExtraRef.current.net,
     }));
     return () => setUiContextProvider(null);
   }, []);
@@ -2810,6 +2821,18 @@ export default function App() {
     if (pool.length === 0 || (activeTab === 'offline_downloads' && visibleRows.length === 0)) return null;
     return pool.find((r) => r.id === selectedId) || visibleRows.find((r) => pool.some((p) => p.id === r.id)) || null;
   }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
+
+  uiLiveExtraRef.current = {
+    selected: selectedRow?.title ? selectedRow.title.slice(0, 48) : undefined,
+    audio: humPlayer.currentTrack
+      ? `hum:${humPlayer.isPlaying ? 'play' : 'pause'}@${Math.round(humPlayer.progressSec)}s`
+      : libreAudioPlayer.currentTrack
+        ? `lg:${libreAudioPlayer.isPlaying ? 'play' : 'pause'}@${Math.round(libreAudioPlayer.progressSec)}s`
+        : deck.currentTrack
+          ? `wave:${deck.isPlaying ? 'play' : 'pause'}@${Math.round(deck.progressSec)}s`
+          : undefined,
+    net: `AWG:${telemetry.awg_mode === 'on' ? 'вкл' : telemetry.awg_mode === 'auto' ? 'авто' : 'выкл'} Tor:${telemetry.tor_on ? 'вкл' : 'выкл'} MatriX:${telemetry.online ? 'онл' : 'офф'}`,
+  };
 
   useEffect(() => {
     let alive = true;

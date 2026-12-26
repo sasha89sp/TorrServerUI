@@ -111,3 +111,45 @@ export function setDeepLogEnabled(enabled: boolean): void {
     // ignore storage quota errors
   }
 }
+
+// Frontend Boot Waterfall accumulator (emits one compact summary once key startup phases complete).
+const UI_BOOT_EXPECTED = ['sqliteCache', 'top24', 'charts'] as const;
+const uiBootPhases = new Map<string, number>();
+let uiBootFlushed = false;
+let uiBootTimer: number | null = null;
+let uiBootFlushCb: ((summary: string, totalMs: number) => void) | null = null;
+const uiBootStartedAt = typeof performance !== 'undefined' ? performance.now() : 0;
+
+function tryFlushUiBoot(force = false): void {
+  if (uiBootFlushed || !uiBootFlushCb || uiBootPhases.size === 0) return;
+  const allReady = UI_BOOT_EXPECTED.every((k) => uiBootPhases.has(k));
+  if (!allReady && !force) return;
+  uiBootFlushed = true;
+  if (uiBootTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(uiBootTimer);
+    uiBootTimer = null;
+  }
+  const ordered = Array.from(uiBootPhases.entries())
+    .map(([k, ms]) => `${k}=${ms}ms`)
+    .join(' → ');
+  const totalMs = Math.max(
+    0,
+    Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - uiBootStartedAt)
+  );
+  uiBootFlushCb(ordered, totalMs);
+}
+
+export function initUiBootWaterfall(cb: (summary: string, totalMs: number) => void): void {
+  uiBootFlushCb = cb;
+  if (uiBootFlushed) return;
+  if (uiBootTimer === null && typeof window !== 'undefined') {
+    uiBootTimer = window.setTimeout(() => tryFlushUiBoot(true), 12000);
+  }
+  tryFlushUiBoot(false);
+}
+
+export function recordUiBootPhase(phase: string, durationMs: number): void {
+  if (uiBootFlushed || uiBootPhases.has(phase)) return;
+  uiBootPhases.set(phase, Math.max(0, Math.round(durationMs)));
+  tryFlushUiBoot(false);
+}

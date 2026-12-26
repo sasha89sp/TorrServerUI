@@ -121,3 +121,11 @@ pub fn read_screenshot_data_url(
 ) -> Result<String, String> {
     read_screenshot_data_url_safe(&backend.userdata_dir, &file_path)
 }
+
+#[tauri::command]
+pub async fn get_session_passport(backend: State<'_, Arc<BackendState>>) -> Result<String, String> {
+    let b = backend.inner().clone();
+    tokio::task::spawn_blocking(move || crate::backend::diagnostics_watch::build_session_passport_text(&b))
+        .await
+        .map_err(|e| e.to_string())
+}

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
 import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
-import { formatActivityEventLine, formatSessionLogText, getCurrentSessionEvents } from '../../utils/activityFormat';
+import { buildFullSessionLogText, formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
 import { getDeepLogEnabled, setDeepLogEnabled } from '../../utils/uiTraceContext';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -798,8 +798,9 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             size="xs"
             variant="primary"
             onClick={() => {
-              const { text, count } = formatSessionLogText(scopedEvents);
-              copyText(text, `Текущая сессия с паспортом скопирована (${count} строк)`);
+              void buildFullSessionLogText(scopedEvents).then(({ text, count }) => {
+                copyText(text, `Текущая сессия с паспортом скопирована (${count} строк)`);
+              });
             }}
           >
             Копировать сессию

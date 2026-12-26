@@ -147,6 +147,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
   'mpv_get_status',
   'dlna_get_position',
   'save_ui_state',
+  'get_session_passport',
 ]);
 
 function reportIpcEvent(
@@ -418,7 +419,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.86-tauri-preview',
+      version: '1.5.87-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1161,13 +1162,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.86 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.87 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.86',
-      latest_version: 'v1.5.86',
+      current_version: '1.5.87',
+      latest_version: 'v1.5.87',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1213,8 +1214,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.86',
-      changelog: '## [1.5.86]\n- Расширенная диагностика и наблюдаемость (Observability v2): Паспорт сессии сверху «Копировать сессию» и `AsrX_full_log_*.txt`, Boot Waterfall с таймингами всех фаз старта (Rust + UI hydration), автоперехват медленных (≥ 400 мс) и падающих IPC в `invokeTauri`, детектор подвисаний UI (`LongTask`/`rAF` > 180 мс), связка «клик → последствия», срез состояния экрана при ошибках, лог готовности экрана (`Экран готов`), сторож неожиданных падений сайдкаров с кодом выхода/аптаймом/хвостом лога, фоновая очередь записи логов (`activity_writer.rs`), лимит `details` увеличен до 2400 символов, фильтр «Медленные» и переключатель «Глубокий лог» в Мониторе.\n\n## [1.5.85]\n- Фикс сборки Rust после разбиения модулей v1.5.83: поля JacRedEndpoint сделаны pub(crate), добавлены импорты Instant/Path/serde_json::Value, убраны 8 предупреждений о неиспользуемых импортах.',
+      version: '1.5.87',
+      changelog: '## [1.5.87]\n- Доработка Observability v2: полный срез экрана (selected, audio, net) при ошибках и фризах, UI Boot Waterfall (hydrate, sqliteCache, top24, charts), фоновый сторож аномалий CPU/RAM (раз в ~60 с, без спама) и живой Rust-паспорт (сайдкары X/11, SQLite, ОС/CPU/RAM) прямо внутри всех трёх кнопок «Копировать сессию».\n\n## [1.5.86]\n- Расширенная диагностика и наблюдаемость (Observability v2): Паспорт сессии сверху «Копировать сессию» и `AsrX_full_log_*.txt`, Boot Waterfall с таймингами всех фаз старта (Rust + UI hydration), автоперехват медленных (≥ 400 мс) и падающих IPC в `invokeTauri`, детектор подвисаний UI (`LongTask`/`rAF` > 180 мс), связка «клик → последствия», срез состояния экрана при ошибках, лог готовности экрана (`Экран готов`), сторож неожиданных падений сайдкаров с кодом выхода/аптаймом/хвостом лога, фоновая очередь записи логов (`activity_writer.rs`), лимит `details` увеличен до 2400 символов, фильтр «Медленные» и переключатель «Глубокий лог» в Мониторе.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1305,6 +1306,13 @@ export const tauriBridge = {
       }
     }
     return [`Preview режим: чтение файла "${source}" доступно только в собранном приложении AsrX.`];
+  },
+
+  async getSessionPassport(): Promise<string> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string>('get_session_passport');
+    }
+    return '';
   },
 
   async exportUnifiedLogBundle(): Promise<{ path: string; events_count: number; size_bytes: number }> {
