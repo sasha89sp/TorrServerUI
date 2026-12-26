@@ -18,6 +18,7 @@ import {
   SearchPresetsSeg,
   TopPeriodToggle,
 } from './workspace/SearchHeaderWidgets';
+import { MusicWaveFilterFields, type WaveFilterState } from './workspace/MusicWaveFilterBar';
 
 interface UnifiedHeaderProps {
   activeTab: TabId;
@@ -83,6 +84,9 @@ interface UnifiedHeaderProps {
   musicSourceFilter?: SearchMusicSourceFilter;
   onMusicSourceFilterChange?: (filter: SearchMusicSourceFilter) => void;
   searchResultCount?: number;
+  waveFilters?: WaveFilterState;
+  onWaveFiltersChange?: (next: WaveFilterState) => void;
+  onResetWaveFilters?: () => void;
 }
 
 function fmtSpeed(bps: number): string {
@@ -154,6 +158,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   musicSourceFilter = 'all',
   onMusicSourceFilterChange,
   searchResultCount = 0,
+  waveFilters,
+  onWaveFiltersChange,
+  onResetWaveFilters,
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
@@ -512,22 +519,71 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
           />
         ) : null;
       case 'filters_chips':
-        return isSearchTab ? (
-          <React.Fragment key={id}>
-            <ActiveSearchFilterChips
-              searchPreset={searchPreset}
-              qualityFilter={qualityFilter}
-              onQualityFilterChange={onQualityFilterChange}
-              musicSourceFilter={musicSourceFilter}
-              onMusicSourceFilterChange={onMusicSourceFilterChange ?? (() => undefined)}
-              searchTracker={searchTracker}
-              onSearchTrackerChange={setSearchTracker}
-              downloadBackend={downloadBackend}
-              onDownloadBackendChange={onDownloadBackendChange ?? (() => undefined)}
-            />
-            {renderFiltersPopover(true)}
-          </React.Fragment>
-        ) : null;
+        if (isSearchTab) {
+          return (
+            <React.Fragment key={id}>
+              <ActiveSearchFilterChips
+                searchPreset={searchPreset}
+                qualityFilter={qualityFilter}
+                onQualityFilterChange={onQualityFilterChange}
+                musicSourceFilter={musicSourceFilter}
+                onMusicSourceFilterChange={onMusicSourceFilterChange ?? (() => undefined)}
+                searchTracker={searchTracker}
+                onSearchTrackerChange={setSearchTracker}
+                downloadBackend={downloadBackend}
+                onDownloadBackendChange={onDownloadBackendChange ?? (() => undefined)}
+              />
+              {renderFiltersPopover(true)}
+            </React.Fragment>
+          );
+        }
+        if (isMusic && waveFilters && onWaveFiltersChange && onResetWaveFilters) {
+          const waveCount =
+            (waveFilters.genre !== 'Все' ? 1 : 0) +
+            (waveFilters.subgenre !== 'Любой' ? 1 : 0) +
+            (waveFilters.language !== 'Любой' ? 1 : 0) +
+            (waveFilters.vibe !== 'Любое' ? 1 : 0) +
+            (waveFilters.familiarity !== 'Баланс' ? 1 : 0) +
+            (qualityFilter !== 'Все' ? 1 : 0);
+          return (
+            <div key={id} ref={filtersRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`argus-btn xs${filtersOpen || waveCount > 0 ? ' accent' : ''}`}
+                style={{ height: 26 }}
+                onClick={() => setFiltersOpen((v) => !v)}
+                title="Фильтры Моей волны"
+              >
+                <ArgusIcon name="filter" size={11} />
+                <span>Фильтры{waveCount > 0 ? ` (${waveCount})` : ''}</span>
+                <ArgusIcon name="chevron-down" size={11} />
+              </button>
+              {filtersOpen && (
+                <div
+                  className="vt-ctx-menu"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 4px)',
+                    minWidth: 260,
+                    maxWidth: 'calc(100vw - 24px)',
+                    padding: 9,
+                    zIndex: 65,
+                  }}
+                >
+                  <MusicWaveFilterFields
+                    filters={waveFilters}
+                    qualityFilter={qualityFilter}
+                    onQualityFilterChange={onQualityFilterChange}
+                    onChange={onWaveFiltersChange}
+                    onReset={onResetWaveFilters}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        }
+        return null;
       case 'refresh_btn':
         return (
           <button key={id} type="button" className="btn-icon" disabled={searchBusy} onClick={onRefresh} title="Обновить список">
@@ -562,8 +618,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                 <div className="seg-row" style={{ width: 'auto' }}>
                   {[
-                    { id: 'my_wave' as TabId, lbl: 'Моя волна' },
-                    { id: 'my_tracks' as TabId, lbl: `Мои треки (${musicTracksCount})` },
+                    { id: 'my_wave' as TabId, lbl: headerConfig.preset === 'compact' ? 'Волна' : 'Моя волна' },
+                    { id: 'my_tracks' as TabId, lbl: headerConfig.preset === 'compact' ? `Треки (${musicTracksCount})` : `Мои треки (${musicTracksCount})` },
                     { id: 'queue' as TabId, lbl: `Очередь (${musicQueueCount})` },
                     { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
                   ].map((st) => (
@@ -578,6 +634,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     </button>
                   ))}
                 </div>
+                {headerConfig.preset !== 'compact' && (
                 <div ref={musicActRef} style={{ position: 'relative' }}>
                   <button
                     type="button"
@@ -616,6 +673,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     </div>
                   )}
                 </div>
+                )}
               </div>
             )}
 
@@ -780,6 +838,22 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 </UiButton>
                 {moreOpen && (
                   <div className="vt-ctx-menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 204, zIndex: 65 }}>
+                    {isMusic && headerConfig.preset === 'compact' && (
+                      <>
+                        <button type="button" className="vt-ctx-item" onClick={() => { if (onOpenMusicFolder) onOpenMusicFolder(); setMoreOpen(false); }}>
+                          <ArgusIcon name="folder" size={13} /> Папка музыки
+                        </button>
+                        <button type="button" className="vt-ctx-item" onClick={() => { if (onSeedAllMusic) onSeedAllMusic(); setMoreOpen(false); }}>
+                          <ArgusIcon name="arrow-up" size={13} /> Раздавать все
+                        </button>
+                        {onOpenMusicSettings && (
+                          <button type="button" className="vt-ctx-item" onClick={() => { onOpenMusicSettings(); setMoreOpen(false); }}>
+                            <ArgusIcon name="settings" size={13} /> Настройки музыки
+                          </button>
+                        )}
+                        <div className="vt-ctx-sep" />
+                      </>
+                    )}
                     {moreIds.map((id) => renderWidget(id, true))}
                     <div className="vt-ctx-sep" />
                     <button

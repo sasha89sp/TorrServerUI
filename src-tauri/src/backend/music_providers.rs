@@ -107,6 +107,12 @@ async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec
             let url = v.get("url").and_then(Value::as_str).unwrap_or("").trim();
             let title = v.get("title").and_then(Value::as_str).unwrap_or("").trim();
             if !url.starts_with("http") || title.is_empty() { continue; }
+            let t_low = title.to_lowercase();
+            let is_seo_mix = title.chars().count() > 68
+                || ["в спортзал", "для пробежки", "фоновая музыка", "музыка в машину", "музыкальные новинки", "сборник лучших"]
+                    .iter()
+                    .any(|kw| t_low.contains(kw));
+            if is_seo_mix { continue; }
             let artist = v.get("artist").and_then(Value::as_str).unwrap_or("Hitmotop").trim();
             let cover = v.get("img").and_then(Value::as_str).filter(|u| u.starts_with("http")).unwrap_or("");
             let id = format!("hm-{:x}", fnv1a(url.as_bytes()));

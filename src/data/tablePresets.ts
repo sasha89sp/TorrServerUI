@@ -134,8 +134,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   music_wave_chart: {
     cols: [
       'position', 'title', 'artist', 'album', 'duration', 'audio_source',
-      'audio_codec', 'audio_bitrate', 'replay_gain', 'bpm', 'mood', 'reaction',
-      'audio_cache',
+      'audio_codec', 'audio_bitrate', 'audio_cache',
       'act_play', 'act_like', 'act_dislike', 'act_queue_add', 'act_play_next',
       'act_add_playlist', 'act_download', 'act_lyrics',
     ],

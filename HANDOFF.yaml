@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.61"
+version: "1.5.62"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Выполнена задача v1.5.62 (редизайн «Моей волны», 3-зонный плеер с настройкой позиции, подключение «Баланс»):
+  (1) `MusicDeckBar.tsx` + `argus-layout.css` + `MusicSettingsPanel.tsx` + `App.tsx`: 3-зонный плеер (свечение обложки, мини-EQ, градиентный скраббер, Shuffle/Repeat, позиция `bottom`/`top`).
+  (2) `UnifiedHeader.tsx` + `MusicWaveFilterBar.tsx`: убрано дублирующее «Действия ▾», фильтры волны внутри «Фильтры ▾» в `compact`.
+  (3) `commands_music.rs` + `music_providers.rs` + `tablePresets.ts` + `TableCellRenderer.tsx`: подключён `familiarity`, авто-пересборка волны (350 мс), фильтр SEO-сборников Hitmotop, бейдж `30с`, скрыты пустые колонки `ReplayGain/BPM/Настроение/Реакция`.
+  (4) Версия синхронно повышена `1.5.61 → 1.5.62` и отправлена в GitHub (`v1.5.62: ...`).
   Выполнена задача v1.5.61 (верхний статус-бар с SVG-графиками над шапкой во всех 4 разделах):
   (1) `topStatusRegistry.ts` + `TopStatusWidgets.tsx` + `TopStatusConfigModal.tsx`: 32 виджета (6 SVG-графиков + 26 метрик), по умолчанию режим `cards` (64 px), свои пресеты для `my_wave`, `offline_downloads`, `releases`, `search`, порядок `drag-and-drop` + `↑/↓`.
   (2) `HeaderStatusBar.tsx` + `App.tsx`: перенесён выше `UnifiedHeader`, старая полоса под шапкой удалена, кнопки «Шапка» и «Таблица» спрятаны внутрь `⚙`, дубль диска убран из `DownloadsControlBar.tsx`.

@@ -128,16 +128,40 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
             </UiBadge>
           }
           controlNode={
-            <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               <UiSwitch
                 checked={cfg.show_bottom_player}
                 onChange={(v) => patch('show_bottom_player', v)}
-                label="Нижний"
+                label="Плеер"
               />
               <UiSwitch
                 checked={cfg.show_sidebar_player}
                 onChange={(v) => patch('show_sidebar_player', v)}
                 label="Сайдбар"
+              />
+              <UiSelect
+                compact
+                value={(() => {
+                  try {
+                    return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
+                  } catch {
+                    return 'bottom';
+                  }
+                })()}
+                onChange={(v) => {
+                  const pos = v === 'top' ? 'top' : 'bottom';
+                  try {
+                    localStorage.setItem('asrx.music_player_position', pos);
+                  } catch {
+                    // ignore
+                  }
+                  window.dispatchEvent(new CustomEvent('asrx:music-player-position', { detail: pos }));
+                  onToast(pos === 'top' ? 'Аудиоплеер: сверху (над графиками)' : 'Аудиоплеер: снизу (над статус-баром)');
+                }}
+                options={[
+                  { value: 'bottom', label: 'Снизу' },
+                  { value: 'top', label: 'Сверху' },
+                ]}
               />
             </div>
           }

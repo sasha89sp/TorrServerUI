@@ -102,6 +102,27 @@
 /* Center Workspace */
 .center-workspace { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
 .audio-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.ax-wave-player {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.05fr) minmax(220px, 1.5fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, var(--bg-surface) 100%);
+  position: relative;
+  flex-shrink: 0;
+}
+.ax-wave-player.pos-top { border-bottom: 1px solid var(--border); }
+.ax-wave-player.pos-bottom { border-top: 1px solid var(--border); }
+@media (max-width: 720px) {
+  .ax-wave-player { grid-template-columns: 1fr; gap: 7px; padding: 7px 10px; }
+}
+.ax-eq { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 9px; flex-shrink: 0; }
+.ax-eq span { width: 2px; background: var(--accent); border-radius: 1px; animation: axEqBar 0.85s ease-in-out infinite alternate; }
+.ax-eq span:nth-child(1) { height: 4px; animation-delay: 0s; }
+.ax-eq span:nth-child(2) { height: 9px; animation-delay: 0.22s; }
+.ax-eq span:nth-child(3) { height: 6px; animation-delay: 0.44s; }
+@keyframes axEqBar { from { height: 3px; opacity: 0.6; } to { height: 9px; opacity: 1; } }
 .play-ring {
   width: 28px;
   height: 28px;

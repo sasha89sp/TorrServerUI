@@ -159,8 +159,10 @@ pub async fn music_build_wave(
     language: String,
     vibe: String,
     subgenre: Option<String>,
+    familiarity: Option<String>,
 ) -> Result<Vec<Value>, String> {
     let sg = subgenre.unwrap_or_default();
+    let fam = familiarity.unwrap_or_else(|| "Баланс".to_string());
     let mut parts: Vec<&str> = Vec::new();
     let g = genre.trim();
     if !g.is_empty() && g != "Все" {
@@ -180,19 +182,31 @@ pub async fn music_build_wave(
     if !v.is_empty() && v != "Любое" {
         parts.push(v);
     }
+    if fam.contains("Новые") {
+        parts.push("новинки");
+    }
     let query = parts.join(" ");
-    let rows = if query.is_empty() {
+    let mut rows = if query.is_empty() {
         fetch_charts_with_fallback(&backend, 35).await?
     } else {
         search_all_music_sources(&backend, &query, 35).await?
     };
+    if fam.contains("любимое") {
+        rows.sort_by_key(|r| {
+            let liked = r.get("liked").and_then(Value::as_bool).unwrap_or(false);
+            let br = r.get("bitrate").and_then(Value::as_u64).unwrap_or(0);
+            (!liked, std::cmp::Reverse(br))
+        });
+    } else if fam.contains("Новые") {
+        rows.reverse();
+    }
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Музыка",
         "ok",
         "Пересобрана «Моя волна»",
-        &format!("Найдено {} треков ({genre} / {sg} / {language} / {vibe})", rows.len()),
+        &format!("Найдено {} треков ({genre} / {sg} / {language} / {vibe} / {fam})", rows.len()),
         "Providers + Deezer/iTunes",
         180,
         None,

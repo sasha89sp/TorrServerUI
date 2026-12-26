@@ -252,9 +252,21 @@ export const modulesExtBridge = {
     return invokeTauri<import('../types/argus').MediaRow[]>('music_search_tracks', { query, limit });
   },
 
-  async buildMusicWave(genre: string, language: string, vibe: string, subgenre = ''): Promise<import('../types/argus').MediaRow[]> {
+  async buildMusicWave(
+    genre: string,
+    language: string,
+    vibe: string,
+    subgenre = '',
+    familiarity = 'Баланс'
+  ): Promise<import('../types/argus').MediaRow[]> {
     if (!isTauriRuntime()) return [];
-    return invokeTauri<import('../types/argus').MediaRow[]>('music_build_wave', { genre, language, vibe, subgenre });
+    return invokeTauri<import('../types/argus').MediaRow[]>('music_build_wave', {
+      genre,
+      language,
+      vibe,
+      subgenre,
+      familiarity,
+    });
   },
 
   async resolveMusicStreamUrl(streamUrl: string, artist?: string, title?: string): Promise<string> {

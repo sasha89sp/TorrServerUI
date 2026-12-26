@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.61-tauri-preview',
+      version: '1.5.62-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.61 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.62 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.61',
-      latest_version: 'v1.5.61',
+      current_version: '1.5.62',
+      latest_version: 'v1.5.62',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.61',
-      changelog: '## [1.5.61]\n- Верхний статус-бар поднят ВЫШЕ шапки во всех 4 разделах («Моя волна», «Загрузки», «Раздачи», «Поиск») с удалением старой полосы под шапкой.\n- По умолчанию режим «Карточки (64 px)» с лёгкими SVG-графиками (скорость ↓/↑, шкала диска, кэш RAM, прогресс, баланс FLAC/MP3, средние КП/IMDb) и индивидуальными пресетами под каждый раздел; доступен и «Тонкий (26 px)».\n- Кнопки «Шапка» и «Таблица» спрятаны внутрь настройки ⚙ (TopStatusConfigModal) вместе с показом/скрытием и сортировкой всех 32 виджетов (drag-and-drop и ↑/↓); убран дубль диска из DownloadsControlBar.',
+      version: '1.5.62',
+      changelog: '## [1.5.62]\n- Новый 3-зонный аудиоплеер «Моей волны» (MusicDeckBar): обложка со свечением, живой мини-эквалайзер, градиентный прогресс-бар, Shuffle/Repeat, пилюля громкости, Волна и меню ⋯ с переключателем позиции (Снизу / Сверху — также в Настройки -> Музыка).\n- Компактная шапка «Моей волны»: фильтры волны свёрнуты в единую кнопку «Фильтры ▾», убрано дублирующее меню «Действия ▾» (объединено с «Ещё ▾»).\n- Подключён фильтр «Баланс» (familiarity) с авто-пересборкой волны (debounce 350 мс), отсеяны длинные SEO-сборники Hitmotop, добавлен бейдж «30с» для превью Deezer/iTunes и скрыты пустые колонки ReplayGain/BPM/Настроение/Реакция.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

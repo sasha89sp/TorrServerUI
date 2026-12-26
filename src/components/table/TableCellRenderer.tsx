@@ -164,8 +164,26 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = ({
           tint={row.poster_tint}
         />
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-          <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)' }}>
-            {row.title}
+          <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.title}</span>
+            {row.type === 'Трек' &&
+              row.stream_url &&
+              (row.stream_url.includes('dzcdn.net') || row.stream_url.includes('mzstatic.com')) && (
+                <span
+                  title="30-секундное превью из чарта"
+                  style={{
+                    fontSize: 9,
+                    lineHeight: 1.35,
+                    padding: '0 3px',
+                    borderRadius: 3,
+                    border: '1px solid rgba(251, 191, 36, 0.45)',
+                    color: 'var(--amber)',
+                    flexShrink: 0,
+                  }}
+                >
+                  30с
+                </span>
+              )}
           </span>
           <span style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {row.not_in_matrix

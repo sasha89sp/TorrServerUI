@@ -43,7 +43,7 @@ const PlaylistsManagerModal = lazy(() =>
 );
 import { DlnaRemoteBar } from './components/workspace/DlnaRemoteBar';
 import { DownloadsControlBar, type DlFilterKey } from './components/workspace/DownloadsControlBar';
-import { MusicDeckBar } from './components/workspace/MusicDeckBar';
+import { MusicDeckBar, type MusicPlayerPosition } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { UnifiedMiniAudioBar } from './components/workspace/UnifiedMiniAudioBar';
@@ -155,6 +155,23 @@ export default function App() {
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(() => buildHeaderPreset('compact'));
   const [topStatusConfig, setTopStatusConfig] = useState<TopStatusConfig>(() => loadTopStatusConfig());
   const [topStatusModalOpen, setTopStatusModalOpen] = useState(false);
+  const [musicPlayerPos, setMusicPlayerPos] = useState<MusicPlayerPosition>(() => {
+    try {
+      return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
+    } catch {
+      return 'bottom';
+    }
+  });
+  const waveFilterInitRef = useRef(false);
+
+  useEffect(() => {
+    const onPos = (e: Event) => {
+      const p = (e as CustomEvent<string>).detail;
+      if (p === 'top' || p === 'bottom') setMusicPlayerPos(p);
+    };
+    window.addEventListener('asrx:music-player-position', onPos);
+    return () => window.removeEventListener('asrx:music-player-position', onPos);
+  }, []);
   const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
   const [showSplash, setShowSplash] = useState(true);
   const [splashReplay, setSplashReplay] = useState(false);
@@ -322,7 +339,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.61');
+  const [appVersion, setAppVersion] = useState<string>('1.5.62');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -464,7 +481,8 @@ export default function App() {
           deck.waveFilters.genre,
           deck.waveFilters.language,
           deck.waveFilters.vibe,
-          deck.waveFilters.subgenre
+          deck.waveFilters.subgenre,
+          deck.waveFilters.familiarity
         )
         .then((rows) => {
           if (rows.length > 0) {
@@ -482,7 +500,18 @@ export default function App() {
     }
     setMusicRows((prev) => [...prev].sort(() => Math.random() - 0.5));
     pushToast('«Моя волна» пересобрана');
-  }, [deck.waveFilters.genre, deck.waveFilters.language, deck.waveFilters.subgenre, deck.waveFilters.vibe, isTauri, mergeDbStates, pushToast]);
+  }, [deck.waveFilters.familiarity, deck.waveFilters.genre, deck.waveFilters.language, deck.waveFilters.subgenre, deck.waveFilters.vibe, isTauri, mergeDbStates, pushToast]);
+
+  useEffect(() => {
+    if (!waveFilterInitRef.current) {
+      waveFilterInitRef.current = true;
+      return;
+    }
+    const id = window.setTimeout(() => {
+      handleRebuildMusicWave();
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [deck.waveFilters.genre, deck.waveFilters.subgenre, deck.waveFilters.language, deck.waveFilters.vibe, deck.waveFilters.familiarity, handleRebuildMusicWave]);
 
   useEffect(() => {
     emptyWaveTriggerRef.current = handleRebuildMusicWave;
@@ -527,7 +556,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.61',
+            version: '1.5.62',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4492,8 +4521,13 @@ export default function App() {
                   </Suspense>
                 ) : (
                   <>
-                    {isMusic && (
+                    {isMusic && musicPlayerPos === 'top' && (
                       <MusicDeckBar
+                        placement="top"
+                        onChangePlacement={(pos) => {
+                          setMusicPlayerPos(pos);
+                          try { localStorage.setItem('asrx.music_player_position', pos); } catch { /* ignore */ }
+                        }}
                         activeTab={activeTab}
                         currentTrack={deck.currentTrack}
                         isPlaying={deck.isPlaying}
@@ -4987,8 +5021,12 @@ export default function App() {
                       musicSourceFilter={searchMusicSourceFilter}
                       onMusicSourceFilterChange={setSearchMusicSourceFilter}
                       searchResultCount={visibleRows.length}
+                      waveFilters={deck.waveFilters}
+                      onWaveFiltersChange={deck.setWaveFilters}
+                      onResetWaveFilters={deck.resetWaveFilters}
                     />
-                    {(activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
+                    {headerConfig.preset !== 'compact' &&
+                      (activeTab === 'my_wave' || activeTab === 'music' || activeTab === 'my_wave_sub') && (
                       <MusicWaveFilterBar
                         filters={deck.waveFilters}
                         qualityFilter={qualityFilter}
@@ -5400,6 +5438,121 @@ export default function App() {
                         }}
                       />
                     </div>
+                    {isMusic && musicPlayerPos === 'bottom' && (
+                      <MusicDeckBar
+                        placement="bottom"
+                        onChangePlacement={(pos) => {
+                          setMusicPlayerPos(pos);
+                          try { localStorage.setItem('asrx.music_player_position', pos); } catch { /* ignore */ }
+                        }}
+                        activeTab={activeTab}
+                        currentTrack={deck.currentTrack}
+                        isPlaying={deck.isPlaying}
+                        isResolving={deck.isResolving}
+                        progressSec={deck.progressSec}
+                        durationSec={deck.durationSec}
+                        volume={deck.volume}
+                        muted={deck.muted}
+                        shuffle={deck.shuffle}
+                        repeatMode={deck.repeatMode}
+                        sleepTimerMin={deck.sleepTimerMin}
+                        replayGain={deck.replayGain}
+                        crossfade={deck.crossfade}
+                        tvCast={deck.tvCast}
+                        libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                        queueCount={musicRows.length}
+                        waveBusy={waveBusy}
+                        onTogglePlay={deck.togglePlay}
+                        onStop={deck.stop}
+                        onPrev={deck.prevTrack}
+                        onNext={deck.nextTrack}
+                        onSeek={deck.setProgressSec}
+                        onVolumeChange={deck.setVolume}
+                        onToggleMute={deck.toggleMute}
+                        onToggleShuffle={deck.toggleShuffle}
+                        onCycleRepeat={deck.cycleRepeat}
+                        onToggleLike={(r) => handleRowAction('act_like', r)}
+                        onDislike={(r) => {
+                          const prev = musicRows;
+                          setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
+                          deck.nextTrack();
+                          showUndo(`Скрыто из волны: ${r.title}`, () => {
+                            setMusicRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
+                        onToggleTvCast={() => {
+                          if (deck.tvCast) {
+                            deck.toggleTvCast();
+                            pushToast('Отключено от Smart TV');
+                            return;
+                          }
+                          const track = deck.currentTrack;
+                          if (!track) {
+                            pushToast('Выберите трек для отправки на ТВ');
+                            return;
+                          }
+                          if (!isTauri) {
+                            deck.toggleTvCast();
+                            pushToast(`Превью: отправка «${track.title}» на Smart TV`);
+                            return;
+                          }
+                          void (async () => {
+                            try {
+                              const rawUrl = deck.resolvedUrl || track.stream_url || '';
+                              if (!rawUrl) {
+                                pushToast(`У трека «${track.title}» нет прямой ссылки для ТВ`);
+                                return;
+                              }
+                              const playable = rawUrl.startsWith('http')
+                                ? rawUrl
+                                : await modulesExtBridge.resolveMusicStreamUrl(rawUrl);
+                              const trackTitle = `${track.artist || ''} — ${track.title}`.trim();
+                              const savedCtrl = getPreferredDlnaTv();
+                              if (savedCtrl) {
+                                try {
+                                  await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, { posterUrl: track.poster_url });
+                                  deck.toggleTvCast();
+                                  pushToast(`Аудио отправлено на ТВ: ${track.title}`);
+                                  return;
+                                } catch { /* fallback */ }
+                              }
+                              const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
+                              if (tvs.length === 0) {
+                                navigator.clipboard?.writeText(playable).catch(() => undefined);
+                                pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
+                                return;
+                              }
+                              await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, { posterUrl: track.poster_url });
+                              deck.toggleTvCast();
+                              pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
+                            } catch (err) {
+                              pushToast(`Ошибка DLNA-аудио: ${err instanceof Error ? err.message : String(err)}`);
+                            }
+                          })();
+                        }}
+                        onCycleSleepTimer={deck.cycleSleepTimer}
+                        onToggleReplayGain={deck.toggleReplayGain}
+                        onToggleCrossfade={deck.toggleCrossfade}
+                        onRebuildWave={handleRebuildMusicWave}
+                        onSeedAll={() => {
+                          setMusicRows((prev) =>
+                            prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                          );
+                          pushToast('Запущена раздача всех сохранённых треков');
+                        }}
+                        onClearQueue={() => {
+                          const prev = musicRows;
+                          setMusicRows([]);
+                          showUndo('Очередь музыки очищена', () => {
+                            setMusicRows(prev);
+                            setUndoAction(null);
+                          });
+                        }}
+                        onToast={pushToast}
+                      />
+                    )}
                   </>
                 )}
 
