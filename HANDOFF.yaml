@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.5.78"
+version: "1.5.79"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.5.79 (портативный `UserData/ui_state.json`, flush `tabStateStore`, живое сохранение окна по Resized/Moved):
+  (1) `commands_playback.rs` + `portableUiState.ts`: зеркалирование вкладок, активной вкладки, аудиосессий и `meta_checked_at` в `UserData/ui_state.json` (переносится с папкой).
+  (2) `tabStateStore.ts`: `flushAllTabStates()` на `beforeunload`/`pagehide`.
+  (3) `window_state.rs` + `lib.rs`: `schedule_save_window_state` с debounce 500 мс на `Resized`/`Moved`.
+  В обсуждении: оставить ли `save_exit_snapshot_once` как страховочный 0.1 мс вызов или сохранять движки исключительно в момент включения/выключения внутри `process_mgr`.
   v1.5.78 (Tor torrc fix, снимок мостов, empty-state/инспектор, стабильная сортировка Фильмов, дедуп Top24, фильтр сборников, полное восстановление аудиосессии playing/paused):
   (1) `tor_config.rs`: `DataDirectory .` и `\` → `/` в путях `torrc`.
   (2) `commands_tv.rs` + `commands_libreget.rs`: обновление снимка движков при старте/стопе `lan_bridge` и `libreget_bridge`.

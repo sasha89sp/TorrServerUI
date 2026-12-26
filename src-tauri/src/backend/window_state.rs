@@ -129,6 +129,25 @@ pub fn capture_and_save_window_state(win: &WebviewWindow, userdata_dir: &Path) {
     let _ = save_window_state(userdata_dir, &cur);
 }
 
+#[cfg(desktop)]
+static WIN_SAVE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(desktop)]
+pub fn schedule_save_window_state(app: tauri::AppHandle, userdata_dir: PathBuf) {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    let gen = WIN_SAVE_GEN.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if WIN_SAVE_GEN.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        if let Some(w) = app.get_webview_window("main") {
+            capture_and_save_window_state(&w, &userdata_dir);
+        }
+    });
+}
+
 #[cfg(not(desktop))]
 pub fn apply_window_state(_win: &(), _userdata_dir: &Path) {}
 

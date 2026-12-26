@@ -6,6 +6,7 @@ import {
   writeLastAudioOwner,
   type AudioOwnerId,
 } from './utils/audioSessionStore';
+import { initPortableUiState } from './utils/portableUiState';
 import {
   clearMetaCheckedKeys,
   isMetaCheckedRecently,
@@ -403,6 +404,10 @@ export default function App() {
   const [onlyMine, setOnlyMine] = useState<boolean>(Boolean(initialSearchState.onlyMine));
 
   useEffect(() => {
+    void initPortableUiState();
+  }, []);
+
+  useEffect(() => {
     writeLastActiveTab(activeTab);
   }, [activeTab]);
 
@@ -462,7 +467,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.78');
+  const [appVersion, setAppVersion] = useState<string>('1.5.79');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -693,7 +698,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.78',
+            version: '1.5.79',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,

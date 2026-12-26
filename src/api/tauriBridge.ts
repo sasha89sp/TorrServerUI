@@ -319,7 +319,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.5.78-tauri-preview',
+      version: '1.5.79-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1062,13 +1062,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.5.78 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.5.79 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.5.78',
-      latest_version: 'v1.5.78',
+      current_version: '1.5.79',
+      latest_version: 'v1.5.79',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1114,8 +1114,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.5.78',
-      changelog: '## [1.5.78]\n- Tor (tor_config.rs): DataDirectory . и нормализация слешей \\ → / в ClientTransportPlugin (устраняет падение Reading config failed на Windows).\n- Снимок движков (commands_tv.rs, commands_libreget.rs): сохраняется также при запуске/остановке LAN-моста и LibreGet-моста.\n- Пустая таблица и инспектор (UnifiedTableV2.tsx, App.tsx): бесшовный empty-state на всю высоту без серой полосы; пустой инспектор в Торрентах при 0 записях.\n- Стабильная сортировка Фильмов (sqliteMediaRows.ts): убрана подстановка текущего времени для записей без даты привязки.\n- Дедуп и фильтр не-видео (App.tsx, commands_metadata.rs): стартовый fetchTop24 защищён top24InFlightRef; расширен фильтр музыкальных сборников (VA , 100 hits, Авторадио, Classic Rock, Русский хит, Сборник и др.).\n- Полное восстановление аудиосессий (audioSessionStore.ts, useHumPlayer.ts, useLibreGetAudioPlayer.ts, useMusicDeck.ts): запоминаются очередь, последний трек, позиция в секундах и статус playing/paused; при перезапуске активный плеер восстанавливается ровно на той же секунде и в том же состоянии.',
+      version: '1.5.79',
+      changelog: '## [1.5.79]\n- Портативный UserData/ui_state.json (commands_playback.rs, portableUiState.ts): состояние всех вкладок, активная вкладка, активный плеер, аудиосессии (очередь/позиция/playing) и meta_checked_at теперь дублируются в UserData/ui_state.json (переносится вместе с папкой программы на другой ПК).\n- Сброс таймера tabStateStore на beforeunload/pagehide (никаких потерь последнего клика за 180 мс).\n- Живое сохранение размера и положения окна (window_state.rs, lib.rs): debounce 500 мс на Resized/Moved (выживает даже при аварийном завершении).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

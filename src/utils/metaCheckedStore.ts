@@ -4,6 +4,8 @@
  * on every app restart. Explicit refresh clears entries as requested.
  */
 
+import { mirrorUiStateKey } from './portableUiState';
+
 const STORAGE_KEY = 'asrx.meta_checked_at.v1';
 export const META_RECHECK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
@@ -42,7 +44,9 @@ function scheduleSave(): void {
         entries.sort((a, b) => b[1] - a[1]);
         cache = Object.fromEntries(entries.slice(0, 2000));
       }
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+      const raw = JSON.stringify(cache);
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      mirrorUiStateKey(STORAGE_KEY, raw);
     } catch {
       // Ignore quota errors
     }

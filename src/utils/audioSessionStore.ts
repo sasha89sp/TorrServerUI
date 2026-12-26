@@ -4,6 +4,8 @@
  * exact playback position, and playing/paused flag.
  */
 
+import { mirrorUiStateKey } from './portableUiState';
+
 export type AudioOwnerId = 'music' | 'hum' | 'libreget';
 
 const OWNER_KEY = 'asrx.last_audio_owner.v1';
@@ -31,6 +33,7 @@ export function readLastAudioOwner(): AudioOwnerId | null {
 export function writeLastAudioOwner(owner: AudioOwnerId): void {
   try {
     window.localStorage.setItem(OWNER_KEY, owner);
+    mirrorUiStateKey(OWNER_KEY, owner);
   } catch {
     // ignore
   }
@@ -71,7 +74,9 @@ export function saveAudioSession<TItem>(owner: AudioOwnerId, session: StoredAudi
       currentIndex: cappedIdx,
       savedAt: Date.now(),
     };
-    window.localStorage.setItem(SESSION_PREFIX + owner, JSON.stringify(payload));
+    const raw = JSON.stringify(payload);
+    window.localStorage.setItem(SESSION_PREFIX + owner, raw);
+    mirrorUiStateKey(SESSION_PREFIX + owner, raw);
   } catch {
     // Ignore quota errors
   }

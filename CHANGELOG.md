@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.79] - 2026-12-26
+- **Портативное сохранение всего UI-состояния в `UserData/ui_state.json` (`commands_playback.rs`, `portableUiState.ts`, `tabStateStore.ts`, `audioSessionStore.ts`, `metaCheckedStore.ts`):**
+  - Все вкладки, последняя активная вкладка, активный плеер, аудиосессии (очередь, трек, секунда, `playing`/`paused`) и `meta_checked_at` теперь автоматически зеркалируются в **`UserData/ui_state.json`** (debounce 400 мс + сброс на `beforeunload`/`pagehide`) — при копировании папки на другой ПК всё переносится вместе с программой.
+- **Мгновенный сброс таймеров `tabStateStore` (180 мс):** добавлен `flushAllTabStates()` на `beforeunload`/`pagehide`, чтобы не потерялся последний клик прямо перед закрытием.
+- **Живое сохранение размера и положения окна (`window_state.rs`, `lib.rs`):** `schedule_save_window_state` пишет `window_state.json` с debounce **500 мс** на событиях `Resized` / `Moved` (не теряется даже при аварийном завершении).
+- **Версия (`1.5.78 → 1.5.79`):** синхронно повышена на `+0.01`.
+
 ## [1.5.78] - 2026-12-26
 - **Фикс запуска Tor (`src-tauri/src/backend/tor_config.rs`):** заменено `DataDirectory "<windows-path>"` на относительное **`DataDirectory .`**, а в `format_torrc_path` все `\` приводятся к `/` (убирает ошибку `Reading config failed` из-за escape-последовательностей Windows-путей в `torrc`).
 - **Снимок движков для мостов (`commands_tv.rs`, `commands_libreget.rs`):** `save_running_engines_snapshot` вызывается также при запуске/остановке `lan_bridge` и `libreget_bridge`.

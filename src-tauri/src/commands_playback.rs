@@ -298,3 +298,48 @@ pub fn save_playlist_meta_cache(
 ) -> Result<usize, String> {
     backend.db.upsert_playlist_meta_batch(&items)
 }
+
+#[tauri::command]
+pub fn load_ui_state(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let p = backend.userdata_dir.join("ui_state.json");
+    let raw = match std::fs::read_to_string(&p) {
+        Ok(s) => s,
+        Err(_) => return Ok(std::collections::HashMap::new()),
+    };
+    Ok(serde_json::from_str(&raw).unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn save_ui_state(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    patch: std::collections::HashMap<String, String>,
+) -> Result<usize, String> {
+    if patch.is_empty() {
+        return Ok(0);
+    }
+    let p = backend.userdata_dir.join("ui_state.json");
+    let mut map: std::collections::HashMap<String, String> = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    for (k, v) in patch {
+        if map.len() > 64 && !map.contains_key(&k) {
+            continue;
+        }
+        map.insert(k, v);
+    }
+    let bytes = serde_json::to_vec(&map).map_err(|e| format!("ui_state serialize: {e}"))?;
+    let tmp = p.with_extension("json.tmp");
+    if let Err(e) = std::fs::write(&tmp, bytes) {
+        emit_activity(&app, &backend.userdata_dir, "Система", "warn", "Ошибка записи ui_state.json", &e.to_string(), "UIState", 0, None);
+        return Err(format!("ui_state write: {e}"));
+    }
+    if p.exists() {
+        let _ = std::fs::remove_file(&p);
+    }
+    std::fs::rename(&tmp, &p).map_err(|e| format!("ui_state rename: {e}"))?;
+    Ok(map.len())
+}

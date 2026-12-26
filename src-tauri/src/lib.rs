@@ -188,6 +188,10 @@ pub fn run() {
                             api.prevent_close();
                             let _ = window.hide();
                         }
+                    } else if matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_)) {
+                        if let Some(backend) = window.app_handle().try_state::<Arc<BackendState>>() {
+                            crate::backend::window_state::schedule_save_window_state(window.app_handle().clone(), backend.userdata_dir.clone());
+                        }
                     }
                 }
             }
@@ -483,7 +487,7 @@ pub fn run() {
             commands_playback::get_browser_network_status,
             commands_playback::get_engine_restore_mode, commands_playback::set_engine_restore_mode,
             commands_playback::load_smart_playlists_prefs, commands_playback::save_smart_playlists_prefs, commands_playback::apply_secret_store_mode,
-            commands_playback::get_window_state_remember, commands_playback::set_window_state_remember, commands_playback::get_playlist_meta_cache, commands_playback::save_playlist_meta_cache,
+            commands_playback::get_window_state_remember, commands_playback::set_window_state_remember, commands_playback::get_playlist_meta_cache, commands_playback::save_playlist_meta_cache, commands_playback::load_ui_state, commands_playback::save_ui_state,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")
