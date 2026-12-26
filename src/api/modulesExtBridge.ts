@@ -265,7 +265,8 @@ export const modulesExtBridge = {
     language: string,
     vibe: string,
     subgenre = '',
-    familiarity = 'Баланс'
+    familiarity = 'Баланс',
+    excludeKeys: string[] = []
   ): Promise<import('../types/argus').MediaRow[]> {
     if (!isTauriRuntime()) return [];
     return invokeTauri<import('../types/argus').MediaRow[]>('music_build_wave', {
@@ -274,6 +275,55 @@ export const modulesExtBridge = {
       vibe,
       subgenre,
       familiarity,
+      excludeKeys,
+    });
+  },
+
+  async recordMusicFeedback(
+    trackKey: string,
+    artist: string,
+    title: string,
+    source: string,
+    action: 'like' | 'unlike' | 'dislike' | 'undislike' | 'play' | 'complete' | 'skip'
+  ): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invokeTauri<void>('music_record_feedback', { trackKey, artist, title, source, action });
+  },
+
+  async createMusicPlaylist(name: string): Promise<import('../types/stage3').MusicPlaylistRecord> {
+    if (!isTauriRuntime()) {
+      const now = Math.floor(Date.now() / 1000);
+      return { id: `mpl-${Date.now()}`, name: name.trim(), source_url: '', created_at: now, updated_at: now, track_count: 0 };
+    }
+    return invokeTauri<import('../types/stage3').MusicPlaylistRecord>('create_music_playlist', { name });
+  },
+
+  async deleteMusicPlaylist(playlistId: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invokeTauri<void>('delete_music_playlist', { playlistId });
+  },
+
+  async listMusicPlaylistTracks(playlistId: string): Promise<import('../types/argus').MediaRow[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<import('../types/argus').MediaRow[]>('list_music_playlist_tracks', { playlistId });
+  },
+
+  async listMusicPlaylistLinks(): Promise<Record<string, string[]>> {
+    if (!isTauriRuntime()) return {};
+    return invokeTauri<Record<string, string[]>>('list_music_playlist_links');
+  },
+
+  async toggleMusicPlaylistTrack(
+    playlistId: string,
+    track: import('../types/argus').MediaRow,
+    assigned: boolean
+  ): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invokeTauri<void>('toggle_music_playlist_track', {
+      playlistId,
+      trackId: track.id || track.infohash,
+      trackJson: JSON.stringify(track),
+      assigned,
     });
   },
 

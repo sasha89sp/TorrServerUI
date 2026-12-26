@@ -66,6 +66,9 @@ pub mod music;
 pub mod music_providers;
 pub mod music_resolve;
 pub mod music_stream_proxy;
+pub mod music_wave;
+pub mod db_music_playlists;
+pub mod db_music_taste;
 pub mod net_lan;
 pub mod os_url;
 pub mod os_utils;
@@ -148,7 +151,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.0 (Tauri v2)")
+            .user_agent("AsrX/1.6.2 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

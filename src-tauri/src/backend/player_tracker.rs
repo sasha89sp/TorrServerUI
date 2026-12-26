@@ -215,6 +215,7 @@ pub fn launch_tracked_player(
     let extra_args = load_player_custom_args(userdata_dir);
 
     // 1. Custom player explicitly chosen by user.
+    let mut missing_custom_note: Option<String> = None;
     if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
         let p = Path::new(custom);
         if p.is_file() {
@@ -226,7 +227,7 @@ pub fn launch_tracked_player(
                     tracked: true,
                     pid,
                     start_secs: effective_start,
-                    message: format!("Запущен mpv (IPC): {}", p.display()),
+                    message: format!("Запущен пользовательский mpv (IPC): {}", p.display()),
                 });
             }
             if is_vlc_exe(p) {
@@ -250,6 +251,8 @@ pub fn launch_tracked_player(
                 start_secs: 0,
                 message: format!("{msg} (позиция не отслеживается)"),
             });
+        } else {
+            missing_custom_note = Some(format!("customPath не найден ({custom}), откат на "));
         }
     }
 
@@ -258,15 +261,16 @@ pub fn launch_tracked_player(
     if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
         let pid = launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args)?;
         set_active_backend(ActiveTrackedBackend::Mpv);
+        let prefix = missing_custom_note.unwrap_or_default();
         return Ok(TrackedPlayerLaunch {
             mode: "mpv_ipc".to_string(),
             tracked: true,
             pid,
             start_secs: effective_start,
             message: if effective_start >= 5 {
-                format!("Запущен встроенный mpv (IPC, с {effective_start}с)")
+                format!("{prefix}встроенный mpv (IPC, с {effective_start}с, pid={pid})")
             } else {
-                format!("Запущен встроенный mpv (IPC): {}", mpv_path.display())
+                format!("{prefix}встроенный mpv (IPC, pid={pid}): {}", mpv_path.display())
             },
         });
     }

@@ -258,6 +258,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>(
     () => readLastActiveTab(RESTORABLE_TABS, 'search_and_top') as TabId
   );
+  const activeTabRef = useRef<TabId>(activeTab);
+  activeTabRef.current = activeTab;
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsTabId>(() => {
     const saved = readTabState<{ settingsSubTab?: string }>('app_shell', {}).settingsSubTab;
     return saved && (RESTORABLE_SETTINGS_TABS as readonly string[]).includes(saved)
@@ -328,8 +330,15 @@ export default function App() {
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
+  const musicRowsRef = useRef<MediaRow[]>(musicRows);
+  musicRowsRef.current = musicRows;
   const [waveBusy, setWaveBusy] = useState(false);
+  const waveAppendBusyRef = useRef(false);
   const musicAutoTriedRef = useRef(false);
+  const [musicPlaylistLinks, setMusicPlaylistLinks] = useState<Record<string, string[]>>({});
+  const [selectedMusicPlaylistId, setSelectedMusicPlaylistId] = useState<string>('');
+  const [musicPlaylistTracks, setMusicPlaylistTracks] = useState<MediaRow[]>([]);
+  const [newMusicPlaylistName, setNewMusicPlaylistName] = useState('');
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
@@ -346,7 +355,20 @@ export default function App() {
   } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
-  const [searchQuery, setSearchQuery] = useState(initialSearchState.searchQuery || '');
+  const [tabFilterQueries, setTabFilterQueries] = useState<Record<string, string>>({});
+  const searchQuery = tabFilterQueries[activeTab] || '';
+  const setSearchQuery = useCallback((val: string) => {
+    const tab = activeTabRef.current;
+    setTabFilterQueries((prev) => {
+      if ((prev[tab] || '') === val) return prev;
+      if (!val) {
+        const next = { ...prev };
+        delete next[tab];
+        return next;
+      }
+      return { ...prev, [tab]: val };
+    });
+  }, []);
   const [searchTabQuery, setSearchTabQuery] = useState(initialSearchState.searchTabQuery || '');
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
@@ -437,7 +459,7 @@ export default function App() {
   useEffect(() => {
     writeTabState('search_state', {
       searchFeedMode,
-      searchQuery,
+      searchQuery: '',
       searchTabQuery,
       searchType,
       searchTracker,
@@ -451,7 +473,6 @@ export default function App() {
     });
   }, [
     searchFeedMode,
-    searchQuery,
     searchTabQuery,
     searchType,
     searchTracker,
@@ -503,7 +524,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.0');
+  const [appVersion, setAppVersion] = useState<string>('1.6.2');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -655,22 +676,54 @@ export default function App() {
   );
 
   const emptyWaveTriggerRef = useRef<(() => void) | null>(null);
-  const deck = useMusicDeck(musicRows, pushToast, () => emptyWaveTriggerRef.current?.());
-  const humPlayer = useHumPlayer(pushToast);
+  const waveAppendTriggerRef = useRef<(() => void) | null>(null);
+  const recordMusicFeedback = useCallback(
+    (
+      track: MediaRow,
+      action: 'like' | 'unlike' | 'dislike' | 'undislike' | 'play' | 'complete' | 'skip'
+    ) => {
+      if (!isTauri) return;
+      const key = (track.id || track.infohash || '').trim();
+      if (!key) return;
+      void modulesExtBridge
+        .recordMusicFeedback(key, track.artist || '', track.title, track.source || '', action)
+        .catch(() => undefined);
+    },
+    [isTauri]
+  );
+  const deck = useMusicDeck(
+    musicRows,
+    pushToast,
+    () => emptyWaveTriggerRef.current?.(),
+    {
+      onFeedback: (track, action) => recordMusicFeedback(track, action),
+      onQueueLow: () => {
+        const tab = activeTabRef.current;
+        if (tab === 'my_wave' || tab === 'music' || tab === 'my_wave_sub') {
+          waveAppendTriggerRef.current?.();
+        }
+      },
+    }
+  );
   const libreAudioPlayer = useLibreGetAudioPlayer(pushToast);
+  const humPlayer = useHumPlayer(pushToast, undefined, deck.isPlaying || libreAudioPlayer.isPlaying);
 
   const prevDeckPlayRef = useRef(false);
   const prevHumPlayRef = useRef(false);
+  const prevLibrePlayRef = useRef(false);
   useEffect(() => {
     if (humPlayer.isPlaying && !prevHumPlayRef.current && deck.isPlaying) {
       deck.stop();
     }
-    if (deck.isPlaying && !prevDeckPlayRef.current && humPlayer.isPlaying) {
-      void humPlayer.stop();
+    if ((deck.isPlaying && !prevDeckPlayRef.current) || (libreAudioPlayer.isPlaying && !prevLibrePlayRef.current)) {
+      if (humPlayer.isPlaying) {
+        void humPlayer.stop();
+      }
     }
     prevDeckPlayRef.current = deck.isPlaying;
     prevHumPlayRef.current = humPlayer.isPlaying;
-  }, [deck.isPlaying, humPlayer.isPlaying, deck.stop, humPlayer.stop]);
+    prevLibrePlayRef.current = libreAudioPlayer.isPlaying;
+  }, [deck.isPlaying, humPlayer.isPlaying, libreAudioPlayer.isPlaying, deck.stop, humPlayer.stop]);
 
   const handleRebuildMusicWave = useCallback(() => {
     if (isTauri) {
@@ -712,9 +765,58 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [deck.waveFilters.genre, deck.waveFilters.subgenre, deck.waveFilters.language, deck.waveFilters.vibe, deck.waveFilters.familiarity, handleRebuildMusicWave]);
 
+  const handleAppendMusicWave = useCallback(() => {
+    if (!isTauri || waveAppendBusyRef.current) return;
+    waveAppendBusyRef.current = true;
+    const excludeKeys = musicRowsRef.current
+      .map((r) => (r.id || r.infohash || '').trim())
+      .filter(Boolean);
+    void modulesExtBridge
+      .buildMusicWave(
+        deck.waveFilters.genre,
+        deck.waveFilters.language,
+        deck.waveFilters.vibe,
+        deck.waveFilters.subgenre,
+        deck.waveFilters.familiarity,
+        excludeKeys
+      )
+      .then((rows) => {
+        if (!rows || rows.length === 0) return;
+        const merged = mergeDbStates(rows);
+        setMusicRows((prev) => {
+          const seenIds = new Set(prev.map((x) => x.id));
+          const seenTitles = new Set(
+            prev.map((x) => `${(x.artist || '').toLowerCase()}|${x.title.toLowerCase()}`)
+          );
+          const fresh = merged.filter((x) => {
+            const sig = `${(x.artist || '').toLowerCase()}|${x.title.toLowerCase()}`;
+            if (seenIds.has(x.id) || seenTitles.has(sig)) return false;
+            seenIds.add(x.id);
+            seenTitles.add(sig);
+            return true;
+          });
+          if (fresh.length === 0) return prev;
+          return [...prev, ...fresh];
+        });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        waveAppendBusyRef.current = false;
+      });
+  }, [
+    deck.waveFilters.familiarity,
+    deck.waveFilters.genre,
+    deck.waveFilters.language,
+    deck.waveFilters.subgenre,
+    deck.waveFilters.vibe,
+    isTauri,
+    mergeDbStates,
+  ]);
+
   useEffect(() => {
     emptyWaveTriggerRef.current = handleRebuildMusicWave;
-  }, [handleRebuildMusicWave]);
+    waveAppendTriggerRef.current = handleAppendMusicWave;
+  }, [handleRebuildMusicWave, handleAppendMusicWave]);
 
   const showUndo = useCallback((label: string, restore: () => void) => {
     if (undoTimerRef.current !== null) {
@@ -753,7 +855,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.0',
+            version: '1.6.2',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -885,6 +987,14 @@ export default function App() {
             }
             return cur;
           });
+          if (info.is_tauri) {
+            void modulesExtBridge
+              .listMusicPlaylistLinks()
+              .then((links) => {
+                if (alive && links) setMusicPlaylistLinks(links);
+              })
+              .catch(() => undefined);
+          }
         }
         if (!top24InFlightRef.current) {
           top24InFlightRef.current = true;
@@ -1200,10 +1310,43 @@ export default function App() {
     try {
       const next = await tauriBridge.listPlaylistsState();
       setPlaylistsState(next);
+      if (isTauri) {
+        const mLinks = await modulesExtBridge.listMusicPlaylistLinks().catch(() => null);
+        if (mLinks) setMusicPlaylistLinks(mLinks);
+      }
     } catch (err) {
       pushToast(`Ошибка чтения плейлистов (SQLite): ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [pushToast]);
+  }, [isTauri, pushToast]);
+
+  useEffect(() => {
+    if (activeTab !== 'music_playlists') return;
+    if (selectedMusicPlaylistId && playlistsState.music_playlists.some((p) => p.id === selectedMusicPlaylistId)) {
+      return;
+    }
+    const first = playlistsState.music_playlists[0]?.id || '';
+    if (first !== selectedMusicPlaylistId) setSelectedMusicPlaylistId(first);
+  }, [activeTab, playlistsState.music_playlists, selectedMusicPlaylistId]);
+
+  useEffect(() => {
+    if (!isTauri || activeTab !== 'music_playlists') return;
+    if (!selectedMusicPlaylistId) {
+      setMusicPlaylistTracks([]);
+      return;
+    }
+    let alive = true;
+    void modulesExtBridge
+      .listMusicPlaylistTracks(selectedMusicPlaylistId)
+      .then((rows) => {
+        if (alive) setMusicPlaylistTracks(mergeDbStates(rows));
+      })
+      .catch(() => {
+        if (alive) setMusicPlaylistTracks([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, isTauri, mergeDbStates, selectedMusicPlaylistId]);
 
   const refreshRqbit = useCallback(async () => {
     if (!tauriBridge.isTauri()) return;
@@ -1320,7 +1463,7 @@ export default function App() {
       if (/^magnet:\?xt=urn:btih:/i.test(raw) || /^[0-9a-f]{40}$/i.test(raw)) {
         lastSeenClipRef.current = raw;
         const link = /^magnet:/i.test(raw) ? raw : `magnet:?xt=urn:btih:${raw}`;
-        setSearchQuery(raw);
+        setSearchTabQuery(raw);
         pushToast('В буфере найдена magnet-ссылка — нажмите «+ Добавить»');
         if (activeTab === 'releases') {
           try {
@@ -2200,8 +2343,58 @@ export default function App() {
     runPlaylistRestore,
   ]);
 
+  const isMusicRow = useCallback((r: MediaRow) => {
+    if (isMusicTab(activeTabRef.current)) return true;
+    if (r.type === 'Трек') return true;
+    const src = (r.source || '').trim();
+    return (
+      src === 'Hitmotop' ||
+      src === 'Deezer Charts' ||
+      src === 'Audius' ||
+      src === 'Sefon' ||
+      src === 'Drivemusic' ||
+      src === 'SoundCloud' ||
+      src === 'YouTube Music' ||
+      src === 'Archive.org' ||
+      src === 'Custom'
+    );
+  }, []);
+
   const handlePlaylistPickerToggle = useCallback(
     async (playlistId: string, row: MediaRow, assigned: boolean) => {
+      if (isMusicRow(row)) {
+        const plName = playlistsState.music_playlists.find((p) => p.id === playlistId)?.name || playlistId;
+        const trackKey = (row.id || row.infohash || '').trim();
+        if (!trackKey) {
+          const msg = 'У трека нет идентификатора — нельзя добавить в плейлист';
+          pushToast(msg);
+          throw new Error(msg);
+        }
+        setMusicPlaylistLinks((prev) => {
+          const cur = new Set(prev[playlistId] || []);
+          if (assigned) cur.add(trackKey);
+          else cur.delete(trackKey);
+          return { ...prev, [playlistId]: [...cur] };
+        });
+        try {
+          await modulesExtBridge.toggleMusicPlaylistTrack(playlistId, row, assigned);
+          await refreshPlaylists();
+          if (selectedMusicPlaylistId === playlistId) {
+            const refreshed = await modulesExtBridge.listMusicPlaylistTracks(playlistId).catch(() => []);
+            setMusicPlaylistTracks(mergeDbStates(refreshed));
+          }
+          pushToast(
+            assigned
+              ? `Добавлено в муз. плейлист «${plName}» (SQLite)`
+              : `Убрано из муз. плейлиста «${plName}»`
+          );
+        } catch (err) {
+          pushToast(`Ошибка муз. плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+          await refreshPlaylists();
+          throw err;
+        }
+        return;
+      }
       const plName = playlistsState.playlists.find((p) => p.id === playlistId)?.name || playlistId;
       let targetHash = (row.infohash || '').trim().toLowerCase();
       if (!targetHash) {
@@ -2244,11 +2437,33 @@ export default function App() {
         throw err;
       }
     },
-    [ensureRowInMatrix, playlistsState.playlists, pushToast, refreshPlaylists]
+    [
+      ensureRowInMatrix,
+      isMusicRow,
+      mergeDbStates,
+      playlistsState.music_playlists,
+      playlistsState.playlists,
+      pushToast,
+      refreshPlaylists,
+      selectedMusicPlaylistId,
+    ]
   );
 
   const handlePlaylistPickerCreateAndAdd = useCallback(
     async (name: string, row: MediaRow) => {
+      if (isMusicRow(row)) {
+        try {
+          const rec = await modulesExtBridge.createMusicPlaylist(name);
+          await modulesExtBridge.toggleMusicPlaylistTrack(rec.id, row, true);
+          await refreshPlaylists();
+          setSelectedMusicPlaylistId((cur) => cur || rec.id);
+          pushToast(`Создан муз. плейлист «${rec.name}» и добавлен трек`);
+        } catch (err) {
+          pushToast(`Ошибка создания муз. плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+          throw err;
+        }
+        return;
+      }
       let recCreated: { id: string; name: string } | null = null;
       try {
         const rec = await tauriBridge.createPlaylist(name);
@@ -2273,7 +2488,24 @@ export default function App() {
         if (recCreated) await refreshPlaylists();
       }
     },
-    [ensureRowInMatrix, pushToast, refreshPlaylists]
+    [ensureRowInMatrix, isMusicRow, pushToast, refreshPlaylists]
+  );
+
+  const handleDeleteMusicPlaylist = useCallback(
+    async (playlistId: string) => {
+      try {
+        await modulesExtBridge.deleteMusicPlaylist(playlistId);
+        await refreshPlaylists();
+        if (selectedMusicPlaylistId === playlistId) {
+          setSelectedMusicPlaylistId('');
+          setMusicPlaylistTracks([]);
+        }
+        pushToast('Музыкальный плейлист удалён');
+      } catch (err) {
+        pushToast(`Ошибка удаления муз. плейлиста: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [pushToast, refreshPlaylists, selectedMusicPlaylistId]
   );
 
   const assignRowToPlaylistByName = useCallback(
@@ -2296,14 +2528,15 @@ export default function App() {
 
   const playlistMemberHashes = useMemo(() => {
     const s = new Set<string>();
-    for (const arr of Object.values(playlistsState.links)) {
+    const sourceLinks = isMusicTab(activeTab) ? musicPlaylistLinks : playlistsState.links;
+    for (const arr of Object.values(sourceLinks)) {
       for (const h of arr) {
         const k = h.trim().toLowerCase();
         if (k) s.add(k);
       }
     }
     return s;
-  }, [playlistsState.links]);
+  }, [activeTab, musicPlaylistLinks, playlistsState.links]);
 
   const matrixHashSet = useMemo(() => {
     const s = new Set<string>();
@@ -2765,10 +2998,13 @@ export default function App() {
           })
         : mediaRows;
 
-    const rawBase = isMusic
-      ? musicRows
-      : isSearchTab
-        ? searchRows
+    const rawBase =
+      activeTab === 'music_playlists'
+        ? musicPlaylistTracks
+        : isMusic
+          ? musicRows
+          : isSearchTab
+            ? searchRows
         : activeTab === 'history'
           ? historyRows
           : activeTab === 'trash'
@@ -2907,6 +3143,7 @@ export default function App() {
     isMusic,
     isSearchTab,
     mediaRows,
+    musicPlaylistTracks,
     musicRows,
     onlyMine,
     playlistMetaCache,
@@ -2930,10 +3167,13 @@ export default function App() {
   ]);
   visibleRowsRef.current = visibleRows;
 
-  const activeRowsPoolTotal = isMusic
-    ? musicRows.length
-    : isSearchTab
-      ? searchRows.length
+  const activeRowsPoolTotal =
+    activeTab === 'music_playlists'
+      ? musicPlaylistTracks.length
+      : isMusic
+        ? musicRows.length
+        : isSearchTab
+          ? searchRows.length
       : activeTab === 'history'
         ? historyRows.length
         : activeTab === 'trash'
@@ -3433,12 +3673,12 @@ export default function App() {
       void (async () => {
         try {
           const isMultiEpisode = (r: MediaRow, idx: number): boolean => {
-            if (r.type === 'Сериал' || idx > 1) return true;
+            if (r.type === 'Сериал') return true;
+            const epRe = /(?:^|[\s._\-[])(?:s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|ep\.?\s*\d{1,3}|сери[яи]\s*\d{1,3})(?:[\s._\-/\]]|$)/i;
+            if (idx > 1 && epRe.test(r.title || '')) return true;
             const files = r.files || [];
             if (files.length <= 1) return false;
-            const videoRe = /\.(mkv|mp4|avi|mov|wmv|ts|m2ts|webm|flv|m4v)(\s|$|\))/i;
-            const videoCount = files.filter((f) => videoRe.test(f)).length;
-            return videoCount > 0 ? videoCount > 1 : files.length > 1;
+            return files.filter((f) => epRe.test(f)).length > 1;
           };
 
           const [playerCfg, autoResumeEnabled] = await Promise.all([
@@ -3690,9 +3930,9 @@ export default function App() {
           const savedCtrl = preferredControlUrl || getPreferredDlnaTv();
           const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
           const dlnaHash = (r.infohash || '').toLowerCase();
+          const epRe = /(?:^|[\s._\-[])(?:s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|ep\.?\s*\d{1,3}|сери[яи]\s*\d{1,3})(?:[\s._\-/\]]|$)/i;
           const dlnaMultiEp =
-            r.type === 'Сериал' ||
-            (r.files || []).filter((f) => /\.(mkv|mp4|avi|mov|wmv|ts|m2ts|webm|flv|m4v)(\s|$|\))/i.test(f)).length > 1;
+            r.type === 'Сериал' || (r.files || []).filter((f) => epRe.test(f)).length > 1;
           const dlnaSavedPos = dlnaHash ? dbStatesRef.current[dlnaHash]?.position_secs ?? 0 : 0;
           const dlnaEpCtx = {
             episodeIdx: dlnaMultiEp ? 1 : 0,
@@ -3930,6 +4170,9 @@ export default function App() {
           break;
         case 'act_like':
           toggleField('liked', 'Нравится', 'Лайк снят');
+          if (isMusicRow(row)) {
+            recordMusicFeedback(row, !row.liked ? 'like' : 'unlike');
+          }
           if (isTauri && !row.liked && row.stream_url && (row.type === 'Трек' || row.type === 'Альбом')) {
             void modulesExtBridge
               .loadMusicConfig()
@@ -4054,9 +4297,11 @@ export default function App() {
         }
         case 'act_dislike': {
           const prev = musicRows;
+          recordMusicFeedback(row, 'dislike');
           setMusicRows((cur) => cur.filter((x) => x.id !== row.id));
-          if (deck.currentTrack?.id === row.id) deck.nextTrack();
+          if (deck.currentTrack?.id === row.id) deck.nextTrack(true);
           showUndo(`Скрыто из волны: ${row.title}`, () => {
+            recordMusicFeedback(row, 'undislike');
             setMusicRows(prev);
             setUndoAction(null);
           });
@@ -4197,7 +4442,7 @@ export default function App() {
           break;
         case 'act_versions':
           setActiveTab('search_and_top');
-          setSearchQuery(row.title);
+          setSearchTabQuery(row.title);
           runSearchQuery(row.title);
           break;
         case 'act_trailer': {
@@ -4361,7 +4606,7 @@ export default function App() {
           });
       }
     },
-    [activeTab, deck.currentTrack?.id, deck.nextTrack, downloadCfg.aria2_rpc_port, handleCastToTv, handlePlayRow, handleRestoreTrashKeys, historyRows, isMusic, isTauri, lanInfo, mediaRows, musicRows, playlistsState.playlists, pushToast, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, releasePlaylist, runSearchQuery, sendRowsToTrash, showUndo]
+    [activeTab, deck.currentTrack?.id, deck.nextTrack, downloadCfg.aria2_rpc_port, handleCastToTv, handlePlayRow, handleRestoreTrashKeys, historyRows, isMusic, isMusicRow, isTauri, lanInfo, mediaRows, musicRows, playlistsState.playlists, pushToast, recordMusicFeedback, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, releasePlaylist, runSearchQuery, sendRowsToTrash, showUndo]
   );
 
   const handleToggleInspector = useCallback(() => {
@@ -5039,7 +5284,7 @@ export default function App() {
                 }}
                 onQuickSearch={(q) => {
                   setActiveTab('search_and_top');
-                  setSearchQuery(q);
+                  setSearchTabQuery(q);
                   runSearchQuery(q);
                 }}
                 onRowAction={handleRowAction}
@@ -5385,9 +5630,11 @@ export default function App() {
                         onToggleLike={(r) => handleRowAction('act_like', r)}
                         onDislike={(r) => {
                           const prev = musicRows;
+                          recordMusicFeedback(r, 'dislike');
                           setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
-                          deck.nextTrack();
+                          deck.nextTrack(true);
                           showUndo(`Скрыто из волны: ${r.title}`, () => {
+                            recordMusicFeedback(r, 'undislike');
                             setMusicRows(prev);
                             setUndoAction(null);
                           });
@@ -6260,6 +6507,123 @@ export default function App() {
                           onChangeWidgets={handleChangeTelemetryWidgets}
                         />
                       )}
+                      {activeTab === 'music_playlists' && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 6,
+                            padding: '6px 10px',
+                            background: 'var(--bg-surface)',
+                            borderBottom: '1px solid var(--border)',
+                            fontSize: 11.5,
+                          }}
+                        >
+                          <span style={{ color: 'var(--text-dim)', fontSize: 10.5, marginRight: 2 }}>
+                            Муз. плейлисты (SQLite):
+                          </span>
+                          {playlistsState.music_playlists.length === 0 ? (
+                            <span style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+                              пока нет — создайте справа
+                            </span>
+                          ) : (
+                            playlistsState.music_playlists.map((mp) => {
+                              const active = selectedMusicPlaylistId === mp.id;
+                              const cnt = (musicPlaylistLinks[mp.id] || []).length || mp.track_count;
+                              return (
+                                <button
+                                  key={mp.id}
+                                  type="button"
+                                  className={`argus-btn xs${active ? ' accent' : ''}`}
+                                  onClick={() => setSelectedMusicPlaylistId(mp.id)}
+                                >
+                                  <span>{mp.name}</span>
+                                  <span className="mono tnum" style={{ opacity: 0.7 }}>{cnt}</span>
+                                </button>
+                              );
+                            })
+                          )}
+                          {selectedMusicPlaylistId && (
+                            <button
+                              type="button"
+                              className="argus-btn xs"
+                              title="Удалить выбранный музыкальный плейлист"
+                              onClick={() => {
+                                const cur = playlistsState.music_playlists.find((p) => p.id === selectedMusicPlaylistId);
+                                if (cur && window.confirm(`Удалить музыкальный плейлист «${cur.name}»?`)) {
+                                  void handleDeleteMusicPlaylist(cur.id);
+                                }
+                              }}
+                            >
+                              <ArgusIcon name="trash" size={11} />
+                            </button>
+                          )}
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const trimmed = newMusicPlaylistName.trim();
+                              if (!trimmed) return;
+                              void modulesExtBridge
+                                .createMusicPlaylist(trimmed)
+                                .then(async (rec) => {
+                                  setNewMusicPlaylistName('');
+                                  await refreshPlaylists();
+                                  setSelectedMusicPlaylistId(rec.id);
+                                  pushToast(`Создан муз. плейлист «${rec.name}»`);
+                                })
+                                .catch((err) =>
+                                  pushToast(`Ошибка создания: ${err instanceof Error ? err.message : String(err)}`)
+                                );
+                            }}
+                            style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}
+                          >
+                            <input
+                              type="text"
+                              className="argus-inp"
+                              value={newMusicPlaylistName}
+                              onChange={(e) => setNewMusicPlaylistName(e.target.value)}
+                              placeholder="Новый муз. плейлист…"
+                              style={{ width: 'min(170px, 42vw)', height: 24, fontSize: 11 }}
+                            />
+                            <button
+                              type="submit"
+                              className="argus-btn xs primary"
+                              disabled={!newMusicPlaylistName.trim()}
+                            >
+                              <ArgusIcon name="plus" size={11} />
+                            </button>
+                          </form>
+                        </div>
+                      )}
+                      {!isSearchTab && searchQuery.trim() && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            padding: '5px 10px',
+                            background: 'rgba(var(--accent-rgb), 0.1)',
+                            borderBottom: '1px solid rgba(var(--accent-rgb), 0.25)',
+                            fontSize: 11.5,
+                          }}
+                        >
+                          <ArgusIcon name="search" size={12} />
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            Локальный фильтр вкладки:{' '}
+                            <strong style={{ color: 'var(--text)' }}>«{searchQuery.trim()}»</strong>
+                          </span>
+                          <button
+                            type="button"
+                            className="argus-btn xs"
+                            onClick={() => setSearchQuery('')}
+                            style={{ marginLeft: 'auto' }}
+                          >
+                            <ArgusIcon name="x" size={11} /> Сбросить
+                          </button>
+                        </div>
+                      )}
                       <UnifiedTableV2
                         rows={visibleRows}
                         config={activeTableConfig}
@@ -6335,9 +6699,11 @@ export default function App() {
                         onToggleLike={(r) => handleRowAction('act_like', r)}
                         onDislike={(r) => {
                           const prev = musicRows;
+                          recordMusicFeedback(r, 'dislike');
                           setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
-                          deck.nextTrack();
+                          deck.nextTrack(true);
                           showUndo(`Скрыто из волны: ${r.title}`, () => {
+                            recordMusicFeedback(r, 'undislike');
                             setMusicRows(prev);
                             setUndoAction(null);
                           });
@@ -6495,7 +6861,7 @@ export default function App() {
       {addTorrentOpen && (
         <Suspense fallback={null}>
           <AddTorrentModal
-            initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test(searchQuery.trim()) ? searchQuery.trim() : ''}
+            initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test((isSearchTab ? searchTabQuery : searchQuery).trim()) ? (isSearchTab ? searchTabQuery : searchQuery).trim() : ''}
             isTauri={isTauri}
             targetEngine={activeTab === 'offline_downloads' ? 'rqbit' : 'matrix'}
             playlists={playlistsState.playlists}
@@ -6654,20 +7020,35 @@ export default function App() {
         </Suspense>
       )}
 
-      {playlistPicker && (
-        <PlaylistPickerPopover
-          row={playlistPicker.row}
-          anchor={playlistPicker.anchor}
-          playlists={playlistsState.playlists}
-          playlistLinks={playlistsState.links}
-          lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
-          isInMatrix={matrixHashSet.has((playlistPicker.row.infohash || '').trim().toLowerCase())}
-          onToggle={handlePlaylistPickerToggle}
-          onCreateAndAdd={handlePlaylistPickerCreateAndAdd}
-          onToggleLampaPlaylist={handleToggleLampaPlaylist}
-          onClose={() => setPlaylistPicker(null)}
-        />
-      )}
+      {playlistPicker && (() => {
+        const pickerIsMusic = isMusicRow(playlistPicker.row);
+        const musicAsRecords = playlistsState.music_playlists.map((mp, idx) => ({
+          id: mp.id,
+          name: mp.name,
+          is_system: false,
+          revision: 1,
+          updated_at: mp.updated_at,
+          position: idx,
+          sort_mode: 'manual',
+          count: (musicPlaylistLinks[mp.id] || []).length || mp.track_count,
+        }));
+        return (
+          <PlaylistPickerPopover
+            row={playlistPicker.row}
+            anchor={playlistPicker.anchor}
+            mode={pickerIsMusic ? 'music' : 'media'}
+            playlists={pickerIsMusic ? musicAsRecords : playlistsState.playlists}
+            playlistLinks={pickerIsMusic ? musicPlaylistLinks : playlistsState.links}
+            lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
+            isInMatrix={matrixHashSet.has((playlistPicker.row.infohash || '').trim().toLowerCase())}
+            onToggle={handlePlaylistPickerToggle}
+            onCreateAndAdd={handlePlaylistPickerCreateAndAdd}
+            onToggleLampaPlaylist={handleToggleLampaPlaylist}
+            onDeleteMusicPlaylist={pickerIsMusic ? handleDeleteMusicPlaylist : undefined}
+            onClose={() => setPlaylistPicker(null)}
+          />
+        );
+      })()}
 
       {tracePopOpen && (
         <ActivityTracePopover

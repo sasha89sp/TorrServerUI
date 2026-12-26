@@ -330,83 +330,111 @@ async fn search_custom(http: &Client, name: &str, template: &str, query: &str, l
     Ok(parse_generic_mp3(&body, origin, prov, "cu", limit))
 }
 
-pub async fn search_configured_providers(
+#[derive(Debug, Clone)]
+pub struct ProviderDiag {
+    pub provider: String,
+    pub count: usize,
+    pub error: Option<String>,
+    pub ms: u64,
+}
+
+impl ProviderDiag {
+    pub fn format_short(&self) -> String {
+        match &self.error {
+            Some(err) => {
+                let short_e: String = err.chars().take(36).collect();
+                format!("{}=err({short_e},{}ms)", self.provider, self.ms)
+            }
+            None => format!("{}={}({}ms)", self.provider, self.count, self.ms),
+        }
+    }
+}
+
+pub async fn search_configured_providers_with_diag(
     http: &Client,
     userdata_dir: &Path,
     query: &str,
     limit: usize,
     ytdlp_enabled: bool,
     providers: &MusicProviderSettings,
-) -> Vec<Value> {
+) -> (Vec<Value>, Vec<ProviderDiag>) {
     let clean = query.trim();
     if clean.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let enabled = providers.ordered_enabled();
     if enabled.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let ytdlp_bin = if ytdlp_enabled { find_ytdlp_exe(userdata_dir) } else { None };
-    let mut set: JoinSet<Vec<Value>> = JoinSet::new();
+    let mut set: JoinSet<(String, Result<Vec<Value>, String>, u64)> = JoinSet::new();
 
     for id in enabled {
         let cl = http.clone();
         let q = clean.to_string();
+        let t0 = std::time::Instant::now();
         match id {
             MusicProviderId::Hitmotop => {
-                set.spawn(async move { search_hitmotop(&cl, &q, 10).await.unwrap_or_default() });
+                set.spawn(async move { ("Hitmotop".into(), search_hitmotop(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::Sefon => {
-                set.spawn(async move { search_sefon(&cl, &q, 8).await.unwrap_or_default() });
+                set.spawn(async move { ("Sefon".into(), search_sefon(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::Audius => {
-                set.spawn(async move { search_audius(&cl, &q, 10).await.unwrap_or_default() });
+                set.spawn(async move { ("Audius".into(), search_audius(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::SoundCloud => {
-                set.spawn(async move { search_soundcloud(&cl, &q, 8).await.unwrap_or_default() });
+                set.spawn(async move { ("SoundCloud".into(), search_soundcloud(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::YouTubeMusic => {
-                set.spawn(async move { search_youtube_music(&cl, &q, 8).await.unwrap_or_default() });
+                set.spawn(async move { ("YTM".into(), search_youtube_music(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::Drivemusic => {
-                set.spawn(async move { search_drivemusic(&cl, &q, 8).await.unwrap_or_default() });
+                set.spawn(async move { ("Drivemusic".into(), search_drivemusic(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::InternetArchive => {
-                set.spawn(async move { search_archive(&cl, &q, 6).await.unwrap_or_default() });
+                set.spawn(async move { ("Archive".into(), search_archive(&cl, &q, 6).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::Custom => {
                 let cname = providers.custom_name.clone();
                 let ctpl = providers.custom_url_template.clone();
-                set.spawn(async move { search_custom(&cl, &cname, &ctpl, &q, 10).await.unwrap_or_default() });
+                let lbl = if cname.trim().is_empty() { "Custom".to_string() } else { cname.trim().to_string() };
+                set.spawn(async move { (lbl, search_custom(&cl, &cname, &ctpl, &q, 10).await, t0.elapsed().as_millis() as u64) });
             }
             MusicProviderId::YtDlp => {
                 if let Some(ref bin) = ytdlp_bin {
                     let b = bin.clone();
-                    set.spawn(async move { ytdlp_search(&b, &q, 6).await });
+                    set.spawn(async move { ("yt-dlp".into(), Ok(ytdlp_search(&b, &q, 6).await), t0.elapsed().as_millis() as u64) });
                 }
             }
         }
     }
 
     let mut scored: Vec<(i32, Value)> = Vec::new();
+    let mut diags: Vec<ProviderDiag> = Vec::new();
+    let mut alive_sources = HashSet::new();
     let deadline = tokio::time::sleep(Duration::from_secs(9));
     tokio::pin!(deadline);
     loop {
         tokio::select! {
             _ = &mut deadline => break,
             joined = set.join_next() => match joined {
-                Some(Ok(list)) => {
+                Some(Ok((prov, Ok(list), ms))) => {
+                    let raw_len = list.len();
+                    if raw_len > 0 { alive_sources.insert(prov.clone()); }
+                    diags.push(ProviderDiag { provider: prov, count: raw_len, error: None, ms });
                     for row in list {
                         let title = row.get("title").and_then(Value::as_str).unwrap_or("");
                         let artist = row.get("artist").and_then(Value::as_str).unwrap_or("");
-                        if is_seo_music_spam(artist, title) {
-                            continue;
-                        }
+                        if is_seo_music_spam(artist, title) { continue; }
                         let src = row.get("source").and_then(Value::as_str).unwrap_or("");
                         let rel = music_query_track_relevance(title, artist, "", clean);
                         let bonus = providers.priority_bonus(src);
                         scored.push((rel + bonus, row));
                     }
+                }
+                Some(Ok((prov, Err(err), ms))) => {
+                    diags.push(ProviderDiag { provider: prov, count: 0, error: Some(err), ms });
                 }
                 Some(Err(_)) => {}
                 None => break,
@@ -416,19 +444,42 @@ pub async fn search_configured_providers(
     set.abort_all();
 
     scored.sort_by(|a, b| b.0.cmp(&a.0));
+    let cap_per_src = if alive_sources.len() >= 3 { (limit / 2).max(4) } else { limit };
+    let mut src_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut seen = HashSet::new();
+    let mut deferred = Vec::new();
     let mut out = Vec::new();
     for (_, row) in scored {
         let artist = row.get("artist").and_then(Value::as_str).unwrap_or("");
         let title = row.get("title").and_then(Value::as_str).unwrap_or("");
         let key = track_dedup_key(artist, title);
-        if !key.is_empty() && !seen.insert(key) {
-            continue;
-        }
-        out.push(row);
-        if out.len() >= limit {
-            break;
+        if !key.is_empty() && !seen.insert(key) { continue; }
+        let src = row.get("source").and_then(Value::as_str).unwrap_or("").to_string();
+        let used = *src_counts.get(&src).unwrap_or(&0);
+        if used < cap_per_src {
+            src_counts.insert(src, used + 1);
+            out.push(row);
+            if out.len() >= limit { break; }
+        } else {
+            deferred.push(row);
         }
     }
-    out
+    for row in deferred {
+        if out.len() >= limit { break; }
+        out.push(row);
+    }
+    (out, diags)
+}
+
+pub async fn search_configured_providers(
+    http: &Client,
+    userdata_dir: &Path,
+    query: &str,
+    limit: usize,
+    ytdlp_enabled: bool,
+    providers: &MusicProviderSettings,
+) -> Vec<Value> {
+    search_configured_providers_with_diag(http, userdata_dir, query, limit, ytdlp_enabled, providers)
+        .await
+        .0
 }

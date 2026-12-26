@@ -103,7 +103,8 @@ export interface HumPlayerController {
 
 export function useHumPlayer(
   onToast: (msg: string) => void,
-  onLibraryChanged?: () => void
+  onLibraryChanged?: () => void,
+  externalAudioActive = false
 ): HumPlayerController {
   const init = useMemo(loadPrefs, []);
   const initSession = useMemo(() => loadAudioSession<HumTrack>('hum'), []);
@@ -464,9 +465,9 @@ export function useHumPlayer(
     return () => window.clearInterval(id);
   }, [sleepTimerMin, engineMode, effectiveVolume, onToast]);
 
-  // Prefetch next track stream in background only while Hum is actively playing
+  // Prefetch next track stream in background only while Hum is actively playing (and no other player took over)
   useEffect(() => {
-    if (!isPlaying || currentIndex < 0 || queue.length === 0) return;
+    if (!isPlaying || externalAudioActive || currentIndex < 0 || queue.length === 0) return;
     const nextIdx = currentIndex + 1 < queue.length ? currentIndex + 1 : repeatMode === 'queue' ? 0 : -1;
     if (nextIdx < 0 || nextIdx === currentIndex) return;
     const nextItem = queue[nextIdx];
@@ -487,7 +488,7 @@ export function useHumPlayer(
       .finally(() => {
         prefetchBusyRef.current.delete(nextItem.video_id);
       });
-  }, [isPlaying, currentIndex, queue, repeatMode]);
+  }, [isPlaying, externalAudioActive, currentIndex, queue, repeatMode]);
 
   // Endless radio auto-replenish when <= 2 tracks remain
   useEffect(() => {

@@ -10,11 +10,11 @@ use tauri::{AppHandle, State};
 use torrserver_core::music::MusicSettings;
 use torrserver_core::track_dedup_key;
 
-use crate::backend::activity::emit_activity;
+use crate::backend::activity::{emit_activity, emit_activity_detailed};
 use crate::backend::music::{
     fetch_music_charts, save_music_track_offline, search_music_tracks,
 };
-use crate::backend::music_providers::search_configured_providers;
+use crate::backend::music_providers::{search_configured_providers_with_diag, ProviderDiag};
 use crate::backend::music_stream_proxy::resolve_music_track_with_fallback;
 use crate::backend::settings_modules::load_section;
 use crate::backend::BackendState;
@@ -44,14 +44,39 @@ fn merge_unique_tracks(mut primary: Vec<Value>, fallback: Vec<Value>, limit: usi
     primary
 }
 
+fn music_http_client(backend: &BackendState) -> reqwest::Client {
+    let route = crate::backend::module_vpn::resolve_module_route(&backend.userdata_dir, "music");
+    if let Some(proxy_url) = route.proxy_url {
+        if let Ok(p) = reqwest::Proxy::all(&proxy_url) {
+            if let Ok(c) = reqwest::Client::builder()
+                .proxy(p)
+                .timeout(std::time::Duration::from_secs(12))
+                .build()
+            {
+                return c;
+            }
+        }
+    }
+    backend.http.clone()
+}
+
 pub(crate) async fn search_all_music_sources(
     backend: &BackendState,
     query: &str,
     limit: usize,
 ) -> Result<Vec<Value>, String> {
+    search_all_music_sources_diag(backend, query, limit).await.0
+}
+
+pub(crate) async fn search_all_music_sources_diag(
+    backend: &BackendState,
+    query: &str,
+    limit: usize,
+) -> (Result<Vec<Value>, String>, String) {
     let cfg: MusicSettings = load_section(&backend.userdata_dir, "music_settings.json", "music");
-    let primary = search_configured_providers(
-        &backend.http,
+    let client = music_http_client(backend);
+    let (primary, diags) = search_configured_providers_with_diag(
+        &client,
         &backend.userdata_dir,
         query,
         limit,
@@ -59,24 +84,29 @@ pub(crate) async fn search_all_music_sources(
         &cfg.providers,
     )
     .await;
+    let diag_str = diags
+        .iter()
+        .map(ProviderDiag::format_short)
+        .collect::<Vec<_>>()
+        .join(" · ");
     if primary.len() >= limit.min(10) {
-        return Ok(primary);
+        return (Ok(primary), diag_str);
     }
-    let fallback = search_music_tracks(&backend.http, query, limit)
+    let fallback = search_music_tracks(&client, query, limit)
         .await
         .unwrap_or_default();
-    Ok(merge_unique_tracks(primary, fallback, limit))
+    let fb_note = if fallback.is_empty() { String::new() } else { format!(" · Dz/iT={}", fallback.len()) };
+    (Ok(merge_unique_tracks(primary, fallback, limit)), format!("{diag_str}{fb_note}"))
 }
 
-async fn fetch_charts_with_fallback(
+async fn fetch_charts_with_fallback_diag(
     backend: &BackendState,
     limit: usize,
-) -> Result<Vec<Value>, String> {
-    // Always fetch Russian tracks from configured providers (Hitmotop/Sefon/Drivemusic/etc.)
-    // in parallel with global charts so "Моя волна" is never stuck on a single 128 kbps Deezer feed.
-    let (ru_res, chart_res) = tokio::join!(
-        search_all_music_sources(backend, "русские хиты", limit),
-        fetch_music_charts(&backend.http, limit)
+) -> (Result<Vec<Value>, String>, String) {
+    let client = music_http_client(backend);
+    let ((ru_res, ru_diag), chart_res) = tokio::join!(
+        search_all_music_sources_diag(backend, "русские хиты", limit),
+        fetch_music_charts(&client, limit)
     );
     let ru_rows: Vec<Value> = ru_res.unwrap_or_default();
     let chart_rows: Vec<Value> = match chart_res {
@@ -91,6 +121,8 @@ async fn fetch_charts_with_fallback(
             .collect(),
         Err(_) => Vec::new(),
     };
+    let chart_cnt = chart_rows.len();
+    let full_diag = format!("{ru_diag} · Charts={chart_cnt}");
     let mut mixed = Vec::with_capacity(limit);
     let max_len = ru_rows.len().max(chart_rows.len());
     for i in 0..max_len {
@@ -103,14 +135,15 @@ async fn fetch_charts_with_fallback(
     }
     let merged = merge_unique_tracks(Vec::new(), mixed, limit);
     if !merged.is_empty() {
-        return Ok(merged);
+        return (Ok(merged), full_diag);
     }
-    if let Ok(fallback) = search_all_music_sources(backend, "хиты", limit).await {
+    let (fb_res, fb_diag) = search_all_music_sources_diag(backend, "хиты", limit).await;
+    if let Ok(fallback) = fb_res {
         if !fallback.is_empty() {
-            return Ok(fallback);
+            return (Ok(fallback), format!("{full_diag} | fb: {fb_diag}"));
         }
     }
-    Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string())
+    (Err("Музыкальные источники не вернули треков (проверьте интернет или включите AWG/Tor)".to_string()), full_diag)
 }
 
 #[tauri::command]
@@ -120,11 +153,11 @@ pub async fn music_fetch_charts(
     limit: Option<usize>,
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
-    let res = fetch_charts_with_fallback(&backend, limit.unwrap_or(35)).await;
+    let (res, diag) = fetch_charts_with_fallback_diag(&backend, limit.unwrap_or(35)).await;
     let dur = t0.elapsed().as_millis() as u64;
     match &res {
-        Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Загрузка чартов", &format!("Загружено {} треков", rows.len()), "Charts/Providers", dur, None),
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка загрузки чартов", err, "Charts/Providers", dur, None),
+        Ok(rows) => emit_activity_detailed(&app, &backend.userdata_dir, "Музыка", "ok", "Загрузка чартов", &format!("Загружено {} треков", rows.len()), "Charts/Providers", dur, None, Some(diag), None),
+        Err(err) => emit_activity_detailed(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка загрузки чартов", err, "Charts/Providers", dur, None, Some(diag), None),
     };
     res
 }
@@ -138,15 +171,15 @@ pub async fn music_search_tracks(
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
     let lim = limit.unwrap_or(30);
-    let res = if query.trim().is_empty() {
-        fetch_charts_with_fallback(&backend, lim).await
+    let (res, diag) = if query.trim().is_empty() {
+        fetch_charts_with_fallback_diag(&backend, lim).await
     } else {
-        search_all_music_sources(&backend, &query, lim).await
+        search_all_music_sources_diag(&backend, &query, lim).await
     };
     let dur = t0.elapsed().as_millis() as u64;
     match &res {
-        Ok(rows) => emit_activity(&app, &backend.userdata_dir, "Музыка", "ok", "Поиск музыки", &format!("«{query}»: найдено {}", rows.len()), "Providers", dur, None),
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка поиска музыки", &format!("«{query}»: {err}"), "Providers", dur, None),
+        Ok(rows) => emit_activity_detailed(&app, &backend.userdata_dir, "Музыка", "ok", "Поиск музыки", &format!("«{query}»: найдено {}", rows.len()), "Providers", dur, None, Some(diag), None),
+        Err(err) => emit_activity_detailed(&app, &backend.userdata_dir, "Музыка", "error", "Ошибка поиска музыки", &format!("«{query}»: {err}"), "Providers", dur, None, Some(diag), None),
     };
     res
 }
@@ -160,55 +193,39 @@ pub async fn music_build_wave(
     vibe: String,
     subgenre: Option<String>,
     familiarity: Option<String>,
+    exclude_keys: Option<Vec<String>>,
 ) -> Result<Vec<Value>, String> {
+    let t0 = Instant::now();
     let sg = subgenre.unwrap_or_default();
     let fam = familiarity.unwrap_or_else(|| "Баланс".to_string());
-    let mut parts: Vec<&str> = Vec::new();
-    let g = genre.trim();
-    if !g.is_empty() && g != "Все" {
-        parts.push(g);
-    }
-    let s = sg.trim();
-    if !s.is_empty() && s != "Любой" {
-        parts.push(s);
-    }
-    let l = language.trim();
-    if l.eq_ignore_ascii_case("Русский") {
-        parts.push("русская музыка");
-    } else if l.eq_ignore_ascii_case("Иностранный") {
-        parts.push("hits");
-    }
-    let v = vibe.trim();
-    if !v.is_empty() && v != "Любое" {
-        parts.push(v);
-    }
-    if fam.contains("Новые") {
-        parts.push("новинки");
-    }
-    let query = parts.join(" ");
-    let mut rows = if query.is_empty() {
-        fetch_charts_with_fallback(&backend, 35).await?
-    } else {
-        search_all_music_sources(&backend, &query, 35).await?
-    };
-    if fam.contains("любимое") {
-        rows.sort_by_key(|r| {
-            let liked = r.get("liked").and_then(Value::as_bool).unwrap_or(false);
-            let br = r.get("bitrate").and_then(Value::as_u64).unwrap_or(0);
-            (!liked, std::cmp::Reverse(br))
-        });
-    } else if fam.contains("Новые") {
-        rows.reverse();
-    }
-    emit_activity(
+    let excl = exclude_keys.unwrap_or_default();
+    let client = music_http_client(&backend);
+    let taste = backend.db.get_music_taste_snapshot();
+    let (rows, diag) = crate::backend::music_wave::build_smart_wave(
+        &client,
+        &backend.userdata_dir,
+        &genre,
+        &language,
+        &vibe,
+        &sg,
+        &fam,
+        &taste,
+        &excl,
+        35,
+    )
+    .await;
+    let dur = t0.elapsed().as_millis() as u64;
+    emit_activity_detailed(
         &app,
         &backend.userdata_dir,
         "Музыка",
-        "ok",
+        if rows.is_empty() { "warn" } else { "ok" },
         "Пересобрана «Моя волна»",
-        &format!("Найдено {} треков ({genre} / {sg} / {language} / {vibe} / {fam})", rows.len()),
-        "Providers + Deezer/iTunes",
-        180,
+        &format!("Найдено {} треков ({genre} / {sg} / {language} / {vibe} / {fam}, вкус: {} артист.)", rows.len(), taste.top_artists.len()),
+        "WaveEngine",
+        dur,
+        None,
+        Some(diag),
         None,
     );
     Ok(rows)

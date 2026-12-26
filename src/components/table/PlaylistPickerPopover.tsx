@@ -10,9 +10,11 @@ interface PlaylistPickerPopoverProps {
   playlistLinks: Record<string, string[]>;
   lampaPlaylistId: string;
   isInMatrix: boolean;
+  mode?: 'media' | 'music';
   onToggle: (playlistId: string, row: MediaRow, assigned: boolean) => Promise<void> | void;
   onCreateAndAdd: (name: string, row: MediaRow) => Promise<void> | void;
   onToggleLampaPlaylist: (playlistId: string) => void;
+  onDeleteMusicPlaylist?: (playlistId: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -23,9 +25,11 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
   playlistLinks,
   lampaPlaylistId,
   isInMatrix,
+  mode = 'media',
   onToggle,
   onCreateAndAdd,
   onToggleLampaPlaylist,
+  onDeleteMusicPlaylist,
   onClose,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -49,13 +53,14 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
     };
   }, [onClose]);
 
-  const hash = (row.infohash || '').trim().toLowerCase();
+  const isMusicMode = mode === 'music';
+  const itemKey = (isMusicMode ? row.id || row.infohash : row.infohash || '').trim().toLowerCase();
   const dedupedPlaylists = playlists.filter((pl, idx, arr) => {
     const key = pl.name.trim().toLowerCase();
     return arr.findIndex((p) => p.name.trim().toLowerCase() === key) === idx;
   });
 
-  const left = Math.max(8, Math.min(anchor.x, window.innerWidth - 280));
+  const left = Math.max(8, Math.min(anchor.x, window.innerWidth - 284));
   const top = Math.max(8, Math.min(anchor.y + 6, window.innerHeight - 360));
 
   const handleToggle = async (plId: string, nextVal: boolean) => {
@@ -63,6 +68,20 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
     setError(null);
     try {
       await onToggle(plId, row, nextVal);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteMusic = async (plId: string, plName: string) => {
+    if (!onDeleteMusicPlaylist) return;
+    if (!window.confirm(`Удалить музыкальный плейлист «${plName}»?`)) return;
+    setBusyId(plId);
+    setError(null);
+    try {
+      await onDeleteMusicPlaylist(plId);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -90,7 +109,7 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
     <div
       ref={ref}
       className="vt-ctx-menu"
-      style={{ left, top, width: 268, padding: 8 }}
+      style={{ left, top, width: 'min(276px, calc(100vw - 16px))', padding: 8 }}
       onClick={(e) => e.stopPropagation()}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
@@ -98,8 +117,12 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
           <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {row.title}
           </div>
-          <div style={{ fontSize: 10, color: isInMatrix ? 'var(--emerald)' : 'var(--amber)' }}>
-            {isInMatrix ? 'В MatriX · сохранится в SQLite' : 'Добавится в MatriX + SQLite'}
+          <div style={{ fontSize: 10, color: isMusicMode ? 'var(--accent)' : isInMatrix ? 'var(--emerald)' : 'var(--amber)' }}>
+            {isMusicMode
+              ? 'Только музыка · SQLite (без MatriX)'
+              : isInMatrix
+                ? 'В MatriX · сохранится в SQLite'
+                : 'Добавится в MatriX + SQLite'}
           </div>
         </div>
         <button
@@ -118,12 +141,12 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxHeight: 220, overflowY: 'auto' }}>
         {dedupedPlaylists.length === 0 ? (
           <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '6px 4px' }}>
-            Плейлистов пока нет. Создайте ниже.
+            {isMusicMode ? 'Музыкальных плейлистов пока нет. Создайте ниже.' : 'Плейлистов пока нет. Создайте ниже.'}
           </div>
         ) : (
           dedupedPlaylists.map((pl) => {
             const members = playlistLinks[pl.id] || [];
-            const checked = Boolean(hash && members.some((h) => h.toLowerCase() === hash));
+            const checked = Boolean(itemKey && members.some((h) => h.toLowerCase() === itemKey));
             const isLampa = lampaPlaylistId === pl.id;
             const isBusy = busyId === pl.id;
             return (
@@ -153,7 +176,7 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={isBusy || !hash}
+                    disabled={isBusy || !itemKey}
                     onChange={(e) => void handleToggle(pl.id, e.target.checked)}
                     style={{ accentColor: 'var(--accent)', cursor: isBusy ? 'wait' : 'pointer' }}
                   />
@@ -164,20 +187,33 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
                     ({members.length})
                   </span>
                 </label>
-                <button
-                  type="button"
-                  className={`vt-act-btn${isLampa ? ' active' : ''}`}
-                  style={{
-                    width: 24,
-                    height: 22,
-                    color: isLampa ? 'var(--accent)' : 'var(--text-dim)',
-                    background: isLampa ? 'rgba(var(--accent-rgb), 0.16)' : undefined,
-                  }}
-                  onClick={() => onToggleLampaPlaylist(pl.id)}
-                  title={isLampa ? 'Активен в Lampa ТВ (нажмите, чтобы отдавать все раздачи)' : 'Отправлять этот плейлист в Lampa ТВ'}
-                >
-                  <ArgusIcon name="tv" size={12} />
-                </button>
+                {!isMusicMode ? (
+                  <button
+                    type="button"
+                    className={`vt-act-btn${isLampa ? ' active' : ''}`}
+                    style={{
+                      width: 24,
+                      height: 22,
+                      color: isLampa ? 'var(--accent)' : 'var(--text-dim)',
+                      background: isLampa ? 'rgba(var(--accent-rgb), 0.16)' : undefined,
+                    }}
+                    onClick={() => onToggleLampaPlaylist(pl.id)}
+                    title={isLampa ? 'Активен в Lampa ТВ (нажмите, чтобы отдавать все раздачи)' : 'Отправлять этот плейлист в Lampa ТВ'}
+                  >
+                    <ArgusIcon name="tv" size={12} />
+                  </button>
+                ) : onDeleteMusicPlaylist ? (
+                  <button
+                    type="button"
+                    className="vt-act-btn"
+                    style={{ width: 22, height: 22, color: 'var(--text-dim)' }}
+                    disabled={isBusy}
+                    onClick={() => void handleDeleteMusic(pl.id, pl.name)}
+                    title={`Удалить «${pl.name}»`}
+                  >
+                    <ArgusIcon name="trash" size={11} />
+                  </button>
+                ) : null}
               </div>
             );
           })
@@ -198,14 +234,14 @@ export const PlaylistPickerPopover: React.FC<PlaylistPickerPopoverProps> = ({
           className="argus-inp"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="Новый плейлист…"
+          placeholder={isMusicMode ? 'Новый муз. плейлист…' : 'Новый плейлист…'}
           style={{ flex: 1, minWidth: 0, height: 24, fontSize: 11 }}
         />
         <button
           type="submit"
           className="argus-btn xs primary"
-          disabled={creating || !newName.trim() || !hash}
-          title="Создать плейлист и добавить раздачу"
+          disabled={creating || !newName.trim() || !itemKey}
+          title={isMusicMode ? 'Создать муз. плейлист и добавить трек' : 'Создать плейлист и добавить раздачу'}
         >
           <ArgusIcon name="plus" size={11} />
         </button>

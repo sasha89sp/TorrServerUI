@@ -1,7 +1,8 @@
 //! IPC commands for Module 1: Open/keyless metadata settings, cache maintenance, live probe, and rating diagnostics.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use tauri::{AppHandle, State};
 
@@ -20,6 +21,21 @@ use crate::backend::BackendState;
 
 static META_MISS_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 static META_HIT_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
+static META_LOGGED_KEYS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn should_log_meta_once(title: &str, has_rating: bool) -> bool {
+    let key = format!("{}|{has_rating}", title.trim().to_lowercase());
+    let set = META_LOGGED_KEYS.get_or_init(|| Mutex::new(HashSet::new()));
+    match set.lock() {
+        Ok(mut g) => {
+            if g.len() > 2000 {
+                g.clear();
+            }
+            g.insert(key)
+        }
+        Err(_) => true,
+    }
+}
 
 #[tauri::command]
 pub fn load_metadata_config(backend: State<'_, Arc<BackendState>>) -> TauriMetadataSettings {
@@ -254,8 +270,9 @@ pub async fn resolve_media_metadata(
         .map(|m| m.kp_rating.is_some() || m.imdb_rating.is_some())
         .unwrap_or(false);
     let should_log = force
-        || (!has_rating && META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40)
-        || (has_rating && META_HIT_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15);
+        || (should_log_meta_once(&title, has_rating)
+            && ((!has_rating && META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40)
+                || (has_rating && META_HIT_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15)));
     if should_log {
         let short_t: String = title.chars().take(52).collect();
         let topic_info = topic_url

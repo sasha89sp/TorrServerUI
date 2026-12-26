@@ -28,8 +28,18 @@ pub struct RqbitTorrentDetail {
 }
 
 pub async fn probe_rqbit(http: &Client) -> bool {
+    let tcp_ok = tokio::time::timeout(
+        Duration::from_millis(120),
+        tokio::net::TcpStream::connect("127.0.0.1:3030"),
+    )
+    .await
+    .map(|r| r.is_ok())
+    .unwrap_or(false);
+    if !tcp_ok {
+        return false;
+    }
     http.get(format!("{DEFAULT_RQBIT_ADDR}/torrents"))
-        .timeout(Duration::from_secs(2))
+        .timeout(Duration::from_millis(800))
         .send()
         .await
         .map(|r| r.status().is_success())

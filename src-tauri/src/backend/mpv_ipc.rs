@@ -10,7 +10,39 @@ use std::process::{Command, Stdio};
 use serde::Serialize;
 use serde_json::Value;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use crate::backend::sidecars::find_binary_on_disk;
+
+static VIDEO_IPC_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn active_video_ipc_store() -> &'static Mutex<String> {
+    static STORE: OnceLock<Mutex<String>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(default_ipc_path()))
+}
+fn last_ipc_error_store() -> &'static Mutex<Option<String>> {
+    static STORE: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(None))
+}
+fn last_mpv_log_path_store() -> &'static Mutex<Option<String>> {
+    static STORE: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(None))
+}
+fn set_last_ipc_error(msg: Option<String>) {
+    if let Ok(mut g) = last_ipc_error_store().lock() { *g = msg; }
+}
+pub fn last_mpv_ipc_error() -> Option<String> {
+    last_ipc_error_store().lock().ok().and_then(|g| g.clone())
+}
+pub fn last_mpv_log_tail() -> Option<String> {
+    let path = last_mpv_log_path_store().lock().ok().and_then(|g| g.clone())?;
+    let content = std::fs::read_to_string(&path).ok()?;
+    let tail: Vec<&str> = content.lines().rev().filter(|l| !l.trim().is_empty()).take(4).collect();
+    if tail.is_empty() { return None; }
+    Some(tail.into_iter().rev().collect::<Vec<_>>().join(" | ").chars().take(260).collect())
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MpvPlaybackStatus {
@@ -26,6 +58,26 @@ pub fn default_ipc_path() -> String {
     } else {
         "/tmp/asrx-mpv.sock".to_string()
     }
+}
+
+fn next_video_ipc_path() -> String {
+    let seq = VIDEO_IPC_SEQ.fetch_add(1, Ordering::Relaxed);
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    if cfg!(target_os = "windows") {
+        format!(r"\\.\pipe\asrx-mpv-{ms}-{seq}")
+    } else {
+        format!("/tmp/asrx-mpv-{ms}-{seq}.sock")
+    }
+}
+
+pub fn active_ipc_path() -> String {
+    active_video_ipc_store()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| default_ipc_path())
 }
 
 pub fn launch_mpv_with_ipc(
@@ -48,9 +100,23 @@ pub fn launch_mpv_with_ipc_bin(
     start_secs: Option<u64>,
     extra_args: &[String],
 ) -> Result<u32, String> {
-    let ipc_path = default_ipc_path();
+    let ipc_path = next_video_ipc_path();
+    let logs_dir = userdata_dir.join("Logs");
+    let _ = std::fs::create_dir_all(&logs_dir);
+    let log_file = logs_dir.join("mpv-last.log");
+    let _ = std::fs::write(&log_file, "");
+    if let Ok(mut g) = active_video_ipc_store().lock() {
+        *g = ipc_path.clone();
+    }
+    if let Ok(mut g) = last_mpv_log_path_store().lock() {
+        *g = Some(log_file.to_string_lossy().to_string());
+    }
+    set_last_ipc_error(None);
+
     let mut cmd = Command::new(bin_path);
     cmd.arg(format!("--input-ipc-server={ipc_path}"))
+        .arg(format!("--log-file={}", log_file.display()))
+        .arg("--msg-level=ipc=v,all=warn")
         .arg("--force-window=immediate")
         .arg(format!("--force-media-title={title}"))
         .arg("--keep-open=no");
@@ -96,7 +162,7 @@ pub fn launch_mpv_with_ipc_bin(
 
     let child = cmd
         .spawn()
-        .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
+        .map_err(|e| format!("Не удалось запустить mpv ({}): {e}", bin_path.display()))?;
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_ipc", pid);
@@ -104,14 +170,14 @@ pub fn launch_mpv_with_ipc_bin(
 }
 
 fn ipc_get_property(ipc_path: &str, prop: &str) -> Option<Value> {
-    let payload = serde_json::json!({ "command": ["get_property", prop] });
+    let payload = serde_json::json!({ "command": ["get_property", prop], "request_id": 1 });
     ipc_send_raw(ipc_path, &payload)
         .and_then(|v| v.get("data").cloned())
         .filter(|d| !d.is_null())
 }
 
 pub fn query_mpv_status() -> MpvPlaybackStatus {
-    let ipc = default_ipc_path();
+    let ipc = active_ipc_path();
     let Some(pos_val) = ipc_get_property(&ipc, "time-pos") else {
         return MpvPlaybackStatus {
             connected: false,
@@ -135,13 +201,22 @@ pub fn query_mpv_status() -> MpvPlaybackStatus {
 }
 
 pub fn toggle_mpv_pause() -> Result<bool, String> {
-    let ipc = default_ipc_path();
+    let ipc = active_ipc_path();
     let cur = ipc_get_property(&ipc, "pause")
         .and_then(|v| v.as_bool())
-        .ok_or_else(|| "mpv IPC не подключён".to_string())?;
+        .ok_or_else(|| {
+            let err_note = last_mpv_ipc_error().unwrap_or_else(|| "нет ответа".to_string());
+            let tail = last_mpv_log_tail()
+                .map(|t| format!(" | log: {t}"))
+                .unwrap_or_default();
+            format!("mpv IPC не подключён ({ipc}: {err_note}){tail}")
+        })?;
     let next = !cur;
-    let payload = serde_json::json!({ "command": ["set_property", "pause", next] });
-    ipc_send_raw(&ipc, &payload).ok_or_else(|| "Не удалось переключить паузу mpv".to_string())?;
+    let payload = serde_json::json!({ "command": ["set_property", "pause", next], "request_id": 2 });
+    ipc_send_raw(&ipc, &payload).ok_or_else(|| {
+        let err_note = last_mpv_ipc_error().unwrap_or_else(|| "ошибка записи".to_string());
+        format!("Не удалось переключить паузу mpv ({err_note})")
+    })?;
     Ok(next)
 }
 
@@ -169,44 +244,94 @@ fn ipc_send_raw(ipc_path: &str, payload: &Value) -> Option<Value> {
     let line_str = format!("{}\n", serde_json::to_string(payload).ok()?);
     #[cfg(target_os = "windows")]
     {
-        let mut f = OpenOptions::new().read(true).write(true).open(ipc_path).ok()?;
-        f.write_all(line_str.as_bytes()).ok()?;
+        let mut last_err: Option<std::io::Error> = None;
+        let mut file_opt = None;
+        for attempt in 0..4 {
+            match OpenOptions::new().read(true).write(true).open(ipc_path) {
+                Ok(f) => {
+                    file_opt = Some(f);
+                    break;
+                }
+                Err(e) => {
+                    let is_busy = e.raw_os_error() == Some(231);
+                    last_err = Some(e);
+                    if is_busy && attempt < 3 {
+                        std::thread::sleep(std::time::Duration::from_millis(25));
+                        continue;
+                    }
+                    break;
+                }
+            }
+        }
+        let Some(mut f) = file_opt else {
+            if let Some(e) = last_err {
+                set_last_ipc_error(Some(format!("open os={:?}: {e}", e.raw_os_error())));
+            }
+            return None;
+        };
+        if let Err(e) = f.write_all(line_str.as_bytes()) {
+            set_last_ipc_error(Some(format!("write: {e}")));
+            return None;
+        }
         let _ = f.flush();
         let mut reader = BufReader::new(f);
         for _ in 0..8 {
             let mut line = String::new();
-            let n = reader.read_line(&mut line).ok()?;
-            if n == 0 {
-                break;
-            }
-            if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
-                if v.get("error").is_some() || v.get("data").is_some() {
-                    return Some(v);
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
+                        if v.get("error").is_some() || v.get("data").is_some() {
+                            set_last_ipc_error(None);
+                            return Some(v);
+                        }
+                    }
+                }
+                Err(e) => {
+                    set_last_ipc_error(Some(format!("read: {e}")));
+                    return None;
                 }
             }
         }
+        set_last_ipc_error(Some("empty_reply".to_string()));
         None
     }
     #[cfg(not(target_os = "windows"))]
     {
         use std::os::unix::net::UnixStream;
-        let mut s = UnixStream::connect(ipc_path).ok()?;
+        let mut s = match UnixStream::connect(ipc_path) {
+            Ok(s) => s,
+            Err(e) => {
+                set_last_ipc_error(Some(format!("connect: {e}")));
+                return None;
+            }
+        };
         let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(350)));
-        s.write_all(line_str.as_bytes()).ok()?;
+        if let Err(e) = s.write_all(line_str.as_bytes()) {
+            set_last_ipc_error(Some(format!("write: {e}")));
+            return None;
+        }
         let _ = s.flush();
         let mut reader = BufReader::new(s);
         for _ in 0..8 {
             let mut line = String::new();
-            let n = reader.read_line(&mut line).ok()?;
-            if n == 0 {
-                break;
-            }
-            if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
-                if v.get("error").is_some() || v.get("data").is_some() {
-                    return Some(v);
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if let Ok(v) = serde_json::from_str::<Value>(line.trim()) {
+                        if v.get("error").is_some() || v.get("data").is_some() {
+                            set_last_ipc_error(None);
+                            return Some(v);
+                        }
+                    }
+                }
+                Err(e) => {
+                    set_last_ipc_error(Some(format!("read: {e}")));
+                    return None;
                 }
             }
         }
+        set_last_ipc_error(Some("empty_reply".to_string()));
         None
     }
 }

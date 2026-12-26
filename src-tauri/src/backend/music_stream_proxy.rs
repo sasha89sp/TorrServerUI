@@ -68,8 +68,18 @@ pub async fn proxy_verified_http_stream(
     }
 
     let referer = referer_for_url(trimmed);
+    let mod_mode = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "music");
     let (mut clients, _) = resolve_hum_clients(userdata_dir, process_mgr, http);
-    if prefer_direct_first(trimmed) {
+    if mod_mode == "direct" {
+        clients.retain(|(lbl, _, _)| lbl == "Прямое");
+        if clients.is_empty() {
+            clients.push(("Прямое".to_string(), http.clone(), None));
+        }
+    } else if mod_mode == "vpn" {
+        if clients.iter().any(|(lbl, _, _)| lbl != "Прямое") {
+            clients.retain(|(lbl, _, _)| lbl != "Прямое");
+        }
+    } else if prefer_direct_first(trimmed) {
         if let Some(pos) = clients.iter().position(|(lbl, _, _)| lbl == "Прямое") {
             let direct_item = clients.remove(pos);
             clients.insert(0, direct_item);

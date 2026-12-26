@@ -100,20 +100,37 @@ pub fn module_scope_note(module: &str) -> &'static str {
     }
 }
 
-fn read_amnezia_json(userdata_dir: &Path) -> Value {
-    let Ok(raw) = std::fs::read_to_string(userdata_dir.join("amnezia_settings.json")) else {
-        return Value::Object(serde_json::Map::new());
-    };
-    serde_json::from_str::<Value>(&raw).unwrap_or_else(|_| Value::Object(serde_json::Map::new()))
+const ROUTES_FILE: &str = "module_vpn_routes.json";
+
+fn read_routes_json(userdata_dir: &Path) -> Value {
+    let dedicated = userdata_dir.join(ROUTES_FILE);
+    if let Ok(raw) = std::fs::read_to_string(&dedicated) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            return val;
+        }
+    }
+    // One-time fallback migration from legacy amnezia_settings.json["module_routes"].
+    if let Ok(raw) = std::fs::read_to_string(userdata_dir.join("amnezia_settings.json")) {
+        if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+            if let Some(legacy) = val.get("module_routes") {
+                return legacy.clone();
+            }
+        }
+    }
+    Value::Object(serde_json::Map::new())
 }
 
 pub fn load_module_modes_map(userdata_dir: &Path) -> HashMap<String, String> {
-    let val = read_amnezia_json(userdata_dir);
+    let val = read_routes_json(userdata_dir);
     let mut out = HashMap::new();
     for &key in MODULE_KEYS {
         out.insert(key.to_string(), "auto".to_string());
     }
-    if let Some(obj) = val.get("module_routes").and_then(Value::as_object) {
+    let obj_opt = val
+        .get("module_routes")
+        .and_then(Value::as_object)
+        .or_else(|| val.as_object());
+    if let Some(obj) = obj_opt {
         for (k, v) in obj {
             let nk = normalize_module_key(k);
             if let Some(s) = v.as_str() {
@@ -132,42 +149,16 @@ pub fn load_module_vpn_mode(userdata_dir: &Path, module: &str) -> String {
         .unwrap_or_else(|| "auto".to_string())
 }
 
-pub fn save_module_vpn_mode(
-    userdata_dir: &Path,
-    module: &str,
-    mode: &str,
-) -> Result<ModuleVpnStatus, String> {
-    let key = normalize_module_key(module);
-    let norm = normalize_module_vpn_mode(mode);
-    let path = userdata_dir.join("amnezia_settings.json");
-    let mut val = read_amnezia_json(userdata_dir);
-    if !val.is_object() {
-        val = Value::Object(serde_json::Map::new());
-    }
-    if let Some(root) = val.as_object_mut() {
-        let routes = root
-            .entry("module_routes".to_string())
-            .or_insert_with(|| Value::Object(serde_json::Map::new()));
-        if let Some(rmap) = routes.as_object_mut() {
-            rmap.insert(key.clone(), Value::String(norm.clone()));
-        }
-    }
-    let _ = std::fs::create_dir_all(userdata_dir);
-    let body = serde_json::to_string_pretty(&val)
-        .map_err(|e| format!("serialize amnezia_settings.json failed: {e}"))?;
-    std::fs::write(&path, body).map_err(|e| format!("write amnezia_settings.json failed: {e}"))?;
-    Ok(resolve_module_route(userdata_dir, &key))
-}
-
-pub fn resolve_module_route(userdata_dir: &Path, module: &str) -> ModuleVpnStatus {
-    let key = normalize_module_key(module);
-    let mode = load_module_vpn_mode(userdata_dir, &key);
-    let (awg_port, tor_port) = read_proxy_ports(userdata_dir);
-    let vpn_available = is_loopback_port_open(awg_port);
-    let tor_available = is_loopback_port_open(tor_port);
+fn build_status(
+    key: &str,
+    mode: String,
+    vpn_available: bool,
+    tor_available: bool,
+    awg_port: u16,
+    tor_port: u16,
+) -> ModuleVpnStatus {
     let awg_url = vpn_available.then(|| format!("socks5h://127.0.0.1:{awg_port}"));
     let tor_url = tor_available.then(|| format!("socks5h://127.0.0.1:{tor_port}"));
-
     let (effective_route, proxy_url, warning) = match mode.as_str() {
         "direct" => ("direct", None, None),
         "vpn" => {
@@ -189,24 +180,63 @@ pub fn resolve_module_route(userdata_dir: &Path, module: &str) -> ModuleVpnStatu
             }
         }
     };
-
     ModuleVpnStatus {
-        module: key.clone(),
+        module: key.to_string(),
         mode,
         effective_route: effective_route.to_string(),
         vpn_available,
         tor_available,
         proxy_url,
         tor_proxy_url: tor_url,
-        scope_note: module_scope_note(&key).to_string(),
+        scope_note: module_scope_note(key).to_string(),
         warning,
     }
 }
 
+pub fn save_module_vpn_mode(
+    userdata_dir: &Path,
+    module: &str,
+    mode: &str,
+) -> Result<ModuleVpnStatus, String> {
+    let key = normalize_module_key(module);
+    let norm = normalize_module_vpn_mode(mode);
+    let mut modes = load_module_modes_map(userdata_dir);
+    modes.insert(key.clone(), norm.clone());
+    let path = userdata_dir.join(ROUTES_FILE);
+    let _ = std::fs::create_dir_all(userdata_dir);
+    let body = serde_json::to_string_pretty(&modes)
+        .map_err(|e| format!("serialize {ROUTES_FILE} failed: {e}"))?;
+    let tmp = userdata_dir.join(format!("{ROUTES_FILE}.tmp"));
+    std::fs::write(&tmp, &body).map_err(|e| format!("write {ROUTES_FILE}.tmp failed: {e}"))?;
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    if std::fs::rename(&tmp, &path).is_err() {
+        std::fs::write(&path, body).map_err(|e| format!("write {ROUTES_FILE} failed: {e}"))?;
+    }
+    Ok(resolve_module_route(userdata_dir, &key))
+}
+
+pub fn resolve_module_route(userdata_dir: &Path, module: &str) -> ModuleVpnStatus {
+    let key = normalize_module_key(module);
+    let mode = load_module_vpn_mode(userdata_dir, &key);
+    let (awg_port, tor_port) = read_proxy_ports(userdata_dir);
+    let vpn_available = is_loopback_port_open(awg_port);
+    let tor_available = is_loopback_port_open(tor_port);
+    build_status(&key, mode, vpn_available, tor_available, awg_port, tor_port)
+}
+
 pub fn resolve_all_module_routes(userdata_dir: &Path) -> Vec<ModuleVpnStatus> {
+    let modes = load_module_modes_map(userdata_dir);
+    let (awg_port, tor_port) = read_proxy_ports(userdata_dir);
+    let vpn_available = is_loopback_port_open(awg_port);
+    let tor_available = is_loopback_port_open(tor_port);
     MODULE_KEYS
         .iter()
-        .map(|k| resolve_module_route(userdata_dir, k))
+        .map(|k| {
+            let mode = modes.get(*k).cloned().unwrap_or_else(|| "auto".to_string());
+            build_status(k, mode, vpn_available, tor_available, awg_port, tor_port)
+        })
         .collect()
 }
 

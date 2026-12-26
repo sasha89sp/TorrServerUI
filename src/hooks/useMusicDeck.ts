@@ -32,7 +32,20 @@ function parseReplayGainFactor(rgain?: string, enabled = true): number {
 
 const DEFAULT_WAVE_FILTERS: WaveFilterState = { genre: 'Все', subgenre: 'Любой', language: 'Любой', vibe: 'Любое', familiarity: 'Баланс' };
 
-export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => void, onEmptyQueue?: () => void) {
+export interface MusicDeckCallbacks {
+  onFeedback?: (track: MediaRow, action: 'play' | 'complete' | 'skip') => void;
+  onQueueLow?: (remaining: number, current: MediaRow) => void;
+}
+
+export function useMusicDeck(
+  musicRows: MediaRow[],
+  onToast: (msg: string) => void,
+  onEmptyQueue?: () => void,
+  callbacks?: MusicDeckCallbacks
+) {
+  const callbacksRef = useRef<MusicDeckCallbacks | undefined>(callbacks);
+  callbacksRef.current = callbacks;
+  const playFeedbackKeyRef = useRef<string>('');
   const initSession = useMemo(() => loadAudioSession<MediaRow>('music'), []);
   const initTrack = initSession?.queue[initSession.currentIndex] ?? null;
   const resumeSeekRef = useRef<number | null>(initSession && initSession.progressSec > 1 ? initSession.progressSec : null);
@@ -312,8 +325,12 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setIsPlaying(true);
   };
 
-  const nextTrack = useCallback(() => {
+  const nextTrack = useCallback((isAutoOrEvent?: boolean | unknown) => {
     if (musicRows.length === 0) return;
+    const isAuto = isAutoOrEvent === true;
+    if (!isAuto && currentTrack && progressRef.current >= 1 && progressRef.current < 20) {
+      callbacksRef.current?.onFeedback?.(currentTrack, 'skip');
+    }
     window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
     fadeOutTriggeredRef.current = false;
     stopAndClearAudio();
@@ -327,7 +344,11 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     setActiveTrack(nextRow);
     setCurrentTrackId(nextRow.id);
     setIsPlaying(true);
-  }, [currentTrack?.id, musicRows, shuffle, stopAndClearAudio]);
+    const remaining = musicRows.length - 1 - nextIdx;
+    if (!shuffle && remaining <= 5) {
+      callbacksRef.current?.onQueueLow?.(remaining, nextRow);
+    }
+  }, [currentTrack, musicRows, shuffle, stopAndClearAudio]);
 
   const prevTrack = useCallback(() => {
     if (musicRows.length === 0) return;
@@ -435,6 +456,10 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
     const onPlaying = () => {
       if (!loggedPlayRef) {
         loggedPlayRef = true;
+        if (currentTrack && playFeedbackKeyRef.current !== currentTrack.id) {
+          playFeedbackKeyRef.current = currentTrack.id;
+          callbacksRef.current?.onFeedback?.(currentTrack, 'play');
+        }
         logUiAction(
           'Музыка',
           'ok',
@@ -504,13 +529,16 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
       onToast(`Ошибка загрузки аудиопотока: ${currentTrack?.title || 'трек'}`);
     };
     const onEnded = () => {
+      if (currentTrack) {
+        callbacksRef.current?.onFeedback?.(currentTrack, 'complete');
+      }
       if (repeatMode === 'one') {
         fadeOutTriggeredRef.current = false;
         audio.currentTime = 0;
         applyGain(volume, true);
         void audio.play().catch(() => undefined);
       } else if (repeatMode === 'queue' || shuffle) {
-        nextTrack();
+        nextTrack(true);
       } else {
         setIsPlaying(false);
       }
@@ -541,7 +569,7 @@ export function useMusicDeck(musicRows: MediaRow[], onToast: (msg: string) => vo
         if (prev + 1 >= durationSec) {
           if (repeatMode === 'one') return 0;
           if (repeatMode === 'queue' || shuffle) {
-            window.setTimeout(nextTrack, 0);
+            window.setTimeout(() => nextTrack(true), 0);
             return 0;
           }
           setIsPlaying(false);

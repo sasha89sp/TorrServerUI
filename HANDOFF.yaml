@@ -1,10 +1,16 @@
 project: AsrX
-version: "1.6.0"
+version: "1.6.2"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  v1.6.2 (разделены глобальный поиск и локальный фильтр вкладки + плашка сброса фильтра; умная «Моя волна» с логами всех 9
+  провайдеров, похожими артистами Deezer, профилем вкусов SQLite, квотой разнообразия и бесконечным автопополнением;
+  музыкальные плейлисты полностью отделены от фильмов и MatriX/Lampa в SQLite).
+  Следующий шаг: проверить сборку Rust CI (Windows/Linux) для v1.6.2 и живой тест «Моей волны» + муз. плейлистов.
+  v1.6.1 (надёжное хранение module_vpn_routes.json без сброса при сохранении VPN + 1x проба портов + учёт режима в
+  Музыке; уникальный pipe mpv IPC + retry ERROR_PIPE_BUSY + mpv-last.log + честный откат customPath; async TCP-проба
+  rqbit 120 мс; дедуп логов рейтингов; отмена префетча Hum при LibreGet/Музыке; запрет С1 для многофайловых фильмов).
   v1.6.0 (фикс CI: E0061 в module_vpn.rs при вызове emit_app_notification, убраны warning в commands_system_ops.rs и hum_stream.rs).
-  Следующий шаг: проверить зелёную сборку Windows/Android CI v1.6.0 и живой тест синка серий Samsung ↔ Android TV.
   v1.5.99 (двусторонняя синхронизация Lampa Samsung↔Android TV↔ПК: db_episodes.rs с таблицами asrx_episode_progress
   и asrx_tv_clients + parse_episode_code, lampa_sync_js.rs с GET+POST автопродолжением и защитой от ложного is_movie,
   поддержка TorrServer /viewed без плагина в lan_bridge_playback.rs, команда get_lampa_tv_clients и сворачиваемая
