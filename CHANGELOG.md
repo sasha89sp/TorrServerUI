@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.5.69] - 2026-12-26
+- **Фикс сборки CI (`App.tsx`, `navTreeMeta.ts`):**
+  - Переименован новый SQLite-кэш ref в `App.tsx`: `playlistMetaCacheRef` → **`sqliteMetaCacheRef`** (устранена коллизия `TS2451` / `PARSE_ERROR` с существующим `playlistMetaCacheRef` на строке 1724).
+  - В `navTreeMeta.ts` тип `NAV_ITEM_META` изменён с `Partial<Record<TabId, NavItemTooltipMeta>>` на `Partial<Record<string, NavItemTooltipMeta>>` (устранён конфликт `TS2322` со свойством `constructor` из `TabId`).
+- **Версия (`1.5.68 → 1.5.69`):** синхронно повышена на `+0.01`.
+
 ## [1.5.68] - 2026-12-26
 - **Редизайн «Сообщество (iroh P2P)» в едином 3-колоночном каркасе (`CommunityView.tsx`, `argusCatalog.ts`, `navTreeMeta.ts`):**
   - В левом меню переименовано в **`Сообщество (iroh P2P)`** (обновлена и подсказка при наведении с реальным стеком).

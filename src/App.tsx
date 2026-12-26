@@ -215,7 +215,7 @@ export default function App() {
   }, []);
   const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
-  const playlistMetaCacheRef = useRef<Record<string, {
+  const sqliteMetaCacheRef = useRef<Record<string, {
     infohash: string; title: string; year: number; type: string; studio: string;
     tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
     poster_url?: string | null; kp?: number | null; imdb?: number | null;
@@ -338,7 +338,7 @@ export default function App() {
   const prevProxyUpRef = useRef<boolean>(false);
   const dbStatesRef = useRef<Record<string, { in_lib?: boolean; watched?: boolean; liked?: boolean; opens?: number; note?: string }>>({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.5.68');
+  const [appVersion, setAppVersion] = useState<string>('1.5.69');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -372,7 +372,7 @@ export default function App() {
 
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
-    const metaMap = playlistMetaCacheRef.current;
+    const metaMap = sqliteMetaCacheRef.current;
     return rows.map((r) => {
       const h = r.infohash ? r.infohash.toLowerCase() : '';
       const meta = h ? metaMap[h] : undefined;
@@ -571,7 +571,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.5.68',
+            version: '1.5.69',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -604,7 +604,7 @@ export default function App() {
         ]);
         if (!alive) return;
         dbStatesRef.current = dbStates;
-        playlistMetaCacheRef.current = metaCache || {};
+        sqliteMetaCacheRef.current = metaCache || {};
         const mergedMedia = mergeDbStates(mRows);
         setIsTauri(info.is_tauri);
         if (info.started_minimized) {
@@ -956,7 +956,7 @@ export default function App() {
           description: r.description || null,
           source: 'matrix_cache',
         };
-        playlistMetaCacheRef.current[h] = rec;
+        sqliteMetaCacheRef.current[h] = rec;
         toSave.push(rec);
       }
       if (toSave.length > 0) {

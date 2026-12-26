@@ -39,7 +39,7 @@ export const NAV_TREE_GROUPS: NavTreeGroup[] = [
   },
 ];
 
-export const NAV_ITEM_META: Partial<Record<TabId, NavItemTooltipMeta>> = {
+export const NAV_ITEM_META: Partial<Record<string, NavItemTooltipMeta>> = {
   search_and_top: {
     summary:
       'Единый поиск по видео, музыке и торрентам (RuTor, RuTracker, JacRed, Hitmotop, Deezer, Audius) с Топ-24 и фильтрами.',

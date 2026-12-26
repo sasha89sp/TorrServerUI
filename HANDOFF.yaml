@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.5.68"
+version: "1.5.69"
 current_stage: 8
 last_updated: "2026-12-26"
 next_action: >
+  Исправлены ошибки CI TS2451/TS2322 и Vite PARSE_ERROR (v1.5.69):
+  (1) `App.tsx`: новый SQLite-кэш ref переименован `playlistMetaCacheRef` → `sqliteMetaCacheRef`.
+  (2) `navTreeMeta.ts`: тип `NAV_ITEM_META` расширен до `Partial<Record<string, NavItemTooltipMeta>>` (устранён конфликт с `TabId="constructor"`).
+  (3) Версия синхронно повышена `1.5.68 → 1.5.69` и отправлена в GitHub (`v1.5.69: ...`).
   Выполнена задача v1.5.68 (редизайн «Сообщество (iroh P2P)» в 3-колоночном каркасе + фиксация стандарта в AGENTS.md):
   (1) `CommunityView.tsx` + `argusCatalog.ts` + `navTreeMeta.ts`: переименование в `Сообщество (iroh P2P)`, тонкая инфо-строка с реальным стеком (`iroh QUIC`, `gossip`, `E2E`, `SQLite WAL`, `BLAKE3`), верхний 62 px статус-бар (`Демон P2P`, `Узел`, `Пиры`, `Комнаты`, `База/Blobs`, `Эко-режим`), правая панель `P2P | Файлы | Закладки` на всю высоту с карточкой `Модули сообщества`.
   (2) `AGENTS.md`: добавлено правило 13 («Золотой стандарт 3-колоночной компоновки AsrX»).
