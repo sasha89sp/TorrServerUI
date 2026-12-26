@@ -7,7 +7,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
-use crate::backend::db::DbHandle;
+use crate::backend::db::AppDb;
 
 const RECENT_COOLDOWN_SECS: i64 = 18 * 3600;
 
@@ -64,7 +64,7 @@ pub fn ensure_music_taste_table(conn: &Connection) -> Result<(), String> {
     .map_err(|e| format!("ensure_music_taste_table error: {e}"))
 }
 
-impl DbHandle {
+impl AppDb {
     pub fn record_music_feedback(
         &self,
         track_key: &str,

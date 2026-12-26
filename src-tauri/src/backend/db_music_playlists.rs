@@ -7,7 +7,7 @@ use chrono::Utc;
 use rusqlite::params;
 use serde_json::Value;
 
-use crate::backend::db::DbHandle;
+use crate::backend::db::AppDb;
 use crate::backend::db_playlists::{ensure_playlist_tables, MusicPlaylistRecord};
 
 fn make_music_playlist_id(name: &str) -> String {
@@ -24,11 +24,12 @@ fn make_music_playlist_id(name: &str) -> String {
     if clean.is_empty() {
         format!("mpl-{ts}")
     } else {
-        format!("mpl-{}-{}", &clean[..clean.len().min(28)], ts % 100_000)
+        let prefix: String = clean.chars().take(28).collect();
+        format!("mpl-{prefix}-{}", ts % 100_000)
     }
 }
 
-impl DbHandle {
+impl AppDb {
     pub fn create_music_playlist(&self, name: &str) -> Result<MusicPlaylistRecord, String> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
@@ -139,7 +140,8 @@ impl DbHandle {
             .map_err(|e| format!("list_music_playlist_tracks query: {e}"))?;
         let mut out = Vec::new();
         for raw in iter.flatten() {
-            if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            let raw: String = raw;
+            if let Ok(v) = serde_json::from_str::<Value>(raw.as_str()) {
                 out.push(v);
             }
         }

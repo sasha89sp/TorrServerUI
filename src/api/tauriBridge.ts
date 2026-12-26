@@ -475,7 +475,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.3-tauri-preview',
+      version: '1.6.4-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1232,13 +1232,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.3 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.4 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.3',
-      latest_version: 'v1.6.3',
+      current_version: '1.6.4',
+      latest_version: 'v1.6.4',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1284,8 +1284,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.3',
-      changelog: '## [1.6.3]\n- Добавлены два произвольных ползунка для каждой таблицы/раздела: «Высота (толщина) строк» (24–84 px) и «Масштаб ширины таблицы» (60–180%) с независимым сохранением на каждой вкладке (UnifiedTableV2, Hum, LibreGet) и автоматическим ограничением размера постеров/превью.\n- В UnifiedTableV2 ползунки доступны в «⚙ → Вид» и по ПКМ на заголовке таблицы («Высота и масштаб строк…»); в Hum и LibreGet — по компактной кнопке «Строки».\n\n## [1.6.2]\n- Разделены глобальный поиск и локальный фильтр вкладки (возврат на «Фильмы» больше не скрывает плейлист), добавлена плашка «Локальный фильтр вкладки» с кнопкой сброса.\n- «Моя волна» обновлена: подробное логирование всех 9 музыкальных провайдеров, мультисид + похожие артисты Deezer, квота разнообразия по источникам, профиль вкусов SQLite (лайк/дизлайк/пропуск/дослушивание) и бесконечное автопополнение очереди.\n- Музыкальные плейлисты полностью отделены от плейлистов фильмов (только SQLite `music_custom_playlists`, без `MatriX` и Lampa ТВ).\n\n## [1.6.1]\n- Вынесены маршруты вкладок VPN (`module_routes`) в отдельный `UserData/module_vpn_routes.json` (не сбрасываются при сохранении VPN/автопереборе); одна проверка портов вместо 18; учёт режима `music` в чартах, поиске и аудио-прокси.',
+      version: '1.6.4',
+      changelog: '## [1.6.4]\n- Исправлена сборка Rust CI: заменена несуществующая ссылка `DbHandle` на `AppDb` в `db_music_playlists.rs` и `db_music_taste.rs`, устранены все 11 ошибок (`E0432`/`E0599`/`E0277`) в `commands_music.rs` и `commands_music_ext.rs`.\n- Безопасная обрезка кириллических названий по символам (`.chars().take(28)`) в `make_music_playlist_id`.\n\n## [1.6.3]\n- Добавлены два произвольных ползунка для каждой таблицы/раздела: «Высота (толщина) строк» (24–84 px) и «Масштаб ширины таблицы» (60–180%) с независимым сохранением на каждой вкладке (UnifiedTableV2, Hum, LibreGet) и автоматическим ограничением размера постеров/превью.\n- В UnifiedTableV2 ползунки доступны в «⚙ → Вид» и по ПКМ на заголовке таблицы («Высота и масштаб строк…»); в Hum и LibreGet — по компактной кнопке «Строки».\n\n## [1.6.2]\n- Разделены глобальный поиск и локальный фильтр вкладки (возврат на «Фильмы» больше не скрывает плейлист), добавлена плашка «Локальный фильтр вкладки» с кнопкой сброса.\n- «Моя волна» обновлена: подробное логирование всех 9 музыкальных провайдеров, мультисид + похожие артисты Deezer, квота разнообразия по источникам, профиль вкусов SQLite (лайк/дизлайк/пропуск/дослушивание) и бесконечное автопополнение очереди.\n- Музыкальные плейлисты полностью отделены от плейлистов фильмов (только SQLite `music_custom_playlists`, без `MatriX` и Lampa ТВ).\n\n## [1.6.1]\n- Вынесены маршруты вкладок VPN (`module_routes`) в отдельный `UserData/module_vpn_routes.json` (не сбрасываются при сохранении VPN/автопереборе); одна проверка портов вместо 18; учёт режима `music` в чартах, поиске и аудио-прокси.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
