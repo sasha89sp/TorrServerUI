@@ -480,6 +480,11 @@ pub fn finish_splash_transition(app: AppHandle, state: State<'_, AppState>) {
             #[cfg(desktop)]
             let _ = main_win.unminimize();
             let _ = main_win.set_focus();
+            crate::backend::window_state::mark_splash_transition_done(
+                &app,
+                &state.userdata_dir,
+                "Stage1Ready",
+            );
         }
     }
     if let Some(splash_win) = app.get_webview_window("splash") {

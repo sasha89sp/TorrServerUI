@@ -205,6 +205,22 @@ pub async fn resolve_media_metadata(
         || ((trimmed_title.len() == 32 || trimmed_title.len() == 40)
             && trimmed_title.bytes().all(|b| b.is_ascii_hexdigit()));
     if !force && is_raw_infohash {
+        if META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 8 {
+            let short_t: String = trimmed_title.chars().take(36).collect();
+            emit_activity_detailed(
+                &app,
+                &backend.userdata_dir,
+                "Рейтинги",
+                "ok",
+                "Пропуск сырого infohash",
+                &format!("«{short_t}» пропущен без сетевого поиска рейтингов"),
+                "OpenRatings",
+                0,
+                None,
+                Some("skipped=raw_infohash".to_string()),
+                None,
+            );
+        }
         return Ok(None);
     }
     let is_audio_or_non_video = torrserver_core::genres::is_likely_non_video_release(&title)

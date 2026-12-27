@@ -320,12 +320,19 @@ pub struct SeedCacheEntry {
 
 #[tauri::command]
 pub async fn refresh_torrent_seeds(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     items: Vec<SeedQueryItem>,
 ) -> Result<std::collections::HashMap<String, SeedCacheEntry>, String> {
+    let t0 = std::time::Instant::now();
     let matrix_url = backend.matrix_url.read().await.clone();
     let now = chrono::Utc::now().timestamp();
     let mut out = std::collections::HashMap::new();
+    let total_req = items.len().min(40);
+    let mut found_cnt = 0usize;
+    let mut skipped_raw_hash_cnt = 0usize;
+    let mut fallback_search_cnt = 0usize;
+    let mut fallback_timeout_cnt = 0usize;
 
     for item in items.into_iter().take(40) {
         let hash = item.infohash.trim().to_lowercase();
@@ -364,8 +371,11 @@ pub async fn refresh_torrent_seeds(
         let is_raw_hash_title = trimmed_title.to_ascii_lowercase().starts_with("infohash:")
             || ((trimmed_title.len() == 32 || trimmed_title.len() == 40)
                 && trimmed_title.bytes().all(|b| b.is_ascii_hexdigit()));
-        if !found && !trimmed_title.is_empty() && !is_raw_hash_title {
-            if let Ok(Ok((results, _))) = tokio::time::timeout(
+        if !found && is_raw_hash_title {
+            skipped_raw_hash_cnt += 1;
+        } else if !found && !trimmed_title.is_empty() {
+            fallback_search_cnt += 1;
+            match tokio::time::timeout(
                 std::time::Duration::from_secs(5),
                 crate::backend::search::run_search(
                     &backend.http,
@@ -377,26 +387,33 @@ pub async fn refresh_torrent_seeds(
             )
             .await
             {
-                let exact = results.iter().find(|r| {
-                    r.get("infohash")
-                        .or_else(|| r.get("hash"))
-                        .and_then(|v| v.as_str())
-                        .map(|h| h.eq_ignore_ascii_case(&hash))
-                        .unwrap_or(false)
-                });
-                if let Some(p) = exact {
-                    let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
-                    let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
-                    if s > 0 || l > 0 {
-                        seeds = s;
-                        leechers = l;
-                        found = true;
+                Ok(Ok((results, _))) => {
+                    let exact = results.iter().find(|r| {
+                        r.get("infohash")
+                            .or_else(|| r.get("hash"))
+                            .and_then(|v| v.as_str())
+                            .map(|h| h.eq_ignore_ascii_case(&hash))
+                            .unwrap_or(false)
+                    });
+                    if let Some(p) = exact {
+                        let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
+                        let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
+                        if s > 0 || l > 0 {
+                            seeds = s;
+                            leechers = l;
+                            found = true;
+                        }
                     }
                 }
+                Err(_) => {
+                    fallback_timeout_cnt += 1;
+                }
+                _ => {}
             }
         }
 
         if found {
+            found_cnt += 1;
             let _ = backend.db.upsert_seeds_cache(&hash, seeds, leechers);
             out.insert(
                 hash,
@@ -420,6 +437,23 @@ pub async fn refresh_torrent_seeds(
                 },
             );
         }
+    }
+
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    if skipped_raw_hash_cnt > 0 || fallback_timeout_cnt > 0 || elapsed_ms >= 800 {
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Торренты",
+            if fallback_timeout_cnt > 0 { "warn" } else { "ok" },
+            "Обновление сидов (пакет)",
+            &format!(
+                "Обработано {total_req}: найдено={found_cnt}, пропущено infohash={skipped_raw_hash_cnt}, поиск={fallback_search_cnt}, таймауты={fallback_timeout_cnt} ({elapsed_ms} мс)"
+            ),
+            "SeedRefresh",
+            elapsed_ms,
+            None,
+        );
     }
 
     Ok(out)

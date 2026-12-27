@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.6.7"
+version: "1.6.8"
 current_stage: 8
 last_updated: "2026-12-27"
 next_action: >
+  v1.6.8 (тумблер Вкл/Выкл для заставки запуска + стандарт самодиагностики AGENTS.md + контрольные логи
+  «Реального монитора»: IconStudioSection явный UiSwitch «Заставка запуска (Splash)» и отдельная строка
+  режима анимации; AGENTS.md п.10 усилен правилом самодиагностики при любой неясности и контрольного лога
+  проверки каждой новой фичи без напоминаний; window_state.rs + commands.rs фиксируют решение StartupSplash
+  и время перехода Stage1Ready/WatchdogTimeout; commands_metadata.rs + commands_tv.rs логируют пропуски
+  сырых infohash и сводку SeedRefresh).
+  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить
+  старт, выравнивание настроек и контрольные записи в «Реальном мониторе».
   v1.6.7 (выравнивание настроек и бесрамочный сплеш до окна: .set-row-wide без сдвига статуса + единая ширина
   --capsule-w для всех контролов + сброс скролла разделов; выбор режима заставки Тетрис/Слёт/Вихрь/Случайный/Выкл
   в IconStudioSection; window_state.rs setup_startup_windows скрывает main до готовности Stage 1 и открывает
@@ -12,7 +20,6 @@ next_action: >
   завершённых trace_id и TTL 60 с; updateKey в traceAsyncAction; 1.8 с авто-стоп анимации логотипа LeftSidebar;
   1 с freeze-watchdog без 60 fps rAF; read_clipboard_text без Err на пустом/нетекстовом буфере + опрос 12 с только
   при фокусе; дедупликация asrx://telemetry на бэкенде 30 с и на фронте; DiagnosticsPanel 4 с + троттлинг localStorage 12 с).
-  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить старт и выравнивание.
   v1.6.5 (подготовка macOS Apple Silicon M1+: macos_power.rs caffeinate + Info.plist NSAppSleepDisabled для DLNA;
   UserData в ~/Library/Application Support/io.asrx.app/UserData; упаковка mpv/libmpv/aria2c/geoip/standalone gallery-dl
   в AsrX-tauri-macos-arm64.dmg; автообновление updater_macos.rs из .dmg с xattr -cr; VPN bypass для LAN + utun;

@@ -222,9 +222,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'anim-icon-studio',
     tabId: 'animations',
     group: 'Студия иконки AsrX',
-    title: 'Анимации кубиков, Splash и иконка в трее',
-    subtitle: 'Плотность сетки, яркость швов, стиль иконки панели задач и Dock',
-    keywords: 'icon splash dock taskbar seam cubes иконка заставка кубики',
+    title: 'Анимации кубиков, Заставка запуска (Splash) и иконка в трее',
+    subtitle: 'Тумблер Вкл/Выкл заставки при старте, плотность сетки, стиль иконки',
+    keywords: 'icon splash dock taskbar seam cubes иконка заставка кубики отключить заставку выключить splash',
   },
   {
     id: 'anim-presets',

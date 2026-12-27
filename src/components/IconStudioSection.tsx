@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import type { DesignConfig, IconStyleId, IconSystemConfig } from '../types/argus';
+import { logUiAction } from '../utils/activityLogger';
 import { buildCubes, exportIconPNG512, exportIconSVG } from '../utils/asrxIconMath';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
 import { UiBadge } from './primitives/UiBadge';
@@ -20,12 +21,14 @@ const STYLE_OPTIONS: { value: IconStyleId; label: string }[] = [
   { value: 'nobg_blue_x', label: 'Без подложки (Синий X)' },
 ];
 
-const SPLASH_MODE_OPTIONS: { value: IconSystemConfig['splash']['mode']; label: string }[] = [
+const SPLASH_ACTIVE_MODE_OPTIONS: {
+  value: Exclude<IconSystemConfig['splash']['mode'], 'off'>;
+  label: string;
+}[] = [
   { value: 'tetris', label: 'Тетрис (по умолчанию)' },
   { value: 'swarm', label: 'Слёт (Swarm)' },
   { value: 'vortex', label: 'Вихрь (Vortex)' },
   { value: 'random', label: 'Случайный' },
-  { value: 'off', label: 'Выкл (мгновенный старт)' },
 ];
 
 const SPLASH_MODE_LABELS: Record<string, string> = {
@@ -46,6 +49,13 @@ export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
   const [headerHovered, setHeaderHovered] = useState(false);
   const [replayKey, setReplayKey] = useState(0);
   const [previewMode, setPreviewMode] = useState<'swarm' | 'tetris' | 'vortex' | 'live' | 'scatter_hover'>('swarm');
+  const lastActiveSplashModeRef = useRef<Exclude<IconSystemConfig['splash']['mode'], 'off'>>(
+    ic.splash.mode !== 'off' ? ic.splash.mode : 'tetris'
+  );
+  if (ic.splash.mode !== 'off') {
+    lastActiveSplashModeRef.current = ic.splash.mode;
+  }
+  const splashEnabled = ic.splash.mode !== 'off';
 
   const cubeCount = buildCubes(ic.grid_size).length;
 
@@ -233,24 +243,78 @@ export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
       <UiSettingsRow
         icon="layout"
         title="Заставка запуска (Splash)"
-        subtitle="Бесрамочная сборка логотипа до открытия окна или отключение"
+        subtitle={
+          splashEnabled
+            ? 'Бесрамочная сборка логотипа до открытия главного окна'
+            : 'Отключена — при запуске сразу открывается главное окно'
+        }
         statusNode={
-          <UiBadge tone={ic.splash.mode === 'off' ? 'default' : 'emerald'}>
+          <UiBadge tone={splashEnabled ? 'emerald' : 'default'}>
+            {splashEnabled ? `Вкл · ${SPLASH_MODE_LABELS[ic.splash.mode] ?? ic.splash.mode}` : 'Выкл'}
+          </UiBadge>
+        }
+        controlNode={
+          <UiSwitch
+            checked={splashEnabled}
+            onChange={(enabled) => {
+              const nextMode: IconSystemConfig['splash']['mode'] = enabled
+                ? lastActiveSplashModeRef.current
+                : 'off';
+              patch({
+                splash: {
+                  ...ic.splash,
+                  mode: nextMode,
+                },
+              });
+              logUiAction(
+                'Заставка',
+                'ok',
+                'Переключатель заставки запуска',
+                enabled
+                  ? `Заставка запуска включена (mode=${nextMode})`
+                  : 'Заставка запуска отключена (мгновенный старт)',
+                { source: 'IconStudioSection', details: `splash.mode=${nextMode}` }
+              );
+              onToast(enabled ? 'Заставка запуска включена' : 'Заставка запуска отключена');
+            }}
+            label={splashEnabled ? 'Вкл' : 'Выкл'}
+          />
+        }
+      />
+      <UiSettingsRow
+        icon="play"
+        title="Режим анимации заставки"
+        subtitle={
+          splashEnabled
+            ? 'Эффект сборки кубиков до показа интерфейса'
+            : 'Выберите режим, чтобы снова включить заставку'
+        }
+        statusNode={
+          <UiBadge tone={splashEnabled ? 'accent' : 'default'}>
             {SPLASH_MODE_LABELS[ic.splash.mode] ?? ic.splash.mode}
           </UiBadge>
         }
         controlNode={
           <UiSelect
-            value={ic.splash.mode}
-            options={SPLASH_MODE_OPTIONS}
-            onChange={(v) =>
+            value={splashEnabled ? ic.splash.mode : lastActiveSplashModeRef.current}
+            options={SPLASH_ACTIVE_MODE_OPTIONS}
+            onChange={(v) => {
+              const nextMode = v as Exclude<IconSystemConfig['splash']['mode'], 'off'>;
+              lastActiveSplashModeRef.current = nextMode;
               patch({
                 splash: {
                   ...ic.splash,
-                  mode: v as IconSystemConfig['splash']['mode'],
+                  mode: nextMode,
                 },
-              })
-            }
+              });
+              logUiAction(
+                'Заставка',
+                'ok',
+                'Режим заставки запуска',
+                `Выбран режим: ${SPLASH_MODE_LABELS[nextMode] ?? nextMode}`,
+                { source: 'IconStudioSection', details: `splash.mode=${nextMode}` }
+              );
+            }}
           />
         }
       />
