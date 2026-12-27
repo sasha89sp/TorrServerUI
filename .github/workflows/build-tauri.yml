@@ -756,7 +756,11 @@ jobs:
           BREW_PFX="$(brew --prefix)"
           python3 .github/scripts/bundle_macos_aria2.py bundle-arm64 \
             --src "${BREW_PFX}/bin/aria2c" --app "${APP_DIR}" --brew-prefix "${BREW_PFX}"
-          MPV_DYLIB="$(find "${BREW_PFX}/lib" "${BREW_PFX}/opt/mpv/lib" -name 'libmpv*.dylib' -maxdepth 2 2>/dev/null | head -n 1 || true)"
+          MPV_DYLIB="$(find "${BREW_PFX}/opt/mpv/lib" "${BREW_PFX}/lib" "${BREW_PFX}/Cellar/mpv" -maxdepth 3 -name 'libmpv*.dylib' 2>/dev/null | head -n 1 || true)"
+          if [ -z "${MPV_DYLIB}" ]; then
+            echo "::error::libmpv*.dylib not found under ${BREW_PFX}"
+            exit 1
+          fi
           python3 .github/scripts/bundle_macos_mpv.py bundle-arm64 \
             --src "${MPV_DYLIB}" --app "${APP_DIR}" --brew-prefix "${BREW_PFX}" --bin-src "${BREW_PFX}/bin/mpv"
 
