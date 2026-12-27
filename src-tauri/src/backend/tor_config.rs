@@ -95,6 +95,32 @@ fn format_torrc_path(path: &Path) -> String {
     }
 }
 
+fn find_tor_data_file(userdata_dir: &Path, tor_work_dir: &Path, file_name: &str) -> Option<PathBuf> {
+    let mut dirs = vec![
+        tor_work_dir.to_path_buf(),
+        userdata_dir.join("Bin"),
+        userdata_dir.join("tor"),
+    ];
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            dirs.push(exe_dir.to_path_buf());
+            dirs.push(exe_dir.join("sidecars"));
+            if let Some(contents_dir) = exe_dir.parent() {
+                dirs.push(contents_dir.join("Resources").join("data"));
+                dirs.push(contents_dir.join("Resources").join("sidecars"));
+                dirs.push(contents_dir.join("Resources"));
+            }
+        }
+    }
+    for d in dirs {
+        let p = d.join(file_name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
 pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
     let dir = tor_dir(userdata_dir);
     let (tor_port, bridges) = read_tor_settings(userdata_dir);
@@ -108,6 +134,12 @@ pub fn prepare_torrc(userdata_dir: &Path) -> Result<(PathBuf, u16), String> {
          Log notice stdout\n\
          AvoidDiskWrites 1\n",
     );
+
+    for (key, fname) in [("GeoIPFile", "geoip"), ("GeoIPv6File", "geoip6")] {
+        if let Some(p) = find_tor_data_file(userdata_dir, &dir, fname) {
+            torrc.push_str(&format!("{key} {}\n", format_torrc_path(&p)));
+        }
+    }
 
     let bridge_lines: Vec<&str> = bridges
         .split(['\n', '\r', ';'])

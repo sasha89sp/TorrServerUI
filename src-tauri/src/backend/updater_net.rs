@@ -199,6 +199,8 @@ pub async fn fetch_releases_atom_fallback(
 pub fn default_os_asset_name() -> Option<&'static str> {
     if cfg!(target_os = "windows") {
         Some("AsrX-tauri-windows-x64-portable.zip")
+    } else if cfg!(target_os = "macos") {
+        Some("AsrX-tauri-macos-arm64.dmg")
     } else if cfg!(target_os = "android") {
         Some("AsrX-tauri-android-arm64.apk")
     } else {

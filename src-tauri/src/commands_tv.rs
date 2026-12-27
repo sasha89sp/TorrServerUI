@@ -44,12 +44,14 @@ pub async fn lan_bridge_start(
         backend.lan_bridge.is_running(),
         backend.libreget_bridge.status(&backend.userdata_dir).running,
     );
+    crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
     Ok(st)
 }
 
 #[tauri::command]
-pub async fn lan_bridge_stop(backend: State<'_, Arc<BackendState>>) -> Result<LanBridgeStatus, String> {
+pub async fn lan_bridge_stop(app: AppHandle, backend: State<'_, Arc<BackendState>>) -> Result<LanBridgeStatus, String> {
     backend.lan_bridge.stop().await;
+    crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
     crate::backend::engine_restore::save_running_engines_snapshot(
         &backend.userdata_dir,
         &backend.process_mgr,
@@ -113,6 +115,7 @@ pub async fn dlna_cast_url(
         120,
         None,
     );
+    crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
     Ok(())
 }
 
@@ -235,6 +238,7 @@ pub async fn dlna_recast_remux(
             None,
         ),
     };
+    crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
     res
 }
 

@@ -89,6 +89,18 @@ fn set_macos_system_proxy(enable: bool, host_port: &str) -> Result<(), String> {
             let _ = Command::new("networksetup").args(["-setwebproxy", svc, host, port]).status();
             let _ = Command::new("networksetup").args(["-setsecurewebproxy", svc, host, port]).status();
             let _ = Command::new("networksetup").args(["-setsocksfirewallproxy", svc, host, port]).status();
+            let _ = Command::new("networksetup")
+                .args([
+                    "-setproxybypassdomains",
+                    svc,
+                    "localhost",
+                    "127.0.0.1",
+                    "*.local",
+                    "10.0.0.0/8",
+                    "172.16.0.0/12",
+                    "192.168.0.0/16",
+                ])
+                .status();
             let _ = Command::new("networksetup").args(["-setwebproxystate", svc, "on"]).status();
             let _ = Command::new("networksetup").args(["-setsecurewebproxystate", svc, "on"]).status();
             let _ = Command::new("networksetup").args(["-setsocksfirewallproxystate", svc, "on"]).status();

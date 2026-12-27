@@ -120,6 +120,8 @@ fn is_install_supported(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     if cfg!(target_os = "windows") {
         lower.ends_with(".zip") || lower.ends_with(".exe")
+    } else if cfg!(target_os = "macos") {
+        lower.ends_with(".dmg")
     } else {
         false
     }
@@ -294,9 +296,9 @@ pub async fn check_github_update(
                 .trim()
                 .is_empty()
         })
-        // On Windows/Android strictly ignore releases without a matching Tauri asset.
+        // On Windows/Android/macOS strictly ignore releases without a matching Tauri asset.
         .filter(|r| {
-            if !cfg!(target_os = "windows") && !cfg!(target_os = "android") {
+            if !cfg!(target_os = "windows") && !cfg!(target_os = "android") && !cfg!(target_os = "macos") {
                 return true;
             }
             let assets = r

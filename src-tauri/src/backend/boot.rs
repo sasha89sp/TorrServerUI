@@ -234,6 +234,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             total_ms,
             None,
         );
+        crate::platform::macos_power::refresh_backend_keepalive(Some(&boot_handle), &boot_backend);
         crate::backend::diagnostics_watch::spawn_sidecar_exit_watcher(boot_handle.clone(), boot_backend.clone());
         crate::backend::webdav_worker::spawn_webdav_worker(boot_handle.clone(), boot_backend.clone());
         let _ = boot_handle.emit("asrx://engines-booted", true);

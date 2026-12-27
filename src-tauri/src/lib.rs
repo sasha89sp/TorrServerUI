@@ -21,7 +21,7 @@ pub mod commands_trash;
 pub mod commands_tv;
 pub mod commands_vpn_routes;
 pub mod platform {
-    pub mod os_icon;
+    pub mod macos_power; pub mod os_icon;
     pub mod process_guard;
 }
 pub mod ui {
@@ -61,8 +61,8 @@ pub struct AppState {
 }
 
 fn resolve_userdata_dir(app: &tauri::App) -> (PathBuf, bool) {
-    // Windows portable default: keep `UserData/` strictly alongside `AsrX.exe`.
-    #[cfg(not(target_os = "android"))]
+    // Portable default on Windows/Linux: keep `UserData/` next to executable (never inside macOS .app bundle).
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
     if let Ok(exe_path) = std::env::current_exe() {
         if let Some(exe_dir) = exe_path.parent() {
             let candidate = exe_dir.join("UserData");
@@ -491,6 +491,7 @@ pub fn run() {
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
+                    crate::platform::macos_power::stop_keepalive();
                     crate::backend::activity_writer::flush_activity_writer();
                 }
             }

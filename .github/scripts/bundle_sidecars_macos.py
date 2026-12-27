@@ -238,27 +238,62 @@ def bundle_arch(arch: str, app: Path) -> None:
         ):
             make_executable(ff_dst)
 
-        # 8. gallery-dl (pure-Python standalone zipapp for LibreGet galleries)
-        gdl_dst = macos_dir / "gallery-dl"
-        try:
-            gdl_pkg = tmp / f"gdl_pkg_{arch}"
-            gdl_pkg.mkdir(parents=True, exist_ok=True)
-            subprocess.check_call(
-                ["python3", "-m", "pip", "install", "--quiet", "--no-compile", "--target", str(gdl_pkg), "gallery-dl"]
-            )
-            import zipapp
+        if not ff_dst.is_file():
+            brew_ff = shutil.which("ffmpeg")
+            if brew_ff and Path(brew_ff).is_file():
+                shutil.copy2(os.path.realpath(brew_ff), ff_dst)
+                make_executable(ff_dst)
 
-            zipapp.create_archive(
-                gdl_pkg,
-                target=gdl_dst,
-                interpreter="/usr/bin/env python3",
-                main="gallery_dl:main",
-                compressed=True,
-            )
-            make_executable(gdl_dst)
-            print(f"Bundled gallery-dl zipapp ({gdl_dst.stat().st_size} bytes)")
+        # 8. gallery-dl (standalone Mach-O binary via PyInstaller, fallback to zipapp)
+        gdl_dst = macos_dir / "gallery-dl"
+        gdl_ok = False
+        try:
+            gdl_venv = tmp / f"gdl_venv_{arch}"
+            subprocess.check_call(["python3", "-m", "venv", str(gdl_venv)])
+            vpy = gdl_venv / "bin" / "python"
+            subprocess.check_call([str(vpy), "-m", "pip", "install", "--quiet", "gallery-dl", "pyinstaller"])
+            entry_py = tmp / "gdl_entry.py"
+            entry_py.write_text("import sys, gallery_dl\nsys.exit(gallery_dl.main())\n", encoding="utf-8")
+            dist_dir = tmp / f"gdl_dist_{arch}"
+            work_dir = tmp / f"gdl_work_{arch}"
+            subprocess.check_call([
+                str(vpy), "-m", "PyInstaller",
+                "--onefile", "--clean", "--noconfirm",
+                "--name", "gallery-dl",
+                "--distpath", str(dist_dir),
+                "--workpath", str(work_dir),
+                "--specpath", str(work_dir),
+                str(entry_py),
+            ])
+            built = dist_dir / "gallery-dl"
+            if built.is_file() and built.stat().st_size > 1_000_000:
+                shutil.copy2(built, gdl_dst)
+                make_executable(gdl_dst)
+                print(f"Bundled standalone gallery-dl ({gdl_dst.stat().st_size} bytes)")
+                gdl_ok = True
         except Exception as exc:
-            print(f"::warning::Skipping gallery-dl bundling ({arch}): {exc}")
+            print(f"::warning::Standalone PyInstaller gallery-dl failed ({arch}): {exc}")
+
+        if not gdl_ok:
+            try:
+                gdl_pkg = tmp / f"gdl_pkg_{arch}"
+                gdl_pkg.mkdir(parents=True, exist_ok=True)
+                subprocess.check_call(
+                    ["python3", "-m", "pip", "install", "--quiet", "--no-compile", "--target", str(gdl_pkg), "gallery-dl"]
+                )
+                import zipapp
+
+                zipapp.create_archive(
+                    gdl_pkg,
+                    target=gdl_dst,
+                    interpreter="/usr/bin/env python3",
+                    main="gallery_dl:main",
+                    compressed=True,
+                )
+                make_executable(gdl_dst)
+                print(f"Bundled gallery-dl zipapp fallback ({gdl_dst.stat().st_size} bytes)")
+            except Exception as exc:
+                print(f"::warning::Skipping gallery-dl bundling ({arch}): {exc}")
 
 
 def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:

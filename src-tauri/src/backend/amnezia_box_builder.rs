@@ -62,13 +62,15 @@ pub fn build_singbox_config(
         let mut tun = json!({
             "type": "tun",
             "tag": "tun-in",
-            "interface_name": "asrx-tun0",
             "address": ["172.19.0.1/30"],
             "mtu": 1400,
             "auto_route": true,
             "strict_route": cfg.tun_strict_route,
             "stack": if cfg.tun_stack.is_empty() { "mixed" } else { cfg.tun_stack.as_str() }
         });
+        if !cfg!(target_os = "macos") {
+            tun["interface_name"] = json!("asrx-tun0");
+        }
         if cfg.bypass_lan {
             tun["route_exclude_address"] = json!(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]);
         }

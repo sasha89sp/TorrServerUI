@@ -199,7 +199,21 @@ pub async fn download_and_install_update(
         return Ok(res);
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let (msg, will_restart) = crate::backend::updater_macos::apply_macos_dmg(&final_path)?;
+        emit_upd(app, "done", 100, total_mb, total_mb, &msg);
+        if will_restart {
+            let app_clone = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(350)).await;
+                app_clone.exit(0);
+            });
+        }
+        return Ok(msg);
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
         let dir = staging_dir.to_string_lossy().to_string();
         emit_upd(
@@ -381,11 +395,11 @@ fn swap_windows_exe(new_exe: &Path) -> Result<String, String> {
     Ok("Обновление применено. Программа перезапускается...".to_string())
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 trait StrFallback {
     fn if_empty(self, fallback: &str) -> String;
 }
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 impl StrFallback for String {
     fn if_empty(self, fallback: &str) -> String {
         if self.trim().is_empty() {
@@ -444,6 +458,10 @@ pub fn cleanup_after_update() {
                 }
             }
         }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        crate::backend::updater_macos::cleanup_macos_after_update();
     }
 }
 

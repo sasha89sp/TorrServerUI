@@ -76,6 +76,7 @@ pub fn spawn_sidecar_exit_watcher(app: AppHandle, backend: std::sync::Arc<Backen
         loop {
             ticker.tick().await;
             tick_count = tick_count.wrapping_add(1);
+            crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
             let running = backend.process_mgr.list_running(&backend.userdata_dir);
             let now = Instant::now();
             let mut uptimes: HashMap<String, u64> = HashMap::new();

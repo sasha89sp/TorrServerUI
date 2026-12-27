@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.5] - 2026-12-27
+- **Полная подготовка сборки macOS Apple Silicon (M1–M4) без ручной докачки и обрывов DLNA:**
+  - **Защита DLNA от обрыва через ~10 мин (`macos_power.rs`, `Info.plist`, `diagnostics_watch.rs`, `commands_tv.rs`, `boot.rs`):** включён `NSAppSleepDisabled` (отключение App Nap) и автоматический `caffeinate -i -m -s -w <pid>` пока активны LAN-мост / DLNA / MatriX / rqbit / aria2c / LibreGet (экран может гаснуть, а Wi-Fi и потоки продолжают работать) с трассировкой в «Реальный монитор».
+  - **Безопасное хранение данных (`lib.rs`):** на macOS `UserData/` принудительно размещается в `~/Library/Application Support/io.asrx.app/UserData`, а не внутри пакета `AsrX.app/Contents/MacOS/UserData`, чтобы замена приложения при обновлении никогда не стирала базу, настройки и загрузки.
+  - **Полный комплект встроенных бинарников в `.dmg` (`build-tauri.yml`, `bundle_sidecars_macos.py`, `tor_config.rs`):** добавлена упаковка `mpv` + `libmpv.2.dylib`, `aria2c` и транзитивных Homebrew `.dylib` в `Contents/Frameworks/` с ad-hoc `codesign`, проброс `GeoIPFile`/`GeoIPv6File` в `torrc` и сборка standalone `gallery-dl` без требования Xcode CLT/Python.
+  - **Автообновление macOS из `.dmg` (`updater.rs`, `updater_net.rs`, `updater_apply.rs`, `updater_macos.rs`):** включена поддержка `.dmg`, фильтрация релизов с macOS-ассетом, fallback `AsrX-tauri-macos-arm64.dmg` в `releases.atom` и фоновый скрипт (`hdiutil attach` → замена `.app` через `ditto` → `xattr -cr` → перезапуск).
+  - **VPN на macOS (`amnezia_box_builder.rs`, `os_utils.rs`):** убрано несовместимое с Darwin имя `asrx-tun0` (используется автоподбор `utun`), а в `networksetup` прописаны исключения локальных подсетей (`localhost`, `127.0.0.1`, `192.168.0.0/16`, `10.0.0.0/8`, `*.local`), чтобы системный прокси не мешал DLNA.
+  - **Инструкция установки (`docs/Прочитай меня — Запуск на macOS.txt`):** обновлена под v1.6.5 и автоматически вкладывается внутрь `AsrX-tauri-macos-arm64.dmg` и артефакта сборки (`AsrX-macOS-Install.txt`).
+- **Версия (`1.6.4 → 1.6.5`):** синхронно повышена на `+0.01`.
+
 ## [1.6.4] - 2026-12-26
 - **Фикс сборки Rust CI (`db_music_playlists.rs`, `db_music_taste.rs`):**
   - Заменена ошибочная ссылка `DbHandle` на `AppDb`, устранены все 11 ошибок компиляции (`E0432`, `E0599`, `E0277`) в `db_music_playlists.rs`, `db_music_taste.rs`, `commands_music.rs` и `commands_music_ext.rs`.

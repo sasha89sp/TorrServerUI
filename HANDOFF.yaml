@@ -1,11 +1,13 @@
 project: AsrX
-version: "1.6.4"
+version: "1.6.5"
 current_stage: 8
-last_updated: "2026-12-26"
+last_updated: "2026-12-27"
 next_action: >
-  v1.6.4 (фикс Rust CI: DbHandle → AppDb в db_music_playlists.rs и db_music_taste.rs — устранены все 11 ошибок
-  E0432/E0599/E0277; безопасный UTF-8 срез кириллицы в make_music_playlist_id).
-  Следующий шаг: проверить сборку Rust CI (Windows/Linux) для v1.6.4.
+  v1.6.5 (подготовка macOS Apple Silicon M1+: macos_power.rs caffeinate + Info.plist NSAppSleepDisabled для DLNA;
+  UserData в ~/Library/Application Support/io.asrx.app/UserData; упаковка mpv/libmpv/aria2c/geoip/standalone gallery-dl
+  в AsrX-tauri-macos-arm64.dmg; автообновление updater_macos.rs из .dmg с xattr -cr; VPN bypass для LAN + utun;
+  инструкция docs/Прочитай меня — Запуск на macOS.txt внутри DMG).
+  Следующий шаг: запустить workflow build-tauri.yml (platforms: macos) и протестировать DMG на Mac M1.
   v1.6.3 (два независимых ползунка для каждого раздела: высота строк 24–84 px и масштаб ширины таблицы 60–180% с
   отдельным сохранением в каждой вкладке UnifiedTableV2, Hum и LibreGet, автоподгон постеров/превью, кнопка «Строки» и
   пункт ПКМ по заголовку «Высота и масштаб строк…»).
