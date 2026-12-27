@@ -20,6 +20,22 @@ const STYLE_OPTIONS: { value: IconStyleId; label: string }[] = [
   { value: 'nobg_blue_x', label: 'Без подложки (Синий X)' },
 ];
 
+const SPLASH_MODE_OPTIONS: { value: IconSystemConfig['splash']['mode']; label: string }[] = [
+  { value: 'tetris', label: 'Тетрис (по умолчанию)' },
+  { value: 'swarm', label: 'Слёт (Swarm)' },
+  { value: 'vortex', label: 'Вихрь (Vortex)' },
+  { value: 'random', label: 'Случайный' },
+  { value: 'off', label: 'Выкл (мгновенный старт)' },
+];
+
+const SPLASH_MODE_LABELS: Record<string, string> = {
+  tetris: 'Тетрис',
+  swarm: 'Слёт',
+  vortex: 'Вихрь',
+  random: 'Случайно',
+  off: 'Выкл',
+};
+
 export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
   design,
   onChangeIcon,
@@ -217,8 +233,32 @@ export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
       <UiSettingsRow
         icon="layout"
         title="Заставка запуска (Splash)"
-        subtitle="Стиль и режим сборки при старте"
-        statusNode={<UiBadge>{ic.splash.mode}</UiBadge>}
+        subtitle="Бесрамочная сборка логотипа до открытия окна или отключение"
+        statusNode={
+          <UiBadge tone={ic.splash.mode === 'off' ? 'default' : 'emerald'}>
+            {SPLASH_MODE_LABELS[ic.splash.mode] ?? ic.splash.mode}
+          </UiBadge>
+        }
+        controlNode={
+          <UiSelect
+            value={ic.splash.mode}
+            options={SPLASH_MODE_OPTIONS}
+            onChange={(v) =>
+              patch({
+                splash: {
+                  ...ic.splash,
+                  mode: v as IconSystemConfig['splash']['mode'],
+                },
+              })
+            }
+          />
+        }
+      />
+      <UiSettingsRow
+        icon="sparkles"
+        title="Стиль логотипа заставки"
+        subtitle="Оформление парящих кубиков при старте"
+        statusNode={<UiBadge>{ic.splash.glow_on_complete ? 'Свечение' : 'Обычный'}</UiBadge>}
         controlNode={
           <UiSelect
             value={ic.splash.style}
@@ -263,7 +303,7 @@ export const IconStudioSection: React.FC<IconStudioSectionProps> = ({
         subtitle="Количество микрокубиков в монолите X + Play"
         statusNode={<span className="tnum mono">{ic.grid_size}×{ic.grid_size}</span>}
         controlNode={
-          <div className="seg-row" style={{ width: '100%' }}>
+          <div className="seg-row">
             {([14, 18, 24] as const).map((n) => (
               <button
                 key={n}

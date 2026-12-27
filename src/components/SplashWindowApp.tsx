@@ -11,13 +11,26 @@ import { AsrxIconCanvas } from './AsrxIconCanvas';
  */
 export const SplashWindowApp: React.FC = () => {
   const [design, setDesign] = useState<DesignConfig>(DEFAULT_DESIGN);
-  const [visualPct, setVisualPct] = useState(8);
+  const [visualPct, setVisualPct] = useState(12);
   const [fading, setFading] = useState(false);
-  const targetRef = useRef(10);
+  const targetRef = useRef(12);
   const doneRef = useRef(false);
 
   useEffect(() => {
-    void tauriBridge.loadDesign().then((d) => setDesign(d)).catch(() => undefined);
+    void tauriBridge
+      .loadDesign()
+      .then((d) => {
+        setDesign(d);
+        const splashOff =
+          d.decorators.motion_level === 'off' ||
+          !d.icon_system.enabled ||
+          d.icon_system.splash.mode === 'off';
+        if (splashOff && !doneRef.current) {
+          doneRef.current = true;
+          void tauriBridge.finishSplashTransition();
+        }
+      })
+      .catch(() => undefined);
     void tauriBridge.getBootProgress().then((p) => {
       if (p > targetRef.current) targetRef.current = p;
     });
@@ -30,29 +43,29 @@ export const SplashWindowApp: React.FC = () => {
   useEffect(() => {
     let rafId = 0;
     let last = performance.now();
-    let current = 8;
+    let current = 12;
 
     const step = (now: number) => {
+      if (doneRef.current) return;
       const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
       last = now;
       const target = targetRef.current;
 
       if (current < target) {
         const gap = target - current;
-        // Fast boot -> fast catchup; slower boot -> smooth steady assembly
-        const speed = Math.max(48, gap * 4.8);
+        const speed = Math.max(125, gap * 7.5);
         current = Math.min(target, current + speed * dt);
         setVisualPct(current);
       }
 
-      if (current >= 99.6 && target >= 100) {
+      if (current >= 99.5 && target >= 100) {
         setVisualPct(100);
         if (!doneRef.current) {
           doneRef.current = true;
           setFading(true);
           window.setTimeout(() => {
             void tauriBridge.finishSplashTransition();
-          }, 220);
+          }, 160);
         }
         return;
       }
@@ -65,7 +78,7 @@ export const SplashWindowApp: React.FC = () => {
   }, []);
 
   const ic = design.icon_system;
-  // Always keep splash floating with no rectangular card background (white X + blue Play).
+  const splashMode = ic.splash.mode === 'off' ? 'tetris' : ic.splash.mode;
   const splashStyle =
     ic.splash.style === 'classic_blue'
       ? 'nobg_white_x'
@@ -84,8 +97,8 @@ export const SplashWindowApp: React.FC = () => {
         justifyContent: 'center',
         background: 'transparent',
         opacity: fading ? 0 : 1,
-        transform: fading ? 'scale(1.06)' : 'scale(1)',
-        transition: 'opacity 0.22s ease, transform 0.22s ease',
+        transform: fading ? 'scale(1.05)' : 'scale(1)',
+        transition: 'opacity 0.16s ease, transform 0.16s ease',
         userSelect: 'none',
         cursor: 'default',
       }}
@@ -93,7 +106,7 @@ export const SplashWindowApp: React.FC = () => {
       <AsrxIconCanvas
         size={156}
         styleId={splashStyle}
-        mode="tetris"
+        mode={splashMode}
         gridSize={ic.grid_size}
         seamOpacityPct={ic.seam_opacity_pct}
         enabled

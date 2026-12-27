@@ -360,14 +360,20 @@ pub async fn refresh_torrent_seeds(
             }
         }
 
-        if !found && !item.title.trim().is_empty() {
-            let query = item.title.trim();
-            if let Ok((results, _)) = crate::backend::search::run_search(
-                &backend.http,
-                query,
-                None,
-                None,
-                Some(&matrix_url),
+        let trimmed_title = item.title.trim();
+        let is_raw_hash_title = trimmed_title.to_ascii_lowercase().starts_with("infohash:")
+            || ((trimmed_title.len() == 32 || trimmed_title.len() == 40)
+                && trimmed_title.bytes().all(|b| b.is_ascii_hexdigit()));
+        if !found && !trimmed_title.is_empty() && !is_raw_hash_title {
+            if let Ok(Ok((results, _))) = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                crate::backend::search::run_search(
+                    &backend.http,
+                    trimmed_title,
+                    None,
+                    None,
+                    Some(&matrix_url),
+                ),
             )
             .await
             {

@@ -469,6 +469,13 @@ pub fn finish_splash_transition(app: AppHandle, state: State<'_, AppState>) {
     state.boot_progress.store(100, Ordering::Relaxed);
     if !state.started_minimized {
         if let Some(main_win) = app.get_webview_window("main") {
+            #[cfg(desktop)]
+            if !main_win.is_visible().unwrap_or(false) {
+                crate::backend::window_state::apply_window_maximize_if_needed(
+                    &main_win,
+                    &state.userdata_dir,
+                );
+            }
             let _ = main_win.show();
             #[cfg(desktop)]
             let _ = main_win.unminimize();

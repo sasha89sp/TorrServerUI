@@ -102,7 +102,7 @@ export const UiSlider: React.FC<UiSliderProps> = ({
   onChange,
   unit = '',
 }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
+  <div className="ui-slider-wrap">
     <input
       type="range"
       min={min}

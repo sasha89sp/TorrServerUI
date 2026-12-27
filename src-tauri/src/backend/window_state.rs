@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 #[cfg(desktop)]
-use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const MIN_W: u32 = 480;
 const MIN_H: u32 = 420;
@@ -66,6 +66,38 @@ pub fn set_remember_window_state(userdata_dir: &Path, remember: bool) -> Result<
     Ok(remember)
 }
 
+pub fn should_show_startup_splash(userdata_dir: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(userdata_dir.join("design.json")) else {
+        return true;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return true;
+    };
+    if val
+        .get("decorators")
+        .and_then(|d| d.get("motion_level"))
+        .and_then(|v| v.as_str())
+        == Some("off")
+    {
+        return false;
+    }
+    if val
+        .get("icon_system")
+        .and_then(|i| i.get("enabled"))
+        .and_then(|v| v.as_bool())
+        == Some(false)
+    {
+        return false;
+    }
+    let mode = val
+        .get("icon_system")
+        .and_then(|i| i.get("splash"))
+        .and_then(|s| s.get("mode"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("tetris");
+    mode != "off"
+}
+
 #[cfg(desktop)]
 fn is_rect_visible_on_any_monitor(win: &WebviewWindow, x: i32, y: i32, w: u32, h: u32) -> bool {
     let Ok(monitors) = win.available_monitors() else {
@@ -81,7 +113,7 @@ fn is_rect_visible_on_any_monitor(win: &WebviewWindow, x: i32, y: i32, w: u32, h
 }
 
 #[cfg(desktop)]
-pub fn apply_window_state(win: &WebviewWindow, userdata_dir: &Path) {
+pub fn apply_window_bounds(win: &WebviewWindow, userdata_dir: &Path) {
     let st = load_window_state(userdata_dir);
     if !st.remember {
         return;
@@ -95,9 +127,66 @@ pub fn apply_window_state(win: &WebviewWindow, userdata_dir: &Path) {
             let _ = win.center();
         }
     }
-    if st.maximized {
+}
+
+#[cfg(desktop)]
+pub fn apply_window_maximize_if_needed(win: &WebviewWindow, userdata_dir: &Path) {
+    let st = load_window_state(userdata_dir);
+    if st.remember && st.maximized {
         let _ = win.maximize();
     }
+}
+
+#[cfg(desktop)]
+pub fn apply_window_state(win: &WebviewWindow, userdata_dir: &Path) {
+    apply_window_bounds(win, userdata_dir);
+    apply_window_maximize_if_needed(win, userdata_dir);
+}
+
+#[cfg(desktop)]
+pub fn setup_startup_windows(app: &tauri::AppHandle, userdata_dir: &Path, started_minimized: bool) {
+    if let Some(main_win) = app.get_webview_window("main") {
+        apply_window_bounds(&main_win, userdata_dir);
+    }
+    if started_minimized {
+        return;
+    }
+    let show_splash = should_show_startup_splash(userdata_dir);
+    if show_splash && app.get_webview_window("splash").is_none() {
+        let _ = WebviewWindowBuilder::new(
+            app,
+            "splash",
+            WebviewUrl::App("index.html?splash=1".into()),
+        )
+        .title("AsrX")
+        .inner_size(240.0, 240.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .skip_taskbar(true)
+        .resizable(false)
+        .always_on_top(true)
+        .center()
+        .visible(true)
+        .build();
+    }
+    let app_handle = app.clone();
+    let ud = userdata_dir.to_path_buf();
+    let timeout_ms = if show_splash { 4500 } else { 2200 };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(timeout_ms)).await;
+        if let Some(main_win) = app_handle.get_webview_window("main") {
+            if !main_win.is_visible().unwrap_or(false) {
+                apply_window_maximize_if_needed(&main_win, &ud);
+                let _ = main_win.show();
+                let _ = main_win.unminimize();
+                let _ = main_win.set_focus();
+            }
+        }
+        if let Some(splash_win) = app_handle.get_webview_window("splash") {
+            let _ = splash_win.close();
+        }
+    });
 }
 
 #[cfg(desktop)]

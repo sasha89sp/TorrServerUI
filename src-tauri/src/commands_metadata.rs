@@ -199,7 +199,14 @@ pub async fn resolve_media_metadata(
 ) -> Result<Option<ResolvedMetadata>, String> {
     let series = is_series.unwrap_or(false);
     let force = force_refresh.unwrap_or(false);
-    let low_title = title.to_lowercase();
+    let trimmed_title = title.trim();
+    let low_title = trimmed_title.to_lowercase();
+    let is_raw_infohash = low_title.starts_with("infohash:")
+        || ((trimmed_title.len() == 32 || trimmed_title.len() == 40)
+            && trimmed_title.bytes().all(|b| b.is_ascii_hexdigit()));
+    if !force && is_raw_infohash {
+        return Ok(None);
+    }
     let is_audio_or_non_video = torrserver_core::genres::is_likely_non_video_release(&title)
         || [
             "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",

@@ -114,7 +114,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sessionShotCount = 0,
   onCopySessionScreenshot,
   onCaptureScreenshot,
-  appVersion = '1.6.6',
+  appVersion = '1.6.7',
   telemetry,
   runningSidecarsCount = 0,
   bottomSlot,
@@ -254,6 +254,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
     });
   }, [trimmedQuery, activeSubTab, showGlobalResults, pendingJump]);
+
+  useEffect(() => {
+    if (pendingJump || showGlobalResults) return;
+    const scroller = scrollWrapRef.current?.querySelector<HTMLElement>('.settings-scroll');
+    if (scroller) scroller.scrollTop = 0;
+  }, [activeSubTab, pendingJump, showGlobalResults]);
 
   useEffect(() => {
     if (!pendingJump || activeSubTab !== pendingJump.tabId || showGlobalResults) return;

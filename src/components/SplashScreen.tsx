@@ -39,18 +39,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       const target = targetRef.current;
 
       if (current < target) {
-        // Chase real boot progress smoothly; fast boot finishes quickly without artificial clutter
         const gap = target - current;
-        const speed = Math.max(72, gap * 5.2);
+        const speed = Math.max(125, gap * 7.5);
         current = Math.min(target, current + speed * dt);
         setVisualPct(current);
       }
 
-      if (current >= 99.6 && target >= 100) {
+      if (current >= 99.5 && target >= 100) {
         setVisualPct(100);
         if (!doneRef.current) {
           doneRef.current = true;
-          window.setTimeout(() => finishRef.current(), 180);
+          window.setTimeout(() => finishRef.current(), 140);
         }
         return;
       }
@@ -62,6 +61,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
+  const splashMode = ic.splash.mode === 'off' ? 'tetris' : ic.splash.mode;
   const splashStyle =
     ic.splash.style === 'classic_blue'
       ? 'nobg_white_x'
@@ -74,7 +74,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       <AsrxIconCanvas
         size={132}
         styleId={splashStyle}
-        mode="tetris"
+        mode={splashMode}
         gridSize={ic.grid_size}
         seamOpacityPct={ic.seam_opacity_pct}
         enabled

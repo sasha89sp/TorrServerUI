@@ -252,10 +252,8 @@ pub fn run() {
                 setup_ms,
                 None,
             );
-            if let Some(main_win) = app.get_webview_window("main") {
-                #[cfg(desktop)] crate::backend::window_state::apply_window_state(&main_win, &backend.userdata_dir);
-                if !started_minimized { let _ = main_win.show(); let _ = main_win.set_focus(); }
-            }
+            #[cfg(desktop)]
+            crate::backend::window_state::setup_startup_windows(app.handle(), &backend.userdata_dir, started_minimized);
             spawn_telemetry_loop(app.handle().clone(), backend.clone());
             crate::backend::boot::spawn_boot_engines(app.handle().clone(), backend.clone());
             #[cfg(desktop)]

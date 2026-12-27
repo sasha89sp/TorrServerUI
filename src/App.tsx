@@ -220,7 +220,7 @@ export default function App() {
     return () => window.removeEventListener('asrx:music-player-position', onPos);
   }, []);
   const [isTauri, setIsTauri] = useState(() => tauriBridge.isTauri());
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => !tauriBridge.isTauri());
   const [splashReplay, setSplashReplay] = useState(false);
   const [bootProgress, setBootProgress] = useState(0);
 
@@ -526,7 +526,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.6');
+  const [appVersion, setAppVersion] = useState<string>('1.6.7');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -857,7 +857,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.6',
+            version: '1.6.7',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -934,17 +934,27 @@ export default function App() {
         }
         setServices(svcs);
 
-        // STAGE 2: non-blocking background fetches (music + live MatriX with fast retry!)
-        void tauriBridge
-          .getMusicRows()
-          .then((muRows) => {
-            if (alive) setMusicRows(mergeDbStates(muRows));
-          })
-          .catch((err) => {
-            if (alive) {
-              pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
-            }
-          });
+        // STAGE 2: non-blocking background fetches (defer music charts if user is on another tab so boot stays instant)
+        const musicDelayMs =
+          activeTabRef.current === 'music' ||
+          activeTabRef.current === 'my_wave' ||
+          activeTabRef.current === 'my_music' ||
+          activeTabRef.current === 'hum'
+            ? 0
+            : 1200;
+        window.setTimeout(() => {
+          if (!alive) return;
+          void tauriBridge
+            .getMusicRows()
+            .then((muRows) => {
+              if (alive) setMusicRows(mergeDbStates(muRows));
+            })
+            .catch((err) => {
+              if (alive) {
+                pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
+              }
+            });
+        }, musicDelayMs);
         if (info.is_tauri) {
           void (async () => {
             const syncT0 = performance.now();
@@ -1100,22 +1110,24 @@ export default function App() {
           if (alive) setDownloadCfg(dlCfg);
         }).catch(() => undefined);
 
+        // Let React commit & paint the hydrated Stage-1 UI inside the hidden main window before revealing.
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+        const splashDisabled =
+          d.decorators.motion_level === 'off' ||
+          !d.icon_system.enabled ||
+          d.icon_system.splash.mode === 'off';
         if (info.is_tauri) {
-          void tauriBridge.reportBootProgress(90);
-          await new Promise<void>((resolve) => {
-            let settled = false;
-            const done = () => {
-              if (settled) return;
-              settled = true;
-              unsub();
-              resolve();
-            };
-            const unsub = tauriBridge.subscribeEnginesBooted(done);
-            window.setTimeout(done, 1400);
-          });
+          if (splashDisabled) {
+            void tauriBridge.finishSplashTransition();
+          }
+        } else if (splashDisabled) {
+          setShowSplash(false);
         }
       } catch (bootErr) {
         console.error('[AsrX Boot]', bootErr);
+        void tauriBridge.finishSplashTransition();
       } finally {
         if (alive) {
           setBootProgress(100);

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.6-tauri-preview',
+      version: '1.6.7-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.6 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.7 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.6',
-      latest_version: 'v1.6.6',
+      current_version: '1.6.7',
+      latest_version: 'v1.6.7',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.6',
-      changelog: '## [1.6.6]\n- Оптимизация нагрузки на CPU и GPU в простое: `hasActiveRunningTask` учитывает только текущую сессию и завершённые `trace_id`, `traceAsyncAction` передаёт `updateKey` для обновления `running`-записей, логотип `AsrXIconCanvas` авто-останавливается через 1.8 с, пустой буфер обмена в `read_clipboard_text` больше не пишет `[ERROR]` каждые 4 с (интервал 12 с + фокус окна), телеметрия `asrx://telemetry` отправляется с дедупликацией и `DiagnosticsPanel` обновляется раз в 4 с с троттлингом записи истории.\n\n## [1.6.5]\n- Полная подготовка macOS Apple Silicon (M1–M4): анти-сон caffeinate (-i -m -s -w) + NSAppSleepDisabled против обрыва DLNA через 10 мин; перенос UserData в ~/Library/Application Support/io.asrx.app/UserData; автообновление из .dmg с xattr -cr и перезапуском; упаковка mpv, libmpv, aria2c, ffmpeg, geoip/geoip6 и standalone gallery-dl в образ AsrX-tauri-macos-arm64.dmg вместе с инструкцией «Прочитай меня — Запуск на macOS.txt».',
+      version: '1.6.7',
+      changelog: '## [1.6.7]\n- Выравнивание 3-колоночной сетки в «Настройках» (`argus-layout.css`, `UiControl.tsx`, `SettingsView.tsx`): статус-бейджи в `.set-row-wide` (включая «5 пресетов») выровнены строго в одну вертикальную линию со всеми строками, унифицирована ширина `--capsule-w` для селектов/свитчей/сегментов/ползунков/кнопок, добавлен автосброс скролла при смене раздела.\n- Настоящий бесрамочный сплеш до открытия главного окна и быстрый старт (`window_state.rs`, `lib.rs`, `commands.rs`, `SplashWindowApp.tsx`, `App.tsx`, `IconStudioSection.tsx`): добавлен выбор режима и отключение заставки («Выкл»), главное окно скрыто до завершения Stage 1 и сразу открывается без наложенного поверх сплеша, убрано ожидание `1400 ms` движков, фоновые чарты музыки отложены на `1.2 с`.\n- Фикс холостых задержек из лога (`commands_metadata.rs`, `commands_tv.rs`): мгновенный пропуск `infohash:...` при поиске рейтингов и 5-секундный лимит фонового поиска в `refresh_torrent_seeds`.\n\n## [1.6.6]\n- Оптимизация нагрузки на CPU и GPU в простое: `hasActiveRunningTask` учитывает только текущую сессию и завершённые `trace_id`, `traceAsyncAction` передаёт `updateKey` для обновления `running`-записей, логотип `AsrXIconCanvas` авто-останавливается через 1.8 с, пустой буфер обмена в `read_clipboard_text` больше не пишет `[ERROR]` каждые 4 с (интервал 12 с + фокус окна), телеметрия `asrx://telemetry` отправляется с дедупликацией и `DiagnosticsPanel` обновляется раз в 4 с с троттлингом записи истории.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
