@@ -93,7 +93,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
+  const [logoBurstActive, setLogoBurstActive] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+
+  useEffect(() => {
+    if (logoReplay <= 0) return;
+    setLogoBurstActive(true);
+    const id = window.setTimeout(() => setLogoBurstActive(false), 1800);
+    return () => window.clearTimeout(id);
+  }, [logoReplay]);
 
   if (!layout.zones.left_nav.visible || layout.nav_position === 'top' || layout.active_device_profile === 'android') return null;
   const isRail = collapsed || narrowHide;
@@ -104,9 +112,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const logoMode =
     ic.header.idle_mode === 'scatter_hover'
       ? 'scatter_hover'
-      : logoReplay > 0
+      : logoBurstActive
         ? ic.header.hover_click_mode
-        : hasRunningTask && ic.header.active_task_live
+        : hasRunningTask && ic.header.active_task_live && logoHovered
           ? 'live'
           : 'off';
 

@@ -79,6 +79,7 @@ export async function traceAsyncAction<T>(
   logUiAction(module, 'running', actionTitle, opts?.startMessage || actionTitle, {
     source: opts?.source || 'UI',
     traceId,
+    updateKey: traceId,
   });
   try {
     const val = await fn(traceId);
@@ -87,6 +88,7 @@ export async function traceAsyncAction<T>(
       source: opts?.source || 'UI',
       durationMs: dur,
       traceId,
+      updateKey: traceId,
     });
     return val;
   } catch (err) {
@@ -96,6 +98,7 @@ export async function traceAsyncAction<T>(
       source: opts?.source || 'UI',
       durationMs: dur,
       traceId,
+      updateKey: traceId,
     });
     throw err;
   }
@@ -234,18 +237,17 @@ export function installGlobalActivityCapture(): () => void {
     perfObs = null;
   }
 
-  let rafId = 0;
-  let lastRafTs = performance.now();
-  const rafTick = (now: number) => {
-    const delta = now - lastRafTs;
-    lastRafTs = now;
-    if (delta >= 220) {
-      reportFreeze(delta, 'rAF');
-    }
-    rafId = window.requestAnimationFrame(rafTick);
-  };
+  let fallbackTimer = 0;
+  let lastTickTs = performance.now();
   if (!perfObs) {
-    rafId = window.requestAnimationFrame(rafTick);
+    fallbackTimer = window.setInterval(() => {
+      const now = performance.now();
+      const delta = now - lastTickTs;
+      lastTickTs = now;
+      if (!document.hidden && delta >= 1220) {
+        reportFreeze(delta - 1000, 'Timer');
+      }
+    }, 1000);
   }
 
   // Report frontend boot hydration timing captured in src/main.tsx once and start UI Boot Waterfall.
@@ -270,7 +272,7 @@ export function installGlobalActivityCapture(): () => void {
   return () => {
     captureInstalled = false;
     try { perfObs?.disconnect(); } catch { /* ignore */ }
-    if (rafId) window.cancelAnimationFrame(rafId);
+    if (fallbackTimer) window.clearInterval(fallbackTimer);
     document.removeEventListener('click', onClick, true);
     window.removeEventListener('error', onWindowError);
     window.removeEventListener('unhandledrejection', onUnhandledRejection);

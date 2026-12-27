@@ -86,9 +86,22 @@ pub async fn pick_and_add_torrent_file(
 #[tauri::command]
 pub fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
     use tauri_plugin_clipboard_manager::ClipboardExt;
-    app.clipboard()
-        .read_text()
-        .map_err(|e| format!("Не удалось прочитать буфер обмена: {e}"))
+    match app.clipboard().read_text() {
+        Ok(text) => Ok(text),
+        Err(e) => {
+            let msg = e.to_string();
+            let low = msg.to_ascii_lowercase();
+            if low.contains("empty")
+                || low.contains("not available")
+                || low.contains("requested format")
+                || low.contains("no text")
+            {
+                Ok(String::new())
+            } else {
+                Err(format!("Не удалось прочитать буфер обмена: {msg}"))
+            }
+        }
+    }
 }
 
 #[tauri::command]

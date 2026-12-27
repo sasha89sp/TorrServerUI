@@ -90,6 +90,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const [shotPreview, setShotPreview] = useState<{ url: string; title: string; path: string } | null>(null);
 
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const lastHistorySaveRef = useRef<number>(0);
 
   const refreshSnapshot = useCallback(async () => {
     try {
@@ -104,10 +105,11 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       const totalCpu =
         typeof snap.total_cpu_pct === 'number' ? snap.total_cpu_pct : snap.ui_cpu_pct;
       setHistory((prev) => {
+        const now = Date.now();
         const next: HistoryPoint[] = [
           ...prev,
           {
-            ts: Date.now(),
+            ts: now,
             totalCpu,
             totalRam,
             uiCpu: snap.ui_cpu_pct,
@@ -116,7 +118,10 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             rqRam: snap.rqbit_ram_mb,
           },
         ].slice(-MAX_HISTORY_POINTS);
-        saveDiagHistory(next);
+        if (now - lastHistorySaveRef.current >= 12_000) {
+          lastHistorySaveRef.current = now;
+          saveDiagHistory(next);
+        }
         return next;
       });
     } catch {
@@ -152,7 +157,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       if (!paused && !document.hidden) {
         void refreshSnapshot();
       }
-    }, 2500);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [paused, refreshSnapshot, runSelfCheck]);
 
@@ -438,7 +443,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>Live-профайлер системы (обновление 2.5 с · 0% в фоне)</span>
+          <span>Live-профайлер системы (обновление 4 с · 0% в фоне)</span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <UiButton
               size="xs"

@@ -23,6 +23,32 @@ export function getSessionStartMs(events: ActivityEvent[]): number {
 }
 
 /**
+ * Returns true only if the current launch session has an active `running` task
+ * that has not yet been superseded by a terminal status (`ok`/`warn`/`error`)
+ * and is within a fresh 60s window (so stale/orphaned records cannot keep GPU animations running forever).
+ */
+export function hasActiveRunningTask(events: ActivityEvent[], nowMs = Date.now()): boolean {
+  const session = getCurrentSessionEvents(events);
+  if (session.length === 0) return false;
+  const closedTraceIds = new Set<string>();
+  const closedUpdateKeys = new Set<string>();
+  for (let i = session.length - 1; i >= 0; i -= 1) {
+    const ev = session[i];
+    if (ev.status !== 'running') {
+      if (ev.trace_id) closedTraceIds.add(ev.trace_id);
+      if (ev.update_key) closedUpdateKeys.add(`${ev.update_key}:${ev.trace_id}`);
+      continue;
+    }
+    if (ev.trace_id && closedTraceIds.has(ev.trace_id)) continue;
+    if (ev.update_key && closedUpdateKeys.has(`${ev.update_key}:${ev.trace_id}`)) continue;
+    if (nowMs - ev.timestamp_ms <= 60_000) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Formats a single Real-Time Monitor event with full local timestamp and optional details.
  */
 export function formatActivityEventLine(e: ActivityEvent): string {

@@ -149,6 +149,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
   'dlna_get_position',
   'save_ui_state',
   'get_session_passport',
+  'read_clipboard_text',
 ]);
 
 function reportIpcEvent(
@@ -475,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.5-tauri-preview',
+      version: '1.6.6-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1232,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.5 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.6 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.5',
-      latest_version: 'v1.6.5',
+      current_version: '1.6.6',
+      latest_version: 'v1.6.6',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1284,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.5',
-      changelog: '## [1.6.5]\n- Полная подготовка macOS Apple Silicon (M1–M4): анти-сон caffeinate (-i -m -s -w) + NSAppSleepDisabled против обрыва DLNA через 10 мин; перенос UserData в ~/Library/Application Support/io.asrx.app/UserData; автообновление из .dmg с xattr -cr и перезапуском; упаковка mpv, libmpv, aria2c, ffmpeg, geoip/geoip6 и standalone gallery-dl в образ AsrX-tauri-macos-arm64.dmg вместе с инструкцией «Прочитай меня — Запуск на macOS.txt».\n\n## [1.6.4]\n- Исправлена сборка Rust CI: заменена несуществующая ссылка `DbHandle` на `AppDb` в `db_music_playlists.rs` и `db_music_taste.rs`, устранены все 11 ошибок (`E0432`/`E0599`/`E0277`) в `commands_music.rs` и `commands_music_ext.rs`.\n- Безопасная обрезка кириллических названий по символам (`.chars().take(28)`) в `make_music_playlist_id`.',
+      version: '1.6.6',
+      changelog: '## [1.6.6]\n- Оптимизация нагрузки на CPU и GPU в простое: `hasActiveRunningTask` учитывает только текущую сессию и завершённые `trace_id`, `traceAsyncAction` передаёт `updateKey` для обновления `running`-записей, логотип `AsrXIconCanvas` авто-останавливается через 1.8 с, пустой буфер обмена в `read_clipboard_text` больше не пишет `[ERROR]` каждые 4 с (интервал 12 с + фокус окна), телеметрия `asrx://telemetry` отправляется с дедупликацией и `DiagnosticsPanel` обновляется раз в 4 с с троттлингом записи истории.\n\n## [1.6.5]\n- Полная подготовка macOS Apple Silicon (M1–M4): анти-сон caffeinate (-i -m -s -w) + NSAppSleepDisabled против обрыва DLNA через 10 мин; перенос UserData в ~/Library/Application Support/io.asrx.app/UserData; автообновление из .dmg с xattr -cr и перезапуском; упаковка mpv, libmpv, aria2c, ffmpeg, geoip/geoip6 и standalone gallery-dl в образ AsrX-tauri-macos-arm64.dmg вместе с инструкцией «Прочитай меня — Запуск на macOS.txt».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

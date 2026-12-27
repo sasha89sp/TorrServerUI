@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.6] - 2026-12-27
+- **Снижение нагрузки на CPU и GPU в простое (WebView2 + Backend):**
+  - **Устранена вечная 60 fps анимация индикатора и логотипа (`activityFormat.ts`, `activityLogger.ts`, `BottomStatusBar.tsx`, `LeftSidebar.tsx`, `App.tsx`):** добавлен `hasActiveRunningTask` (проверяет только текущую сессию, отсеивает уже завершённые по `trace_id`/`update_key` и протухшие > 60 с `running`-записи); `traceAsyncAction` теперь использует `updateKey: traceId`, чтобы статус `running` заменялся на `ok`/`error` на месте; убрано постоянное 60 fps залипание `AsrxIconCanvas` после клика (ограничено вспышкой 1.8 с) и заменён 60 fps rAF-таймер watchdog на 1 с интервал.
+  - **Фикс ложных `[ERROR]` и ререндеров буфера обмена (`commands_system_ops.rs`, `tauriBridge.ts`, `App.tsx`):** пустой или нетекстовый буфер обмена в `read_clipboard_text` теперь возвращает пустую строку вместо ошибки (без записи `[ERROR]` в `activity-ring.jsonl` и `torrserver-ui.log`); добавлена тихая фильтрация в `IPC_QUIET_POLL_CMDS`, блокировка повторных вызовов, интервал увеличен с `4 с` до `12 с` (только при активном окне + моментальная проверка по `focus`).
+  - **Дедупликация телеметрии и троттлинг диагностики (`telemetry.rs`, `App.tsx`, `DiagnosticsPanel.tsx`):** `asrx://telemetry` отправляется с сервера только при изменении данных или раз в `30 с`, фронт сохраняет ссылки `telemetry`/`speedHistory` без лишних ререндеров, а опрос `DiagnosticsPanel` увеличен с `2.5 с` до `4 с` с троттлингом записи истории в `localStorage` (`12 с`).
+- **Версия (`1.6.5 → 1.6.6`):** синхронно повышена на `+0.01`.
+
 ## [1.6.5] - 2026-12-27
 - **Полная подготовка сборки macOS Apple Silicon (M1–M4) без ручной докачки и обрывов DLNA:**
   - **Защита DLNA от обрыва через ~10 мин (`macos_power.rs`, `Info.plist`, `diagnostics_watch.rs`, `commands_tv.rs`, `boot.rs`):** включён `NSAppSleepDisabled` (отключение App Nap) и автоматический `caffeinate -i -m -s -w <pid>` пока активны LAN-мост / DLNA / MatriX / rqbit / aria2c / LibreGet (экран может гаснуть, а Wi-Fi и потоки продолжают работать) с трассировкой в «Реальный монитор».

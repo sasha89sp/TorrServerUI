@@ -24,7 +24,7 @@ static DISK_CACHE: OnceLock<Mutex<Option<(Instant, f64)>>> = OnceLock::new();
 static RQBIT_CACHE: OnceLock<Mutex<Option<(Instant, RqbitTotals)>>> = OnceLock::new();
 static REV_CACHE: OnceLock<Mutex<Option<(Instant, u64)>>> = OnceLock::new();
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LiveTelemetryPayload {
     pub online: bool,
     pub server_url: String,
@@ -219,6 +219,7 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_millis(5000));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut last_emitted: Option<(Instant, LiveTelemetryPayload)> = None;
         loop {
             interval.tick().await;
             let wd_app = app.clone();
@@ -258,7 +259,14 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
             }
             let payload = sample_telemetry(&backend).await;
             check_rqbit_idle_autostop(&app, &backend, &payload);
-            let _ = app.emit("asrx://telemetry", &payload);
+            let should_emit = match &last_emitted {
+                Some((ts, prev)) if *prev == payload && ts.elapsed() < Duration::from_secs(30) => false,
+                _ => true,
+            };
+            if should_emit {
+                last_emitted = Some((Instant::now(), payload.clone()));
+                let _ = app.emit("asrx://telemetry", &payload);
+            }
         }
     });
 }

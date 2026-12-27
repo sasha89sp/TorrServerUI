@@ -1,13 +1,17 @@
 project: AsrX
-version: "1.6.5"
+version: "1.6.6"
 current_stage: 8
 last_updated: "2026-12-27"
 next_action: >
+  v1.6.6 (снижение idle-нагрузки CPU/GPU в WebView2 и бэкенде: hasActiveRunningTask с фильтрацией текущей сессии,
+  завершённых trace_id и TTL 60 с; updateKey в traceAsyncAction; 1.8 с авто-стоп анимации логотипа LeftSidebar;
+  1 с freeze-watchdog без 60 fps rAF; read_clipboard_text без Err на пустом/нетекстовом буфере + опрос 12 с только
+  при фокусе; дедупликация asrx://telemetry на бэкенде 30 с и на фронте; DiagnosticsPanel 4 с + троттлинг localStorage 12 с).
   v1.6.5 (подготовка macOS Apple Silicon M1+: macos_power.rs caffeinate + Info.plist NSAppSleepDisabled для DLNA;
   UserData в ~/Library/Application Support/io.asrx.app/UserData; упаковка mpv/libmpv/aria2c/geoip/standalone gallery-dl
   в AsrX-tauri-macos-arm64.dmg; автообновление updater_macos.rs из .dmg с xattr -cr; VPN bypass для LAN + utun;
   инструкция docs/Прочитай меня — Запуск на macOS.txt внутри DMG).
-  Следующий шаг: запустить workflow build-tauri.yml (platforms: macos) и протестировать DMG на Mac M1.
+  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить idle CPU/GPU.
   v1.6.3 (два независимых ползунка для каждого раздела: высота строк 24–84 px и масштаб ширины таблицы 60–180% с
   отдельным сохранением в каждой вкладке UnifiedTableV2, Hum и LibreGet, автоподгон постеров/превью, кнопка «Строки» и
   пункт ПКМ по заголовку «Высота и масштаб строк…»).

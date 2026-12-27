@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEVICE_PROFILES } from '../data/argusCatalog';
 import type {
   ActivityEvent,
@@ -9,7 +9,7 @@ import type {
   LiveTelemetry,
   TelemetryBarPosition,
 } from '../types/argus';
-import { buildFullSessionLogText } from '../utils/activityFormat';
+import { buildFullSessionLogText, hasActiveRunningTask } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
@@ -64,7 +64,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.5',
+  appVersion = '1.6.6',
   telemetry,
   speedHistory,
   design,
@@ -141,7 +141,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   ];
 
   const latest = events[events.length - 1];
-  const hasRunning = events.some((e) => e.status === 'running');
+  const hasRunning = useMemo(() => hasActiveRunningTask(events), [events]);
   const actText = latest
     ? `${latest.action_title} · ${latest.duration_ms} мс`
     : 'Ожидание операций';

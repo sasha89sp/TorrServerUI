@@ -166,7 +166,7 @@ import type {
   TableV2Config,
 } from './types/tableV2';
 import type { PlaylistsStatePayload, ProfileSnapshotMeta } from './types/stage3';
-import { getSessionStartMs } from './utils/activityFormat';
+import { getSessionStartMs, hasActiveRunningTask } from './utils/activityFormat';
 import { applyDesignToDocument } from './utils/applyDesignVars';
 import { appendNotificationItem, loadNotificationPrefs } from './utils/notificationStore';
 import {
@@ -372,6 +372,7 @@ export default function App() {
   const [searchTabQuery, setSearchTabQuery] = useState(initialSearchState.searchTabQuery || '');
   const [qualityFilter, setQualityFilter] = useState('Все');
   const [events, setEvents] = useState<ActivityEvent[]>([]);
+  const hasRunningTask = useMemo(() => hasActiveRunningTask(events), [events]);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(INITIAL_TELEMETRY);
   const [snapshotsMeta, setSnapshotsMeta] = useState<ProfileSnapshotMeta[]>([]);
 
@@ -525,7 +526,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.5');
+  const [appVersion, setAppVersion] = useState<string>('1.6.6');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -856,7 +857,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.5',
+            version: '1.6.6',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1124,9 +1125,29 @@ export default function App() {
     })();
     const unsubTrace = tauriBridge.subscribeActivity(setEvents);
     const unsubTel = tauriBridge.subscribeTelemetry((t) => {
-      setTelemetry(t);
+      setTelemetry((prev) =>
+        prev.online === t.online &&
+        prev.server_url === t.server_url &&
+        prev.dl_bps === t.dl_bps &&
+        prev.ul_bps === t.ul_bps &&
+        prev.cache_bytes === t.cache_bytes &&
+        prev.ping_ms === t.ping_ms &&
+        prev.cpu_pct === t.cpu_pct &&
+        prev.ram_mb === t.ram_mb &&
+        prev.awg_mode === t.awg_mode &&
+        prev.tor_on === t.tor_on &&
+        prev.webdav_rev === t.webdav_rev &&
+        prev.active_torrents === t.active_torrents &&
+        prev.offline_count === t.offline_count &&
+        prev.free_disk_gb === t.free_disk_gb
+          ? prev
+          : t
+      );
       setSpeedHistory((prev) => {
         const nextVal = t.dl_bps > 0 ? t.dl_bps / (1024 * 1024) : 0;
+        if (nextVal === 0 && prev.length >= 8 && prev.every((v) => v === 0)) {
+          return prev;
+        }
         return [...prev.slice(-23), Math.max(0, nextVal)];
       });
     });
@@ -1453,40 +1474,47 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isTauri, mediaRows]);
 
-  // Real clipboard monitor (paused while window is hidden; also checks on focus).
+  // Real clipboard monitor (checks on window focus + 12s while focused; zero idle CPU/log spam).
   useEffect(() => {
     if (!clipboardMonitor || !isTauri) return;
     let active = true;
-    const poll = async () => {
-      if (document.hidden) return;
-      const raw = (await tauriBridge.readClipboardText()).trim();
-      if (!active || !raw || raw === lastSeenClipRef.current) return;
-      if (/^magnet:\?xt=urn:btih:/i.test(raw) || /^[0-9a-f]{40}$/i.test(raw)) {
-        lastSeenClipRef.current = raw;
-        const link = /^magnet:/i.test(raw) ? raw : `magnet:?xt=urn:btih:${raw}`;
-        setSearchTabQuery(raw);
-        pushToast('В буфере найдена magnet-ссылка — нажмите «+ Добавить»');
-        if (activeTab === 'releases') {
-          try {
-            const cat = releasePlaylist === 'Все' ? 'Мой' : releasePlaylist;
-            const created = await tauriBridge.addMatrixTorrent({ link, category: cat });
-            if (!active) return;
-            setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
-            setSelectedId(created.id);
-            await assignRowToPlaylistByNameRef.current(created.infohash, cat);
-            pushToast(`Автодобавлено из буфера: ${created.title}`);
-          } catch (err) {
-            pushToast(`Буфер: ошибка добавления (${err instanceof Error ? err.message : String(err)})`);
+    let inFlight = false;
+    const poll = async (forceFocusCheck = false) => {
+      if (inFlight || document.hidden) return;
+      if (!forceFocusCheck && !document.hasFocus()) return;
+      inFlight = true;
+      try {
+        const raw = (await tauriBridge.readClipboardText()).trim();
+        if (!active || !raw || raw === lastSeenClipRef.current) return;
+        if (/^magnet:\?xt=urn:btih:/i.test(raw) || /^[0-9a-f]{40}$/i.test(raw)) {
+          lastSeenClipRef.current = raw;
+          const link = /^magnet:/i.test(raw) ? raw : `magnet:?xt=urn:btih:${raw}`;
+          setSearchTabQuery(raw);
+          pushToast('В буфере найдена magnet-ссылка — нажмите «+ Добавить»');
+          if (activeTab === 'releases') {
+            try {
+              const cat = releasePlaylist === 'Все' ? 'Мой' : releasePlaylist;
+              const created = await tauriBridge.addMatrixTorrent({ link, category: cat });
+              if (!active) return;
+              setMediaRows((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
+              setSelectedId(created.id);
+              await assignRowToPlaylistByNameRef.current(created.infohash, cat);
+              pushToast(`Автодобавлено из буфера: ${created.title}`);
+            } catch (err) {
+              pushToast(`Буфер: ошибка добавления (${err instanceof Error ? err.message : String(err)})`);
+            }
           }
         }
+      } finally {
+        inFlight = false;
       }
     };
     const onFocus = () => {
-      void poll();
+      void poll(true);
     };
     const id = window.setInterval(() => {
-      void poll();
-    }, 4000);
+      void poll(false);
+    }, 12000);
     window.addEventListener('focus', onFocus);
     return () => {
       active = false;
@@ -5060,7 +5088,7 @@ export default function App() {
                 onRefreshService={handleRefreshService}
                 winProxyPorts={winProxyPorts}
                 winProxyEnabled={winProxyEnabled}
-                hasRunningTask={events.some((e) => e.status === 'running')}
+                hasRunningTask={hasRunningTask}
                 editMode={editMode}
                 narrowHide={narrowHideLeft}
                 releasesCount={releaseCounts.all}
