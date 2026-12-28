@@ -40,6 +40,8 @@ struct CachedRatings {
     pub kp_id: Option<u64>,
     pub imdb_id: Option<String>,
     pub poster_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub fetched_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diag: Option<String>,
@@ -54,9 +56,10 @@ fn cache_path(userdata_dir: &Path, key: &str) -> PathBuf {
 
 fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
     let c: CachedRatings = serde_json::from_str(&fs::read_to_string(cache_path(userdata_dir, key)).ok()?).ok()?;
-    let ttl = if (c.kp_rating.is_some() || c.imdb_rating.is_some()) && c.poster_url.is_some() {
+    let has_desc = c.description.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    let ttl = if (c.kp_rating.is_some() || c.imdb_rating.is_some()) && c.poster_url.is_some() && has_desc {
         RATINGS_HIT_TTL_SECS
-    } else if c.kp_rating.is_some() || c.imdb_rating.is_some() {
+    } else if c.kp_rating.is_some() || c.imdb_rating.is_some() || c.poster_url.is_some() {
         RATINGS_NO_POSTER_TTL_SECS
     } else {
         RATINGS_MISS_TTL_SECS
@@ -129,16 +132,7 @@ async fn fetch_ratings_dedup(
         notify,
     };
     fetch_ratings_fresh(
-        http,
-        userdata_dir,
-        process_mgr,
-        cache_key,
-        variants,
-        y_hint,
-        strict_year,
-        is_series,
-        topic_url,
-        existing,
+        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, existing,
     )
     .await
 }
@@ -158,7 +152,7 @@ pub async fn enrich_metadata_with_ratings(
 ) -> Option<ResolvedMetadata> {
     if let Some(ref m) = existing {
         let has_valid_poster = m.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false);
-        if m.kp_rating.is_some() && m.imdb_rating.is_some() && has_valid_poster {
+        if m.kp_rating.is_some() && m.imdb_rating.is_some() && has_valid_poster && !m.description.trim().is_empty() {
             return existing;
         }
     }
@@ -178,7 +172,7 @@ pub async fn enrich_metadata_with_ratings(
         u8::from(cfg.enable_imdb),
     );
     let key = format!(
-        "v6|{flags_mask}|{}|{}|{}",
+        "v7|{flags_mask}|{}|{}|{}",
         primary,
         parsed_year.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
@@ -189,31 +183,13 @@ pub async fn enrich_metadata_with_ratings(
             c
         } else {
             fetch_ratings_dedup(
-                http,
-                userdata_dir,
-                process_mgr,
-                &key,
-                &variants,
-                y_hint,
-                strict_year,
-                is_series,
-                topic_url,
-                existing.as_ref(),
+                http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(),
             )
             .await
         }
     } else {
         fetch_ratings_fresh(
-            http,
-            userdata_dir,
-            process_mgr,
-            &key,
-            &variants,
-            y_hint,
-            strict_year,
-            is_series,
-            topic_url,
-            existing.as_ref(),
+            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(),
         )
         .await
     };
@@ -225,6 +201,11 @@ pub async fn enrich_metadata_with_ratings(
         if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(true) {
             meta.poster_url = ratings.poster_url;
         }
+        if meta.description.trim().is_empty() {
+            if let Some(d) = ratings.description.clone().filter(|s| !s.trim().is_empty()) {
+                meta.description = d;
+            }
+        }
         if meta.diag.is_none() {
             meta.diag = ratings.diag;
         } else if let Some(rd) = ratings.diag {
@@ -232,7 +213,12 @@ pub async fn enrich_metadata_with_ratings(
         }
         return Some(meta);
     }
-    if ratings.kp_rating.is_some() || ratings.imdb_rating.is_some() || ratings.poster_url.is_some() || ratings.diag.is_some() {
+    if ratings.kp_rating.is_some()
+        || ratings.imdb_rating.is_some()
+        || ratings.poster_url.is_some()
+        || ratings.description.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false)
+        || ratings.diag.is_some()
+    {
         let src = if ratings.kp_rating.is_some() && ratings.imdb_rating.is_some() {
             "RuTor / KP / IMDb"
         } else if ratings.kp_rating.is_some() {
@@ -246,7 +232,7 @@ pub async fn enrich_metadata_with_ratings(
             title: primary,
             year: parsed_year.or(year_hint),
             poster_url: ratings.poster_url,
-            description: String::new(),
+            description: ratings.description.unwrap_or_default(),
             kp_rating: ratings.kp_rating,
             imdb_rating: ratings.imdb_rating,
             source: src.to_string(),
@@ -278,6 +264,7 @@ async fn fetch_ratings_fresh(
         imdb_rating: existing.and_then(|m| m.imdb_rating),
         imdb_id: existing.and_then(|m| m.imdb_id.clone()),
         poster_url: existing.and_then(|m| m.poster_url.clone()).filter(|u| !is_bogus_poster_url(u)),
+        description: existing.map(|m| m.description.trim().to_string()).filter(|s| !s.is_empty()),
         fetched_at: Utc::now().timestamp(),
         ..Default::default()
     };
@@ -423,69 +410,59 @@ async fn fetch_ratings_fresh(
             }
         }
 
-        // 4. Stremio Cinemeta direct lookup by IMDb ID (also fetches poster even when TSV already gave rating).
-        if out.imdb_rating.is_none() || out.poster_url.is_none() {
-            if let Some(ref tt) = out.imdb_id {
-                let (r, poster, cin_diag) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
-                diag.push(cin_diag);
+        // 4-5. Direct IMDb ID lookup via Cinemeta and IMDb JSON-LD HTML (rating, poster, description).
+        if let Some(ref tt) = out.imdb_id.clone() {
+            if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
+                let (r, p, d, cd) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
+                diag.push(cd);
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                if out.poster_url.is_none() { out.poster_url = poster; }
+                if out.poster_url.is_none() { out.poster_url = p; }
+                if out.description.is_none() { out.description = d; }
+            }
+            if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
+                let (r, p, d, pd) = fetch_imdb_page_rating(&clients, tt).await;
+                diag.push(pd);
+                if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                if out.poster_url.is_none() { out.poster_url = p; }
+                if out.description.is_none() { out.description = d; }
             }
         }
 
-        // 5. Open IMDb title page JSON-LD fallback.
-        if out.imdb_rating.is_none() || out.poster_url.is_none() {
-            if let Some(ref tt) = out.imdb_id {
-                let (r, poster, pg_diag) = fetch_imdb_page_rating(&clients, tt).await;
-                diag.push(pg_diag);
-                if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                if out.poster_url.is_none() { out.poster_url = poster; }
-            }
-        }
-
-        // 6. Verified Cinemeta search fallback + local TSV / IMDb page JSON-LD only for a NEW tt ID.
-        if out.imdb_rating.is_none() || out.poster_url.is_none() {
+        // 6. Verified Cinemeta search fallback + TSV / IMDb page JSON-LD only for a NEW tt ID.
+        if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
             let already_tried_tt = out.imdb_id.clone();
             for q in &latin_candidates {
-                let (r, tt, poster, cs_diag) =
-                    search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
+                let (r, tt, p, desc, cs_diag) = search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
                 diag.push(cs_diag);
-                if r.is_some() || tt.is_some() || poster.is_some() {
-                    if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                    let is_new_tt = match (&tt, &already_tried_tt) {
-                        (Some(found), Some(prev)) => !found.eq_ignore_ascii_case(prev),
-                        (Some(_), None) => true,
-                        (None, _) => false,
-                    };
-                    if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
-                    if out.poster_url.is_none() { out.poster_url = poster; }
-                    if out.imdb_rating.is_none() && is_new_tt {
-                        if let Some(ref found_tt) = tt {
-                            let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
-                            diag.push(td);
-                            if tr.is_some() { out.imdb_rating = tr; }
-                        }
+                if r.is_none() && tt.is_none() && p.is_none() && desc.is_none() { continue; }
+                if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                let new_tt = tt.as_deref().filter(|f| already_tried_tt.as_deref().map(|p0| !f.eq_ignore_ascii_case(p0)).unwrap_or(true));
+                if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
+                if out.poster_url.is_none() { out.poster_url = p; }
+                if out.description.is_none() { out.description = desc; }
+                if let Some(found_tt) = new_tt {
+                    if out.imdb_rating.is_none() {
+                        let (tr, td) = lookup_imdb_rating_local(userdata_dir, &clients, found_tt).await;
+                        diag.push(td);
+                        if tr.is_some() { out.imdb_rating = tr; }
                     }
-                    if (out.imdb_rating.is_none() || out.poster_url.is_none()) && is_new_tt {
-                        if let Some(ref found_tt) = tt {
-                            let (pr, pp, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
-                            diag.push(pd);
-                            if out.imdb_rating.is_none() { out.imdb_rating = pr; }
-                            if out.poster_url.is_none() { out.poster_url = pp; }
-                        }
+                    if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
+                        let (pr, pp, pdsc, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
+                        diag.push(pd);
+                        if out.imdb_rating.is_none() { out.imdb_rating = pr; }
+                        if out.poster_url.is_none() { out.poster_url = pp; }
+                        if out.description.is_none() { out.description = pdsc; }
                     }
-                    if out.imdb_rating.is_some() && out.poster_url.is_some() { break; }
                 }
+                if out.imdb_rating.is_some() && out.poster_url.is_some() && out.description.is_some() { break; }
             }
         }
 
         // 7. Guaranteed keyless poster CDN fallback by IMDb ID (Stremio Metahub).
         if out.poster_url.is_none() {
-            if let Some(ref tt) = out.imdb_id {
-                if tt.starts_with("tt") && tt.len() >= 6 {
-                    out.poster_url = Some(format!("https://images.metahub.space/poster/medium/{tt}/img"));
-                    diag.push(format!("poster_fb=metahub({tt})"));
-                }
+            if let Some(tt) = out.imdb_id.as_deref().filter(|t| t.starts_with("tt") && t.len() >= 6) {
+                out.poster_url = Some(format!("https://images.metahub.space/poster/medium/{tt}/img"));
+                diag.push(format!("poster_fb=metahub({tt})"));
             }
         }
     }

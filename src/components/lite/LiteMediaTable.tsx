@@ -28,8 +28,9 @@ import { cleanEpisodeLabel } from './litePresets';
 import { LitePoster } from './LitePoster';
 import { LiteTableHeaderRow } from './LiteTableHeaderRow';
 import { useLiteVirtualWindow } from './useLiteVirtualWindow';
+import { formatDateV2, normalizeTsMs } from '../../utils/tableCellValue';
 
-type SortKey = 'title' | 'rating' | 'quality' | 'size' | 'seeds' | 'progress';
+type SortKey = 'title' | 'rating' | 'quality' | 'size' | 'seeds' | 'date' | 'progress';
 type SortDir = 'asc' | 'desc';
 
 export interface LiteMediaTableProps {
@@ -48,6 +49,7 @@ export interface LiteMediaTableProps {
   onEmptyAction?: () => void;
   onSortChange?: (sort: LiteSortState) => void;
   onScrollChange?: (scrollTop: number) => void;
+  onVisibleRowsChange?: (rows: MediaRow[]) => void;
   onReorderColumn: (fromId: string, toId: string) => void;
   onResizeColumn: (colId: string, width: number | undefined) => void;
   onToggleColumn: (colId: string) => void;
@@ -80,6 +82,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   onEmptyAction,
   onSortChange,
   onScrollChange,
+  onVisibleRowsChange,
   onReorderColumn,
   onResizeColumn,
   onToggleColumn,
@@ -100,6 +103,13 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>((initialSort?.key as SortKey) || defaultSortKey);
   const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir || (defaultSortKey === 'title' ? 'asc' : 'desc'));
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const nextKey = (initialSort?.key as SortKey) || defaultSortKey;
+    const nextDir = initialSort?.dir || (nextKey === 'title' ? 'asc' : 'desc');
+    setSortKey(nextKey);
+    setSortDir(nextDir);
+  }, [defaultSortKey, initialSort?.key, initialSort?.dir]);
 
   const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
   const useTwoRowCard = !isDownloadView;
@@ -128,6 +138,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
         case 'quality': return (qualityScore(a) - qualityScore(b)) * mult;
         case 'size': return ((a.size_gb || 0) - (b.size_gb || 0)) * mult;
         case 'seeds': return ((a.seeds || 0) - (b.seeds || 0)) * mult;
+        case 'date': return (normalizeTsMs(a.date_ts || 0) - normalizeTsMs(b.date_ts || 0)) * mult;
         case 'progress':
           return isTorrentSearchInDownloads
             ? ((a.seeds || 0) - (b.seeds || 0)) * mult
@@ -154,6 +165,12 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   });
   const visibleRows = sorted.slice(virtualWin.startIndex, virtualWin.endIndex);
   const fullColSpan = visibleCols.length + (useTwoRowCard ? 1 : 0);
+
+  const visibleHeadSig = visibleRows.slice(0, 12).map((r) => r.id).join('|');
+  useEffect(() => {
+    if (!onVisibleRowsChange) return;
+    onVisibleRowsChange(sorted.slice(virtualWin.startIndex, Math.min(sorted.length, virtualWin.startIndex + 24)));
+  }, [onVisibleRowsChange, visibleHeadSig, sorted, virtualWin.startIndex]);
 
   if (sorted.length === 0) {
     return (
@@ -272,6 +289,14 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
             ) : <span className="lite-muted-val">—</span>}
           </td>
         );
+      case 'date': {
+        const dateText = formatDateV2(row.date_ts || 0, 'dd.mm.yy');
+        return (
+          <td key={col.id} className={col.className}>
+            <span className="lite-val-muted tnum">{dateText}</span>
+          </td>
+        );
+      }
       case 'progress':
         if (isTorrentSearchInDownloads) {
           return (

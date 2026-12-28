@@ -55,7 +55,11 @@ fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: ResolvedMetadata = serde_json::from_str(&raw).ok()?;
     let now = Utc::now().timestamp();
-    let max_age = if meta.poster_url.is_none() { 6 * 3600 } else { CACHE_TTL_SECS };
+    let max_age = if meta.poster_url.is_none() || meta.description.trim().is_empty() {
+        6 * 3600
+    } else {
+        CACHE_TTL_SECS
+    };
     if now - meta.fetched_at > max_age {
         return None;
     }
@@ -118,7 +122,8 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str) -> Option<Resol
             .get("longDescription")
             .or_else(|| item.get("shortDescription"))
             .and_then(Value::as_str)
-            .unwrap_or("")
+            .map(strip_html)
+            .unwrap_or_default()
             .chars()
             .take(360)
             .collect::<String>();
@@ -337,6 +342,37 @@ async fn try_ruwiki(clients: &[(String, Client)], term: &str) -> Option<Resolved
     None
 }
 
+fn merge_cascade_meta(acc: &mut Option<ResolvedMetadata>, cand: Option<ResolvedMetadata>) {
+    let Some(c) = cand else { return; };
+    match acc {
+        None => *acc = Some(c),
+        Some(cur) => {
+            if cur.poster_url.is_none() && c.poster_url.is_some() {
+                cur.poster_url = c.poster_url;
+            }
+            if cur.year.is_none() && c.year.is_some() {
+                cur.year = c.year;
+            }
+            if cur.imdb_id.is_none() && c.imdb_id.is_some() {
+                cur.imdb_id = c.imdb_id;
+            }
+            if cur.imdb_rating.is_none() && c.imdb_rating.is_some() {
+                cur.imdb_rating = c.imdb_rating;
+            }
+            if cur.description.trim().is_empty() && !c.description.trim().is_empty() {
+                cur.description = c.description;
+                if cur.source == "IMDb" && !c.source.is_empty() {
+                    cur.source = format!("{} + {}", cur.source, c.source);
+                }
+            }
+        }
+    }
+}
+
+fn cascade_complete(acc: &Option<ResolvedMetadata>) -> bool {
+    matches!(acc, Some(m) if m.poster_url.is_some() && !m.description.trim().is_empty())
+}
+
 pub async fn resolve_media_metadata(
     http: &Client,
     userdata_dir: &Path,
@@ -357,7 +393,7 @@ pub async fn resolve_media_metadata(
     }
     let strict_year = parsed_year.is_some();
     let y_hint = parsed_year.or(year_hint);
-    let cache_key = format!("v6|{}|{}|{}", primary, parsed_year.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let cache_key = format!("v7|{}|{}|{}", primary, parsed_year.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -374,33 +410,33 @@ pub async fn resolve_media_metadata(
     let mut result: Option<ResolvedMetadata> = None;
 
     if ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
-        result = try_itunes_ru(&clients, best_ru).await;
+        merge_cascade_meta(&mut result, try_itunes_ru(&clients, best_ru).await);
     }
-    if result.is_none() && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
-        result = try_ruwiki(&clients, best_ru).await;
+    if !cascade_complete(&result) && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
+        merge_cascade_meta(&mut result, try_ruwiki(&clients, best_ru).await);
     }
-    if result.is_none() && is_series && cfg.enable_tvmaze {
-        result = try_tvmaze(&clients, best_en).await;
+    if !cascade_complete(&result) && is_series && cfg.enable_tvmaze {
+        merge_cascade_meta(&mut result, try_tvmaze(&clients, best_en).await);
     }
-    if result.is_none() && cfg.enable_imdb && en_term.is_some() {
-        result = try_imdb_suggest(&clients, best_en, y_hint, strict_year).await;
+    if !cascade_complete(&result) && cfg.enable_imdb && en_term.is_some() {
+        merge_cascade_meta(&mut result, try_imdb_suggest(&clients, best_en, y_hint, strict_year).await);
     }
-    if result.is_none() && cfg.enable_itunes && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
-        result = try_itunes_ru(&clients, best_en).await;
+    if !cascade_complete(&result) && cfg.enable_itunes && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
+        merge_cascade_meta(&mut result, try_itunes_ru(&clients, best_en).await);
     }
-    if result.is_none() && cfg.enable_tvmaze && !is_series {
-        result = try_tvmaze(&clients, best_en).await;
+    if !cascade_complete(&result) && cfg.enable_tvmaze && !is_series {
+        merge_cascade_meta(&mut result, try_tvmaze(&clients, best_en).await);
     }
-    if result.is_none() && cfg.enable_ruwiki && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
-        result = try_ruwiki(&clients, best_ru).await;
+    if !cascade_complete(&result) && cfg.enable_ruwiki && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
+        merge_cascade_meta(&mut result, try_ruwiki(&clients, best_ru).await);
     }
-    if result.is_none() && ru_term.is_none() {
+    if !cascade_complete(&result) && ru_term.is_none() {
         if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(best_en) {
             if cfg.enable_itunes {
-                result = try_itunes_ru(&clients, &tr_ru).await;
+                merge_cascade_meta(&mut result, try_itunes_ru(&clients, &tr_ru).await);
             }
-            if result.is_none() && cfg.enable_ruwiki {
-                result = try_ruwiki(&clients, &tr_ru).await;
+            if !cascade_complete(&result) && cfg.enable_ruwiki {
+                merge_cascade_meta(&mut result, try_ruwiki(&clients, &tr_ru).await);
             }
         }
     }

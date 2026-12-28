@@ -37,6 +37,25 @@ fn round_one(val: f64) -> f64 {
     (val * 10.0).round() / 10.0
 }
 
+fn clean_meta_description(raw: &str) -> Option<String> {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    let normalized = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = normalized.trim();
+    if trimmed.chars().count() < 12 {
+        return None;
+    }
+    Some(trimmed.chars().take(360).collect())
+}
+
 fn extract_xml_tag_f64(xml: &str, tag: &str) -> Option<f64> {
     let open = format!("<{tag}");
     let close = format!("</{tag}>");
@@ -92,10 +111,11 @@ pub async fn fetch_kp_xml_ratings(
     (None, None, format!("kp_xml({kp_id}):fail({})", notes.join("|")))
 }
 
-fn parse_ld_json_rating(html: &str) -> (Option<f64>, Option<String>) {
+fn parse_ld_json_rating(html: &str) -> (Option<f64>, Option<String>, Option<String>) {
     let low = html.to_ascii_lowercase();
     let mut rating: Option<f64> = None;
     let mut image: Option<String> = None;
+    let mut description: Option<String> = None;
     let mut cursor = 0usize;
 
     while let Some(rel) = low[cursor..].find("ld+json") {
@@ -124,19 +144,25 @@ fn parse_ld_json_rating(html: &str) -> (Option<f64>, Option<String>) {
                     .filter(|u| !is_bogus_poster_url(u))
                     .map(|s| s.replace("_V1_.", "_V1_UX360_."));
             }
-            if rating.is_some() && image.is_some() {
+            if description.is_none() {
+                description = val
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .and_then(clean_meta_description);
+            }
+            if rating.is_some() && image.is_some() && description.is_some() {
                 break;
             }
         }
     }
-    (rating, image)
+    (rating, image, description)
 }
 
-/// Fetches open IMDb title HTML (`https://www.imdb.com/title/{tt}/`) and extracts JSON-LD rating/poster.
+/// Fetches open IMDb title HTML (`https://www.imdb.com/title/{tt}/`) and extracts JSON-LD rating/poster/description.
 pub async fn fetch_imdb_page_rating(
     clients: &[(String, Client)],
     imdb_id: &str,
-) -> (Option<f64>, Option<String>, String) {
+) -> (Option<f64>, Option<String>, Option<String>, String) {
     let url = format!("https://www.imdb.com/title/{imdb_id}/");
     let mut notes: Vec<String> = Vec::new();
     for (label, client) in clients {
@@ -171,14 +197,15 @@ pub async fn fetch_imdb_page_rating(
                 continue;
             }
         };
-        let (rating, poster) = parse_ld_json_rating(&html);
+        let (rating, poster, desc) = parse_ld_json_rating(&html);
         let len_kb = html.len() / 1024;
-        if let Some(r) = rating {
-            return (Some(r), poster, format!("imdb_pg({label},{imdb_id},{code},{len_kb}KB):{r:.1}"));
+        if rating.is_some() || poster.is_some() || desc.is_some() {
+            let r_s = rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+            return (rating, poster, desc, format!("imdb_pg({label},{imdb_id},{code},{len_kb}KB):{r_s}"));
         }
         notes.push(format!("{label}:{code},{len_kb}KB,no_ld_rating"));
     }
-    (None, None, format!("imdb_pg({imdb_id}):fail({})", notes.join("|")))
+    (None, None, None, format!("imdb_pg({imdb_id}):fail({})", notes.join("|")))
 }
 
 pub async fn lookup_imdb_id_suggest(
@@ -285,7 +312,7 @@ pub async fn fetch_cinemeta_by_id(
     clients: &[(String, Client)],
     imdb_id: &str,
     is_series: bool,
-) -> (Option<f64>, Option<String>, String) {
+) -> (Option<f64>, Option<String>, Option<String>, String) {
     let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
     let mut notes = Vec::new();
     for (label, http) in clients {
@@ -328,13 +355,18 @@ pub async fn fetch_cinemeta_by_id(
                 .and_then(Value::as_str)
                 .filter(|s| !is_bogus_poster_url(s))
                 .map(ToString::to_string);
-            if let Some(r) = rating {
-                return (Some(r), poster, format!("cin({label},{kind},{imdb_id}):{r:.1}"));
+            let desc = obj
+                .get("description")
+                .and_then(Value::as_str)
+                .and_then(clean_meta_description);
+            if rating.is_some() || poster.is_some() || desc.is_some() {
+                let r_s = rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+                return (rating, poster, desc, format!("cin({label},{kind},{imdb_id}):{r_s}"));
             }
             notes.push(format!("{label}/{kind}:no_rating"));
         }
     }
-    (None, None, format!("cin({imdb_id}):{}", notes.join("|")))
+    (None, None, None, format!("cin({imdb_id}):{}", notes.join("|")))
 }
 
 pub async fn search_cinemeta_rating(
@@ -343,9 +375,9 @@ pub async fn search_cinemeta_rating(
     year_hint: Option<u16>,
     strict_year: bool,
     is_series: bool,
-) -> (Option<f64>, Option<String>, Option<String>, String) {
+) -> (Option<f64>, Option<String>, Option<String>, Option<String>, String) {
     let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
-    let mut best: Option<(i32, Option<f64>, Option<String>, Option<String>)> = None;
+    let mut best: Option<(i32, Option<f64>, Option<String>, Option<String>, Option<String>)> = None;
     let mut notes = Vec::new();
     for (label, http) in clients {
         if is_on_cooldown(&CINEMETA_DIRECT_COOLDOWN, label) {
@@ -411,7 +443,11 @@ pub async fn search_cinemeta_rating(
                     .and_then(Value::as_str)
                     .filter(|s| !is_bogus_poster_url(s))
                     .map(ToString::to_string);
-                if rating.is_none() && tt.is_none() {
+                let desc = item
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .and_then(clean_meta_description);
+                if rating.is_none() && tt.is_none() && desc.is_none() {
                     continue;
                 }
                 let mut score = sim
@@ -420,8 +456,8 @@ pub async fn search_cinemeta_rating(
                 if !year_ok {
                     score -= 10;
                 }
-                if best.as_ref().map(|(s, _, _, _)| score > *s).unwrap_or(true) {
-                    best = Some((score, rating, tt, poster));
+                if best.as_ref().map(|(s, _, _, _, _)| score > *s).unwrap_or(true) {
+                    best = Some((score, rating, tt, poster, desc));
                 }
             }
         }
@@ -430,14 +466,14 @@ pub async fn search_cinemeta_rating(
         }
     }
     match best {
-        Some((_, r, tt, p)) => {
+        Some((_, r, tt, p, d)) => {
             let diag = format!(
                 "cin_srch({}):{}",
                 tt.as_deref().unwrap_or("-"),
                 r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into())
             );
-            (r, tt, p, diag)
+            (r, tt, p, d, diag)
         }
-        None => (None, None, None, if notes.is_empty() { "cin_srch:none".into() } else { format!("cin_srch:fail({})", notes.join("|")) }),
+        None => (None, None, None, None, if notes.is_empty() { "cin_srch:none".into() } else { format!("cin_srch:fail({})", notes.join("|")) }),
     }
 }

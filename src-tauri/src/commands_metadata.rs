@@ -304,26 +304,33 @@ pub async fn resolve_media_metadata(
             .map(|u| format!("topic={u}"))
             .unwrap_or_else(|| "topic=нет".to_string());
         let (status, msg, src, details) = match &res {
-            Some(m) if has_rating => (
-                "ok",
-                format!(
-                    "«{short_t}» → КП {} / IMDb {}",
-                    m.kp_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into()),
-                    m.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into())
-                ),
-                m.source.clone(),
-                Some(format!("{topic_info} | {}", m.diag.as_deref().unwrap_or("ok"))),
-            ),
-            Some(m) => (
-                "warn",
-                format!(
-                    "«{short_t}» → без оценок (постер: {}, год: {:?})",
-                    if m.poster_url.is_some() { "да" } else { "нет" },
-                    m.year
-                ),
-                m.source.clone(),
-                Some(format!("{topic_info} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
-            ),
+            Some(m) if has_rating => {
+                let d_len = m.description.trim().chars().count();
+                (
+                    "ok",
+                    format!(
+                        "«{short_t}» → КП {} / IMDb {}",
+                        m.kp_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into()),
+                        m.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into())
+                    ),
+                    m.source.clone(),
+                    Some(format!("{topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("ok"))),
+                )
+            }
+            Some(m) => {
+                let d_len = m.description.trim().chars().count();
+                (
+                    "warn",
+                    format!(
+                        "«{short_t}» → без оценок (постер: {}, описание: {}, год: {:?})",
+                        if m.poster_url.is_some() { "да" } else { "нет" },
+                        if d_len > 0 { "да" } else { "нет" },
+                        m.year
+                    ),
+                    m.source.clone(),
+                    Some(format!("{topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
+                )
+            }
             None => (
                 "warn",
                 format!("«{short_t}» → не найдено ({})", if topic_url.is_some() { "topic=да" } else { "topic=нет" }),

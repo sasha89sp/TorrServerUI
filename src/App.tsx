@@ -12,6 +12,7 @@ import {
   clearMetaCheckedKeys,
   isMetaCheckedRecently,
   markMetaChecked,
+  META_DESC_ONLY_TTL_MS,
 } from './utils/metaCheckedStore';
 import {
   readLastActiveTab,
@@ -533,7 +534,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.21');
+  const [appVersion, setAppVersion] = useState<string>('1.6.22');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -541,6 +542,14 @@ export default function App() {
     section: 'movies',
     isSearch: false,
   });
+  const [liteVisibleHeadSig, setLiteVisibleHeadSig] = useState<string>('');
+  const litePriorityRowsRef = useRef<MediaRow[]>([]);
+  const metaQueueLogSigRef = useRef<string>('');
+  const handleLiteVisibleRowsChange = useCallback((rows: MediaRow[]) => {
+    litePriorityRowsRef.current = rows;
+    const sig = rows.slice(0, 6).map((r) => r.id).join('|');
+    setLiteVisibleHeadSig((prev) => (prev === sig ? prev : sig));
+  }, []);
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
   const eventsRef = useRef(events);
@@ -868,7 +877,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.21',
+            version: '1.6.22',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1825,29 +1834,52 @@ export default function App() {
       const s = (d || '').trim();
       return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
     };
-    const needsMeta = (r: MediaRow) => {
-      if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return false;
+    const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'ok' => {
+      if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return 'ok';
       const k = attemptKey(r);
-      if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return false;
-      if (forceMetaKeysRef.current.has(k)) return true;
-      if (!r.poster_url || r.kp == null || r.imdb == null || isRawSourceDesc(r.description)) {
-        return !isMetaCheckedRecently(k);
+      if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return 'ok';
+      if (forceMetaKeysRef.current.has(k)) return 'need';
+      const missingDesc = isRawSourceDesc(r.description);
+      if (!r.poster_url || r.kp == null || r.imdb == null || missingDesc) {
+        const onlyDescMissing = Boolean(r.poster_url) && r.kp != null && r.imdb != null && missingDesc;
+        const ttl = onlyDescMissing ? META_DESC_ONLY_TTL_MS : undefined;
+        return isMetaCheckedRecently(k, ttl) ? 'cached_skip' : 'need';
       }
-      return false;
+      return 'ok';
     };
+    const needsMeta = (r: MediaRow) => metaCheckState(r) === 'need';
 
     const seenKeys = new Set<string>();
     const pending: MediaRow[] = [];
+    let skippedCacheCount = 0;
+    const priorityRows = isLite ? litePriorityRowsRef.current : visibleRowsRef.current;
     const pushIfNeeded = (r: MediaRow) => {
       const k = attemptKey(r);
       if (seenKeys.has(k)) return;
       seenKeys.add(k);
-      if (needsMeta(r)) pending.push(r);
+      const st = metaCheckState(r);
+      if (st === 'need') pending.push(r);
+      else if (st === 'cached_skip') skippedCacheCount += 1;
     };
-    for (const r of visibleRowsRef.current) pushIfNeeded(r);
+    for (const r of priorityRows) {
+      if (pending.length >= 12) break;
+      pushIfNeeded(r);
+    }
     for (const r of list) {
       if (pending.length >= 12) break;
       pushIfNeeded(r);
+    }
+    const screenSample = priorityRows.length > 0 ? priorityRows.slice(0, 12) : list.slice(0, 12);
+    const missingDescOnScreen = screenSample.filter((r) => isRawSourceDesc(r.description)).length;
+    const qSig = `${isLite ? 'lite' : 'desk'}|${isLite ? liteMetaCtx.section : activeTab}|${liteVisibleHeadSig}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
+    if ((pending.length > 0 || missingDescOnScreen > 0) && metaQueueLogSigRef.current !== qSig) {
+      metaQueueLogSigRef.current = qSig;
+      logUiAction(
+        'Рейтинги',
+        'ok',
+        'Очередь метаданных',
+        `режим=${isLite ? 'лайт' : 'основной'} · экран=${priorityRows.length} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount}`
+      );
     }
     if (pending.length === 0) return;
 
@@ -1999,6 +2031,7 @@ export default function App() {
     layout.active_device_profile,
     liteMetaCtx.section,
     liteMetaCtx.isSearch,
+    liteVisibleHeadSig,
   ]);
 
   useEffect(() => {
@@ -5642,6 +5675,9 @@ export default function App() {
                   }}
                   onToast={pushToast}
                   onMetaContextChange={setLiteMetaCtx}
+                  onVisibleRowsChange={handleLiteVisibleRowsChange}
+                  design={design}
+                  hasRunningTask={hasRunningTask}
                   isLightTheme={Boolean(ARGUS_THEMES[design.theme]?.light)}
                   onToggleTheme={() => {
                     const isLightNow = Boolean(ARGUS_THEMES[design.theme]?.light);

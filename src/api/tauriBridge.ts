@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.21-tauri-preview',
+      version: '1.6.22-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.21 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.22 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.21',
-      latest_version: 'v1.6.21',
+      current_version: '1.6.22',
+      latest_version: 'v1.6.22',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.21',
-      changelog: '## [1.6.21]\n- **1-к-1 паритет LibreGet и обновлённое правило 14 в `AGENTS.md`:** основной режим закреплён как приоритет №1 без расхождений функционала; в `LibreGetView` добавлены общая вкладка `★ Избранное (N)` (`libregetFavoritesStore.ts`), звёздочка в аудио- и видео-таблицах и запись поисковых запросов в общую `tab_libreget` историю.\n\n## [1.6.20]\n- Правило 14 в `AGENTS.md` и полное сведение дублей «Лайт-режима» к общему ядру (Single Source of Truth).',
+      version: '1.6.22',
+      changelog: '## [1.6.22]\n- **Добор описаний в каскаде метаданных, колонка `Дата` (`Дата ↓` по умолчанию) и единый логотип `AsrxIconCanvas` в Лайт-режиме.**\n\n## [1.6.21]\n- **1-к-1 паритет LibreGet и обновлённое правило 14 в `AGENTS.md`:** основной режим закреплён как приоритет №1 без расхождений функционала; в `LibreGetView` добавлены общая вкладка `★ Избранное (N)` (`libregetFavoritesStore.ts`), звёздочка в аудио- и видео-таблицах и запись поисковых запросов в общую `tab_libreget` историю.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

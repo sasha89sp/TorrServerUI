@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Film, Music, Video, Download, Settings, Menu, X } from 'lucide-react';
-import type { ActivityEvent, LiveTelemetry, MediaRow } from '../../types/argus';
+import type { ActivityEvent, DesignConfig, LiveTelemetry, MediaRow } from '../../types/argus';
 import type { DlnaRemoteSession } from '../../api/parityBridge';
 import type { HumTrack } from '../../types/hum';
 import type { LibreGetSearchResult } from '../../types/libreget';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import type { LibreGetAudioController } from '../../hooks/useLibreGetAudioPlayer';
+import { DEFAULT_DESIGN } from '../../data/argusCatalog';
 import { libregetBridge } from '../../api/libregetBridge';
 import { humBridge } from '../../api/humBridge';
 import { logUiAction } from '../../utils/activityLogger';
+import { hasActiveRunningTask } from '../../utils/activityFormat';
 import { addSearchHistory } from '../../utils/searchHistoryStore';
 import {
   LIBREGET_FAVORITES_EVENT,
@@ -16,6 +18,7 @@ import {
   toggleLibreGetFavorite,
 } from '../../utils/libregetFavoritesStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from '../../utils/audioMiniProps';
+import { AsrxIconCanvas } from '../AsrxIconCanvas';
 import { DlnaRemoteBar } from '../workspace/DlnaRemoteBar';
 import { HumLyricsPanel } from '../workspace/HumLyricsPanel';
 import { SidebarMiniPlayer } from '../workspace/SidebarMiniPlayer';
@@ -91,6 +94,9 @@ interface LiteModeShellProps {
   onOpenFullSettings: () => void;
   onToast: (msg: string) => void;
   onMetaContextChange?: (ctx: { section: LiteSection; isSearch: boolean }) => void;
+  onVisibleRowsChange?: (rows: MediaRow[]) => void;
+  design?: DesignConfig;
+  hasRunningTask?: boolean;
   isLightTheme?: boolean;
   onToggleTheme?: () => void;
   bottomBar: React.ReactNode;
@@ -130,6 +136,9 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   onOpenFullSettings,
   onToast,
   onMetaContextChange,
+  onVisibleRowsChange,
+  design = DEFAULT_DESIGN,
+  hasRunningTask,
   isLightTheme = false,
   onToggleTheme,
   bottomBar,
@@ -158,6 +167,27 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   const [helpOpen, setHelpOpen] = useState(false);
   const [pendingDeleteRow, setPendingDeleteRow] = useState<MediaRow | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoHovered, setLogoHovered] = useState(false);
+  const [logoReplay, setLogoReplay] = useState(0);
+  const [logoBurstActive, setLogoBurstActive] = useState(false);
+
+  useEffect(() => {
+    if (logoReplay <= 0) return;
+    setLogoBurstActive(true);
+    const id = window.setTimeout(() => setLogoBurstActive(false), 1800);
+    return () => window.clearTimeout(id);
+  }, [logoReplay]);
+
+  const ic = design.icon_system;
+  const activeTask = hasRunningTask ?? hasActiveRunningTask(events);
+  const logoMode =
+    ic.header.idle_mode === 'scatter_hover'
+      ? 'scatter_hover'
+      : logoBurstActive
+        ? ic.header.hover_click_mode
+        : activeTask && ic.header.active_task_live && logoHovered
+          ? 'live'
+          : 'off';
 
   const feeds = useLiteMediaFeeds({ section, onCastUrlToTv, onToast });
   const vpnState = deriveLiteVpnState(telemetry, runningSidecars);
@@ -372,8 +402,27 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 
         <aside className={`lite-sidebar${mobileMenuOpen ? ' open' : ''}`} aria-label="Меню простого режима">
           <div className="lite-brand">
-            <div className="lite-brand-mark">X</div>
-            <div className="lite-brand-text"><strong>AsrX</strong><span>Простой режим</span></div>
+            <button
+              type="button"
+              className="lite-brand-logo-btn"
+              onMouseEnter={() => setLogoHovered(true)}
+              onMouseLeave={() => setLogoHovered(false)}
+              onClick={() => setLogoReplay((n) => n + 1)}
+              title="AsrX — наведите или кликните для анимации"
+            >
+              <AsrxIconCanvas
+                size={36}
+                styleId={ic.header.style}
+                mode={logoMode}
+                gridSize={ic.grid_size}
+                seamOpacityPct={ic.seam_opacity_pct}
+                enabled={ic.enabled && design.decorators.motion_level !== 'off'}
+                hovered={logoHovered}
+                activeTaskLive={activeTask && ic.header.active_task_live}
+                replayKey={logoReplay}
+              />
+              <div className="lite-brand-text"><strong>AsrX</strong><span>Простой режим</span></div>
+            </button>
             <button type="button" className="lite-mobile-close" onClick={() => setMobileMenuOpen(false)} aria-label="Закрыть меню">
               <X size={20} />
             </button>
@@ -527,7 +576,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               lockColumns={lockColumns}
               posterZoom={posterZoom}
               isDownloadView={section === 'downloads'} isTorrentSearchInDownloads={isDownloadSearchActive}
-              defaultSortKey={section === 'downloads' && !isDownloadSearchActive ? 'progress' : 'seeds'}
+              defaultSortKey="date"
               initialSort={sorts[section]} initialScrollTop={scrollTopsRef.current[section] ?? 0}
               emptyText={
                 searchBusy && (isMovieSearchActive || isDownloadSearchActive) ? 'Ищем по торрентам…'
@@ -540,6 +589,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onEmptyAction={section === 'downloads' ? () => handleSelectSection('movies') : undefined}
               onSortChange={(s) => setSorts((prev) => ({ ...prev, [section]: s }))}
               onScrollChange={(top) => recordScroll(section, top)}
+              onVisibleRowsChange={onVisibleRowsChange}
               onReorderColumn={(from, to) => updateColumns(section, (c) => reorderLiteColumn(c, from, to))}
               onResizeColumn={(cid, w) => updateColumns(section, (c) => setLiteColumnWidth(c, cid, w))}
               onToggleColumn={(cid) => updateColumns(section, (c) => toggleLiteColumnVisibility(c, cid))}

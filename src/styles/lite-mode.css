@@ -77,18 +77,17 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.lite-brand-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--lite-accent);
-  color: var(--lite-accent-ink);
-  font-weight: 900;
-  font-size: 19px;
-  display: flex;
+.lite-brand-logo-btn {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+  gap: 11px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .lite-brand-text {
@@ -1295,6 +1294,7 @@
 .lite-table .col-quality { width: 110px; }
 .lite-table .col-size { width: 104px; white-space: nowrap; }
 .lite-table .col-seeds { width: 96px; white-space: nowrap; }
+.lite-table .col-date { width: 88px; white-space: nowrap; }
 .lite-table .col-progress { width: 220px; }
 .lite-table .col-actions { width: 1%; white-space: nowrap; }
 .lite-table .col-actions-compact { width: 1%; white-space: nowrap; }
@@ -1339,6 +1339,12 @@
 .lite-muted-val {
   color: var(--lite-muted);
   font-size: var(--lite-body-sz);
+}
+
+.lite-val-muted {
+  color: var(--lite-muted);
+  font-size: var(--lite-meta-sz);
+  white-space: nowrap;
 }
 
 .lite-badge-done {

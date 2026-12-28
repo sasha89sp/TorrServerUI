@@ -31,6 +31,7 @@ export function createDefaultLiteColumns(): LiteColumnsState {
       { id: 'quality', label: 'Качество', visible: true, sortable: true, className: 'col-quality', defaultWidth: 84, minWidth: 68 },
       { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size', defaultWidth: 74, minWidth: 60 },
       { id: 'seeds', label: 'Сиды', visible: true, sortable: true, className: 'col-seeds', defaultWidth: 112, minWidth: 78 },
+      { id: 'date', label: 'Дата', visible: true, sortable: true, className: 'col-date', defaultWidth: 88, minWidth: 74 },
       { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions', defaultWidth: 344, minWidth: 280 },
     ],
     music: [
@@ -49,6 +50,7 @@ export function createDefaultLiteColumns(): LiteColumnsState {
       { id: 'title', label: 'Название', visible: true, sortable: true, locked: true, className: 'col-title', minWidth: 200 },
       { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size', defaultWidth: 82, minWidth: 64 },
       { id: 'progress', label: 'Статус / Сиды', visible: true, sortable: true, className: 'col-progress', defaultWidth: 190, minWidth: 130 },
+      { id: 'date', label: 'Дата', visible: true, sortable: true, className: 'col-date', defaultWidth: 88, minWidth: 74 },
       { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions', defaultWidth: 344, minWidth: 280 },
     ],
   };
@@ -81,7 +83,14 @@ function mergeTableColumns(defaults: LiteColumnDef[], saved: unknown): LiteColum
   }
 
   for (const col of defaults) {
-    if (!seen.has(col.id)) result.push({ ...col });
+    if (!seen.has(col.id)) {
+      const actIdx = result.findIndex((c) => c.id === 'actions');
+      if (actIdx >= 0 && col.id !== 'actions') {
+        result.splice(actIdx, 0, { ...col });
+      } else {
+        result.push({ ...col });
+      }
+    }
   }
   return result;
 }
