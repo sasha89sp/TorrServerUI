@@ -15,6 +15,12 @@ import type {
 } from '../../types/libreget';
 import { ArgusIcon } from '../ArgusIcon';
 import { readTabState, writeTabState } from '../../utils/tabStateStore';
+import { addSearchHistory } from '../../utils/searchHistoryStore';
+import {
+  LIBREGET_FAVORITES_EVENT,
+  loadLibreGetFavorites,
+  toggleLibreGetFavorite,
+} from '../../utils/libregetFavoritesStore';
 import { LibreGetPlayerBar } from './LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './LibreGetRightPanel';
 import type { MusicPlayerPosition } from './MusicDeckBar';
@@ -60,7 +66,7 @@ const VIDEO_PRESETS = [
 ];
 
 type LibreGetViewMode = 'audio' | 'video';
-type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search';
+type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search' | 'favorites';
 
 function formatBytesMb(bytes: number): string {
   if (!bytes || bytes <= 0) return '—';
@@ -161,6 +167,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [taskSearch, setTaskSearch] = useState(initState.taskSearch);
 
   const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>(initState.searchResults);
+  const [favoriteItems, setFavoriteItems] = useState<LibreGetSearchResult[]>(() => loadLibreGetFavorites());
   const [isSearching, setIsSearching] = useState(false);
   const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>(initState.searchProvider);
   const [lastSearchQuery, setLastSearchQuery] = useState(initState.lastSearchQuery);
@@ -215,6 +222,12 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
     };
     window.addEventListener('asrx:music-player-position', onPos);
     return () => window.removeEventListener('asrx:music-player-position', onPos);
+  }, []);
+
+  useEffect(() => {
+    const syncFavs = () => setFavoriteItems(loadLibreGetFavorites());
+    window.addEventListener(LIBREGET_FAVORITES_EVENT, syncFavs);
+    return () => window.removeEventListener(LIBREGET_FAVORITES_EVENT, syncFavs);
   }, []);
 
   useEffect(() => {
@@ -328,6 +341,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
     setIsSearching(true);
     setFilter('search');
     setLastSearchQuery(raw);
+    addSearchHistory('tab_libreget', raw);
     try {
       const res = await libregetBridge.searchMedia(effectiveQuery, searchProvider, 25);
       setSearchResults(res);
@@ -543,7 +557,12 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
     onToast('Ссылка скопирована');
   };
 
-  const queueItemsFromSearch = useMemo(() => searchResults.map(toQueueItem), [searchResults]);
+  const favoriteUrlSet = useMemo(() => new Set(favoriteItems.map((c) => c.url)), [favoriteItems]);
+
+  const activeCatalogList = filter === 'favorites' ? favoriteItems : searchResults;
+  const isCatalogView = filter === 'search' || filter === 'favorites';
+
+  const queueItemsFromSearch = useMemo(() => activeCatalogList.map(toQueueItem), [activeCatalogList]);
 
   const visibleTasks = useMemo(() => {
     const q = taskSearch.trim().toLowerCase();
@@ -560,11 +579,11 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
 
   const visibleSearchResults = useMemo(() => {
     const q = taskSearch.trim().toLowerCase();
-    if (!q) return searchResults;
-    return searchResults.filter((item) =>
+    if (!q) return activeCatalogList;
+    return activeCatalogList.filter((item) =>
       `${item.title} ${item.uploader} ${item.provider}`.toLowerCase().includes(q)
     );
-  }, [searchResults, taskSearch]);
+  }, [activeCatalogList, taskSearch]);
 
   const counts = useMemo(() => {
     let active = 0;
@@ -1183,6 +1202,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
               {(
                 [
                   ['all', `Все (${counts.all})`],
+                  ['favorites', `★ Избранное (${favoriteItems.length})`],
                   ['active', `Активные (${counts.active})`],
                   ['done', `Готовые (${counts.done})`],
                   ['error', `Ошибки (${counts.error})`],
@@ -1237,14 +1257,16 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
 
         {/* Main Table Area */}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto' }}>
-          {filter === 'search' ? (
-            isSearching ? (
+          {isCatalogView ? (
+            filter === 'search' && isSearching ? (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--accent)', fontSize: 12.5 }}>
                 Поиск «{lastSearchQuery}» через {searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'}…
               </div>
             ) : visibleSearchResults.length === 0 ? (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12.5 }}>
-                Ничего не найдено. Выберите подборку сверху или уточните запрос.
+                {filter === 'favorites'
+                  ? 'В «Избранном» пока пусто. Нажимайте звёздочку рядом с клипами или треками.'
+                  : 'Ничего не найдено. Выберите подборку сверху или уточните запрос.'}
               </div>
             ) : viewMode === 'audio' ? (
               /* AUDIO MODE SEARCH TABLE (Hum-style) */
@@ -1359,6 +1381,15 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                         {item.duration_str || '—'}
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          style={{ color: favoriteUrlSet.has(item.url) ? 'var(--amber)' : undefined }}
+                          title={favoriteUrlSet.has(item.url) ? 'Убрать из избранного' : 'В избранное'}
+                          onClick={() => setFavoriteItems(toggleLibreGetFavorite(item))}
+                        >
+                          <ArgusIcon name="star" size={13} />
+                        </button>
                         <button type="button" className="btn-icon" title="Добавить в очередь" onClick={() => audioPlayer.addToQueue(toQueueItem(item))}>
                           <ArgusIcon name="list-plus" size={13} />
                         </button>
@@ -1484,6 +1515,15 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                             {item.provider}
                           </span>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }}>
+                            <button
+                              type="button"
+                              className="btn-icon"
+                              style={{ color: favoriteUrlSet.has(item.url) ? 'var(--amber)' : undefined }}
+                              title={favoriteUrlSet.has(item.url) ? 'Убрать из избранного' : 'В избранное'}
+                              onClick={() => setFavoriteItems(toggleLibreGetFavorite(item))}
+                            >
+                              <ArgusIcon name="star" size={13} />
+                            </button>
                             <button type="button" className="argus-btn xs primary" onClick={() => void handleDownloadSearchResult(item)} title="Скачать">
                               <ArgusIcon name="libreget" size={11} />
                             </button>

@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.6.20"
+version: "1.6.21"
 current_stage: 8
 last_updated: "2026-12-28"
 next_action: >
+  v1.6.21 (усилено правило 14 в AGENTS.md: основной режим — приоритет №1, 0 расхождений функционала с Лайт-режимом;
+  в основной режим LibreGetView добавлены общая вкладка «★ Избранное (N)» на libregetFavoritesStore, звёздочка в результатах
+  и сохранение поиска в общую историю tab_libreget — полный 1-к-1 паритет).
+  Следующий шаг: проверить синхронизацию Избранного и истории в LibreGet/Фильмах/Музыке между основным и Лайт-режимом в v1.6.21.
   v1.6.20 (в AGENTS.md зафиксировано правило 14 — Лайт-режим как тонкая оболочка поверх общего ядра;
   удалены дубли LiteDlnaRemote, LiteLyricsPanel, LiteSidebarMiniPlayer, liteFavoritesStore; подключены общие
   DlnaRemoteBar, HumLyricsPanel, SidebarMiniPlayer, audioMiniProps, favoritesPool/in_lib, humBridge.getLibrary/homePicks
