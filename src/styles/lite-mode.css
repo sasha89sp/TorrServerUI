@@ -1054,3 +1054,314 @@
     width: 100%;
   }
 }
+
+/* Engine status pills next to VPN */
+.lite-engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--lite-border);
+  background: var(--lite-card);
+  color: var(--lite-muted);
+  font-size: var(--lite-meta-sz);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lite-engine-pill:hover {
+  background: var(--lite-card-hover);
+  color: var(--lite-text);
+}
+
+.lite-engine-pill.is-ok {
+  border-color: rgba(52, 211, 153, 0.35);
+  color: var(--lite-emerald);
+}
+
+.lite-engine-pill.is-warn {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: var(--lite-amber);
+}
+
+/* Unified Top Picks bar directly below VPN/status */
+.lite-top-picks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #12151c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.lite-top-picks .lite-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 16:9 Video clip thumbnail */
+.lite-poster-clip {
+  width: 88px;
+  height: 50px;
+}
+
+/* Sidebar Hum mini-player */
+.lite-side-player {
+  margin-top: auto;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--lite-border);
+  background: var(--lite-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lite-side-player-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--lite-text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.lite-side-player-head .lite-poster-square {
+  width: 44px;
+  height: 44px;
+}
+
+.lite-side-player-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.lite-side-player-meta strong {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lite-side-player-meta span {
+  font-size: 12px;
+  color: var(--lite-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lite-side-player-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.lite-side-player-fill {
+  height: 100%;
+  background: var(--lite-accent);
+}
+
+.lite-side-player-btns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lite-side-ctrl {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lite-border);
+  background: #202530;
+  color: var(--lite-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.lite-side-ctrl:hover {
+  background: var(--lite-card-hover);
+}
+
+.lite-side-ctrl.main {
+  width: 42px;
+  height: 42px;
+  background: var(--lite-accent);
+  border-color: var(--lite-accent);
+  color: var(--lite-accent-ink);
+}
+
+/* Large readable sortable tables */
+.lite-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 20px 20px;
+}
+
+.lite-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 8px;
+  min-width: 760px;
+}
+
+.lite-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--lite-bg);
+  color: var(--lite-muted);
+  font-size: var(--lite-meta-sz);
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--lite-border);
+  white-space: nowrap;
+}
+
+.lite-th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.lite-th-btn:hover,
+.lite-th-btn.active {
+  color: var(--lite-accent);
+}
+
+.lite-table tbody tr {
+  background: var(--lite-card);
+  cursor: pointer;
+}
+
+.lite-table tbody tr:hover {
+  background: var(--lite-card-hover);
+}
+
+.lite-table tbody tr.is-playing {
+  background: rgba(34, 211, 238, 0.1);
+}
+
+.lite-table tbody td {
+  padding: 10px 12px;
+  vertical-align: middle;
+  border-top: 1px solid var(--lite-border);
+  border-bottom: 1px solid var(--lite-border);
+}
+
+.lite-table tbody td:first-child {
+  border-left: 1px solid var(--lite-border);
+  border-radius: 12px 0 0 12px;
+}
+
+.lite-table tbody td:last-child {
+  border-right: 1px solid var(--lite-border);
+  border-radius: 0 12px 12px 0;
+}
+
+.lite-table tbody tr.is-playing td {
+  border-color: rgba(34, 211, 238, 0.5);
+}
+
+.lite-table .col-title { width: 42%; min-width: 260px; }
+.lite-table .col-artist { width: 22%; min-width: 150px; }
+.lite-table .col-rating { width: 110px; }
+.lite-table .col-quality { width: 110px; }
+.lite-table .col-size { width: 104px; white-space: nowrap; }
+.lite-table .col-seeds { width: 96px; white-space: nowrap; }
+.lite-table .col-progress { width: 220px; }
+.lite-table .col-actions { width: 1%; white-space: nowrap; }
+.lite-table .col-actions-compact { width: 1%; white-space: nowrap; }
+
+.lite-cell-media {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lite-cell-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lite-cell-desc {
+  font-size: var(--lite-meta-sz);
+  color: var(--lite-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lite-stack-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.lite-val-bold {
+  font-size: var(--lite-body-sz);
+  font-weight: 700;
+  color: var(--lite-text);
+}
+
+.lite-muted-val {
+  color: var(--lite-muted);
+  font-size: var(--lite-body-sz);
+}
+
+.lite-badge-done {
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--lite-emerald);
+}
+
+.lite-dl-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 170px;
+}
+
+@media (max-width: 860px) {
+  .lite-top-picks,
+  .lite-table-wrap {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .lite-table {
+    min-width: 680px;
+  }
+}
+

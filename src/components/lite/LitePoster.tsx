@@ -8,7 +8,7 @@ interface LitePosterProps {
   title: string;
   tint?: string;
   kind?: 'video' | 'audio';
-  size?: 'row' | 'square' | 'large';
+  size?: 'row' | 'square' | 'clip' | 'large';
 }
 
 export const LitePoster: React.FC<LitePosterProps> = ({

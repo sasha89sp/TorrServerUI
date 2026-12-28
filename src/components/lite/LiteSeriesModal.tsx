@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Tv, Download, X } from 'lucide-react';
+import { Play, Tv, Download, Clapperboard, X } from 'lucide-react';
 import type { MediaRow } from '../../types/argus';
 import { LitePoster } from './LitePoster';
 
@@ -7,6 +7,7 @@ interface LiteSeriesModalProps {
   row: MediaRow;
   onClose: () => void;
   onPlayEpisode: (row: MediaRow, fileIndex: number) => void;
+  onTrailer: (row: MediaRow) => void;
   onCastToTv: (row: MediaRow) => void;
   onDownload: (row: MediaRow) => void;
 }
@@ -24,6 +25,7 @@ export const LiteSeriesModal: React.FC<LiteSeriesModalProps> = ({
   row,
   onClose,
   onPlayEpisode,
+  onTrailer,
   onCastToTv,
   onDownload,
 }) => {
@@ -61,46 +63,48 @@ export const LiteSeriesModal: React.FC<LiteSeriesModalProps> = ({
                 {row.size_gb > 0 && (
                   <span className="lite-badge lite-badge-size">{row.size_gb.toFixed(1)} ГБ</span>
                 )}
+                {row.seeds > 0 && (
+                  <span className={`lite-seeds ${row.seeds >= 50 ? 'fast' : row.seeds >= 10 ? 'medium' : 'low'}`}>
+                    <span className="lite-seeds-dot" />
+                    {row.seeds} сидов
+                  </span>
+                )}
               </div>
-              {row.description && (
-                <p className="lite-modal-desc">{row.description}</p>
-              )}
+              <p className="lite-modal-desc">
+                {row.description?.trim()
+                  ? row.description
+                  : 'Описание пока не загружено. Вы можете посмотреть трейлер или сразу включить просмотр.'}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="lite-modal-close"
-            onClick={onClose}
-            aria-label="Закрыть окно"
-          >
+          <button type="button" className="lite-modal-close" onClick={onClose} aria-label="Закрыть окно">
             <X size={22} />
           </button>
         </div>
 
-        <div className="lite-modal-section-title">
-          {list.length > 1 ? 'Выберите серию для просмотра:' : 'Запустить просмотр:'}
-        </div>
-
-        {list.length > 1 ? (
-          <div className="lite-ep-grid">
-            {list.slice(0, 60).map((f, idx) => (
-              <button
-                key={`${f}-${idx}`}
-                type="button"
-                className="lite-ep-btn"
-                onClick={() => {
-                  onPlayEpisode(row, idx + 1);
-                  onClose();
-                }}
-              >
-                <span className="lite-ep-name">{cleanEpisodeLabel(f, idx)}</span>
-                <span className="lite-ep-play">
-                  <Play size={14} /> Смотреть
-                </span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {list.length > 1 && (
+          <>
+            <div className="lite-modal-section-title">Выберите серию для просмотра:</div>
+            <div className="lite-ep-grid">
+              {list.slice(0, 60).map((f, idx) => (
+                <button
+                  key={`${f}-${idx}`}
+                  type="button"
+                  className="lite-ep-btn"
+                  onClick={() => {
+                    onPlayEpisode(row, idx + 1);
+                    onClose();
+                  }}
+                >
+                  <span className="lite-ep-name">{cleanEpisodeLabel(f, idx)}</span>
+                  <span className="lite-ep-play">
+                    <Play size={14} /> Смотреть
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         <div className="lite-modal-actions">
           <button
@@ -113,6 +117,14 @@ export const LiteSeriesModal: React.FC<LiteSeriesModalProps> = ({
           >
             <Play size={18} />
             <span>{list.length > 1 ? 'Смотреть с 1 серии' : 'Смотреть сейчас'}</span>
+          </button>
+          <button
+            type="button"
+            className="lite-btn lite-btn-dl lite-btn-lg"
+            onClick={() => onTrailer(row)}
+          >
+            <Clapperboard size={18} />
+            <span>Трейлер</span>
           </button>
           <button
             type="button"

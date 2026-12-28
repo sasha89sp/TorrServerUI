@@ -1,187 +1,157 @@
-import React from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, Square, RefreshCw } from 'lucide-react';
-import type { MediaRow } from '../../types/argus';
+import React, { useMemo, useState } from 'react';
+import {
+  Play,
+  Pause,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  RefreshCw,
+} from 'lucide-react';
+import type { HumTrack } from '../../types/hum';
+import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import { LitePoster } from './LitePoster';
 
-export interface LiteMusicDeckProps {
-  currentTrack: MediaRow | null;
-  isPlaying: boolean;
-  isResolving: boolean;
-  progressSec: number;
-  durationSec: number;
-  volume: number;
-  togglePlay: () => void;
-  prevTrack: () => void;
-  nextTrack: () => void;
-  seek: (sec: number) => void;
-  setVolume: (v: number) => void;
-  stop: () => void;
-}
+type MusicSortKey = 'title' | 'artist' | 'duration';
+type SortDir = 'asc' | 'desc';
 
 interface LiteMusicViewProps {
-  rows: MediaRow[];
+  tracks: HumTrack[];
   busy: boolean;
+  error: string | null;
   searchQuery: string;
-  deck: LiteMusicDeckProps;
-  onPlayTrack: (row: MediaRow) => void;
+  humPlayer: HumPlayerController;
   onRefresh: () => void;
 }
 
-function fmtSec(sec: number): string {
-  const s = Math.max(0, Math.floor(sec || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${r.toString().padStart(2, '0')}`;
-}
-
 export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
-  rows,
+  tracks,
   busy,
+  error,
   searchQuery,
-  deck,
-  onPlayTrack,
+  humPlayer,
   onRefresh,
 }) => {
-  const q = searchQuery.trim().toLowerCase();
-  const filtered = q
-    ? rows.filter(
-        (r) =>
-          (r.title || '').toLowerCase().includes(q) ||
-          (r.artist || '').toLowerCase().includes(q)
-      )
-    : rows;
+  const [sortKey, setSortKey] = useState<MusicSortKey>('title');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+
+  const toggleSort = (next: MusicSortKey) => {
+    if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(next);
+      setSortDir('asc');
+    }
+  };
+
+  const sorted = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = q
+      ? tracks.filter(
+          (t) =>
+            (t.title || '').toLowerCase().includes(q) ||
+            (t.artist || '').toLowerCase().includes(q)
+        )
+      : tracks;
+    const mult = sortDir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '', 'ru') * mult;
+      if (sortKey === 'artist') return (a.artist || '').localeCompare(b.artist || '', 'ru') * mult;
+      return ((a.duration_sec || 0) - (b.duration_sec || 0)) * mult;
+    });
+  }, [tracks, searchQuery, sortKey, sortDir]);
+
+  const SortIcon = ({ col }: { col: MusicSortKey }) =>
+    sortKey !== col ? <ArrowUpDown size={14} opacity={0.5} /> : sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
+
+  const handleTrackClick = (track: HumTrack) => {
+    if (humPlayer.currentTrack?.video_id === track.video_id) {
+      void humPlayer.togglePlay();
+    } else {
+      void humPlayer.playTrack(track, sorted);
+    }
+  };
+
+  if (busy && sorted.length === 0) {
+    return <div className="lite-empty">Загружаем популярную музыку…</div>;
+  }
+
+  if (sorted.length === 0) {
+    return (
+      <div className="lite-empty">
+        <p>{error || 'Треки пока не загружены. Попробуйте выбрать подборку выше или нажать «Обновить».'}</p>
+        <button type="button" className="lite-btn lite-btn-play lite-btn-lg" onClick={onRefresh}>
+          <RefreshCw size={17} />
+          <span>Загрузить музыку</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="lite-music-wrap">
-      <div className="lite-list-scroll">
-        {busy && filtered.length === 0 ? (
-          <div className="lite-empty">Загружаем подборку музыки…</div>
-        ) : filtered.length === 0 ? (
-          <div className="lite-empty">
-            <p>Список треков пока пуст.</p>
-            <button
-              type="button"
-              className="lite-btn lite-btn-play lite-btn-lg"
-              onClick={onRefresh}
-            >
-              <RefreshCw size={17} />
-              <span>Загрузить музыку</span>
-            </button>
-          </div>
-        ) : (
-          filtered.map((track) => {
-            const isCurrent =
-              Boolean(deck.currentTrack) && deck.currentTrack!.id === track.id;
-            const isPlayingThis = isCurrent && deck.isPlaying;
+    <div className="lite-table-wrap">
+      <table className="lite-table">
+        <thead>
+          <tr>
+            <th className="col-title">
+              <button type="button" className={`lite-th-btn${sortKey === 'title' ? ' active' : ''}`} onClick={() => toggleSort('title')}>
+                <span>Трек</span>
+                <SortIcon col="title" />
+              </button>
+            </th>
+            <th className="col-artist">
+              <button type="button" className={`lite-th-btn${sortKey === 'artist' ? ' active' : ''}`} onClick={() => toggleSort('artist')}>
+                <span>Исполнитель</span>
+                <SortIcon col="artist" />
+              </button>
+            </th>
+            <th className="col-size">
+              <button type="button" className={`lite-th-btn${sortKey === 'duration' ? ' active' : ''}`} onClick={() => toggleSort('duration')}>
+                <span>Время</span>
+                <SortIcon col="duration" />
+              </button>
+            </th>
+            <th className="col-actions-compact">Действия</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((track) => {
+            const isCurrent = humPlayer.currentTrack?.video_id === track.video_id;
+            const isPlayingThis = isCurrent && humPlayer.isPlaying;
             return (
-              <article
-                key={track.id}
-                className={`lite-row${isPlayingThis ? ' is-playing' : ''}`}
-                onClick={() => onPlayTrack(track)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onPlayTrack(track);
-                  }
-                }}
+              <tr
+                key={track.video_id}
+                className={isPlayingThis ? 'is-playing' : undefined}
+                onClick={() => handleTrackClick(track)}
               >
-                <LitePoster
-                  posterUrl={track.poster_url}
-                  title={track.title}
-                  tint={track.poster_tint}
-                  kind="audio"
-                  size="square"
-                />
-                <div className="lite-row-info">
-                  <div className="lite-row-title-line">
-                    <span className="lite-row-title">{track.title}</span>
+                <td className="col-title">
+                  <div className="lite-cell-media">
+                    <LitePoster posterUrl={track.cover_url} title={track.title} kind="audio" size="square" />
+                    <div className="lite-cell-text">
+                      <span className="lite-row-title">{track.title}</span>
+                      {track.album && <span className="lite-cell-desc">{track.album}</span>}
+                    </div>
                   </div>
-                  <div className="lite-row-meta">
-                    {track.artist && (
-                      <span className="lite-music-artist">{track.artist}</span>
-                    )}
-                    {track.duration && (
-                      <span className="lite-badge lite-badge-size">{track.duration}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="lite-row-actions" onClick={(e) => e.stopPropagation()}>
+                </td>
+                <td className="col-artist">
+                  <span className="lite-val-bold">{track.artist || '—'}</span>
+                </td>
+                <td className="col-size">
+                  <span className="lite-badge lite-badge-size">{track.duration || '—'}</span>
+                </td>
+                <td className="col-actions-compact" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     className={`lite-btn lite-btn-play${isPlayingThis ? ' active' : ''}`}
-                    onClick={() => onPlayTrack(track)}
+                    onClick={() => handleTrackClick(track)}
                   >
-                    {isPlayingThis ? <Pause size={17} /> : <Play size={17} />}
+                    {isPlayingThis ? <Pause size={16} /> : <Play size={16} />}
                     <span>{isPlayingThis ? 'Пауза' : 'Слушать'}</span>
                   </button>
-                </div>
-              </article>
+                </td>
+              </tr>
             );
-          })
-        )}
-      </div>
-
-      {deck.currentTrack && (
-        <div className="lite-audio-bar" aria-label="Управление музыкой">
-          <div className="lite-audio-info">
-            <LitePoster
-              posterUrl={deck.currentTrack.poster_url}
-              title={deck.currentTrack.title}
-              tint={deck.currentTrack.poster_tint}
-              kind="audio"
-              size="square"
-            />
-            <div className="lite-audio-text">
-              <strong>{deck.currentTrack.title}</strong>
-              <span>{deck.currentTrack.artist || (deck.isResolving ? 'Подготовка…' : 'Музыка')}</span>
-            </div>
-          </div>
-
-          <div className="lite-audio-center">
-            <div className="lite-audio-controls">
-              <button type="button" className="lite-audio-btn" onClick={deck.prevTrack} aria-label="Предыдущий трек">
-                <SkipBack size={20} />
-              </button>
-              <button type="button" className="lite-audio-btn main" onClick={deck.togglePlay} aria-label={deck.isPlaying ? 'Пауза' : 'Воспроизвести'}>
-                {deck.isPlaying ? <Pause size={22} /> : <Play size={22} />}
-              </button>
-              <button type="button" className="lite-audio-btn" onClick={deck.nextTrack} aria-label="Следующий трек">
-                <SkipForward size={20} />
-              </button>
-              <button type="button" className="lite-audio-btn" onClick={deck.stop} aria-label="Остановить">
-                <Square size={16} />
-              </button>
-            </div>
-            <div className="lite-audio-seek">
-              <span>{fmtSec(deck.progressSec)}</span>
-              <input
-                type="range"
-                min={0}
-                max={Math.max(1, Math.floor(deck.durationSec || 1))}
-                value={Math.min(Math.floor(deck.progressSec || 0), Math.max(1, Math.floor(deck.durationSec || 1)))}
-                onChange={(e) => deck.seek(Number(e.target.value))}
-                aria-label="Позиция трека"
-              />
-              <span>{fmtSec(deck.durationSec)}</span>
-            </div>
-          </div>
-
-          <div className="lite-audio-vol">
-            <Volume2 size={18} />
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.02}
-              value={deck.volume}
-              onChange={(e) => deck.setVolume(Number(e.target.value))}
-              aria-label="Громкость"
-            />
-          </div>
-        </div>
-      )}
+          })}
+        </tbody>
+      </table>
     </div>
   );
 };

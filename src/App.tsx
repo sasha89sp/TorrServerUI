@@ -528,7 +528,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.11');
+  const [appVersion, setAppVersion] = useState<string>('1.6.12');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -859,7 +859,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.11',
+            version: '1.6.12',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5613,49 +5613,20 @@ export default function App() {
                 mediaRows={mediaRows}
                 searchRows={searchRows}
                 searchBusy={searchBusy}
-                musicRows={musicRows}
-                musicBusy={waveBusy}
                 downloadRows={[...rqbitRows, ...aria2Rows]}
                 events={events}
                 dlnaSession={dlnaSession}
-                deck={{
-                  currentTrack: deck.currentTrack,
-                  isPlaying: deck.isPlaying,
-                  isResolving: deck.isResolving,
-                  progressSec: deck.progressSec,
-                  durationSec: deck.durationSec,
-                  volume: deck.volume,
-                  togglePlay: deck.togglePlay,
-                  prevTrack: deck.prevTrack,
-                  nextTrack: deck.nextTrack,
-                  seek: deck.setProgressSec,
-                  setVolume: deck.setVolume,
-                  stop: deck.stop,
-                }}
+                humPlayer={humPlayer}
                 getRowPlayState={getRowPlayState}
                 onPlayRow={handlePlayRow}
                 onRowAction={handleRowAction}
                 onCastToTv={handleCastToTv}
+                onCastUrlToTv={handleCastUrlToTv}
                 onRunSearch={(q) => {
                   setSearchTabQuery(q);
                   runSearchQuery(q);
                 }}
-                onRefreshMusic={() => {
-                  if (!isTauri) {
-                    pushToast('Подборка музыки доступна в приложении AsrX');
-                    return;
-                  }
-                  setWaveBusy(true);
-                  void modulesExtBridge
-                    .fetchMusicCharts(35)
-                    .then((rows) => {
-                      const merged = mergeDbStates(rows);
-                      if (merged.length > 0) setMusicRows(merged);
-                      else pushToast('Треки не найдены — проверьте интернет или включите VPN');
-                    })
-                    .catch((err) => pushToast(`Музыка недоступна: ${err instanceof Error ? err.message : String(err)}`))
-                    .finally(() => setWaveBusy(false));
-                }}
+                onFetchTop24={() => void loadTop24Feed('24h', true)}
                 onToggleAwg={handleToggleAwgService}
                 onRestartMatrix={() => {
                   if (!isTauri) {

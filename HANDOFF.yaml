@@ -1,8 +1,17 @@
 project: AsrX
-version: "1.6.11"
+version: "1.6.12"
 current_stage: 8
 last_updated: "2026-12-28"
 next_action: >
+  v1.6.12 (развитие изолированного «Лайт-режима» без изменения обычного режима: все списки переведены
+  в крупные сортируемые таблицы LiteMediaTable/LiteMusicView/LiteClipsView включая сортировку по сидам;
+  рядом с VPN в LiteAlertBar добавлены бейджи MatriX и Торрент rqbit/aria2c/Готов; единая панель топов
+  под строкой VPN для фильмов с Топ 24ч, музыки и видеоклипов; описание и кнопка Трейлер в строке и
+  карточке фильма/сериала; Музыка переведена на Hum с мини-плеером LiteSidebarMiniPlayer в левом меню;
+  новый раздел «Видеоклипы» на LibreGet с автообновляемым статусом «Скачан»; в «Загрузках» бейдж
+  «Готово к просмотру» и кнопка перехода к фильмам; исправлен file_path в LiteClipsView).
+  Следующий шаг: проверить «Лайт-режим» в живом предпросмотре, сделать push в GitHub (v1.6.12) и
+  прогнать build-tauri.yml (Windows + macOS).
   v1.6.11 (полноценный изолированный «Лайт-режим» для комфортного чтения и новичков, без изменения
   обычного режима: src/components/lite/{LiteModeShell,LiteAlertBar,LiteMediaRow,LitePoster,
   LiteSeriesModal,LiteCastModal,LiteMusicView,LiteSettingsPanel}.tsx + src/styles/lite-mode.css;
@@ -10,8 +19,6 @@ next_action: >
   На ТВ (DLNA-поиск), Скачать, статус и переключатель VPN + простые оповещения, раздел Музыка и
   мини-настройки с переходом в полные настройки; вход/выход остаётся в BottomStatusBar; события пишутся
   в «Реальный монитор»; временные файлы концепта удалены).
-  Следующий шаг: проверить «Лайт-режим» в живом предпросмотре, сделать push в GitHub (v1.6.11) и
-  прогнать build-tauri.yml (Windows + macOS).
   v1.6.10 (комплексное укрепление macOS перед повторным тестом: sidecar_logs.rs с stderr-логами, try_wait()
   и kill дерева процессов на Unix; запрет TUN без root на macOS с подсказкой о SystemProxy; надёжный
   networksetup в os_utils.rs с SOCKS-only режимом для Tor 10809, проверкой кодов возврата, реальным

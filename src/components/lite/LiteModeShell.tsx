@@ -3,6 +3,7 @@ import {
   Film,
   Search,
   Music,
+  Video,
   Download,
   Settings,
   Menu,
@@ -10,16 +11,25 @@ import {
 } from 'lucide-react';
 import type { ActivityEvent, LiveTelemetry, MediaRow } from '../../types/argus';
 import type { DlnaRemoteSession } from '../../api/parityBridge';
+import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import { logUiAction } from '../../utils/activityLogger';
 import { deriveLiteVpnState, LiteAlertBar } from './LiteAlertBar';
-import { LiteMediaRow } from './LiteMediaRow';
+import { LiteMediaTable } from './LiteMediaTable';
 import { LiteSeriesModal } from './LiteSeriesModal';
 import { LiteCastModal } from './LiteCastModal';
-import { LiteMusicView, type LiteMusicDeckProps } from './LiteMusicView';
+import { LiteMusicView } from './LiteMusicView';
+import { LiteClipsView } from './LiteClipsView';
+import { LiteSidebarMiniPlayer } from './LiteSidebarMiniPlayer';
 import { LiteSettingsPanel, type LiteScaleId } from './LiteSettingsPanel';
-
-type LiteSection = 'movies' | 'search' | 'music' | 'downloads' | 'settings';
-type LiteChip = 'all' | 'movie' | 'series' | 'animation' | '4k';
+import { useLiteMediaFeeds } from './useLiteMediaFeeds';
+import {
+  LITE_ANIMATION_RE,
+  LITE_CLIP_PRESETS,
+  LITE_MOVIE_CHIPS,
+  LITE_MUSIC_PRESETS,
+  type LiteMovieChip,
+  type LiteSection,
+} from './litePresets';
 
 const LITE_SCALE_KEY = 'asrx.lite.scale.v1';
 
@@ -40,18 +50,17 @@ interface LiteModeShellProps {
   mediaRows: MediaRow[];
   searchRows: MediaRow[];
   searchBusy: boolean;
-  musicRows: MediaRow[];
-  musicBusy: boolean;
   downloadRows: MediaRow[];
   events: ActivityEvent[];
   dlnaSession: DlnaRemoteSession | null;
-  deck: LiteMusicDeckProps;
+  humPlayer: HumPlayerController;
   getRowPlayState: (row: MediaRow) => 'playing' | 'paused' | 'idle';
   onPlayRow: (row: MediaRow, fileIndex?: number) => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onCastToTv: (row: MediaRow, preferredControlUrl?: string) => void;
+  onCastUrlToTv: (url: string, title: string, posterUrl?: string) => Promise<void>;
   onRunSearch: (query: string) => void;
-  onRefreshMusic: () => void;
+  onFetchTop24: () => void;
   onToggleAwg: () => void;
   onRestartMatrix: () => void;
   onOpenFullSettings: () => void;
@@ -63,19 +72,10 @@ const NAV_ITEMS: { id: LiteSection; label: string; icon: React.ReactNode }[] = [
   { id: 'movies', label: 'Фильмы', icon: <Film size={20} /> },
   { id: 'search', label: 'Поиск', icon: <Search size={20} /> },
   { id: 'music', label: 'Музыка', icon: <Music size={20} /> },
+  { id: 'clips', label: 'Видеоклипы', icon: <Video size={20} /> },
   { id: 'downloads', label: 'Загрузки', icon: <Download size={20} /> },
   { id: 'settings', label: 'Настройки', icon: <Settings size={20} /> },
 ];
-
-const CHIPS: { id: LiteChip; label: string }[] = [
-  { id: 'all', label: 'Все' },
-  { id: 'movie', label: 'Фильмы' },
-  { id: 'series', label: 'Сериалы' },
-  { id: 'animation', label: 'Мультфильмы' },
-  { id: '4k', label: '4K' },
-];
-
-const ANIMATION_RE = /мульт|анимац|animation|cartoon|anime|аниме|pixar|disney|dreamworks/i;
 
 export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   isTauri,
@@ -84,18 +84,17 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   mediaRows,
   searchRows,
   searchBusy,
-  musicRows,
-  musicBusy,
   downloadRows,
   events,
   dlnaSession,
-  deck,
+  humPlayer,
   getRowPlayState,
   onPlayRow,
   onRowAction,
   onCastToTv,
+  onCastUrlToTv,
   onRunSearch,
-  onRefreshMusic,
+  onFetchTop24,
   onToggleAwg,
   onRestartMatrix,
   onOpenFullSettings,
@@ -104,14 +103,15 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 }) => {
   const [section, setSection] = useState<LiteSection>('movies');
   const [scale, setScale] = useState<LiteScaleId>(() => readLiteScale());
-  const [chip, setChip] = useState<LiteChip>('all');
+  const [movieChip, setMovieChip] = useState<LiteMovieChip>('all');
   const [query, setQuery] = useState('');
   const [dismissedAlert, setDismissedAlert] = useState<string | null>(null);
-  const [seriesRow, setSeriesRow] = useState<MediaRow | null>(null);
+  const [detailsRow, setDetailsRow] = useState<MediaRow | null>(null);
   const [castRow, setCastRow] = useState<MediaRow | null>(null);
   const [castModalOpen, setCastModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const feeds = useLiteMediaFeeds({ section, onCastUrlToTv, onToast });
   const vpnState = deriveLiteVpnState(telemetry, runningSidecars);
 
   const handleScaleChange = (next: LiteScaleId) => {
@@ -127,11 +127,17 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   const handleSelectSection = (next: LiteSection) => {
     setSection(next);
     setMobileMenuOpen(false);
-    setChip('all');
-    if (next === 'music' && musicRows.length === 0) {
-      onRefreshMusic();
-    }
+    feeds.ensureSectionLoaded(next);
     logUiAction('Лайт-режим', 'ok', 'Переход в раздел', next);
+  };
+
+  const handleMovieChipClick = (chipId: LiteMovieChip) => {
+    setMovieChip(chipId);
+    if (chipId === 'top24') {
+      setSection('search');
+      logUiAction('Лайт-режим', 'ok', 'Открыт Топ 24ч', 'Запрос из верхней панели');
+      onFetchTop24();
+    }
   };
 
   const handlePlayOrOpen = (row: MediaRow) => {
@@ -139,12 +145,17 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
       section !== 'downloads' &&
       (row.type === 'Сериал' || (row.files && row.files.length > 1));
     if (isSeries) {
-      setSeriesRow(row);
+      setDetailsRow(row);
       logUiAction('Лайт-режим', 'ok', 'Открыт выбор серий', row.title);
       return;
     }
     logUiAction('Лайт-режим', 'ok', 'Нажато Смотреть/Пауза', row.title);
     onPlayRow(row, 1);
+  };
+
+  const handleTrailer = (row: MediaRow) => {
+    logUiAction('Лайт-режим', 'ok', 'Открыт трейлер', row.title);
+    onRowAction('act_trailer', row);
   };
 
   const handleOpenCast = (row: MediaRow | null) => {
@@ -168,13 +179,13 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     const q = query.trim().toLowerCase();
     return source.filter((r) => {
       if (section !== 'downloads') {
-        if (chip === 'movie' && r.type !== 'Фильм') return false;
-        if (chip === 'series' && r.type !== 'Сериал') return false;
-        if (chip === 'animation') {
+        if (movieChip === 'movie' && r.type !== 'Фильм') return false;
+        if (movieChip === 'series' && r.type !== 'Сериал') return false;
+        if (movieChip === 'animation') {
           const hay = `${r.title} ${r.raw_name || ''} ${r.description || ''}`;
-          if (!ANIMATION_RE.test(hay)) return false;
+          if (!LITE_ANIMATION_RE.test(hay)) return false;
         }
-        if (chip === '4k') {
+        if (movieChip === '4k') {
           const qStr = `${r.quality || ''} ${r.hdr || ''} ${r.raw_name || ''}`.toUpperCase();
           if (!qStr.includes('4K') && !qStr.includes('2160')) return false;
         }
@@ -187,30 +198,34 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
       }
       return true;
     });
-  }, [section, mediaRows, searchRows, downloadRows, chip, query]);
+  }, [section, mediaRows, searchRows, downloadRows, movieChip, query]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    if (section !== 'search' && section !== 'music') {
-      setSection('search');
+    if (section === 'music') {
+      void feeds.loadMusicPreset({ id: 'search', label: `Поиск: ${trimmed}`, query: trimmed }, trimmed);
+      return;
     }
-    if (section !== 'music') {
-      logUiAction('Лайт-режим', 'ok', 'Поиск в Лайт-режиме', trimmed);
-      onRunSearch(trimmed);
+    if (section === 'clips') {
+      void feeds.loadClipsPreset({ id: 'search', label: `Поиск: ${trimmed}`, query: trimmed }, trimmed);
+      return;
     }
+    setSection('search');
+    setMovieChip('all');
+    logUiAction('Лайт-режим', 'ok', 'Поиск в Лайт-режиме', trimmed);
+    onRunSearch(trimmed);
   };
+
+  const showTopPicks =
+    section === 'movies' || section === 'search' || section === 'music' || section === 'clips';
 
   return (
     <div className={`lite-shell lite-scale-${scale}`}>
       <div className="lite-body">
         {mobileMenuOpen && (
-          <div
-            className="lite-nav-backdrop"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
+          <div className="lite-nav-backdrop" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
         )}
 
         <aside className={`lite-sidebar${mobileMenuOpen ? ' open' : ''}`} aria-label="Меню простого режима">
@@ -220,12 +235,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               <strong>AsrX</strong>
               <span>Простой режим</span>
             </div>
-            <button
-              type="button"
-              className="lite-mobile-close"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Закрыть меню"
-            >
+            <button type="button" className="lite-mobile-close" onClick={() => setMobileMenuOpen(false)} aria-label="Закрыть меню">
               <X size={20} />
             </button>
           </div>
@@ -252,6 +262,11 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               );
             })}
           </nav>
+
+          <LiteSidebarMiniPlayer
+            humPlayer={humPlayer}
+            onOpenMusic={() => handleSelectSection('music')}
+          />
         </aside>
 
         <main className="lite-main">
@@ -259,6 +274,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             vpnState={vpnState}
             vpnLabel=""
             matrixOnline={telemetry.online}
+            runningSidecars={runningSidecars}
             isTauri={isTauri}
             downloadRows={downloadRows}
             hasTvSession={Boolean(dlnaSession)}
@@ -277,15 +293,48 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             onOpenTvPicker={() => handleOpenCast(null)}
           />
 
+          {showTopPicks && (
+            <div className="lite-top-picks" role="region" aria-label="Подборки и топы">
+              {(section === 'movies' || section === 'search') &&
+                LITE_MOVIE_CHIPS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`lite-chip${movieChip === c.id ? ' active' : ''}`}
+                    onClick={() => handleMovieChipClick(c.id)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              {section === 'music' &&
+                LITE_MUSIC_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`lite-chip${feeds.musicPreset === p.id ? ' active' : ''}`}
+                    onClick={() => void feeds.loadMusicPreset(p)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              {section === 'clips' &&
+                LITE_CLIP_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`lite-chip${feeds.clipPreset === p.id ? ' active' : ''}`}
+                    onClick={() => void feeds.loadClipsPreset(p)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+            </div>
+          )}
+
           {section !== 'settings' && (
             <header className="lite-topbar">
               <form className="lite-search-row" onSubmit={handleSearchSubmit}>
-                <button
-                  type="button"
-                  className="lite-menu-toggle"
-                  onClick={() => setMobileMenuOpen(true)}
-                  aria-label="Открыть меню"
-                >
+                <button type="button" className="lite-menu-toggle" onClick={() => setMobileMenuOpen(true)} aria-label="Открыть меню">
                   <Menu size={22} />
                 </button>
                 <div className="lite-search-wrap">
@@ -298,46 +347,28 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
                     placeholder={
                       section === 'music'
                         ? 'Найти песню или исполнителя…'
-                        : section === 'downloads'
-                          ? 'Фильтр среди скачанных фильмов…'
-                          : 'Найти фильм или сериал…'
+                        : section === 'clips'
+                          ? 'Найти видеоклип, концерт или исполнителя…'
+                          : section === 'downloads'
+                            ? 'Фильтр среди скачанных фильмов…'
+                            : 'Найти фильм или сериал…'
                     }
                     aria-label="Поиск"
                   />
                 </div>
-                {section !== 'downloads' && section !== 'music' && (
+                {section !== 'downloads' && (
                   <button type="submit" className="lite-btn lite-btn-play lite-search-btn">
                     Найти
                   </button>
                 )}
               </form>
-
-              {(section === 'movies' || section === 'search') && (
-                <div className="lite-chips">
-                  {CHIPS.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className={`lite-chip${chip === c.id ? ' active' : ''}`}
-                      onClick={() => setChip(c.id)}
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </header>
           )}
 
           {section === 'settings' && (
             <div className="lite-list-scroll">
               <div className="lite-settings-head-row">
-                <button
-                  type="button"
-                  className="lite-menu-toggle"
-                  onClick={() => setMobileMenuOpen(true)}
-                  aria-label="Открыть меню"
-                >
+                <button type="button" className="lite-menu-toggle" onClick={() => setMobileMenuOpen(true)} aria-label="Открыть меню">
                   <Menu size={22} />
                 </button>
                 <h1 className="lite-section-title">Настройки простого режима</h1>
@@ -355,61 +386,79 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 
           {section === 'music' && (
             <LiteMusicView
-              rows={musicRows}
-              busy={musicBusy}
+              tracks={feeds.musicTracks}
+              busy={feeds.musicBusy}
+              error={feeds.musicError}
               searchQuery={query}
-              deck={deck}
-              onPlayTrack={(track) => {
-                logUiAction('Лайт-режим', 'ok', 'Нажато Слушать', track.title);
-                onPlayRow(track, 1);
+              humPlayer={humPlayer}
+              onRefresh={() => {
+                const p = LITE_MUSIC_PRESETS.find((x) => x.id === feeds.musicPreset) || LITE_MUSIC_PRESETS[1];
+                void feeds.loadMusicPreset(p);
               }}
-              onRefresh={onRefreshMusic}
+            />
+          )}
+
+          {section === 'clips' && (
+            <LiteClipsView
+              clips={feeds.clips}
+              tasks={feeds.clipTasks}
+              busy={feeds.clipsBusy}
+              error={feeds.clipsError}
+              searchQuery={query}
+              onPlayClip={(clip, task) => void feeds.handlePlayClip(clip, task)}
+              onCastClip={(clip, task) => void feeds.handleCastClip(clip, task)}
+              onDownloadClip={(clip) => void feeds.handleDownloadClip(clip)}
+              onRefresh={() => {
+                const p = LITE_CLIP_PRESETS.find((x) => x.id === feeds.clipPreset) || LITE_CLIP_PRESETS[0];
+                void feeds.loadClipsPreset(p);
+              }}
             />
           )}
 
           {(section === 'movies' || section === 'search' || section === 'downloads') && (
-            <div className="lite-list-scroll">
-              {section === 'search' && searchBusy && visibleVideoRows.length === 0 ? (
-                <div className="lite-empty">Ищем фильмы и сериалы…</div>
-              ) : visibleVideoRows.length === 0 ? (
-                <div className="lite-empty">
-                  {section === 'search'
-                    ? 'Введите название фильма сверху и нажмите «Найти».'
+            <LiteMediaTable
+              rows={visibleVideoRows}
+              isDownloadView={section === 'downloads'}
+              defaultSortKey={section === 'downloads' ? 'progress' : 'seeds'}
+              emptyText={
+                section === 'search' && searchBusy
+                  ? 'Ищем фильмы и сериалы…'
+                  : section === 'search'
+                    ? 'Введите название фильма сверху или нажмите «Топ 24ч».'
                     : section === 'downloads'
                       ? 'Здесь появятся фильмы, которые вы нажмёте «Скачать».'
-                      : 'По этому фильтру пока ничего нет.'}
-                </div>
-              ) : (
-                visibleVideoRows.map((row) => (
-                  <LiteMediaRow
-                    key={row.id}
-                    row={row}
-                    playState={getRowPlayState(row)}
-                    isDownloadItem={section === 'downloads'}
-                    onPlayOrOpen={handlePlayOrOpen}
-                    onCastToTv={(r) => handleOpenCast(r)}
-                    onDownload={handleDownload}
-                    onToggleDownloadPause={(r) => onRowAction('act_seed', r)}
-                    onRevealFolder={(r) => onRowAction('act_reveal', r)}
-                    onDeleteDownload={(r) => onRowAction('act_delete_disk', r)}
-                  />
-                ))
-              )}
-            </div>
+                      : 'По этому фильтру пока ничего нет.'
+              }
+              emptyActionLabel={section === 'downloads' ? 'Перейти к фильмам' : undefined}
+              onEmptyAction={section === 'downloads' ? () => handleSelectSection('movies') : undefined}
+              getRowPlayState={getRowPlayState}
+              onOpenDetails={(r) => {
+                setDetailsRow(r);
+                logUiAction('Лайт-режим', 'ok', 'Открыта карточка фильма', r.title);
+              }}
+              onPlayRow={handlePlayOrOpen}
+              onTrailer={handleTrailer}
+              onCastToTv={(r) => handleOpenCast(r)}
+              onDownload={handleDownload}
+              onToggleDownloadPause={(r) => onRowAction('act_seed', r)}
+              onRevealFolder={(r) => onRowAction('act_reveal', r)}
+              onDeleteDownload={(r) => onRowAction('act_delete_disk', r)}
+            />
           )}
         </main>
       </div>
 
       {bottomBar}
 
-      {seriesRow && (
+      {detailsRow && (
         <LiteSeriesModal
-          row={seriesRow}
-          onClose={() => setSeriesRow(null)}
+          row={detailsRow}
+          onClose={() => setDetailsRow(null)}
           onPlayEpisode={(r, epIdx) => {
             logUiAction('Лайт-режим', 'ok', `Запуск серии #${epIdx}`, r.title);
             onPlayRow(r, epIdx);
           }}
+          onTrailer={handleTrailer}
           onCastToTv={(r) => handleOpenCast(r)}
           onDownload={handleDownload}
         />

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.11-tauri-preview',
+      version: '1.6.12-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.11 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.12 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.11',
-      latest_version: 'v1.6.11',
+      current_version: '1.6.12',
+      latest_version: 'v1.6.12',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.11',
-      changelog: '## [1.6.11]\n- Полноценный изолированный «Лайт-режим» для комфортного просмотра (родителей и новичков) без изменения обычного режима (`src/components/lite/*`, `src/styles/lite-mode.css`): крупные читаемые строки (`72–88 px` с выбором масштаба `100% / 115% / 128%`), крупные постеры, рейтинги КП/IMDb, качество, размер, понятные сиды с цветным индикатором скорости, три явные кнопки (`Смотреть/Пауза` или выбор серий, `На ТВ` с поиском DLNA-телевизоров, `Скачать`), заметный переключатель VPN и простые понятные оповещения (в т.ч. о выключенном VPN, MatriX, загрузках и ТВ), крупный раздел «Музыка» с простым плеером, упрощённые настройки (масштаб, VPN, плеер + ссылка на все настройки с кнопкой возврата). Вход и выход остаются в нижней полосе профилей (`Лайт`). Удалены временные файлы концепта.\n\n## [1.6.10]\n- Комплексное укрепление macOS (VPN/прокси/сайдкар/автозапуск/F9/кэш): перехват stderr и проверка быстрого падения (try_wait) для всех сайдкаров (matrix, rqbit, aria2c, asrx_p2p) в sidecar_logs.rs + kill дерева процессов на Unix; явный запрет TUN без root на macOS с подсказкой о SystemProxy; надёжный networksetup в os_utils.rs (SOCKS-only режим для Tor 10809 без поломки HTTP/HTTPS, проверка кодов возврата, честный is_system_proxy_active, автозапуск через ~/Library/LaunchAgents/io.asrx.app.plist, платформозависимые подписи вместо «Win Прокси»); рабочий скриншот F9 на macOS через screencapture -x -R с подсказкой по «Запись экрана»; очистка кэша WKWebView (~/Library/Caches/io.asrx.app) без удаления cookies; ужесточение bundle_macos_aria2.py (@rpath) и bundle_sidecars_macos.py (убран небезопасный fallback на динамический Homebrew ffmpeg).\n\n## [1.6.9]\n- Исправлены 7 проблем на macOS + Tor libevent dylib: нативная Rust-команда write_clipboard_text для «Копировать сессию» (обход сброса user gesture в WKWebView), захват stderr + проверка try_wait() у mpv с автооткатом на системный плеер, выбор внешнего плеера (.app / файл / автопоиск IINA, VLC, QuickTime, mpv) в MatrixPlayersPanel, роутинг act_download на aria2c/hybrid с автозапуском и логами, упаковка libevent*.dylib рядом с tor и пересборка squircle icon.icns через iconutil в macOS CI со smoke-тестами бинарников.',
+      version: '1.6.12',
+      changelog: '## [1.6.12]\n- Обновлён изолированный «Лайт-режим»: все разделы («Фильмы», «Поиск», «Музыка», «Видеоклипы», «Загрузки») переведены в крупные читаемые таблицы с сортировкой по колонкам (включая **Сиды**); единая панель подборок/топов сразу под строкой VPN (для фильмов — `Топ 24ч`, Все, Фильмы, Сериалы, Мультфильмы, 4K; для музыки — Топ России, Хиты, Для фона, Рок, Поп, В дорогу; для видеоклипов — Клипы России, Топ клипы, Новинки, Концерты, Танцевальные, Детские); рядом с VPN отображаются индикаторы **`MatriX`** и **`Торрент` (`rqbit`/`aria2c`/`Готов`)**; добавлены описание и кнопка **`Трейлер`** (в строке и карточке фильма/сериала); «Музыка» переведена на **Hum** с компактным мини-плеером в левой панели; добавлен раздел **«Видеоклипы»** через **LibreGet** (Смотреть, На ТВ, Скачать, отметка «Скачан»); в «Загрузках» готовые файлы помечены «Готово к просмотру» с кнопками «Смотреть» и «На ТВ».\n\n## [1.6.11]\n- Полноценный изолированный «Лайт-режим» для комфортного просмотра (родителей и новичков) без изменения обычного режима (`src/components/lite/*`, `src/styles/lite-mode.css`): крупные читаемые строки (`72–88 px` с выбором масштаба `100% / 115% / 128%`), крупные постеры, рейтинги КП/IMDb, качество, размер, понятные сиды с цветным индикатором скорости, три явные кнопки (`Смотреть/Пауза` или выбор серий, `На ТВ` с поиском DLNA-телевизоров, `Скачать`), заметный переключатель VPN и простые понятные оповещения (в т.ч. о выключенном VPN, MatriX, загрузках и ТВ), крупный раздел «Музыка» с простым плеером, упрощённые настройки (масштаб, VPN, плеер + ссылка на все настройки с кнопкой возврата). Вход и выход остаются в нижней полосе профилей (`Лайт`). Удалены временные файлы концепта.\n\n## [1.6.10]\n- Комплексное укрепление macOS (VPN/прокси/сайдкар/автозапуск/F9/кэш): перехват stderr и проверка быстрого падения (try_wait) для всех сайдкаров (matrix, rqbit, aria2c, asrx_p2p) в sidecar_logs.rs + kill дерева процессов на Unix; явный запрет TUN без root на macOS с подсказкой о SystemProxy; надёжный networksetup в os_utils.rs (SOCKS-only режим для Tor 10809 без поломки HTTP/HTTPS, проверка кодов возврата, честный is_system_proxy_active, автозапуск через ~/Library/LaunchAgents/io.asrx.app.plist, платформозависимые подписи вместо «Win Прокси»); рабочий скриншот F9 на macOS через screencapture -x -R с подсказкой по «Запись экрана»; очистка кэша WKWebView (~/Library/Caches/io.asrx.app) без удаления cookies; ужесточение bundle_macos_aria2.py (@rpath) и bundle_sidecars_macos.py (убран небезопасный fallback на динамический Homebrew ffmpeg).\n\n## [1.6.9]\n- Исправлены 7 проблем на macOS + Tor libevent dylib: нативная Rust-команда write_clipboard_text для «Копировать сессию» (обход сброса user gesture в WKWebView), захват stderr + проверка try_wait() у mpv с автооткатом на системный плеер, выбор внешнего плеера (.app / файл / автопоиск IINA, VLC, QuickTime, mpv) в MatrixPlayersPanel, роутинг act_download на aria2c/hybrid с автозапуском и логами, упаковка libevent*.dylib рядом с tor и пересборка squircle icon.icns через iconutil в macOS CI со smoke-тестами бинарников.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
