@@ -39,6 +39,7 @@ interface LiteTopBarProps {
   section: Exclude<LiteSection, 'settings'>;
   currentQuery: string;
   activeSearchLabel: string;
+  searchBusy?: boolean;
   isDownloadSearchActive: boolean;
   movieChip: LiteMovieChip;
   downloadChip: LiteDownloadChip;
@@ -62,6 +63,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
   section,
   currentQuery,
   activeSearchLabel,
+  searchBusy = false,
   isDownloadSearchActive,
   movieChip,
   downloadChip,
@@ -253,7 +255,9 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
               </div>
             )}
           </div>
-          <button type="submit" className="lite-btn lite-btn-play lite-search-btn">Найти</button>
+          <button type="submit" className="lite-btn lite-btn-play lite-search-btn" disabled={searchBusy}>
+            {searchBusy ? 'Ищем…' : 'Найти'}
+          </button>
         </form>
         {activeSearchLabel && (
           <div className="lite-active-search-bar">

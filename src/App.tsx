@@ -532,10 +532,14 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.18');
+  const [appVersion, setAppVersion] = useState<string>('1.6.19');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
+  const [liteMetaCtx, setLiteMetaCtx] = useState<{ section: string; isSearch: boolean }>({
+    section: 'movies',
+    isSearch: false,
+  });
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
   const eventsRef = useRef(events);
@@ -863,7 +867,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.18',
+            version: '1.6.19',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1789,15 +1793,18 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch) return;
-    const isRel = activeTab === 'releases';
-    const isSrch = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
-    const isDl = activeTab === 'offline_downloads';
-    const isHist = activeTab === 'history';
-    const isFav = activeTab === 'favorites';
+    const isLite = layout.active_device_profile === 'lite';
+    const isRel = isLite ? liteMetaCtx.section === 'movies' && !liteMetaCtx.isSearch : activeTab === 'releases';
+    const isSrch = isLite
+      ? (liteMetaCtx.section === 'movies' || liteMetaCtx.section === 'downloads') && liteMetaCtx.isSearch
+      : activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
+    const isDl = isLite ? liteMetaCtx.section === 'downloads' && !liteMetaCtx.isSearch : activeTab === 'offline_downloads';
+    const isHist = !isLite && activeTab === 'history';
+    const isFav = !isLite && activeTab === 'favorites';
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
-    if (isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
+    if (!isLite && isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
     const list = isRel
-      ? showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
+      ? !isLite && showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
         ? missingPlaylistRowsRef.current
         : mediaRows
       : isSrch
@@ -1988,6 +1995,9 @@ export default function App() {
     posterBackfillTick,
     showMissingPlaylistRows,
     releasePlaylist,
+    layout.active_device_profile,
+    liteMetaCtx.section,
+    liteMetaCtx.isSearch,
   ]);
 
   useEffect(() => {
@@ -5681,6 +5691,7 @@ export default function App() {
                     logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
                   }}
                   onToast={pushToast}
+                  onMetaContextChange={setLiteMetaCtx}
                   isLightTheme={Boolean(ARGUS_THEMES[design.theme]?.light)}
                   onToggleTheme={() => {
                     const isLightNow = Boolean(ARGUS_THEMES[design.theme]?.light);

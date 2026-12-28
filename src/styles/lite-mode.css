@@ -3158,6 +3158,60 @@ th:hover .lite-th-grip {
   background: rgba(20, 25, 35, 0.06);
 }
 
+/* ==========================================================================
+   v1.6.19 — Mini-Player Play Button Contrast & Movie Card Seam/Alignment
+   ========================================================================== */
+.lite-shell .lite-side-ctrl.main,
+.argus-root.is-light .lite-shell .lite-side-ctrl.main,
+.lite-shell.is-light .lite-side-ctrl.main {
+  background: var(--lite-accent);
+  border-color: var(--lite-accent);
+  color: var(--lite-accent-ink);
+}
+
+.lite-shell .lite-side-ctrl.main:hover,
+.argus-root.is-light .lite-shell .lite-side-ctrl.main:hover,
+.lite-shell.is-light .lite-side-ctrl.main:hover {
+  filter: brightness(1.08);
+  background: var(--lite-accent);
+  border-color: var(--lite-accent);
+  color: var(--lite-accent-ink);
+}
+
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-top-row td:not(.col-poster-slot) {
+  padding-top: 9px;
+  padding-bottom: 4px;
+  vertical-align: middle;
+}
+
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-desc-row td.lite-movie-desc-cell,
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-desc-row td.lite-movie-desc-cell:first-child {
+  border-left: none;
+  border-top: none;
+  border-radius: 0 0 8px 0;
+  padding: 2px 14px 10px 42px;
+}
+
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-top-row td.col-poster-slot {
+  border-right: none;
+}
+
+.lite-shell .lite-table.is-movie-cards .lite-movie-desc-fill {
+  line-height: 1.46;
+}
+
+.lite-shell .lite-continue-pos {
+  color: var(--lite-text);
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.lite-shell .lite-search-btn:disabled {
+  opacity: 0.68;
+  cursor: progress;
+}
+
+
 
 
 

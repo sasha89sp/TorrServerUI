@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HumTrack } from '../../types/hum';
 import type { LibreGetSearchResult, LibreGetTask } from '../../types/libreget';
 import { humBridge } from '../../api/humBridge';
@@ -33,26 +33,41 @@ export function useLiteMediaFeeds({
   const [clipsError, setClipsError] = useState<string | null>(null);
   const [clipPreset, setClipPreset] = useState<string>('ru_clips');
 
+  const homePicksCacheRef = useRef<HumTrack[]>([]);
+  const musicReqSeqRef = useRef(0);
+  const clipsReqSeqRef = useRef(0);
+
   const loadMusicPreset = useCallback(async (preset: LiteTopPreset, customQuery?: string) => {
-    setMusicBusy(true);
+    const reqId = ++musicReqSeqRef.current;
+    const isHome = Boolean(preset.isHome && !customQuery?.trim());
     setMusicError(null);
     setMusicPreset(preset.id);
+    if (isHome && homePicksCacheRef.current.length > 0) {
+      setMusicTracks(homePicksCacheRef.current);
+      setMusicBusy(false);
+      logUiAction('Лайт-режим', 'ok', 'Загружена музыка Hum (кэш)', `${preset.label}: ${homePicksCacheRef.current.length}`);
+      return;
+    }
+    setMusicBusy(true);
     try {
-      const res =
-        preset.isHome && !customQuery?.trim()
-          ? await humBridge.homePicks()
-          : await humBridge.search((customQuery ?? preset.query).trim(), 'songs');
-      setMusicTracks(res.tracks || []);
-      if (!res.tracks?.length) {
+      const res = isHome
+        ? await humBridge.homePicks()
+        : await humBridge.search((customQuery ?? preset.query).trim(), 'songs');
+      if (reqId !== musicReqSeqRef.current) return;
+      const tracks = res.tracks || [];
+      if (isHome && tracks.length > 0) homePicksCacheRef.current = tracks;
+      setMusicTracks(tracks);
+      if (!tracks.length) {
         setMusicError('По этому запросу треки не найдены.');
       }
-      logUiAction('Лайт-режим', 'ok', 'Загружена музыка Hum', `${preset.label}: ${res.tracks?.length || 0}`);
+      logUiAction('Лайт-режим', 'ok', 'Загружена музыка Hum', `${preset.label}: ${tracks.length}`);
     } catch (err) {
+      if (reqId !== musicReqSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setMusicError(`Не удалось загрузить музыку: ${msg}`);
       logUiAction('Лайт-режим', 'error', 'Ошибка загрузки Hum', msg);
     } finally {
-      setMusicBusy(false);
+      if (reqId === musicReqSeqRef.current) setMusicBusy(false);
     }
   }, []);
 
@@ -66,23 +81,26 @@ export function useLiteMediaFeeds({
   }, []);
 
   const loadClipsPreset = useCallback(async (preset: LiteTopPreset, customQuery?: string) => {
+    const reqId = ++clipsReqSeqRef.current;
     setClipsBusy(true);
     setClipsError(null);
     setClipPreset(preset.id);
     const q = (customQuery ?? preset.query).trim();
     try {
       const res = await libregetBridge.searchMedia(q, 'auto', 20);
+      if (reqId !== clipsReqSeqRef.current) return;
       setClips(res || []);
       if (!res?.length) {
         setClipsError('Видеоклипы не найдены. Попробуйте другое название или включите VPN.');
       }
       logUiAction('Лайт-режим', 'ok', 'Загружены видеоклипы', `${q}: ${res?.length || 0}`);
     } catch (err) {
+      if (reqId !== clipsReqSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setClipsError(`Не удалось загрузить видеоклипы: ${msg}`);
       logUiAction('Лайт-режим', 'error', 'Ошибка загрузки видеоклипов', msg);
     } finally {
-      setClipsBusy(false);
+      if (reqId === clipsReqSeqRef.current) setClipsBusy(false);
     }
   }, []);
 

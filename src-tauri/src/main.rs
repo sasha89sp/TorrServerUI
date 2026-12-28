@@ -6,7 +6,7 @@ fn configure_portable_webview2() {
         if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
             std::env::set_var(
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--disable-features=Translate,msPdfOOUI,msWebOOUI,msSmartScreenProtection --renderer-process-limit=1",
+                "--disable-features=Translate,msPdfOOUI,msWebOOUI,msSmartScreenProtection",
             );
         }
         if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {

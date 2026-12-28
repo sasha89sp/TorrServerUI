@@ -199,10 +199,11 @@ export const humBridge = {
     track: HumTrack,
     forceRefresh = false
   ): Promise<HumLyricsPayload> {
+    const cleanArtist = (track.artist || '').split(/[•·]/)[0].trim() || track.artist;
     if (isTauriRuntime()) {
       return invokeTauri<HumLyricsPayload>('hum_get_lyrics', {
         trackId: track.video_id,
-        artist: track.artist,
+        artist: cleanArtist,
         title: track.title,
         album: track.album || null,
         durationSec: track.duration_sec || null,

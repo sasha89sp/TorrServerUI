@@ -87,6 +87,7 @@ interface LiteModeShellProps {
   onRestartMatrix: () => void;
   onOpenFullSettings: () => void;
   onToast: (msg: string) => void;
+  onMetaContextChange?: (ctx: { section: LiteSection; isSearch: boolean }) => void;
   isLightTheme?: boolean;
   onToggleTheme?: () => void;
   bottomBar: React.ReactNode;
@@ -124,6 +125,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   onRestartMatrix,
   onOpenFullSettings,
   onToast,
+  onMetaContextChange,
   isLightTheme = false,
   onToggleTheme,
   bottomBar,
@@ -160,6 +162,13 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   const isDownloadSearchActive = section === 'downloads' && submittedSearch.downloads.length > 0;
   const musicPreset = feeds.musicPreset === 'fav' ? 'fav' : feeds.musicPreset;
   const clipPreset = feeds.clipPreset === 'fav' ? 'fav' : feeds.clipPreset;
+
+  useEffect(() => {
+    onMetaContextChange?.({
+      section,
+      isSearch: section === 'movies' ? isMovieSearchActive : section === 'downloads' ? isDownloadSearchActive : false,
+    });
+  }, [onMetaContextChange, section, isMovieSearchActive, isDownloadSearchActive]);
 
   const persistSnapshot = useCallback((overrides?: Partial<typeof initialSnap>) => {
     writeLiteUiSnapshot({
@@ -324,9 +333,15 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   };
 
   const activeSearchLabel =
-    section === 'movies' && isMovieSearchActive
-      ? movieChip === 'top24' && !submittedSearch.movies ? 'Топ 24ч' : submittedSearch.movies
+    section === 'movies' && submittedSearch.movies.length > 0
+      ? submittedSearch.movies
       : section === 'downloads' && isDownloadSearchActive ? submittedSearch.downloads : '';
+  const activeSearchBusy =
+    section === 'music'
+      ? feeds.musicBusy
+      : section === 'clips'
+        ? feeds.clipsBusy
+        : searchBusy && (isMovieSearchActive || isDownloadSearchActive);
 
   return (
     <div className={`lite-shell lite-scale-${scale}${isLightTheme ? ' is-light' : ''}`} style={{ '--lite-poster-zoom': String(posterZoom / 100) } as React.CSSProperties}>
@@ -390,6 +405,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               section={section}
               currentQuery={currentQuery}
               activeSearchLabel={activeSearchLabel}
+              searchBusy={activeSearchBusy}
               isDownloadSearchActive={isDownloadSearchActive}
               movieChip={movieChip}
               downloadChip={downloadChip}

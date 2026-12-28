@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.18-tauri-preview',
+      version: '1.6.19-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.18 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.19 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.18',
-      latest_version: 'v1.6.18',
+      current_version: '1.6.19',
+      latest_version: 'v1.6.19',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.18',
-      changelog: '## [1.6.18]\n- Исправлено переключение на **«Топ 24ч»** и другие фильтры/пресеты после поиска в «Лайт-режиме» (очистка строки и состояния поиска).\n- Улучшено **«Избранное»**: полные карточки фильмов сохраняются в `localStorage` (звёздочки из поиска не пропадают после перезапуска), на чипах `★ Избранное · N` отображаются живые счётчики.\n- Добавлена **синхронная светлая/тёмная тема** (Argus Light Mica) с кнопкой **`☀ / ☾`** в правом верхнем углу `LiteAlertBar` — переключается совместно с основным режимом.\n- **Симметрично выровнена нижняя панель `BottomStatusBar`** (убран дублирующий разделитель).\n- **Снижено потребление ОЗУ:** добавлена виртуализация строк `LiteMediaTable` (`useLiteVirtualWindow.ts`) и мягкие флаги низкого потребления памяти WebView2 на Windows (`src-tauri/src/main.rs`).\n\n## [1.6.17]\n- Argus Graphite в «Лайт-режиме», настройки колонок в шапках таблиц, исправление описаний и поиска, кликабельная версия в статус-баре.',
+      version: '1.6.19',
+      changelog: '## [1.6.19]\n- **Единый автозагрузчик описаний, рейтингов и постеров в «Лайт-режиме»:** тот же самый `resolveMediaMetadata` из `App.tsx` теперь работает независимо от активной вкладки основного режима (включая `🔥 Топ 24ч` и поиск в `searchRows`).\n- **Визуальные фиксы:** возвращена видимая кнопка Play в левом мини-плеере (в тёмной и светлой темах), убран лишний вертикальный шов и выровнено описание строго под названием в карточке фильма, скрыта дублирующая плашка `Результаты: «Топ 24ч»`.\n- **Убран `--renderer-process-limit=1`** в `src-tauri/src/main.rs` (устраняет конфликт `proxy_url` / `0x8007139F` во втором окне встроенного браузера).\n- **Поиск и музыка:** кнопка «Найти» показывает `Ищем…` и блокирует повторные клики; кэширование `hum_home_picks` при сбросе пустого поиска + защита от устаревших ответов при быстром переключении вкладок; очистка `• N просмотров` из имени артиста перед запросом текста песни LRCLIB.\n\n## [1.6.18]\n- Фиксы переключения фильтров и «Избранного» с количеством, синхронная светлая тема, симметрия нижней панели и виртуализация таблицы.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
