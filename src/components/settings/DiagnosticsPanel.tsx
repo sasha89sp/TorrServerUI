@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tauriBridge } from '../../api/tauriBridge';
 import type { ActivityEvent } from '../../types/argus';
 import type { DiagnosticsSnapshot, ProcessMetricItem, SelfCheckItem } from '../../types/stage3';
-import { buildFullSessionLogText, formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
+import { buildFullSessionLogText, copyTextToClipboard, formatActivityEventLine, getCurrentSessionEvents } from '../../utils/activityFormat';
 import { getDeepLogEnabled, setDeepLogEnabled } from '../../utils/uiTraceContext';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -247,8 +247,10 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   }, [snapshot, sourceLines, logSource, logLevel]);
 
   const copyText = (text: string, msg: string) => {
-    if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
-    onToast(msg);
+    void copyTextToClipboard(text).then((res) => {
+      if (res.ok) onToast(msg);
+      else onToast(`Не удалось скопировать: ${res.error ?? 'ошибка буфера'}`);
+    });
   };
 
   const formatEventLine = formatActivityEventLine;

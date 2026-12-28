@@ -526,7 +526,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.8');
+  const [appVersion, setAppVersion] = useState<string>('1.6.9');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -857,7 +857,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.8',
+            version: '1.6.9',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1537,7 +1537,8 @@ export default function App() {
 
   const refreshAria2 = useCallback(async () => {
     if (!tauriBridge.isTauri()) return;
-    if (downloadCfg.backend !== 'aria2' && downloadCfg.backend !== 'hybrid') {
+    const dlBackend = String(downloadCfg.backend || '').toLowerCase();
+    if (dlBackend !== 'aria2' && dlBackend !== 'aria2c' && dlBackend !== 'hybrid') {
       setAria2Rows([]);
       return;
     }
@@ -3729,10 +3730,15 @@ export default function App() {
             modulesBridge.loadPlayer(),
             parityBridge.getPlayerAutoResume(),
           ]);
-          const customPath =
+          const rawCustomPath =
             playerCfg.custom_exe_path?.trim() ||
             settings.device_local.external_player_path?.trim() ||
-            undefined;
+            '';
+          const isWindowsEnv = typeof navigator !== 'undefined' && /win/i.test(navigator.platform || navigator.userAgent);
+          const customPath =
+            rawCustomPath && (isWindowsEnv || !/^[a-zA-Z]:\\/.test(rawCustomPath))
+              ? rawCustomPath
+              : undefined;
           const hash = (row.infohash || '').toLowerCase();
           const multiEp = isMultiEpisode(row, fileIndex);
           const epIdx = multiEp ? fileIndex : 0;
@@ -4298,10 +4304,13 @@ export default function App() {
                 : '';
           if (isTauri) {
             if (!magnetLink) {
+              logUiAction('Загрузки', 'warn', 'Нет magnet-ссылки', row.title);
               pushToast(`Нет magnet-ссылки для «${row.title}»`);
               break;
             }
-            if (downloadCfg.backend === 'matrix') {
+            const dlBackend = String(downloadCfg.backend || 'rqbit').toLowerCase();
+            logUiAction('Загрузки', 'ok', `Кнопка «Скачать» (${dlBackend})`, row.title);
+            if (dlBackend === 'matrix') {
               pushToast(`Добавление в MatriX: ${row.title}…`);
               void tauriBridge
                 .addMatrixTorrent({ link: magnetLink, title: row.title, category: row.playlist || 'Мой' })
@@ -4313,7 +4322,24 @@ export default function App() {
                   pushToast(`Добавлено в MatriX: ${added.title}`);
                 })
                 .catch((err) => {
-                  pushToast(`Ошибка MatriX: ${err instanceof Error ? err.message : String(err)}`);
+                  const msg = err instanceof Error ? err.message : String(err);
+                  logUiAction('MatriX', 'error', 'Ошибка добавления раздачи', `${row.title}: ${msg}`);
+                  pushToast(`Ошибка MatriX: ${msg}`);
+                });
+              break;
+            }
+            if (dlBackend === 'aria2' || dlBackend === 'aria2c') {
+              const rpcPort = downloadCfg.aria2_rpc_port || 16800;
+              pushToast(`Добавление в aria2c: ${row.title}…`);
+              void parityBridge
+                .aria2AddUri(magnetLink, rpcPort)
+                .then((gid) => {
+                  pushToast(`Добавлено в aria2c (GID ${gid}): ${row.title}`);
+                })
+                .catch((err) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  logUiAction('aria2c', 'error', 'Ошибка добавления в aria2c', `${row.title}: ${msg}`);
+                  pushToast(`Ошибка aria2c: ${msg}`);
                 });
               break;
             }
@@ -4325,7 +4351,21 @@ export default function App() {
                 pushToast(`Добавлено в «Загрузки (Офлайн)»: ${row.title}`);
               })
               .catch((err) => {
-                pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`);
+                const msg = err instanceof Error ? err.message : String(err);
+                logUiAction('rqbit', 'error', 'Ошибка добавления в rqbit', `${row.title}: ${msg}`);
+                if (dlBackend === 'hybrid') {
+                  const rpcPort = downloadCfg.aria2_rpc_port || 16800;
+                  void parityBridge
+                    .aria2AddUri(magnetLink, rpcPort)
+                    .then((gid) => pushToast(`Откат на aria2c (GID ${gid}): ${row.title}`))
+                    .catch((e2) => {
+                      const m2 = e2 instanceof Error ? e2.message : String(e2);
+                      logUiAction('aria2c', 'error', 'Ошибка отката на aria2c', `${row.title}: ${m2}`);
+                      pushToast(`Ошибка rqbit (${msg}) и aria2c (${m2})`);
+                    });
+                } else {
+                  pushToast(`Ошибка rqbit: ${msg}`);
+                }
               });
             break;
           }

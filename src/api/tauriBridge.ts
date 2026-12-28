@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.8-tauri-preview',
+      version: '1.6.9-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.8 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.9 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.8',
-      latest_version: 'v1.6.8',
+      current_version: '1.6.9',
+      latest_version: 'v1.6.9',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.8',
-      changelog: '## [1.6.8]\n- Явный тумблер «Заставка запуска (Splash)» (`Вкл / Выкл`) + отдельная строка выбора режима анимации (`IconStudioSection.tsx`, `settingsSearchIndex.ts`): отключение и включение заставки видно сразу с первого взгляда и индексируется в поиске настроек.\n- Усилен регламент самодиагностики в `AGENTS.md` (пункт 10): добавлена обязательная фиксация контрольной проверки в «Реальный монитор» для каждой новой функции и мгновенные диагностические зонды при любой неясной проблеме без напоминаний.\n- Контрольные логи в «Реальный монитор» (`window_state.rs`, `commands.rs`, `commands_metadata.rs`, `commands_tv.rs`): запись решения о запуске/пропуске сплеша (`StartupSplash`), длительности показа главного окна (`Stage1Ready` / `WatchdogTimeout`), бюджета пропущенных сырых `infohash:` и сводки `SeedRefresh`.\n\n## [1.6.7]\n- Выравнивание 3-колоночной сетки в «Настройках» (`argus-layout.css`, `UiControl.tsx`, `SettingsView.tsx`): статус-бейджи в `.set-row-wide` (включая «5 пресетов») выровнены строго в одну вертикальную линию со всеми строками, унифицирована ширина `--capsule-w` для селектов/свитчей/сегментов/ползунков/кнопок, добавлен автосброс скролла при смене раздела.\n- Настоящий бесрамочный сплеш до открытия главного окна и быстрый старт (`window_state.rs`, `lib.rs`, `commands.rs`, `SplashWindowApp.tsx`, `App.tsx`, `IconStudioSection.tsx`): добавлен выбор режима и отключение заставки («Выкл»), главное окно скрыто до завершения Stage 1 и сразу открывается без наложенного поверх сплеша, убрано ожидание `1400 ms` движков, фоновые чарты музыки отложены на `1.2 с`.\n- Фикс холостых задержек из лога (`commands_metadata.rs`, `commands_tv.rs`): мгновенный пропуск `infohash:...` при поиске рейтингов и 5-секундный лимит фонового поиска в `refresh_torrent_seeds`.\n\n## [1.6.6]\n- Оптимизация нагрузки на CPU и GPU в простое: `hasActiveRunningTask` учитывает только текущую сессию и завершённые `trace_id`, `traceAsyncAction` передаёт `updateKey` для обновления `running`-записей, логотип `AsrXIconCanvas` авто-останавливается через 1.8 с, пустой буфер обмена в `read_clipboard_text` больше не пишет `[ERROR]` каждые 4 с (интервал 12 с + фокус окна), телеметрия `asrx://telemetry` отправляется с дедупликацией и `DiagnosticsPanel` обновляется раз в 4 с с троттлингом записи истории.',
+      version: '1.6.9',
+      changelog: '## [1.6.9]\n- Исправлены 7 проблем на macOS + Tor libevent dylib: нативная Rust-команда write_clipboard_text для «Копировать сессию» (обход сброса user gesture в WKWebView), захват stderr + проверка try_wait() у mpv с автооткатом на системный плеер, выбор внешнего плеера (.app / файл / автопоиск IINA, VLC, QuickTime, mpv) в MatrixPlayersPanel, роутинг act_download на aria2c/hybrid с автозапуском и логами, упаковка libevent*.dylib рядом с tor и пересборка squircle icon.icns через iconutil в macOS CI со smoke-тестами бинарников.\n\n## [1.6.8]\n- Явный тумблер «Заставка запуска (Splash)» (`Вкл / Выкл`) + отдельная строка выбора режима анимации (`IconStudioSection.tsx`, `settingsSearchIndex.ts`): отключение и включение заставки видно сразу с первого взгляда и индексируется в поиске настроек.\n- Усилен регламент самодиагностики в `AGENTS.md` (пункт 10): добавлена обязательная фиксация контрольной проверки в «Реальный монитор» для каждой новой функции и мгновенные диагностические зонды при любой неясной проблеме без напоминаний.\n- Контрольные логи в «Реальный монитор» (`window_state.rs`, `commands.rs`, `commands_metadata.rs`, `commands_tv.rs`): запись решения о запуске/пропуске сплеша (`StartupSplash`), длительности показа главного окна (`Stage1Ready` / `WatchdogTimeout`), бюджета пропущенных сырых `infohash:` и сводки `SeedRefresh`.\n\n## [1.6.7]\n- Выравнивание 3-колоночной сетки в «Настройках» (`argus-layout.css`, `UiControl.tsx`, `SettingsView.tsx`): статус-бейджи в `.set-row-wide` (включая «5 пресетов») выровнены строго в одну вертикальную линию со всеми строками, унифицирована ширина `--capsule-w` для селектов/свитчей/сегментов/ползунков/кнопок, добавлен автосброс скролла при смене раздела.\n- Настоящий бесрамочный сплеш до открытия главного окна и быстрый старт (`window_state.rs`, `lib.rs`, `commands.rs`, `SplashWindowApp.tsx`, `App.tsx`, `IconStudioSection.tsx`): добавлен выбор режима и отключение заставки («Выкл»), главное окно скрыто до завершения Stage 1 и сразу открывается без наложенного поверх сплеша, убрано ожидание `1400 ms` движков, фоновые чарты музыки отложены на `1.2 с`.\n- Фикс холостых задержек из лога (`commands_metadata.rs`, `commands_tv.rs`): мгновенный пропуск `infohash:...` при поиске рейтингов и 5-секундный лимит фонового поиска в `refresh_torrent_seeds`.\n\n## [1.6.6]\n- Оптимизация нагрузки на CPU и GPU в простое: `hasActiveRunningTask` учитывает только текущую сессию и завершённые `trace_id`, `traceAsyncAction` передаёт `updateKey` для обновления `running`-записей, логотип `AsrXIconCanvas` авто-останавливается через 1.8 с, пустой буфер обмена в `read_clipboard_text` больше не пишет `[ERROR]` каждые 4 с (интервал 12 с + фокус окна), телеметрия `asrx://telemetry` отправляется с дедупликацией и `DiagnosticsPanel` обновляется раз в 4 с с троттлингом записи истории.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1806,6 +1806,32 @@ export const tauriBridge = {
       }
     }
     return '';
+  },
+
+  async writeClipboardText(text: string): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('write_clipboard_text', { text });
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    throw new Error('Буфер обмена недоступен');
+  },
+
+  async detectExternalPlayers(): Promise<{ name: string; path: string; kind: string }[]> {
+    if (isTauriRuntime()) {
+      return invokeTauri<{ name: string; path: string; kind: string }[]>('detect_external_players');
+    }
+    return [];
+  },
+
+  async pickExternalPlayer(pickApp?: boolean): Promise<string | null> {
+    if (isTauriRuntime()) {
+      return invokeTauri<string | null>('pick_external_player', { pickApp });
+    }
+    return null;
   },
 
   async openLocalRqbitFile(

@@ -1,16 +1,22 @@
 project: AsrX
-version: "1.6.8"
+version: "1.6.9"
 current_stage: 8
-last_updated: "2026-12-27"
+last_updated: "2026-12-28"
 next_action: >
+  v1.6.9 (исправления macOS M1 + логи в «Реальный монитор»: нативный write_clipboard_text для «Копировать сессию»
+  и честные ошибки в тосте; stderr + try_wait() у mpv и автооткат на системный плеер; поддержка .app и
+  use_embedded_player в player_tracker/sidecars/LibreGet; UI выбора внешнего плеера и автопоиска в
+  MatrixPlayersPanel; маршрутизация act_download на aria2c/hybrid с автозапуском 6с и логами; упаковка
+  libevent*.dylib для Tor в bundle_sidecars_macos.py; пересборка squircle icon.icns через iconutil +
+  smoke-тесты и otool -L в build-tauri.yml, cache v5).
+  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить
+  всё на macOS: иконку, копирование сессии, MPV/внешний плеер, LibreGet, Tor и загрузки rqbit/aria2c.
   v1.6.8 (тумблер Вкл/Выкл для заставки запуска + стандарт самодиагностики AGENTS.md + контрольные логи
   «Реального монитора»: IconStudioSection явный UiSwitch «Заставка запуска (Splash)» и отдельная строка
   режима анимации; AGENTS.md п.10 усилен правилом самодиагностики при любой неясности и контрольного лога
   проверки каждой новой фичи без напоминаний; window_state.rs + commands.rs фиксируют решение StartupSplash
   и время перехода Stage1Ready/WatchdogTimeout; commands_metadata.rs + commands_tv.rs логируют пропуски
   сырых infohash и сводку SeedRefresh).
-  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить
-  старт, выравнивание настроек и контрольные записи в «Реальном мониторе».
   v1.6.7 (выравнивание настроек и бесрамочный сплеш до окна: .set-row-wide без сдвига статуса + единая ширина
   --capsule-w для всех контролов + сброс скролла разделов; выбор режима заставки Тетрис/Слёт/Вихрь/Случайный/Выкл
   в IconStudioSection; window_state.rs setup_startup_windows скрывает main до готовности Stage 1 и открывает

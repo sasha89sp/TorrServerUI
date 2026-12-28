@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import type { ActivityEvent, DesignConfig, LayoutConfig } from '../types/argus';
-import { buildFullSessionLogText } from '../utils/activityFormat';
+import { buildFullSessionLogText, copyTextToClipboard } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -64,8 +64,8 @@ export const ActivityTracePopover: React.FC<ActivityTracePopoverProps> = ({
             variant="primary"
             title="Скопировать все логи с последнего запуска"
             onClick={() => {
-              void buildFullSessionLogText(events).then(({ text }) => {
-                if (navigator.clipboard) void navigator.clipboard.writeText(text).catch(() => undefined);
+              void buildFullSessionLogText(events).then(async ({ text }) => {
+                await copyTextToClipboard(text);
               });
             }}
           >

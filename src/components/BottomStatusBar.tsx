@@ -9,7 +9,7 @@ import type {
   LiveTelemetry,
   TelemetryBarPosition,
 } from '../types/argus';
-import { buildFullSessionLogText, hasActiveRunningTask } from '../utils/activityFormat';
+import { buildFullSessionLogText, copyTextToClipboard, hasActiveRunningTask } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
@@ -64,7 +64,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.8',
+  appVersion = '1.6.9',
   telemetry,
   speedHistory,
   design,
@@ -94,9 +94,11 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   }, []);
 
   const handleCopySession = () => {
-    void buildFullSessionLogText(events).then(({ text, count }) => {
-      if (navigator.clipboard) {
-        void navigator.clipboard.writeText(text).catch(() => undefined);
+    void buildFullSessionLogText(events).then(async ({ text, count }) => {
+      const res = await copyTextToClipboard(text);
+      if (!res.ok) {
+        onToast?.(`Не удалось скопировать сессию: ${res.error ?? 'ошибка буфера'}`);
+        return;
       }
       setCopiedSession(true);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);

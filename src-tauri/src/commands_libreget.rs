@@ -16,7 +16,6 @@ use crate::backend::libreget_types::{
     save_libreget_config_file, write_domain_cookies_txt, LibreGetBridgeStatus, LibreGetConfig,
     LibreGetDownloadRequest, LibreGetProbeResult, LibreGetTask, LibreGetToolsStatus,
 };
-use crate::backend::sidecars::launch_external_player;
 use crate::backend::BackendState;
 
 fn open_path_in_os(path: &Path) -> Result<(), String> {
@@ -253,9 +252,32 @@ pub fn libreget_play_file(
     file_path: String,
     custom_player_path: Option<String>,
 ) -> Result<String, String> {
-    let res = launch_external_player(&backend.userdata_dir, &file_path, custom_player_path.as_deref());
+    let use_embedded = crate::backend::player_tracker::load_use_embedded_player(&backend.userdata_dir);
+    let saved_custom = std::fs::read_to_string(backend.userdata_dir.join("player_settings.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| {
+            v.get("player").unwrap_or(&v)
+                .get("custom_exe_path")
+                .and_then(|x| x.as_str())
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+        });
+    let eff_custom = custom_player_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or(saved_custom);
+    let res = crate::backend::sidecars::launch_external_player_opts(
+        &backend.userdata_dir,
+        &file_path,
+        eff_custom.as_deref(),
+        !use_embedded,
+    );
     match &res {
-        Ok(msg) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "ok", "Воспроизведение файла LibreGet", msg, "Player", 0, None),
+        Ok(msg) => {
+            let level = if msg.contains("откат") || msg.contains("завершился") { "warn" } else { "ok" };
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", level, "Воспроизведение файла LibreGet", msg, "Player", 0, None);
+        }
         Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка запуска плеера LibreGet", err, "Player", 0, None),
     };
     res

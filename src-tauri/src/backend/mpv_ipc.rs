@@ -37,11 +37,15 @@ pub fn last_mpv_ipc_error() -> Option<String> {
     last_ipc_error_store().lock().ok().and_then(|g| g.clone())
 }
 pub fn last_mpv_log_tail() -> Option<String> {
-    let path = last_mpv_log_path_store().lock().ok().and_then(|g| g.clone())?;
-    let content = std::fs::read_to_string(&path).ok()?;
-    let tail: Vec<&str> = content.lines().rev().filter(|l| !l.trim().is_empty()).take(4).collect();
-    if tail.is_empty() { return None; }
-    Some(tail.into_iter().rev().collect::<Vec<_>>().join(" | ").chars().take(260).collect())
+    let mut paths: Vec<String> = Vec::new();
+    if let Ok(g) = last_mpv_log_path_store().lock() { if let Some(p) = g.clone() { paths.push(p.replace("mpv-last.log", "mpv-stderr.log")); paths.push(p); } }
+    for path in paths {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            let tail: Vec<&str> = content.lines().rev().filter(|l| !l.trim().is_empty()).take(4).collect();
+            if !tail.is_empty() { return Some(tail.into_iter().rev().collect::<Vec<_>>().join(" | ").chars().take(280).collect()); }
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,14 +159,16 @@ pub fn launch_mpv_with_ipc_bin(
     if let Some(ss) = start_secs.filter(|&s| s >= 5) {
         cmd.arg(format!("--start={ss}"));
     }
-    cmd.arg(media_url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    let child = cmd
-        .spawn()
-        .map_err(|e| format!("Не удалось запустить mpv ({}): {e}", bin_path.display()))?;
+    let err_file = logs_dir.join("mpv-stderr.log");
+    let _ = std::fs::write(&err_file, "");
+    let err_stdio = std::fs::OpenOptions::new().create(true).write(true).truncate(true).open(&err_file).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    cmd.arg(media_url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(err_stdio);
+    let mut child = cmd.spawn().map_err(|e| format!("Не удалось запустить mpv ({}): {e}", bin_path.display()))?;
+    std::thread::sleep(std::time::Duration::from_millis(260));
+    if let Ok(Some(status)) = child.try_wait() {
+        let tail = last_mpv_log_tail().unwrap_or_else(|| "stderr/log пуст".to_string());
+        return Err(format!("mpv завершился сразу ({status}): {tail}"));
+    }
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_ipc", pid);

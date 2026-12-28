@@ -204,74 +204,77 @@ pub fn launch_external_player(
     stream_url: &str,
     custom_player_path: Option<&str>,
 ) -> Result<String, String> {
-    let target_url = stream_url.trim();
-    if target_url.is_empty() {
-        return Err("Пустой URL потока".to_string());
-    }
+    launch_external_player_opts(userdata_dir, stream_url, custom_player_path, false)
+}
 
-    if let Some(custom) = custom_player_path {
-        let p = Path::new(custom.trim());
+pub fn launch_external_player_opts(
+    userdata_dir: &Path,
+    stream_url: &str,
+    custom_player_path: Option<&str>,
+    skip_bundled_mpv: bool,
+) -> Result<String, String> {
+    let target_url = stream_url.trim();
+    if target_url.is_empty() { return Err("Пустой URL потока".to_string()); }
+    if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(custom);
+        if cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app") {
+            Command::new("open").arg("-a").arg(p).arg(target_url).spawn()
+                .map_err(|e| format!("Не удалось запустить {}: {e}", p.display()))?;
+            return Ok(format!("Запущен внешний плеер: {}", p.display()));
+        }
         if p.is_file() {
-            let child = Command::new(p)
-                .arg(target_url)
-                .spawn()
+            let child = Command::new(p).arg(target_url).spawn()
                 .map_err(|e| format!("Не удалось запустить плеер {}: {e}", p.display()))?;
             crate::platform::process_guard::assign_child(&child, true);
-            crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(
-                userdata_dir,
-                "mpv_player",
-                child.id(),
-            );
+            crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_player", child.id());
             return Ok(format!("Запущен внешний плеер: {}", p.display()));
         }
     }
-
-    let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
-    if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
-        let child = Command::new(&mpv_path)
-            .args(["--force-window=immediate", "--keep-open=no", target_url])
-            .spawn()
-            .map_err(|e| format!("Не удалось запустить mpv: {e}"))?;
-        crate::platform::process_guard::assign_child(&child, true);
-        crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(
-            userdata_dir,
-            "mpv_player",
-            child.id(),
-        );
-        return Ok(format!("Запущен встроенный mpv: {}", mpv_path.display()));
+    let mut mpv_crash_note: Option<String> = None;
+    if !skip_bundled_mpv {
+        let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
+        if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+            let logs_dir = userdata_dir.join("Logs");
+            let _ = fs::create_dir_all(&logs_dir);
+            let err_file = logs_dir.join("mpv-stderr.log");
+            let err_stdio = fs::OpenOptions::new().create(true).write(true).truncate(true).open(&err_file).map(std::process::Stdio::from).unwrap_or_else(|_| std::process::Stdio::null());
+            match Command::new(&mpv_path).args(["--force-window=immediate", "--keep-open=no", target_url]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(err_stdio).spawn() {
+                Ok(mut child) => {
+                    std::thread::sleep(Duration::from_millis(260));
+                    if let Ok(Some(st)) = child.try_wait() {
+                        let tail = fs::read_to_string(&err_file).ok().map(|s| s.lines().rev().filter(|l| !l.trim().is_empty()).take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ")).unwrap_or_default();
+                        mpv_crash_note = Some(format!("mpv завершился ({st}){}", if tail.is_empty() { String::new() } else { format!(": {tail}") }));
+                    } else {
+                        crate::platform::process_guard::assign_child(&child, true);
+                        crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_player", child.id());
+                        return Ok(format!("Запущен встроенный mpv: {}", mpv_path.display()));
+                    }
+                }
+                Err(e) => { mpv_crash_note = Some(format!("не удалось запустить mpv: {e}")); }
+            }
+        }
     }
-
     #[cfg(target_os = "android")]
-    {
-        return Err(format!("На Android откройте поток во внешнем плеере: {target_url}"));
-    }
-
+    { return Err(format!("На Android откройте поток во внешнем плеере: {target_url}")); }
     #[cfg(not(target_os = "android"))]
     {
+        let prefix = mpv_crash_note.map(|m| format!("{m}; откат → ")).unwrap_or_default();
         #[cfg(target_os = "windows")]
         {
             if target_url.starts_with("https://") || target_url.starts_with("http://") {
-                if crate::backend::os_url::open_web_url_windows(target_url).is_ok() {
-                    return Ok("Открыто в браузере".to_string());
-                }
+                if crate::backend::os_url::open_web_url_windows(target_url).is_ok() { return Ok(format!("{prefix}Открыто в браузере")); }
             }
             use std::os::windows::process::CommandExt;
             let mut cmd = Command::new("rundll32");
-            cmd.args(["url.dll,FileProtocolHandler", target_url]);
-            cmd.creation_flags(0x0800_0000);
-            cmd.spawn()
-                .map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
-            return Ok("Передано в системный плеер".to_string());
+            cmd.args(["url.dll,FileProtocolHandler", target_url]).creation_flags(0x0800_0000);
+            cmd.spawn().map_err(|e| format!("{prefix}Не удалось открыть системный плеер: {e}"))?;
+            return Ok(format!("{prefix}Передано в системный плеер"));
         }
         #[cfg(not(target_os = "windows"))]
         {
-            let status = if cfg!(target_os = "macos") {
-                Command::new("open").arg(target_url).spawn()
-            } else {
-                Command::new("xdg-open").arg(target_url).spawn()
-            };
-            status.map_err(|e| format!("Не удалось открыть системный плеер: {e}"))?;
-            return Ok("Передано в системный плеер".to_string());
+            let status = if cfg!(target_os = "macos") { Command::new("open").arg(target_url).spawn() } else { Command::new("xdg-open").arg(target_url).spawn() };
+            status.map_err(|e| format!("{prefix}Не удалось открыть системный плеер: {e}"))?;
+            return Ok(format!("{prefix}Передано в системный плеер"));
         }
     }
 }

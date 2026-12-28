@@ -122,3 +122,50 @@ export async function buildFullSessionLogText(events: ActivityEvent[]): Promise<
   }
   return formatSessionLogText(events, rustPassport);
 }
+
+/**
+ * Reliable cross-platform clipboard writer (fixes macOS WKWebView dropping user gesture after async IPC).
+ * Tries native Rust `write_clipboard_text` first, then Web Clipboard API, then hidden textarea execCommand.
+ */
+export async function copyTextToClipboard(
+  text: string
+): Promise<{ ok: boolean; via: 'native' | 'web' | 'exec' | 'none'; error?: string }> {
+  let lastErr = '';
+  try {
+    const { isTauriRuntime, tauriBridge } = await import('../api/tauriBridge');
+    if (isTauriRuntime()) {
+      await tauriBridge.writeClipboardText(text);
+      return { ok: true, via: 'native' };
+    }
+  } catch (err) {
+    lastErr = err instanceof Error ? err.message : String(err);
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return { ok: true, via: 'web' };
+    } catch (err) {
+      lastErr = lastErr || (err instanceof Error ? err.message : String(err));
+    }
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) return { ok: true, via: 'exec' };
+      lastErr = lastErr || 'execCommand(copy) returned false';
+    } catch (err) {
+      lastErr = lastErr || (err instanceof Error ? err.message : String(err));
+    }
+  }
+  return { ok: false, via: 'none', error: lastErr || 'Буфер обмена недоступен' };
+}

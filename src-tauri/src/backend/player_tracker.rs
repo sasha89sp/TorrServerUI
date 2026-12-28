@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::backend::mpv_ipc::{launch_mpv_with_ipc_bin, query_mpv_status};
-use crate::backend::sidecars::{find_binary_on_disk, launch_external_player};
+use crate::backend::sidecars::{find_binary_on_disk, launch_external_player, launch_external_player_opts};
 
 #[derive(Debug, Clone)]
 enum ActiveTrackedBackend {
@@ -79,10 +79,13 @@ pub fn save_auto_resume_enabled(userdata_dir: &Path, enabled: bool) -> Result<()
 fn load_player_remember_position(userdata_dir: &Path) -> bool {
     let val = read_player_settings_json(userdata_dir);
     let section = val.get("player").unwrap_or(&val);
-    section
-        .get("remember_position")
-        .and_then(Value::as_bool)
-        .unwrap_or(true)
+    section.get("remember_position").and_then(Value::as_bool).unwrap_or(true)
+}
+
+pub fn load_use_embedded_player(userdata_dir: &Path) -> bool {
+    let val = read_player_settings_json(userdata_dir);
+    let section = val.get("player").unwrap_or(&val);
+    section.get("use_embedded_player").and_then(Value::as_bool).unwrap_or(true)
 }
 
 fn load_player_custom_args(userdata_dir: &Path) -> Vec<String> {
@@ -214,10 +217,22 @@ pub fn launch_tracked_player(
     let start_opt = (effective_start >= 5).then_some(effective_start);
     let extra_args = load_player_custom_args(userdata_dir);
 
-    // 1. Custom player explicitly chosen by user.
+    // 1. Custom player explicitly chosen by user (supports files and macOS .app bundles).
     let mut missing_custom_note: Option<String> = None;
     if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
         let p = Path::new(custom);
+        let is_mac_app = cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app");
+        if is_mac_app {
+            let msg = launch_external_player_opts(userdata_dir, target, Some(custom), true)?;
+            set_active_backend(ActiveTrackedBackend::None);
+            return Ok(TrackedPlayerLaunch {
+                mode: "external".to_string(),
+                tracked: false,
+                pid: 0,
+                start_secs: 0,
+                message: format!("{msg} (позиция не отслеживается)"),
+            });
+        }
         if p.is_file() {
             if is_mpv_exe(p) {
                 let pid = launch_mpv_with_ipc_bin(userdata_dir, p, target, title, start_opt, &extra_args)?;
@@ -256,34 +271,49 @@ pub fn launch_tracked_player(
         }
     }
 
-    // 2. Built-in mpv next to AsrX.exe or inside UserData/Bin/.
-    let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
-    if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
-        let pid = launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args)?;
-        set_active_backend(ActiveTrackedBackend::Mpv);
-        let prefix = missing_custom_note.unwrap_or_default();
-        return Ok(TrackedPlayerLaunch {
-            mode: "mpv_ipc".to_string(),
-            tracked: true,
-            pid,
-            start_secs: effective_start,
-            message: if effective_start >= 5 {
-                format!("{prefix}встроенный mpv (IPC, с {effective_start}с, pid={pid})")
-            } else {
-                format!("{prefix}встроенный mpv (IPC, pid={pid}): {}", mpv_path.display())
-            },
-        });
+    // 2. Built-in mpv next to AsrX.exe / in app bundle (only when use_embedded_player is enabled).
+    let use_embedded = load_use_embedded_player(userdata_dir);
+    let mut mpv_err_note: Option<String> = None;
+    if use_embedded {
+        let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
+        if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+            match launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args) {
+                Ok(pid) => {
+                    set_active_backend(ActiveTrackedBackend::Mpv);
+                    let prefix = missing_custom_note.unwrap_or_default();
+                    return Ok(TrackedPlayerLaunch {
+                        mode: "mpv_ipc".to_string(),
+                        tracked: true,
+                        pid,
+                        start_secs: effective_start,
+                        message: if effective_start >= 5 {
+                            format!("{prefix}встроенный mpv (IPC, с {effective_start}с, pid={pid})")
+                        } else {
+                            format!("{prefix}встроенный mpv (IPC, pid={pid}): {}", mpv_path.display())
+                        },
+                    });
+                }
+                Err(err) => {
+                    mpv_err_note = Some(format!("встроенный mpv упал ({err})"));
+                }
+            }
+        }
     }
 
-    // 3. Fallback to OS / browser launcher (position cannot be tracked).
-    let msg = launch_external_player(userdata_dir, target, custom_player_path)?;
+    // 3. Fallback to OS / browser launcher (skip broken bundled mpv).
+    let msg = launch_external_player_opts(userdata_dir, target, None, true)?;
     set_active_backend(ActiveTrackedBackend::None);
+    let reason = mpv_err_note.or_else(|| (!use_embedded).then(|| "встроенный mpv отключён".to_string())).or(missing_custom_note);
+    let full_msg = match reason {
+        Some(r) => format!("{r}; {msg} (позиция не отслеживается)"),
+        None => format!("{msg} (позиция не отслеживается)"),
+    };
     Ok(TrackedPlayerLaunch {
         mode: "external".to_string(),
         tracked: false,
         pid: 0,
         start_secs: 0,
-        message: format!("{msg} (позиция не отслеживается)"),
+        message: full_msg,
     })
 }
 

@@ -161,6 +161,15 @@ def bundle_tor(arch: str, macos_dir: Path, res_dir: Path, tmp: Path) -> None:
                     make_executable(dst)
                     print(f"Bundled {target_name} ({dst.stat().st_size} bytes) from Tor {ver}")
                     break
+        # Bundle adjacent dynamic libraries required by Tor on macOS (e.g. libevent-2.1.7.dylib)
+        for root, _, files in os.walk(ext_dir):
+            for fname in sorted(files):
+                if fname.endswith(".dylib") or ".dylib." in fname:
+                    src = Path(root) / fname
+                    dst = macos_dir / fname
+                    shutil.copy2(src, dst)
+                    make_executable(dst)
+                    print(f"Bundled Tor dylib {fname} ({dst.stat().st_size} bytes)")
         data_dir = res_dir / "data"
         for geo in ("geoip", "geoip6"):
             for root, _, files in os.walk(ext_dir):
@@ -320,6 +329,11 @@ def merge_universal(arm_app: Path, x64_app: Path, uni_app: Path) -> None:
         if src.is_file():
             shutil.copy2(src, uni_m / matrix_name)
             make_executable(uni_m / matrix_name)
+    for dylib in arm_m.glob("*.dylib*"):
+        if dylib.is_file():
+            dst = uni_m / dylib.name
+            shutil.copy2(dylib, dst)
+            make_executable(dst)
     data_src = arm_app / "Contents" / "Resources" / "data"
     if data_src.is_dir():
         data_dst = uni_app / "Contents" / "Resources" / "data"

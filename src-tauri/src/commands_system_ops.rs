@@ -105,6 +105,118 @@ pub fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn write_clipboard_text(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    text: String,
+) -> Result<(), String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    match app.clipboard().write_text(text.clone()) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let msg = format!("Не удалось записать в буфер обмена: {e}");
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Буфер",
+                "error",
+                "Ошибка записи в буфер обмена",
+                &format!("{msg} (длина {} симв.)", text.chars().count()),
+                "Clipboard",
+                0,
+                None,
+            );
+            Err(msg)
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct DetectedPlayer {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+}
+
+#[tauri::command]
+pub fn detect_external_players(backend: State<'_, Arc<BackendState>>) -> Vec<DetectedPlayer> {
+    let mut found: Vec<DetectedPlayer> = Vec::new();
+    let mut push_unique = |name: &str, path: std::path::PathBuf, kind: &str| {
+        let s = path.to_string_lossy().to_string();
+        if !found.iter().any(|x| x.path == s) {
+            found.push(DetectedPlayer { name: name.to_string(), path: s, kind: kind.to_string() });
+        }
+    };
+    #[cfg(target_os = "macos")]
+    {
+        for (name, p) in [
+            ("IINA", "/Applications/IINA.app"),
+            ("VLC", "/Applications/VLC.app"),
+            ("mpv (App)", "/Applications/mpv.app"),
+            ("QuickTime Player", "/System/Applications/QuickTime Player.app"),
+            ("QuickTime Player", "/Applications/QuickTime Player.app"),
+        ] {
+            let pb = std::path::PathBuf::from(p);
+            if pb.exists() {
+                push_unique(name, pb, "app");
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
+        let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".to_string());
+        for (name, rel) in [
+            ("mpv", r"mpv\mpv.exe"),
+            ("VLC", r"VideoLAN\VLC\vlc.exe"),
+            ("PotPlayer", r"DAUM\PotPlayer\PotPlayerMini64.exe"),
+            ("MPC-HC", r"MPC-HC\mpc-hc64.exe"),
+        ] {
+            for base in [&pf, &pf86] {
+                let pb = std::path::PathBuf::from(base).join(rel);
+                if pb.is_file() {
+                    push_unique(name, pb, "exe");
+                }
+            }
+        }
+    }
+    for (name, bins) in [("mpv", &["mpv.exe", "mpv"][..]), ("VLC", &["vlc.exe", "vlc"][..])] {
+        if let Some((pb, src)) = crate::backend::sidecars::find_binary_on_disk(&backend.userdata_dir, bins) {
+            push_unique(&format!("{name} ({src})"), pb, "bin");
+        }
+    }
+    found
+}
+
+#[tauri::command]
+pub async fn pick_external_player(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    pick_app: Option<bool>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let handle = app.clone();
+    let want_app = pick_app.unwrap_or(cfg!(target_os = "macos"));
+    let chosen = tokio::task::spawn_blocking(move || {
+        if want_app {
+            handle.dialog().file().set_title("Выберите плеер (.app или папку)").blocking_pick_folder().and_then(|fp| fp.into_path().ok())
+        } else {
+            let mut d = handle.dialog().file().set_title("Выберите исполняемый файл плеера");
+            #[cfg(target_os = "windows")]
+            { d = d.add_filter("Исполняемый файл", &["exe"]); }
+            d.blocking_pick_file().and_then(|fp| fp.into_path().ok())
+        }
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?;
+    let res = chosen.map(|p| p.to_string_lossy().to_string());
+    if let Some(ref path) = res {
+        emit_activity(&app, &backend.userdata_dir, "Плеер", "ok", "Выбран внешний плеер", path, "Dialog", 0, None);
+    }
+    Ok(res)
+}
+
+#[tauri::command]
 pub async fn open_local_rqbit_file(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
@@ -386,5 +498,3 @@ pub fn clear_browser_cache(
     );
     Ok(msg)
 }
-
-

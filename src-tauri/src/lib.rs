@@ -309,7 +309,7 @@ pub fn run() {
             commands_system::export_profile_archive_zip,
             commands_system::reveal_userdata_folder,
             commands_system::reveal_downloads_folder,
-            commands_system_ops::pick_and_add_torrent_file, commands_system_ops::read_clipboard_text, commands_system_ops::open_local_rqbit_file, commands_system_ops::get_lan_stream_url, commands_system_ops::verify_rqbit_files,
+            commands_system_ops::pick_and_add_torrent_file, commands_system_ops::read_clipboard_text, commands_system_ops::write_clipboard_text, commands_system_ops::detect_external_players, commands_system_ops::pick_external_player, commands_system_ops::open_local_rqbit_file, commands_system_ops::get_lan_stream_url, commands_system_ops::verify_rqbit_files,
             commands_system::start_sidecar_process,
             commands_system::stop_sidecar_process,
             commands_system::get_running_sidecars,

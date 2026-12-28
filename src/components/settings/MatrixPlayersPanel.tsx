@@ -27,6 +27,8 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
   const [latestTag, setLatestTag] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [autoResume, setAutoResume] = useState(true);
+  const [detectedPlayers, setDetectedPlayers] = useState<{ name: string; path: string; kind: string }[]>([]);
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
 
   useEffect(() => {
     let active = true;
@@ -34,11 +36,13 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
       modulesBridge.loadEngine(),
       modulesBridge.loadPlayer(),
       parityBridge.getPlayerAutoResume(),
-    ]).then(([e, p, ar]) => {
+      tauriBridge.detectExternalPlayers().catch(() => []),
+    ]).then(([e, p, ar, detected]) => {
       if (!active) return;
       setEng(e);
       setPlayer(p);
       setAutoResume(ar !== false);
+      setDetectedPlayers(detected);
       const url = e.mode === 'local' ? `http://127.0.0.1:${e.port}` : e.remote_url;
       if (tauriBridge.isTauri()) {
         void tauriBridge.probeMatrix(url).then((res) => {
@@ -427,6 +431,78 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           subtitle="Встроенный MPV (IPC) и внешний VLC (локальный HTTP) автоматически отслеживают позицию и серию"
           statusNode={<UiBadge tone={player.use_embedded_player ? 'emerald' : 'default'}>{player.use_embedded_player ? 'MPV' : 'Внешний'}</UiBadge>}
           controlNode={<UiSwitch checked={player.use_embedded_player} onChange={(v) => patchPlayer('use_embedded_player', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="folder"
+          title="Внешний видеоплеер (путь)"
+          subtitle="При указании пути (IINA.app, VLC.app, mpv.exe) используется выбранный плеер вместо встроенного"
+          statusNode={<UiBadge tone={player.custom_exe_path.trim() ? 'accent' : 'default'}>{player.custom_exe_path.trim() ? 'Свой' : 'Авто'}</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  className="argus-inp mono"
+                  value={player.custom_exe_path}
+                  onChange={(e) => patchPlayer('custom_exe_path', e.target.value)}
+                  placeholder={isMac ? '/Applications/IINA.app или /Applications/VLC.app' : 'Пусто = авто (встроенный mpv / системный)'}
+                  style={{ flex: 1, minWidth: 160, fontSize: 11 }}
+                />
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    void tauriBridge.pickExternalPlayer(isMac).then((picked) => {
+                      if (picked) {
+                        patchPlayer('custom_exe_path', picked);
+                        onToast(`Выбран плеер: ${picked}`);
+                      }
+                    }).catch((err) => onToast(`Ошибка выбора плеера: ${err instanceof Error ? err.message : String(err)}`));
+                  }}
+                >
+                  {isMac ? 'Выбрать .app…' : 'Выбрать…'}
+                </UiButton>
+                {isMac && (
+                  <UiButton
+                    size="xs"
+                    onClick={() => {
+                      void tauriBridge.pickExternalPlayer(false).then((picked) => {
+                        if (picked) {
+                          patchPlayer('custom_exe_path', picked);
+                          onToast(`Выбран бинарник плеера: ${picked}`);
+                        }
+                      }).catch((err) => onToast(`Ошибка выбора файла: ${err instanceof Error ? err.message : String(err)}`));
+                    }}
+                  >
+                    Файл…
+                  </UiButton>
+                )}
+                {player.custom_exe_path.trim() && (
+                  <UiButton size="xs" onClick={() => patchPlayer('custom_exe_path', '')}>
+                    Сброс
+                  </UiButton>
+                )}
+              </div>
+              {detectedPlayers.length > 0 && (
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>Найденные:</span>
+                  {detectedPlayers.map((dp) => (
+                    <UiButton
+                      key={dp.path}
+                      size="xs"
+                      variant={player.custom_exe_path === dp.path ? 'accent' : 'default'}
+                      title={dp.path}
+                      onClick={() => {
+                        patchPlayer('custom_exe_path', dp.path);
+                        onToast(`Установлен плеер: ${dp.name}`);
+                      }}
+                    >
+                      {dp.name}
+                    </UiButton>
+                  ))}
+                </div>
+              )}
+            </div>
+          }
         />
         <UiSettingsRow
           icon="monitor"

@@ -1499,10 +1499,10 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                               onClick={() =>
                                 void libregetBridge
                                   .playFile(item.url)
-                                  .then(() => onToast(`Открыто в mpv: ${item.title}`))
+                                  .then((msg) => onToast(msg || `Открыто: ${item.title}`))
                                   .catch((err) => onToast(err instanceof Error ? err.message : String(err)))
                               }
-                              title="Воспроизвести видео в mpv"
+                              title="Воспроизвести видео (встроенный mpv / внешний плеер)"
                             >
                               <ArgusIcon name="play" size={13} />
                             </button>

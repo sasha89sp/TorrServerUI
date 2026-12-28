@@ -183,7 +183,7 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
     p2p_enabled: false,
   },
   device_local: {
-    external_player_path: 'C:\\Program Files\\mpv\\mpv.exe',
+    external_player_path: '',
     downloads_dir: 'UserData/Downloads',
     music_cache_dir: 'UserData/Cache/Music',
     torrserver_url: 'http://127.0.0.1:8090',

@@ -2,6 +2,22 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.9] - 2026-12-28
+- **Буфер обмена на macOS (`commands_system_ops.rs`, `activityFormat.ts`, `BottomStatusBar.tsx`, `ActivityTracePopover.tsx`, `DiagnosticsPanel.tsx`):**
+  - Добавлена нативная Rust-команда `write_clipboard_text` (через `tauri-plugin-clipboard-manager`) и единый хелпер `copyTextToClipboard` с откатом на `navigator.clipboard` и `execCommand`. Устранена проблема WKWebView со сбросом user gesture после async IPC; ошибки теперь честно показываются в тосте и «Реальном мониторе».
+- **Встроенный MPV, LibreGet и системный плеер (`mpv_ipc.rs`, `sidecars.rs`, `player_tracker.rs`, `commands_libreget.rs`, `LibreGetView.tsx`, `argusCatalog.ts`):**
+  - Перехват `stderr` у `mpv` в `UserData/Logs/mpv-stderr.log` и проверка `child.try_wait()` сразу после запуска — при мгновенном падении (`dyld` / `@rpath` / `codesign`) реальная причина попадает в «Реальный монитор», а запуск автоматически откатывается на системный плеер.
+  - Убран Windows-дефолт `C:\Program Files\mpv\mpv.exe` (и старые пути `C:\...` игнорируются на macOS/Linux).
+  - Добавлена поддержка macOS `.app`-бандлов (`open -a`) и учёт настройки `use_embedded_player` в основном плеере и `LibreGet`.
+- **Выбор внешнего плеера (`MatrixPlayersPanel.tsx`, `commands_system_ops.rs`):**
+  - В «Настройки → Движок MatriX → Видеоплееры» добавлены поле пути `custom_exe_path`, кнопки выбора `.app`/файла (`pick_external_player`), сброса и автоматический список найденных плееров (`detect_external_players`: IINA, VLC, QuickTime Player, mpv, PotPlayer, MPC-HC).
+- **Загрузки `rqbit` / `aria2c` (`App.tsx`, `commands_rest.rs`):**
+  - `act_download` теперь корректно маршрутизирует `aria2` / `aria2c` и откат для `hybrid` на `aria2AddUri` с автозапуском и подробными логами. `aria2_add_uri` ждёт готовности RPC до 6 с и логирует ошибки запуска. `refreshAria2` учитывает оба имени `'aria2'` и `'aria2c'`.
+- **macOS сборка: Tor `libevent*.dylib`, иконка и smoke-тесты (`.github/scripts/bundle_sidecars_macos.py`, `.github/workflows/build-tauri.yml`):**
+  - В `bundle_tor()` добавлено копирование всех `*.dylib` из `tor-expert-bundle` (включая `libevent-2.1.7.dylib`) рядом с `tor`.
+  - В macOS CI добавлена пересборка `src-tauri/icons/icon.icns` через `iconutil` (16..1024@2x со squircle-отступами), обновлён ключ кэша сайдкаров (`v5`) и добавлены проверки `mpv --version`, `aria2c --version`, `tor --version`, `rqbit --help`, `ffmpeg -version` и `otool -L`.
+- **Версия (`1.6.8 → 1.6.9`):** синхронно повышена на `+0.01`.
+
 ## [1.6.8] - 2026-12-27
 - **Явный тумблер отключения заставки (`IconStudioSection.tsx`, `settingsSearchIndex.ts`):**
   - В «Настройки → Анимации» в строку **«Заставка запуска (Splash)»** добавлен явный переключатель **`Вкл / Выкл`** (рядом со статусом), а выбор эффекта сборки (**Тетрис / Слёт / Вихрь / Случайный**) вынесен в отдельную строку **«Режим анимации заставки»**. Поиск по «отключить заставку» сразу находит нужную настройку.

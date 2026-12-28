@@ -32,23 +32,39 @@ pub async fn aria2_add_uri(
     port: Option<u16>,
 ) -> Result<String, String> {
     let p = port.unwrap_or(16800);
+    let mut autostarted = false;
     if probe_aria2(&backend.http, p).await.is_none() {
-        let _ = backend.process_mgr.start(&backend.userdata_dir, "aria2c");
-        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        autostarted = true;
+        if let Err(e) = backend.process_mgr.start(&backend.userdata_dir, "aria2c") {
+            let msg = format!("Не удалось запустить aria2c: {e}");
+            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Ошибка автозапуска aria2c", &msg, "ProcessMgr", 0, None);
+            return Err(msg);
+        }
+        let mut ready = false;
+        for _ in 0..24 {
+            if probe_aria2(&backend.http, p).await.is_some() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+        if !ready {
+            let msg = format!("aria2c запущен, но RPC 127.0.0.1:{p} не ответил за 6 с");
+            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Таймаут запуска aria2c", &msg, "JSON-RPC", 6000, None);
+            return Err(msg);
+        }
     }
-    let gid = add_aria2_uri(&backend.http, p, &uri).await?;
-    emit_activity(
-        &app,
-        &backend.userdata_dir,
-        "aria2c",
-        "ok",
-        "Добавлено в aria2c",
-        &format!("GID {gid}"),
-        "JSON-RPC",
-        20,
-        None,
-    );
-    Ok(gid)
+    match add_aria2_uri(&backend.http, p, &uri).await {
+        Ok(gid) => {
+            let suffix = if autostarted { " (автозапуск aria2c)" } else { "" };
+            emit_activity(&app, &backend.userdata_dir, "aria2c", "ok", "Добавлено в aria2c", &format!("GID {gid}{suffix}"), "JSON-RPC", 20, None);
+            Ok(gid)
+        }
+        Err(err) => {
+            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Ошибка добавления в aria2c", &err, "JSON-RPC", 0, None);
+            Err(err)
+        }
+    }
 }
 
 #[tauri::command]
