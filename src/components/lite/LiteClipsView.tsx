@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   Play,
+  Pause,
+  Headphones,
   Tv,
   Download,
   ArrowUpDown,
@@ -24,8 +26,11 @@ interface LiteClipsViewProps {
   busy: boolean;
   error: string | null;
   searchQuery: string;
+  playingAudioUrl: string | null;
+  isAudioPlaying: boolean;
   onReorderColumn: (fromId: string, toId: string) => void;
   onPlayClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
+  onPlayClipAsAudio: (clip: LibreGetSearchResult, allClips: LibreGetSearchResult[]) => void;
   onCastClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
   onDownloadClip: (clip: LibreGetSearchResult) => void;
   onRefresh: () => void;
@@ -38,8 +43,11 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   busy,
   error,
   searchQuery,
+  playingAudioUrl,
+  isAudioPlaying,
   onReorderColumn,
   onPlayClip,
+  onPlayClipAsAudio,
   onCastClip,
   onDownloadClip,
   onRefresh,
@@ -104,6 +112,9 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
 
   return (
     <div className="lite-table-wrap">
+      <div className="lite-clips-hint">
+        Обычно клип открывается как видео. Нажмите <strong>«Как аудио»</strong>, чтобы слушать только звук в фоне через мини-плеер слева.
+      </div>
       <table className="lite-table">
         <thead>
           <tr>
@@ -140,8 +151,10 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
           {sorted.map((clip) => {
             const task = taskByUrl.get(clip.url);
             const isDownloaded = Boolean(task && task.status === 'done' && task.file_path);
+            const isAudioCurrent = playingAudioUrl === clip.url;
+            const isAudioActive = isAudioCurrent && isAudioPlaying;
             return (
-              <tr key={`${clip.provider}-${clip.id}`} onClick={() => onPlayClip(clip, task)}>
+              <tr key={`${clip.provider}-${clip.id}`} className={isAudioActive ? 'is-playing' : undefined} onClick={() => onPlayClip(clip, task)}>
                 {visibleCols.map((col) => {
                   switch (col.id) {
                     case 'title':
@@ -151,9 +164,7 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
                             <LitePoster posterUrl={clip.thumbnail} title={clip.title} size="clip" />
                             <div className="lite-cell-text">
                               <span className="lite-row-title">{clip.title}</span>
-                              {isDownloaded && (
-                                <span className="lite-badge lite-badge-done">Скачан</span>
-                              )}
+                              {isDownloaded && <span className="lite-badge lite-badge-done">Скачан</span>}
                             </div>
                           </div>
                         </td>
@@ -173,28 +184,25 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
                     case 'actions':
                       return (
                         <td key={col.id} className={col.className} onClick={(e) => e.stopPropagation()}>
-                          <div className="lite-actions-grid cols-3">
-                            <button
-                              type="button"
-                              className="lite-btn lite-btn-play"
-                              onClick={() => onPlayClip(clip, task)}
-                            >
+                          <div className="lite-actions-grid cols-clip-4">
+                            <button type="button" className="lite-btn lite-btn-play" onClick={() => onPlayClip(clip, task)} title="Открыть как видео">
                               <Play size={15} />
                               <span>Смотреть</span>
                             </button>
                             <button
                               type="button"
-                              className="lite-btn lite-btn-tv"
-                              onClick={() => onCastClip(clip, task)}
+                              className={`lite-btn lite-btn-dl${isAudioActive ? ' active-lyrics' : ''}`}
+                              onClick={() => onPlayClipAsAudio(clip, sorted)}
+                              title="Обычно клип открывается как видео; нажмите, чтобы слушать только звук в фоне"
                             >
+                              {isAudioActive ? <Pause size={15} /> : <Headphones size={15} />}
+                              <span>{isAudioActive ? 'Пауза' : 'Как аудио'}</span>
+                            </button>
+                            <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastClip(clip, task)}>
                               <Tv size={15} />
                               <span>На ТВ</span>
                             </button>
-                            <button
-                              type="button"
-                              className="lite-btn lite-btn-dl"
-                              onClick={() => onDownloadClip(clip)}
-                            >
+                            <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownloadClip(clip)}>
                               <Download size={15} />
                               <span>{isDownloaded ? 'Ещё раз' : 'Скачать'}</span>
                             </button>

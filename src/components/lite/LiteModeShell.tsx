@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Film, Music, Video, Download, Settings, Menu, Search, X } from 'lucide-react';
+import { Film, Music, Video, Download, Settings, Menu, X } from 'lucide-react';
 import type { ActivityEvent, LiveTelemetry, MediaRow } from '../../types/argus';
 import type { DlnaRemoteSession } from '../../api/parityBridge';
+import type { HumTrack } from '../../types/hum';
+import type { LibreGetSearchResult } from '../../types/libreget';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
+import type { LibreGetAudioController } from '../../hooks/useLibreGetAudioPlayer';
 import { libregetBridge } from '../../api/libregetBridge';
 import { logUiAction } from '../../utils/activityLogger';
 import { deriveLiteVpnState, LiteAlertBar } from './LiteAlertBar';
@@ -10,8 +13,17 @@ import { LiteMediaTable } from './LiteMediaTable';
 import { LiteCastModal } from './LiteCastModal';
 import { LiteMusicView } from './LiteMusicView';
 import { LiteClipsView } from './LiteClipsView';
+import { LiteLyricsPanel } from './LiteLyricsPanel';
 import { LiteSidebarMiniPlayer } from './LiteSidebarMiniPlayer';
 import { LiteSettingsPanel, type LiteScaleId } from './LiteSettingsPanel';
+import {
+  clipToQueueItem,
+  LITE_POSTER_ZOOM_KEY,
+  LITE_SCALE_KEY,
+  LiteTopBar,
+  readLitePosterZoom,
+  readLiteScale,
+} from './LiteTopBar';
 import { useLiteMediaFeeds } from './useLiteMediaFeeds';
 import { clipTaskToMediaRow, filterLiteVideoRows, getClipFilePath } from './liteDownloadsHelper';
 import {
@@ -26,27 +38,12 @@ import {
 } from './liteColumnConfig';
 import {
   LITE_CLIP_PRESETS,
-  LITE_DOWNLOAD_CHIPS,
-  LITE_MOVIE_CHIPS,
   LITE_MUSIC_PRESETS,
-  LITE_TORRENT_SEARCH_CHIPS,
   type LiteDownloadChip,
   type LiteMovieChip,
   type LiteSection,
   type LiteTorrentSearchChip,
 } from './litePresets';
-
-const LITE_SCALE_KEY = 'asrx.lite.scale.v1';
-
-function readLiteScale(): LiteScaleId {
-  try {
-    const v = localStorage.getItem(LITE_SCALE_KEY);
-    if (v === 'normal' || v === 'large' || v === 'xlarge') return v;
-  } catch {
-    // ignore storage errors
-  }
-  return 'large';
-}
 
 interface LiteModeShellProps {
   isTauri: boolean;
@@ -59,6 +56,7 @@ interface LiteModeShellProps {
   events: ActivityEvent[];
   dlnaSession: DlnaRemoteSession | null;
   humPlayer: HumPlayerController;
+  libreAudioPlayer: LibreGetAudioController;
   getRowPlayState: (row: MediaRow) => 'playing' | 'paused' | 'idle';
   onPlayRow: (row: MediaRow, fileIndex?: number) => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
@@ -92,6 +90,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   events,
   dlnaSession,
   humPlayer,
+  libreAudioPlayer,
   getRowPlayState,
   onPlayRow,
   onRowAction,
@@ -107,6 +106,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 }) => {
   const [section, setSection] = useState<LiteSection>('movies');
   const [scale, setScale] = useState<LiteScaleId>(() => readLiteScale());
+  const [posterZoom, setPosterZoom] = useState<number>(() => readLitePosterZoom());
+  const [lyricsTrack, setLyricsTrack] = useState<HumTrack | null>(null);
   const [columnsState, setColumnsState] = useState<LiteColumnsState>(() => loadLiteColumnsState());
   const [movieChip, setMovieChip] = useState<LiteMovieChip>('all');
   const [downloadChip, setDownloadChip] = useState<LiteDownloadChip>('all');
@@ -260,8 +261,33 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
         ? submittedSearch.downloads
         : '';
 
+  const handleToggleLyricsForTrack = (track: HumTrack) => {
+    setLyricsTrack((prev) => (prev?.video_id === track.video_id ? null : track));
+  };
+
+  const handleToggleMiniLyrics = () => {
+    if (lyricsTrack) {
+      setLyricsTrack(null);
+      return;
+    }
+    if (humPlayer.currentTrack) setLyricsTrack(humPlayer.currentTrack);
+  };
+
+  const handlePlayClipAsAudio = (clip: LibreGetSearchResult, allClips: LibreGetSearchResult[]) => {
+    if (libreAudioPlayer.currentTrack?.url === clip.url) {
+      void libreAudioPlayer.togglePlay();
+      return;
+    }
+    if (humPlayer.isPlaying) humPlayer.stop();
+    logUiAction('Лайт-режим', 'ok', 'Клип запущен как аудио', clip.title);
+    void libreAudioPlayer.playItem(clipToQueueItem(clip), allClips.map(clipToQueueItem));
+  };
+
   return (
-    <div className={`lite-shell lite-scale-${scale}`}>
+    <div
+      className={`lite-shell lite-scale-${scale}`}
+      style={{ '--lite-poster-zoom': String(posterZoom / 100) } as React.CSSProperties}
+    >
       <div className="lite-body">
         {mobileMenuOpen && <div className="lite-nav-backdrop" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />}
 
@@ -290,7 +316,13 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               );
             })}
           </nav>
-          <LiteSidebarMiniPlayer humPlayer={humPlayer} onOpenMusic={() => handleSelectSection('music')} />
+          <LiteSidebarMiniPlayer
+            humPlayer={humPlayer}
+            libreAudioPlayer={libreAudioPlayer}
+            lyricsOpen={Boolean(lyricsTrack)}
+            onToggleLyrics={handleToggleMiniLyrics}
+            onOpenSourceSection={(target) => handleSelectSection(target)}
+          />
         </aside>
 
         <main className="lite-main">
@@ -312,92 +344,34 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
           />
 
           {section !== 'settings' && (
-            <div className="lite-top-picks" role="region" aria-label="Подборки и фильтры">
-              {section === 'movies' && LITE_MOVIE_CHIPS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`lite-chip${movieChip === c.id ? ' active' : ''}`}
-                  onClick={() => {
-                    setMovieChip(c.id);
-                    if (c.id === 'top24') {
-                      setSubmittedSearch((p) => ({ ...p, movies: '' }));
-                      onFetchTop24();
-                    } else if (movieChip === 'top24') {
-                      setSubmittedSearch((p) => ({ ...p, movies: '' }));
-                    }
-                  }}
-                >
-                  {c.label}
-                </button>
-              ))}
-              {section === 'music' && LITE_MUSIC_PRESETS.map((p) => (
-                <button key={p.id} type="button" className={`lite-chip${feeds.musicPreset === p.id ? ' active' : ''}`} onClick={() => void feeds.loadMusicPreset(p)}>
-                  {p.label}
-                </button>
-              ))}
-              {section === 'clips' && LITE_CLIP_PRESETS.map((p) => (
-                <button key={p.id} type="button" className={`lite-chip${feeds.clipPreset === p.id ? ' active' : ''}`} onClick={() => void feeds.loadClipsPreset(p)}>
-                  {p.label}
-                </button>
-              ))}
-              {section === 'downloads' && !isDownloadSearchActive && LITE_DOWNLOAD_CHIPS.map((c) => (
-                <button key={c.id} type="button" className={`lite-chip${downloadChip === c.id ? ' active' : ''}`} onClick={() => setDownloadChip(c.id)}>
-                  {c.label}
-                </button>
-              ))}
-              {section === 'downloads' && isDownloadSearchActive && LITE_TORRENT_SEARCH_CHIPS.map((c) => (
-                <button key={c.id} type="button" className={`lite-chip${torrentChip === c.id ? ' active' : ''}`} onClick={() => setTorrentChip(c.id)}>
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {section !== 'settings' && (
-            <header className="lite-topbar">
-              <form className="lite-search-row" onSubmit={handleSearchSubmit}>
-                <button type="button" className="lite-menu-toggle" onClick={() => setMobileMenuOpen(true)} aria-label="Открыть меню">
-                  <Menu size={22} />
-                </button>
-                <div className="lite-search-wrap">
-                  <Search size={20} className="lite-search-ico" />
-                  <input
-                    type="text"
-                    className="lite-search-input has-clear"
-                    value={currentQuery}
-                    onChange={(e) => setQueries((p) => ({ ...p, [section]: e.target.value }))}
-                    placeholder={
-                      section === 'music' ? 'Найти песню или исполнителя…'
-                        : section === 'clips' ? 'Найти видеоклип, концерт или исполнителя…'
-                          : section === 'downloads' ? 'Найти любой торрент (файлы, программы, книги, фильмы)…'
-                            : 'Найти фильм или сериал…'
-                    }
-                    aria-label="Поиск"
-                  />
-                  {(currentQuery || activeSearchLabel) && (
-                    <button
-                      type="button"
-                      className="lite-search-clear"
-                      onClick={() => resetSectionSearch(section)}
-                      aria-label="Сбросить поиск"
-                      title="Сбросить поиск"
-                    >
-                      <X size={18} />
-                    </button>
-                  )}
-                </div>
-                <button type="submit" className="lite-btn lite-btn-play lite-search-btn">Найти</button>
-              </form>
-              {activeSearchLabel && (
-                <div className="lite-active-search-bar">
-                  <span>{section === 'downloads' ? 'Поиск по всем торрентам' : 'Результаты'}: <strong>«{activeSearchLabel}»</strong></span>
-                  <button type="button" className="lite-clear-chip" onClick={() => resetSectionSearch(section)}>
-                    <X size={14} /><span>Сбросить</span>
-                  </button>
-                </div>
-              )}
-            </header>
+            <LiteTopBar
+              section={section}
+              currentQuery={currentQuery}
+              activeSearchLabel={activeSearchLabel}
+              isDownloadSearchActive={isDownloadSearchActive}
+              movieChip={movieChip}
+              downloadChip={downloadChip}
+              torrentChip={torrentChip}
+              musicPreset={feeds.musicPreset}
+              clipPreset={feeds.clipPreset}
+              onChangeQuery={(val) => setQueries((p) => ({ ...p, [section]: val }))}
+              onSubmitSearch={handleSearchSubmit}
+              onResetSearch={() => resetSectionSearch(section)}
+              onOpenMobileMenu={() => setMobileMenuOpen(true)}
+              onSelectMovieChip={(chipId) => {
+                setMovieChip(chipId);
+                if (chipId === 'top24') {
+                  setSubmittedSearch((p) => ({ ...p, movies: '' }));
+                  onFetchTop24();
+                } else if (movieChip === 'top24') {
+                  setSubmittedSearch((p) => ({ ...p, movies: '' }));
+                }
+              }}
+              onSelectDownloadChip={setDownloadChip}
+              onSelectTorrentChip={setTorrentChip}
+              onSelectMusicPreset={(p) => void feeds.loadMusicPreset(p)}
+              onSelectClipPreset={(p) => void feeds.loadClipsPreset(p)}
+            />
           )}
 
           {section === 'settings' && (
@@ -408,12 +382,18 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               </div>
               <LiteSettingsPanel
                 scale={scale}
+                posterZoom={posterZoom}
                 vpnState={vpnState}
                 columnsState={columnsState}
                 onChangeScale={(next) => {
                   setScale(next);
                   try { localStorage.setItem(LITE_SCALE_KEY, next); } catch { /* ignore */ }
                   logUiAction('Лайт-режим', 'ok', 'Изменён масштаб текста', next);
+                }}
+                onChangePosterZoom={(next) => {
+                  setPosterZoom(next);
+                  try { localStorage.setItem(LITE_POSTER_ZOOM_KEY, String(next)); } catch { /* ignore */ }
+                  logUiAction('Лайт-режим', 'ok', 'Изменён размер постера', `${next}%`);
                 }}
                 onToggleVpn={onToggleAwg}
                 onToggleColumn={(tid, cid) => updateColumns(tid, (c) => toggleLiteColumnVisibility(c, cid))}
@@ -433,6 +413,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               error={feeds.musicError}
               searchQuery={currentQuery}
               humPlayer={humPlayer}
+              lyricsTrackId={lyricsTrack?.video_id ?? null}
+              onToggleLyrics={handleToggleLyricsForTrack}
               onReorderColumn={(from, to) => updateColumns('music', (c) => reorderLiteColumn(c, from, to))}
               onRefresh={() => {
                 const p = LITE_MUSIC_PRESETS.find((x) => x.id === feeds.musicPreset) || LITE_MUSIC_PRESETS[1];
@@ -449,8 +431,11 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               busy={feeds.clipsBusy}
               error={feeds.clipsError}
               searchQuery={currentQuery}
+              playingAudioUrl={libreAudioPlayer.currentTrack?.url ?? null}
+              isAudioPlaying={libreAudioPlayer.isPlaying}
               onReorderColumn={(from, to) => updateColumns('clips', (c) => reorderLiteColumn(c, from, to))}
               onPlayClip={(clip, task) => void feeds.handlePlayClip(clip, task)}
+              onPlayClipAsAudio={handlePlayClipAsAudio}
               onCastClip={(clip, task) => void feeds.handleCastClip(clip, task)}
               onDownloadClip={(clip) => void feeds.handleDownloadClip(clip)}
               onRefresh={() => {
@@ -490,6 +475,16 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             />
           )}
         </main>
+
+        {lyricsTrack && (
+          <LiteLyricsPanel
+            track={lyricsTrack}
+            progressSec={humPlayer.progressSec}
+            isActivePlayingTrack={humPlayer.currentTrack?.video_id === lyricsTrack.video_id}
+            onSeek={(sec) => humPlayer.seekTo(sec)}
+            onClose={() => setLyricsTrack(null)}
+          />
+        )}
       </div>
 
       {bottomBar}

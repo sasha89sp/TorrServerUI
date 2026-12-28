@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Play,
   Pause,
+  FileText,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -24,6 +25,8 @@ interface LiteMusicViewProps {
   error: string | null;
   searchQuery: string;
   humPlayer: HumPlayerController;
+  lyricsTrackId: string | null;
+  onToggleLyrics: (track: HumTrack) => void;
   onReorderColumn: (fromId: string, toId: string) => void;
   onRefresh: () => void;
 }
@@ -35,6 +38,8 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
   error,
   searchQuery,
   humPlayer,
+  lyricsTrackId,
+  onToggleLyrics,
   onReorderColumn,
   onRefresh,
 }) => {
@@ -134,6 +139,7 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
           {sorted.map((track) => {
             const isCurrent = humPlayer.currentTrack?.video_id === track.video_id;
             const isPlayingThis = isCurrent && humPlayer.isPlaying;
+            const isLyricsActive = lyricsTrackId === track.video_id;
             return (
               <tr
                 key={track.video_id}
@@ -169,7 +175,7 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
                     case 'actions':
                       return (
                         <td key={col.id} className={col.className} onClick={(e) => e.stopPropagation()}>
-                          <div className="lite-actions-grid cols-1">
+                          <div className="lite-actions-grid cols-2">
                             <button
                               type="button"
                               className={`lite-btn lite-btn-play${isPlayingThis ? ' active' : ''}`}
@@ -177,6 +183,15 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
                             >
                               {isPlayingThis ? <Pause size={16} /> : <Play size={16} />}
                               <span>{isPlayingThis ? 'Пауза' : 'Слушать'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className={`lite-btn lite-btn-dl${isLyricsActive ? ' active-lyrics' : ''}`}
+                              onClick={() => onToggleLyrics(track)}
+                              title={isLyricsActive ? 'Закрыть текст песни' : 'Показать текст песни'}
+                            >
+                              <FileText size={15} />
+                              <span>Текст</span>
                             </button>
                           </div>
                         </td>

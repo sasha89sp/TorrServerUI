@@ -5,6 +5,7 @@ import {
   PlayCircle,
   SlidersHorizontal,
   Columns3,
+  Image,
   ArrowUp,
   ArrowDown,
   RotateCcw,
@@ -23,9 +24,11 @@ export type LiteScaleId = 'normal' | 'large' | 'xlarge';
 
 interface LiteSettingsPanelProps {
   scale: LiteScaleId;
+  posterZoom: number;
   vpnState: LiteVpnState;
   columnsState: LiteColumnsState;
   onChangeScale: (next: LiteScaleId) => void;
+  onChangePosterZoom: (next: number) => void;
   onToggleVpn: () => void;
   onToggleColumn: (tableId: LiteTableId, colId: string) => void;
   onMoveColumn: (tableId: LiteTableId, colId: string, delta: -1 | 1) => void;
@@ -44,9 +47,11 @@ const TABLE_TABS: LiteTableId[] = ['movies', 'music', 'clips', 'downloads'];
 
 export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   scale,
+  posterZoom,
   vpnState,
   columnsState,
   onChangeScale,
+  onChangePosterZoom,
   onToggleVpn,
   onToggleColumn,
   onMoveColumn,
@@ -107,6 +112,41 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
             >
               <strong>{opt.label}</strong>
               <span>{opt.desc}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="lite-setting-card">
+        <div className="lite-setting-head">
+          <Image size={22} />
+          <div>
+            <h3>Размер постера и описания: {posterZoom}%</h3>
+            <p>Чем крупнее постер, тем выше строка и тем больше текста описания видно сразу (верхняя строка с данными остаётся на месте).</p>
+          </div>
+        </div>
+        <div className="lite-poster-slider-row">
+          <span>70%</span>
+          <input
+            type="range"
+            min={70}
+            max={200}
+            step={5}
+            value={posterZoom}
+            onChange={(e) => onChangePosterZoom(Number(e.target.value))}
+            aria-label="Размер постера"
+          />
+          <span>200%</span>
+        </div>
+        <div className="lite-setting-options">
+          {[80, 110, 150, 200].map((val) => (
+            <button
+              key={val}
+              type="button"
+              className={`lite-chip${posterZoom === val ? ' active' : ''}`}
+              onClick={() => onChangePosterZoom(val)}
+            >
+              {val === 110 ? '110% (по умолч.)' : `${val}%`}
             </button>
           ))}
         </div>

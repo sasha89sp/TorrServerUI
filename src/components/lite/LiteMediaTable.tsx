@@ -98,6 +98,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn);
 
   const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
+  const useTwoRowCard = !isDownloadView;
 
   const toggleSort = (next: SortKey) => {
     if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -145,8 +146,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
     const epFiles = getEpisodeFiles(row);
     const isSeries = !isDownloadView && (row.type === 'Сериал' || epFiles.length > 1);
     const isExpanded = expandedId === row.id;
-    const playState = getRowPlayState(row);
-    const isPlaying = playState === 'playing';
+    const isPlaying = getRowPlayState(row) === 'playing';
     const pct = Math.max(0, Math.min(100, Math.round(row.progress || 0)));
     const isDone = pct >= 100;
     const isPausedDl = row.status === 'Пауза';
@@ -157,36 +157,45 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
 
     switch (col.id) {
       case 'title':
+        if (useTwoRowCard) {
+          return (
+            <td key={col.id} className={`${col.className} is-card-top`}>
+              <div className="lite-row-title-line is-nowrap">
+                <span className="lite-row-title">{row.title}</span>
+                {row.year > 1900 && <span className="lite-row-year">{row.year}</span>}
+                {isSeries && <span className="lite-badge lite-badge-series">Сериал</span>}
+                {resumeText && resumeText !== '—' && (
+                  <span className="lite-badge lite-badge-resume">Продолжить: {resumeText}</span>
+                )}
+                {row.watched && (!resumeText || resumeText === '—') && (
+                  <span className="lite-badge lite-badge-done">Досмотрено</span>
+                )}
+              </div>
+            </td>
+          );
+        }
         return (
           <td key={col.id} className={col.className}>
-            <div className="lite-cell-media is-movie">
+            <div className="lite-cell-media">
               <LitePoster
                 posterUrl={row.poster_url}
                 imdbId={row.imdb_id}
                 title={row.title}
                 tint={row.poster_tint}
                 size={isClipItem ? 'clip' : 'row'}
-                trailerAction={!isDownloadView && !isClipItem ? () => onTrailer(row) : undefined}
               />
               <div className="lite-cell-text">
                 <div className="lite-row-title-line">
                   <span className="lite-row-title">{row.title}</span>
                   {row.year > 1900 && <span className="lite-row-year">{row.year}</span>}
-                  {isSeries && <span className="lite-badge lite-badge-series">Сериал</span>}
-                  {isDownloadView && !isTorrentSearchInDownloads && (
+                  {!isTorrentSearchInDownloads && (
                     <span className="lite-badge lite-badge-size">
                       {isClipItem ? 'Клип' : row.type === 'Сериал' ? 'Сериал' : 'Файл'}
                     </span>
                   )}
-                  {resumeText && resumeText !== '—' && (
-                    <span className="lite-badge lite-badge-resume">Продолжить: {resumeText}</span>
-                  )}
-                  {row.watched && (!resumeText || resumeText === '—') && (
-                    <span className="lite-badge lite-badge-done">Досмотрено</span>
-                  )}
                 </div>
                 {row.description?.trim() && (
-                  <p className="lite-cell-desc-full">{row.description}</p>
+                  <p className="lite-cell-desc">{row.description}</p>
                 )}
               </div>
             </div>
@@ -195,7 +204,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
       case 'rating':
         return (
           <td key={col.id} className={col.className}>
-            <div className="lite-stack-badges">
+            <div className={useTwoRowCard ? 'lite-inline-badges' : 'lite-stack-badges'}>
               {row.kp != null && row.kp > 0 && <span className="lite-badge lite-badge-kp">КП {row.kp.toFixed(1)}</span>}
               {row.imdb != null && row.imdb > 0 && <span className="lite-badge lite-badge-imdb">IMDb {row.imdb.toFixed(1)}</span>}
               {!row.kp && !row.imdb && <span className="lite-muted-val">—</span>}
@@ -270,11 +279,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
           return (
             <td key={col.id} className={col.className}>
               <div className="lite-actions-grid cols-dl">
-                <button
-                  type="button"
-                  className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`}
-                  onClick={() => onPlayRow(row, 1)}
-                >
+                <button type="button" className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`} onClick={() => onPlayRow(row, 1)}>
                   {isPlaying ? <Pause size={15} /> : <Play size={15} />}
                   <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
                 </button>
@@ -303,20 +308,12 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
           <td key={col.id} className={col.className}>
             <div className="lite-actions-grid cols-4">
               {isSeries ? (
-                <button
-                  type="button"
-                  className={`lite-btn lite-btn-play${isExpanded ? ' active' : ''}`}
-                  onClick={() => setExpandedId(isExpanded ? null : row.id)}
-                >
+                <button type="button" className={`lite-btn lite-btn-play${isExpanded ? ' active' : ''}`} onClick={() => setExpandedId(isExpanded ? null : row.id)}>
                   {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   <span>Серии</span>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`}
-                  onClick={() => onPlayRow(row, 1)}
-                >
+                <button type="button" className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`} onClick={() => onPlayRow(row, 1)}>
                   {isPlaying ? <Pause size={15} /> : <Play size={15} />}
                   <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
                 </button>
@@ -340,9 +337,10 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
 
   return (
     <div className="lite-table-wrap">
-      <table className="lite-table">
+      <table className={`lite-table${useTwoRowCard ? ' is-movie-cards' : ''}`}>
         <thead>
           <tr>
+            {useTwoRowCard && <th className="col-poster-slot" aria-label="Постер" />}
             {visibleCols.map((col) => {
               const sortable = col.sortable && col.id !== 'actions';
               const sKey = col.id as SortKey;
@@ -355,11 +353,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                   <div className="lite-th-inner" title="Перетащите заголовок, чтобы поменять порядок колонок">
                     <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />
                     {sortable ? (
-                      <button
-                        type="button"
-                        className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`}
-                        onClick={() => toggleSort(sKey)}
-                      >
+                      <button type="button" className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`} onClick={() => toggleSort(sKey)}>
                         <span>{isTorrentSearchInDownloads && col.id === 'progress' ? 'Сиды' : col.label}</span>
                         <SortIcon col={sKey} />
                       </button>
@@ -373,21 +367,41 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
           </tr>
         </thead>
         <tbody>
-          {sorted.map((row) => {
+          {sorted.map((row, rowIdx) => {
             const epFiles = getEpisodeFiles(row);
             const isSeries = !isDownloadView && (row.type === 'Сериал' || epFiles.length > 1);
             const isExpanded = isSeries && expandedId === row.id;
             const isPlaying = getRowPlayState(row) === 'playing';
             const resumeText = (row.resume || '').trim();
+            const desc = row.description?.trim() || 'Описание пока не загружено.';
 
             return (
               <React.Fragment key={row.id}>
-                <tr className={`${isPlaying ? 'is-playing' : ''}${isExpanded ? ' is-expanded' : ''}`}>
+                <tr className={`${useTwoRowCard ? 'lite-movie-top-row ' : ''}${isPlaying ? 'is-playing' : ''}${isExpanded ? ' is-expanded' : ''}`}>
+                  {useTwoRowCard && (
+                    <td rowSpan={2} className="col-poster-slot">
+                      <LitePoster
+                        posterUrl={row.poster_url}
+                        imdbId={row.imdb_id}
+                        title={row.title}
+                        tint={row.poster_tint}
+                        size="row"
+                        trailerAction={() => onTrailer(row)}
+                      />
+                    </td>
+                  )}
                   {visibleCols.map((col) => renderCell(col, row))}
                 </tr>
+                {useTwoRowCard && (
+                  <tr className={`lite-movie-desc-row${isPlaying ? ' is-playing' : ''}${isExpanded ? ' is-expanded' : ''}`}>
+                    <td colSpan={visibleCols.length} className="lite-movie-desc-cell">
+                      <div className="lite-movie-desc-fill">{desc}</div>
+                    </td>
+                  </tr>
+                )}
                 {isExpanded && (
                   <tr className="lite-ep-drawer-row">
-                    <td colSpan={visibleCols.length}>
+                    <td colSpan={visibleCols.length + (useTwoRowCard ? 1 : 0)}>
                       <div className="lite-ep-drawer">
                         <div className="lite-ep-drawer-head">
                           <strong>Серии: {row.title}</strong>
@@ -400,12 +414,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                         </div>
                         <div className="lite-ep-grid">
                           {epFiles.slice(0, 60).map((f, idx) => (
-                            <button
-                              key={`${f}-${idx}`}
-                              type="button"
-                              className="lite-ep-btn"
-                              onClick={() => onPlayRow(row, idx + 1)}
-                            >
+                            <button key={`${f}-${idx}`} type="button" className="lite-ep-btn" onClick={() => onPlayRow(row, idx + 1)}>
                               <span className="lite-ep-name">{cleanEpisodeLabel(f, idx)}</span>
                               <span className="lite-ep-play"><Play size={13} /> Смотреть</span>
                             </button>
@@ -413,6 +422,11 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                         </div>
                       </div>
                     </td>
+                  </tr>
+                )}
+                {useTwoRowCard && rowIdx < sorted.length - 1 && (
+                  <tr className="lite-movie-gap-row" aria-hidden="true">
+                    <td colSpan={visibleCols.length + 1} />
                   </tr>
                 )}
               </React.Fragment>

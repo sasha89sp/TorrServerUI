@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.14-tauri-preview',
+      version: '1.6.15-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.14 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.15 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.14',
-      latest_version: 'v1.6.14',
+      current_version: '1.6.15',
+      latest_version: 'v1.6.15',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.14',
-      changelog: '## [1.6.14]\n- Исправлена ошибка компиляции Rust CI `E0308` в `src-tauri/src/commands_libreget.rs` (несовместимые типы веток `match` в `libreget_play_file`) и предупреждение `unused_mut` на macOS/Linux в `src-tauri/src/commands_system_ops.rs` (`pick_external_player_path`).\n\n## [1.6.13]\n- Доработана логика и таблицы изолированного «Лайт-режима»: убран отдельный пункт «Поиск» — поиск теперь работает **прямо внутри каждой вкладки** (`Фильмы`, `Музыка`, `Видеоклипы`, `Загрузки`) с явным крестиком сброса `✕`, строкой `Сбросить` и возвратом к исходному виду при повторном клике на активную вкладку; в «Загрузках» объединён оффлайн-список (фильмы + скачанные клипы LibreGet с фильтрами) и **свободный поиск по всем торрентам** без ограничений с фильтрами категорий; в «Фильмах» сразу показаны **крупный постер (клик открывает трейлер)**, **описание (2–3 строки)** и бейдж **`Продолжить`** (`row.resume`/`row.watched`); кнопка **`Серии`** раскрывает список серий аккордеоном прямо под строкой; все 4 таблицы поддерживают **перетаскивание колонок**, скрытие/порядок/сброс в настройках и **ровное табличное выравнивание кнопок действий**. Кнопка «Трейлер» сохранена.',
+      version: '1.6.15',
+      changelog: '## [1.6.15]\n- Улучшен дизайн и возможности «Лайт-режима»: в «Фильмах» внедрена двухуровневая строка (`rowSpan=2` по высоте постера) — верхняя линия с данными и **`Продолжить`** в одну ровную строку, а описание занимает всю ширину под всеми колонками; добавлен ползунок **«Размер постера и описания» (`70%–200%`, по умолчанию `110%`)** в настройках простого режима (при увеличении постера растёт высота строки и количество видимого описания); в «Музыке» (Hum) и левом мини-плеере добавлена кнопка **«Текст»**, открывающая правую боковую панель **LRCLIB** с синхронной подсветкой, перемоткой по клику и закрытием крестиком/повторным кликом; в «Видеоклипах» (LibreGet) добавлена кнопка **«Как аудио»** с пояснением, запускающая фоновый звук клипа в общем левом мини-плеере (`libreAudioPlayer`).\n\n## [1.6.14]\n- Исправлена ошибка компиляции Rust CI `E0308` в `src-tauri/src/commands_libreget.rs` и предупреждение `unused_mut` на macOS/Linux в `src-tauri/src/commands_system_ops.rs`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
