@@ -1,4 +1,5 @@
 import { mirrorUiStateKey } from '../../utils/portableUiState';
+import type { MediaRow } from '../../types/argus';
 import type { HumTrack } from '../../types/hum';
 import type { LibreGetSearchResult } from '../../types/libreget';
 
@@ -6,12 +7,14 @@ const FAVORITES_KEY = 'asrx.lite.favorites.v1';
 
 export interface LiteFavoritesState {
   movieIds: string[];
+  movieItems: MediaRow[];
   musicTracks: HumTrack[];
   clipItems: LibreGetSearchResult[];
 }
 
 const EMPTY_FAVS: LiteFavoritesState = {
   movieIds: [],
+  movieItems: [],
   musicTracks: [],
   clipItems: [],
 };
@@ -21,8 +24,15 @@ export function loadLiteFavorites(): LiteFavoritesState {
     const raw = window.localStorage.getItem(FAVORITES_KEY);
     if (!raw) return { ...EMPTY_FAVS };
     const parsed = JSON.parse(raw) as Partial<LiteFavoritesState>;
+    const movieIds = Array.isArray(parsed.movieIds)
+      ? parsed.movieIds.filter((x) => typeof x === 'string')
+      : [];
+    const movieItems = Array.isArray(parsed.movieItems)
+      ? parsed.movieItems.filter((x): x is MediaRow => Boolean(x && typeof x.id === 'string'))
+      : [];
     return {
-      movieIds: Array.isArray(parsed.movieIds) ? parsed.movieIds.filter((x) => typeof x === 'string') : [],
+      movieIds,
+      movieItems,
       musicTracks: Array.isArray(parsed.musicTracks) ? parsed.musicTracks : [],
       clipItems: Array.isArray(parsed.clipItems) ? parsed.clipItems : [],
     };
@@ -41,11 +51,14 @@ export function saveLiteFavorites(state: LiteFavoritesState): void {
   }
 }
 
-export function toggleFavoriteMovie(prev: LiteFavoritesState, id: string): LiteFavoritesState {
-  const exists = prev.movieIds.includes(id);
+export function toggleFavoriteMovie(prev: LiteFavoritesState, row: MediaRow): LiteFavoritesState {
+  const exists = prev.movieIds.includes(row.id) || prev.movieItems.some((m) => m.id === row.id);
   const next = {
     ...prev,
-    movieIds: exists ? prev.movieIds.filter((x) => x !== id) : [id, ...prev.movieIds],
+    movieIds: exists ? prev.movieIds.filter((x) => x !== row.id) : [row.id, ...prev.movieIds],
+    movieItems: exists
+      ? prev.movieItems.filter((m) => m.id !== row.id)
+      : [row, ...prev.movieItems.filter((m) => m.id !== row.id)],
   };
   saveLiteFavorites(next);
   return next;

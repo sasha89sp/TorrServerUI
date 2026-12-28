@@ -87,6 +87,8 @@ interface LiteModeShellProps {
   onRestartMatrix: () => void;
   onOpenFullSettings: () => void;
   onToast: (msg: string) => void;
+  isLightTheme?: boolean;
+  onToggleTheme?: () => void;
   bottomBar: React.ReactNode;
 }
 
@@ -122,6 +124,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   onRestartMatrix,
   onOpenFullSettings,
   onToast,
+  isLightTheme = false,
+  onToggleTheme,
   bottomBar,
 }) => {
   const initialSnap = useMemo(() => readLiteUiSnapshot(), []);
@@ -242,11 +246,13 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   };
 
   const handleSelectMusicPreset = (p: LiteTopPreset) => {
+    setQueries((prev) => ({ ...prev, music: '' }));
     if (p.id === 'fav') { void feeds.loadMusicPreset(p, ''); return; }
     void feeds.loadMusicPreset(p);
   };
 
   const handleSelectClipPreset = (p: LiteTopPreset) => {
+    setQueries((prev) => ({ ...prev, clips: '' }));
     if (p.id === 'fav') { void feeds.loadClipsPreset(p, ''); return; }
     void feeds.loadClipsPreset(p);
   };
@@ -256,12 +262,21 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     [downloadRows, feeds.clipTasks]
   );
 
+  const favoriteCounts = useMemo(
+    () => ({
+      movies: new Set([...favorites.movieIds, ...favorites.movieItems.map((m) => m.id)]).size,
+      music: favorites.musicTracks.length,
+      clips: favorites.clipItems.length,
+    }),
+    [favorites.movieIds, favorites.movieItems, favorites.musicTracks.length, favorites.clipItems.length]
+  );
+
   const visibleVideoRows = useMemo(
     () => filterLiteVideoRows({
       section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads,
-      movieChip, downloadChip, torrentChip, favoriteMovieIds: favorites.movieIds,
+      movieChip, downloadChip, torrentChip, favoriteMovieIds: favorites.movieIds, favoriteMovieItems: favorites.movieItems,
     }),
-    [section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads, movieChip, downloadChip, torrentChip, favorites.movieIds]
+    [section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads, movieChip, downloadChip, torrentChip, favorites.movieIds, favorites.movieItems]
   );
 
   const handlePlayAnyRow = (row: MediaRow, fileIndex = 1) => {
@@ -314,7 +329,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
       : section === 'downloads' && isDownloadSearchActive ? submittedSearch.downloads : '';
 
   return (
-    <div className={`lite-shell lite-scale-${scale}`} style={{ '--lite-poster-zoom': String(posterZoom / 100) } as React.CSSProperties}>
+    <div className={`lite-shell lite-scale-${scale}${isLightTheme ? ' is-light' : ''}`} style={{ '--lite-poster-zoom': String(posterZoom / 100) } as React.CSSProperties}>
       <div className="lite-body">
         {mobileMenuOpen && <div className="lite-nav-backdrop" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />}
 
@@ -364,6 +379,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             onOpenDownloads={() => handleSelectSection('downloads')}
             onOpenTvPicker={() => { setCastRow(null); setCastModalOpen(true); }}
             onOpenHelp={() => setHelpOpen(true)}
+            isLightTheme={isLightTheme}
+            onToggleTheme={onToggleTheme}
           />
 
           {dlnaSession && <LiteDlnaRemote session={dlnaSession} onClose={onCloseDlna} onToast={onToast} />}
@@ -379,6 +396,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               torrentChip={torrentChip}
               musicPreset={musicPreset}
               clipPreset={clipPreset}
+              favoriteCounts={favoriteCounts}
               onChangeQuery={(val) => setQueries((p) => ({ ...p, [section]: val }))}
               onSubmitSearch={(e) => { e.preventDefault(); executeSearch(section, queries[section]); }}
               onPickHistoryQuery={(q) => executeSearch(section, q)}
@@ -386,8 +404,10 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onOpenMobileMenu={() => setMobileMenuOpen(true)}
               onSelectMovieChip={(chipId) => {
                 setMovieChip(chipId);
-                if (chipId === 'top24') { setSubmittedSearch((p) => ({ ...p, movies: '' })); onFetchTop24(); }
-                else if (movieChip === 'top24') setSubmittedSearch((p) => ({ ...p, movies: '' }));
+                setQueries((p) => ({ ...p, movies: '' }));
+                setSubmittedSearch((p) => ({ ...p, movies: '' }));
+                if (chipId === 'top24') onFetchTop24();
+                logUiAction('Лайт-режим', 'ok', 'Выбран фильтр фильмов', chipId);
               }}
               onSelectDownloadChip={setDownloadChip}
               onSelectTorrentChip={setTorrentChip}
@@ -463,7 +483,9 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             <LiteMediaTable
               rows={visibleVideoRows}
               columns={section === 'downloads' ? columnsState.downloads : columnsState.movies}
-              favoriteIds={favorites.movieIds} lockColumns={lockColumns}
+              favoriteIds={Array.from(new Set([...favorites.movieIds, ...favorites.movieItems.map((m) => m.id)]))}
+              lockColumns={lockColumns}
+              posterZoom={posterZoom}
               isDownloadView={section === 'downloads'} isTorrentSearchInDownloads={isDownloadSearchActive}
               defaultSortKey={section === 'downloads' && !isDownloadSearchActive ? 'progress' : 'seeds'}
               initialSort={sorts[section]} initialScrollTop={scrollTopsRef.current[section] ?? 0}
@@ -483,7 +505,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onToggleColumn={(cid) => updateColumns(section, (c) => toggleLiteColumnVisibility(c, cid))}
               onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
               onResetColumns={() => updateColumns(section, () => createDefaultLiteColumns()[section])}
-              onToggleFavorite={(row) => setFavorites((prev) => toggleFavoriteMovie(prev, row.id))}
+              onToggleFavorite={(row) => setFavorites((prev) => toggleFavoriteMovie(prev, row))}
               getRowPlayState={getRowPlayState}
               onPlayRow={handlePlayAnyRow}
               onTrailer={(r) => { logUiAction('Лайт-режим', 'ok', 'Открыт трейлер', r.title); onRowAction('act_trailer', r); }}

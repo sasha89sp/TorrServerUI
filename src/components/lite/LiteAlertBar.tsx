@@ -11,6 +11,8 @@ import {
   Download,
   RefreshCw,
   HelpCircle,
+  Sun,
+  Moon,
   X,
 } from 'lucide-react';
 import type { ActivityEvent, LiveTelemetry, MediaRow } from '../../types/argus';
@@ -33,6 +35,8 @@ interface LiteAlertBarProps {
   onOpenDownloads: () => void;
   onOpenTvPicker: () => void;
   onOpenHelp: () => void;
+  isLightTheme?: boolean;
+  onToggleTheme?: () => void;
 }
 
 interface AlertBanner {
@@ -68,6 +72,8 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
   onOpenDownloads,
   onOpenTvPicker,
   onOpenHelp,
+  isLightTheme = false,
+  onToggleTheme,
 }) => {
   const matrixOnline = telemetry.online;
   const hasRqbit = runningSidecars.includes('rqbit');
@@ -203,16 +209,31 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
         </span>
       </button>
 
-      <button
-        type="button"
-        className="lite-engine-pill lite-help-pill"
-        onClick={onOpenHelp}
-        title="Открыть короткую памятку по программе"
-        aria-label="Помощь"
-      >
-        <HelpCircle size={15} />
-        <span>Помощь</span>
-      </button>
+      <div className="lite-status-right">
+        <button
+          type="button"
+          className="lite-engine-pill lite-help-pill"
+          onClick={onOpenHelp}
+          title="Открыть короткую памятку по программе"
+          aria-label="Помощь"
+        >
+          <HelpCircle size={15} />
+          <span>Помощь</span>
+        </button>
+        {onToggleTheme && (
+          <button
+            type="button"
+            className="lite-engine-pill lite-theme-pill"
+            onClick={onToggleTheme}
+            title={isLightTheme ? 'Переключить на тёмную тему (синхронно с основным режимом)' : 'Переключить на светлую тему (синхронно с основным режимом)'}
+            aria-label={isLightTheme ? 'Включить тёмную тему' : 'Включить светлую тему'}
+            data-log-action="lite_toggle_theme"
+          >
+            {isLightTheme ? <Moon size={15} /> : <Sun size={15} />}
+            <span>{isLightTheme ? 'Тёмная' : 'Светлая'}</span>
+          </button>
+        )}
+      </div>
 
       {visibleAlert ? (
         <div className={`lite-alert tone-${visibleAlert.tone}`} role="status">

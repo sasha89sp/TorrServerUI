@@ -532,7 +532,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.17');
+  const [appVersion, setAppVersion] = useState<string>('1.6.18');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -863,7 +863,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.17',
+            version: '1.6.18',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5681,6 +5681,28 @@ export default function App() {
                     logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
                   }}
                   onToast={pushToast}
+                  isLightTheme={Boolean(ARGUS_THEMES[design.theme]?.light)}
+                  onToggleTheme={() => {
+                    const isLightNow = Boolean(ARGUS_THEMES[design.theme]?.light);
+                    if (!isLightNow) {
+                      try { window.localStorage.setItem('asrx.last_dark_theme', design.theme); } catch { /* ignore */ }
+                      updateDesign({ ...design, theme: 'light_mica' });
+                      logUiAction('Лайт-режим', 'ok', 'Включена светлая тема', 'light_mica (синхронно с основным режимом)');
+                      pushToast('Светлая тема включена (общая для обоих режимов)');
+                    } else {
+                      let nextDark: keyof typeof ARGUS_THEMES = 'argus_graphite';
+                      try {
+                        const saved = window.localStorage.getItem('asrx.last_dark_theme');
+                        if (saved && saved in ARGUS_THEMES) {
+                          const candidate = saved as keyof typeof ARGUS_THEMES;
+                          if (!ARGUS_THEMES[candidate].light) nextDark = candidate;
+                        }
+                      } catch { /* ignore */ }
+                      updateDesign({ ...design, theme: nextDark });
+                      logUiAction('Лайт-режим', 'ok', 'Включена тёмная тема', `${nextDark} (синхронно с основным режимом)`);
+                      pushToast('Тёмная тема включена (общая для обоих режимов)');
+                    }
+                  }}
                   bottomBar={bottomSlotNode}
                 />
                 {pendingExitLiteProfile && (

@@ -27,6 +27,7 @@ import {
 import { cleanEpisodeLabel } from './litePresets';
 import { LitePoster } from './LitePoster';
 import { LiteTableHeaderRow } from './LiteTableHeaderRow';
+import { useLiteVirtualWindow } from './useLiteVirtualWindow';
 
 type SortKey = 'title' | 'rating' | 'quality' | 'size' | 'seeds' | 'progress';
 type SortDir = 'asc' | 'desc';
@@ -36,6 +37,7 @@ export interface LiteMediaTableProps {
   columns: LiteColumnDef[];
   favoriteIds: string[];
   lockColumns?: boolean;
+  posterZoom?: number;
   isDownloadView?: boolean;
   isTorrentSearchInDownloads?: boolean;
   defaultSortKey?: SortKey;
@@ -67,6 +69,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   columns,
   favoriteIds,
   lockColumns = false,
+  posterZoom = 110,
   isDownloadView = false,
   isTorrentSearchInDownloads = false,
   defaultSortKey = 'seeds',
@@ -138,6 +141,19 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
     if (isDownloadView) return null;
     return rows.find((r) => !r.watched && r.resume && r.resume.trim() && r.resume.trim() !== '—') || null;
   }, [rows, isDownloadView]);
+
+  const estimatedRowH = useTwoRowCard
+    ? Math.round(98 * (posterZoom / 100) + 28)
+    : 86;
+  const virtualWin = useLiteVirtualWindow({
+    scrollRef: wrapRef,
+    itemCount: sorted.length,
+    estimatedRowHeight: estimatedRowH,
+    enabled: !expandedId,
+    overscan: 6,
+  });
+  const visibleRows = sorted.slice(virtualWin.startIndex, virtualWin.endIndex);
+  const fullColSpan = visibleCols.length + (useTwoRowCard ? 1 : 0);
 
   if (sorted.length === 0) {
     return (
@@ -410,7 +426,13 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
           onResetColumns={onResetColumns}
         />
         <tbody>
-          {sorted.map((row, rowIdx) => {
+          {virtualWin.topSpacerPx > 0 && (
+            <tr className="lite-virtual-spacer" aria-hidden="true">
+              <td colSpan={fullColSpan} style={{ height: virtualWin.topSpacerPx }} />
+            </tr>
+          )}
+          {visibleRows.map((row, localIdx) => {
+            const rowIdx = virtualWin.startIndex + localIdx;
             const epFiles = getEpisodeFiles(row);
             const isSeries = !isDownloadView && (row.type === 'Сериал' || epFiles.length > 1);
             const isExpanded = isSeries && expandedId === row.id;
@@ -444,7 +466,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                 )}
                 {isExpanded && (
                   <tr className="lite-ep-drawer-row">
-                    <td colSpan={visibleCols.length + (useTwoRowCard ? 1 : 0)}>
+                    <td colSpan={fullColSpan}>
                       <div className="lite-ep-drawer">
                         <div className="lite-ep-drawer-head">
                           <strong>Серии: {row.title}</strong>
@@ -469,12 +491,17 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                 )}
                 {useTwoRowCard && rowIdx < sorted.length - 1 && (
                   <tr className="lite-movie-gap-row" aria-hidden="true">
-                    <td colSpan={visibleCols.length + 1} />
+                    <td colSpan={fullColSpan} />
                   </tr>
                 )}
               </React.Fragment>
             );
           })}
+          {virtualWin.bottomSpacerPx > 0 && (
+            <tr className="lite-virtual-spacer" aria-hidden="true">
+              <td colSpan={fullColSpan} style={{ height: virtualWin.bottomSpacerPx }} />
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.17-tauri-preview',
+      version: '1.6.18-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.17 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.18 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.17',
-      latest_version: 'v1.6.17',
+      current_version: '1.6.18',
+      latest_version: 'v1.6.18',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.17',
-      changelog: '## [1.6.17]\n- Обновлён «Лайт-режим» и статус-бар: стиль **Argus Graphite** (Mica-свечение, чёткие графитовые поверхности и компактные выровненные кнопки без обрезки справа); **изменение ширины столбцов перетаскиванием** (двойной клик сбрасывает ширину) и **кнопка настройки колонок `⚙` в правом конце заголовка каждой таблицы** (раздел колонок убран из Настроек лайт-режима); колонка переименована в **`Сиды`**; исправлено отображение **описаний фильмов** в `applySingleResult` (плюс короткий фолбэк вместо длинного URL RuTor); исправлен баг поиска в **Видеоклипах** и **Музыке** (убрана повторная клиентская фильтрация `.includes(q)`); **кликабельная версия** в нижней панели (`BottomStatusBar`) теперь проверяет, скачивает с процентами и ставит обновления в обоих режимах.\n\n## [1.6.16]\n- Удобство для новичков, полноценный DLNA-пульт, история поиска и сохранение состояния в «Лайт-режиме».',
+      version: '1.6.18',
+      changelog: '## [1.6.18]\n- Исправлено переключение на **«Топ 24ч»** и другие фильтры/пресеты после поиска в «Лайт-режиме» (очистка строки и состояния поиска).\n- Улучшено **«Избранное»**: полные карточки фильмов сохраняются в `localStorage` (звёздочки из поиска не пропадают после перезапуска), на чипах `★ Избранное · N` отображаются живые счётчики.\n- Добавлена **синхронная светлая/тёмная тема** (Argus Light Mica) с кнопкой **`☀ / ☾`** в правом верхнем углу `LiteAlertBar` — переключается совместно с основным режимом.\n- **Симметрично выровнена нижняя панель `BottomStatusBar`** (убран дублирующий разделитель).\n- **Снижено потребление ОЗУ:** добавлена виртуализация строк `LiteMediaTable` (`useLiteVirtualWindow.ts`) и мягкие флаги низкого потребления памяти WebView2 на Windows (`src-tauri/src/main.rs`).\n\n## [1.6.17]\n- Argus Graphite в «Лайт-режиме», настройки колонок в шапках таблиц, исправление описаний и поиска, кликабельная версия в статус-баре.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

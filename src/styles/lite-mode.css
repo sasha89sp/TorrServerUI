@@ -2869,6 +2869,295 @@ th:hover .lite-th-grip {
   }
 }
 
+/* ==========================================================================
+   v1.6.18 — Top-Right Theme Toggle, Virtual Spacer & Synced Light Mica Theme
+   ========================================================================== */
+.lite-status-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.lite-theme-pill {
+  color: var(--lite-text);
+  border-color: var(--lite-border);
+}
+
+.lite-theme-pill:hover {
+  border-color: var(--lite-accent);
+  color: var(--lite-accent);
+}
+
+.lite-shell .lite-table tbody tr.lite-virtual-spacer,
+.lite-shell .lite-table tbody tr.lite-virtual-spacer:hover {
+  background: transparent !important;
+  cursor: default;
+}
+
+.lite-shell .lite-table tbody tr.lite-virtual-spacer td,
+.lite-shell .lite-table tbody tr.lite-virtual-spacer td:first-child,
+.lite-shell .lite-table tbody tr.lite-virtual-spacer td:last-child {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Synced Argus Light Mica theme (matches Main Mode light_mica tokens) */
+.argus-root.is-light .lite-shell,
+.lite-shell.is-light {
+  --lite-bg: #f3f5f8;
+  --lite-chrome: #e9edf2;
+  --lite-thead: #e4e9f0;
+  --lite-card: #ffffff;
+  --lite-card-hover: #edf1f7;
+  --lite-elevated: #ffffff;
+  --lite-border: #cfd6e0;
+  --lite-border-soft: rgba(20, 25, 35, 0.08);
+  --lite-text: #141923;
+  --lite-muted: #4e5868;
+  --lite-dim: #7d8796;
+  --lite-accent: #0284c7;
+  --lite-accent-ink: #ffffff;
+  --lite-emerald: #047857;
+  --lite-amber: #b45309;
+  --lite-rose: #be123c;
+  background:
+    radial-gradient(60% 35% at 50% -12%, rgba(2, 132, 199, 0.07), transparent 72%),
+    radial-gradient(38% 28% at 88% 2%, rgba(99, 102, 241, 0.05), transparent 70%),
+    var(--lite-bg);
+}
+
+.argus-root.is-light .lite-shell .lite-brand-mark,
+.lite-shell.is-light .lite-brand-mark {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #ffffff;
+}
+
+.argus-root.is-light .lite-shell .lite-nav-item.active,
+.lite-shell.is-light .lite-nav-item.active {
+  background: linear-gradient(90deg, rgba(2, 132, 199, 0.14), rgba(2, 132, 199, 0.03));
+  box-shadow: inset 2px 0 0 #0284c7;
+  color: #0c4a6e;
+}
+
+.argus-root.is-light .lite-shell .lite-nav-badge,
+.lite-shell.is-light .lite-nav-badge {
+  background: rgba(20, 25, 35, 0.08);
+  color: var(--lite-muted);
+}
+
+.argus-root.is-light .lite-shell .lite-nav-item.active .lite-nav-badge,
+.lite-shell.is-light .lite-nav-item.active .lite-nav-badge {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
+}
+
+.argus-root.is-light .lite-shell .lite-vpn-pill.state-on,
+.lite-shell.is-light .lite-vpn-pill.state-on {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(5, 150, 105, 0.42);
+  color: #047857;
+}
+
+.argus-root.is-light .lite-shell .lite-vpn-pill.state-off,
+.lite-shell.is-light .lite-vpn-pill.state-off {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(225, 29, 72, 0.4);
+  color: #be123c;
+}
+
+.argus-root.is-light .lite-shell .lite-vpn-action,
+.lite-shell.is-light .lite-vpn-action {
+  background: rgba(20, 25, 35, 0.09);
+  color: var(--lite-text);
+}
+
+.argus-root.is-light .lite-shell .lite-search-input,
+.lite-shell.is-light .lite-search-input,
+.argus-root.is-light .lite-shell .lite-chip,
+.lite-shell.is-light .lite-chip,
+.argus-root.is-light .lite-shell .lite-choice-btn,
+.lite-shell.is-light .lite-choice-btn,
+.argus-root.is-light .lite-shell .lite-side-ctrl,
+.lite-shell.is-light .lite-side-ctrl {
+  background: #ffffff;
+  border-color: var(--lite-border);
+  color: var(--lite-text);
+}
+
+.argus-root.is-light .lite-shell .lite-chip,
+.lite-shell.is-light .lite-chip {
+  color: var(--lite-muted);
+}
+
+.argus-root.is-light .lite-shell .lite-chip.active,
+.lite-shell.is-light .lite-chip.active {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: #0284c7;
+  color: #0369a1;
+}
+
+.argus-root.is-light .lite-shell .lite-table thead th.sort-active,
+.lite-shell.is-light .lite-table thead th.sort-active {
+  color: #0369a1;
+  box-shadow: inset 0 -2px 0 #0284c7;
+}
+
+.argus-root.is-light .lite-shell .lite-btn,
+.lite-shell.is-light .lite-btn {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #141923;
+}
+
+.argus-root.is-light .lite-shell .lite-btn:hover,
+.lite-shell.is-light .lite-btn:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.argus-root.is-light .lite-shell .lite-btn-play,
+.lite-shell.is-light .lite-btn-play {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: rgba(2, 132, 199, 0.55);
+  color: #0369a1;
+}
+
+.argus-root.is-light .lite-shell .lite-btn-play:hover,
+.lite-shell.is-light .lite-btn-play:hover {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.argus-root.is-light .lite-shell .lite-btn-tv,
+.lite-shell.is-light .lite-btn-tv {
+  background: #eef6fc;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.argus-root.is-light .lite-shell .lite-badge-kp,
+.lite-shell.is-light .lite-badge-kp {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #92400e;
+}
+
+.argus-root.is-light .lite-shell .lite-badge-imdb,
+.lite-shell.is-light .lite-badge-imdb {
+  background: rgba(234, 179, 8, 0.22);
+  border-color: rgba(180, 83, 9, 0.4);
+  color: #854d0e;
+}
+
+.argus-root.is-light .lite-shell .lite-badge-quality,
+.lite-shell.is-light .lite-badge-quality {
+  background: #eef2f6;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+
+.argus-root.is-light .lite-shell .lite-badge-size,
+.lite-shell.is-light .lite-badge-size {
+  background: rgba(20, 25, 35, 0.06);
+  color: var(--lite-muted);
+}
+
+.argus-root.is-light .lite-shell .lite-badge-series,
+.lite-shell.is-light .lite-badge-series,
+.argus-root.is-light .lite-shell .lite-badge-resume,
+.lite-shell.is-light .lite-badge-resume {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0369a1;
+}
+
+.argus-root.is-light .lite-shell .lite-badge-done,
+.lite-shell.is-light .lite-badge-done {
+  background: rgba(16, 185, 129, 0.15);
+  color: #047857;
+}
+
+.argus-root.is-light .lite-shell .lite-alert.tone-info,
+.lite-shell.is-light .lite-alert.tone-info {
+  background: rgba(2, 132, 199, 0.1);
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0c4a6e;
+}
+
+.argus-root.is-light .lite-shell .lite-alert.tone-warn,
+.lite-shell.is-light .lite-alert.tone-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #78350f;
+}
+
+.argus-root.is-light .lite-shell .lite-alert.tone-error,
+.lite-shell.is-light .lite-alert.tone-error {
+  background: rgba(244, 63, 94, 0.12);
+  border-color: rgba(225, 29, 72, 0.4);
+  color: #881337;
+}
+
+.argus-root.is-light .lite-shell .lite-col-popover,
+.lite-shell.is-light .lite-col-popover,
+.argus-root.is-light .lite-shell .lite-search-history,
+.lite-shell.is-light .lite-search-history,
+.argus-root.is-light .lite-shell .lite-modal-card,
+.lite-shell.is-light .lite-modal-card {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+}
+
+.argus-root.is-light .lite-shell .lite-col-popover-reset,
+.lite-shell.is-light .lite-col-popover-reset,
+.argus-root.is-light .lite-shell .lite-help-item,
+.lite-shell.is-light .lite-help-item,
+.argus-root.is-light .lite-shell .lite-dlna-select,
+.lite-shell.is-light .lite-dlna-select {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #141923;
+}
+
+.argus-root.is-light .lite-shell .lite-dlna-remote,
+.lite-shell.is-light .lite-dlna-remote,
+.argus-root.is-light .lite-shell .lite-table tbody tr.lite-ep-drawer-row,
+.lite-shell.is-light .lite-table tbody tr.lite-ep-drawer-row,
+.argus-root.is-light .lite-shell .lite-table tbody tr.lite-ep-drawer-row:hover,
+.lite-shell.is-light .lite-table tbody tr.lite-ep-drawer-row:hover {
+  background: #f1f5f9;
+}
+
+.argus-root.is-light .lite-shell .lite-side-player-bar,
+.lite-shell.is-light .lite-side-player-bar,
+.argus-root.is-light .lite-shell .lite-dl-progress,
+.lite-shell.is-light .lite-dl-progress {
+  background: rgba(20, 25, 35, 0.12);
+}
+
+.argus-root.is-light .lite-shell .lite-poster,
+.lite-shell.is-light .lite-poster {
+  border-color: rgba(20, 25, 35, 0.14);
+}
+
+.argus-root.is-light .lite-shell .lite-search-clear,
+.lite-shell.is-light .lite-search-clear {
+  background: rgba(20, 25, 35, 0.08);
+  color: var(--lite-muted);
+}
+
+.argus-root.is-light .lite-shell .lite-col-popover-item:hover,
+.lite-shell.is-light .lite-col-popover-item:hover,
+.argus-root.is-light .lite-shell .lite-lyric-line:hover,
+.lite-shell.is-light .lite-lyric-line:hover {
+  background: rgba(20, 25, 35, 0.06);
+}
+
 
 
 

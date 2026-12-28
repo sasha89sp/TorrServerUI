@@ -45,6 +45,7 @@ interface LiteTopBarProps {
   torrentChip: LiteTorrentSearchChip;
   musicPreset: string;
   clipPreset: string;
+  favoriteCounts?: { movies: number; music: number; clips: number };
   onChangeQuery: (value: string) => void;
   onSubmitSearch: (e: React.FormEvent) => void;
   onPickHistoryQuery: (query: string) => void;
@@ -67,6 +68,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
   torrentChip,
   musicPreset,
   clipPreset,
+  favoriteCounts,
   onChangeQuery,
   onSubmitSearch,
   onPickHistoryQuery,
@@ -118,6 +120,8 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
           ? 'Найти любой торрент (файлы, программы, книги, фильмы)…'
           : 'Найти фильм или сериал…';
 
+  const favLabel = (base: string, count?: number) => (count && count > 0 ? `${base} · ${count}` : base);
+
   return (
     <>
       <div className="lite-top-picks" role="region" aria-label="Подборки и фильтры">
@@ -128,7 +132,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
             className={`lite-chip${movieChip === c.id ? ' active' : ''}`}
             onClick={() => onSelectMovieChip(c.id)}
           >
-            {c.label}
+            {c.id === 'fav' ? favLabel(c.label, favoriteCounts?.movies) : c.label}
           </button>
         ))}
         {section === 'music' && LITE_MUSIC_PRESETS.map((p) => (
@@ -138,7 +142,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
             className={`lite-chip${musicPreset === p.id ? ' active' : ''}`}
             onClick={() => onSelectMusicPreset(p)}
           >
-            {p.label}
+            {p.id === 'fav' ? favLabel(p.label, favoriteCounts?.music) : p.label}
           </button>
         ))}
         {section === 'clips' && LITE_CLIP_PRESETS.map((p) => (
@@ -148,7 +152,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
             className={`lite-chip${clipPreset === p.id ? ' active' : ''}`}
             onClick={() => onSelectClipPreset(p)}
           >
-            {p.label}
+            {p.id === 'fav' ? favLabel(p.label, favoriteCounts?.clips) : p.label}
           </button>
         ))}
         {section === 'downloads' && !isDownloadSearchActive && LITE_DOWNLOAD_CHIPS.map((c) => (

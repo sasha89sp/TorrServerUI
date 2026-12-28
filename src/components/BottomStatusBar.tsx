@@ -65,7 +65,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.17',
+  appVersion = '1.6.18',
   telemetry,
   speedHistory,
   design,
@@ -366,7 +366,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </React.Fragment>
         ))}
 
-        <div style={{ flex: 1, minWidth: 2 }} />
         <button
           type="button"
           className="sb-chip clickable gear-btn"
