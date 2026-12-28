@@ -445,6 +445,7 @@ pub async fn export_diagnostics_report(
     export_diagnostics_file(&backend, &format, events_count.unwrap_or(0)).await
 }
 
+#[cfg(not(target_os = "macos"))]
 fn dir_size_bytes(path: &std::path::Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(path) else { return 0; };
     let mut total = 0u64;
@@ -466,35 +467,24 @@ pub fn clear_browser_cache(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<String, String> {
-    let mut freed_bytes = 0u64;
-    let mut removed_dirs = 0usize;
-    let Ok(rd) = std::fs::read_dir(&backend.userdata_dir) else {
-        return Ok("Кэш браузера уже пуст".to_string());
-    };
-    for entry in rd.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with("WebView2Browser") {
-            let p = entry.path();
-            if p.is_dir() {
-                freed_bytes += dir_size_bytes(&p);
-                if std::fs::remove_dir_all(&p).is_ok() {
-                    removed_dirs += 1;
+    #[cfg(target_os = "macos")]
+    let (msg, src) = (crate::backend::os_utils::clear_macos_webkit_cache()?, "WKWebView");
+    #[cfg(not(target_os = "macos"))]
+    let (msg, src) = {
+        let mut freed_bytes = 0u64;
+        let mut removed_dirs = 0usize;
+        if let Ok(rd) = std::fs::read_dir(&backend.userdata_dir) {
+            for entry in rd.flatten() {
+                if entry.file_name().to_string_lossy().starts_with("WebView2Browser") && entry.path().is_dir() {
+                    let p = entry.path();
+                    freed_bytes += dir_size_bytes(&p);
+                    if std::fs::remove_dir_all(&p).is_ok() { removed_dirs += 1; }
                 }
             }
         }
-    }
-    let mb = (freed_bytes as f64) / (1024.0 * 1024.0);
-    let msg = format!("Очищен кэш браузера: {mb:.1} МБ ({removed_dirs} профилей); cookies и пароли сохранены");
-    emit_activity(
-        &app,
-        &backend.userdata_dir,
-        "Хранилище",
-        "ok",
-        "Очистка кэша встроенного браузера",
-        &msg,
-        "WebView2",
-        0,
-        None,
-    );
+        let mb = (freed_bytes as f64) / (1024.0 * 1024.0);
+        (format!("Очищен кэш браузера: {mb:.1} МБ ({removed_dirs} профилей); cookies и пароли сохранены"), "WebView2")
+    };
+    emit_activity(&app, &backend.userdata_dir, "Хранилище", "ok", "Очистка кэша встроенного браузера", &msg, src, 0, None);
     Ok(msg)
 }

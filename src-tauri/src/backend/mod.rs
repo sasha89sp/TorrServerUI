@@ -43,6 +43,7 @@ pub mod lan_bridge_http;
 pub mod lan_bridge_playback;
 pub mod lan_bridge_sort;
 pub mod lan_security;
+pub mod sidecar_logs;
 pub mod libreget_audio;
 pub mod libreget_bridge;
 pub mod libreget_probe;
@@ -152,7 +153,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.9 (Tauri v2)")
+            .user_agent("AsrX/1.6.10 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

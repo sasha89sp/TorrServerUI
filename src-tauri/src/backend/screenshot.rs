@@ -238,9 +238,47 @@ fn capture_window_with_fallback(app: &AppHandle) -> Result<(u32, u32, Vec<u8>, &
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+fn capture_window_with_fallback(app: &AppHandle) -> Result<(u32, u32, Vec<u8>, &'static str), String> {
+    use std::process::Command;
+    use tauri::Manager;
+    let hint = "Проверьте разрешение: Системные настройки → Конфиденциальность и безопасность → Запись экрана → AsrX.";
+    let win = app.get_webview_window("main").ok_or_else(|| "Главное окно AsrX не найдено".to_string())?;
+    let pos = win.outer_position().map_err(|e| format!("Позиция окна недоступна: {e}"))?;
+    let size = win.outer_size().map_err(|e| format!("Размер окна недоступен: {e}"))?;
+    let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+    let (x, y) = ((pos.x as f64 / scale).round() as i32, (pos.y as f64 / scale).round() as i32);
+    let (w, h) = ((size.width as f64 / scale).round() as i32, (size.height as f64 / scale).round() as i32);
+    if w <= 0 || h <= 0 {
+        return Err("Окно свёрнуто или имеет нулевой размер".to_string());
+    }
+    let tmp = std::env::temp_dir().join(format!("asrx-f9-{}-{}.png", std::process::id(), chrono::Utc::now().timestamp_millis()));
+    let out = Command::new("/usr/sbin/screencapture")
+        .args(["-x", "-R", &format!("{x},{y},{w},{h}")])
+        .arg(&tmp)
+        .output()
+        .map_err(|e| format!("Не удалось запустить screencapture: {e}"))?;
+    let png_res = fs::read(&tmp);
+    let _ = fs::remove_file(&tmp);
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = if stderr.is_empty() { format!("код {:?}", out.status.code()) } else { stderr };
+        return Err(format!("screencapture: {detail}. {hint}"));
+    }
+    let png = png_res.map_err(|e| format!("Не удалось прочитать PNG screencapture: {e}"))?;
+    if png.is_empty() {
+        return Err(format!("Получен пустой PNG от screencapture. {hint}"));
+    }
+    let (pw, ph, rgba) = decode_png_to_rgba(&png)?;
+    if is_frame_blank_or_black(&rgba, pw, ph) {
+        return Err(format!("Получен чёрный или пустой кадр. {hint}"));
+    }
+    Ok((pw, ph, rgba, "screencapture"))
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
 fn capture_window_with_fallback(_app: &AppHandle) -> Result<(u32, u32, Vec<u8>, &'static str), String> {
-    Err("Скриншот окна по F9 сейчас поддерживается на Windows".to_string())
+    Err("Скриншот окна по F9 сейчас поддерживается на Windows и macOS".to_string())
 }
 
 fn prune_old_screenshots(dir: &Path) {

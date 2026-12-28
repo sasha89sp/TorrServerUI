@@ -1,16 +1,23 @@
 project: AsrX
-version: "1.6.9"
+version: "1.6.10"
 current_stage: 8
 last_updated: "2026-12-28"
 next_action: >
+  v1.6.10 (комплексное укрепление macOS перед повторным тестом: sidecar_logs.rs с stderr-логами, try_wait()
+  и kill дерева процессов на Unix; запрет TUN без root на macOS с подсказкой о SystemProxy; надёжный
+  networksetup в os_utils.rs с SOCKS-only режимом для Tor 10809, проверкой кодов возврата, реальным
+  is_system_proxy_active() и автозапуском ~/Library/LaunchAgents/io.asrx.app.plist; платформозависимый
+  system_proxy_label() вместо «Win Прокси»; скриншот F9 на macOS через screencapture -x -R; очистка кэша
+  WKWebView ~/Library/Caches/io.asrx.app без потери cookies; @rpath в bundle_macos_aria2.py и удаление
+  небезопасного dynamic Homebrew ffmpeg fallback в bundle_sidecars_macos.py).
+  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и провести
+  повторную проверку на macOS: VPN/прокси (AWG mixed + Tor SOCKS), сайдкары, автозапуск, F9 и очистку кэша.
   v1.6.9 (исправления macOS M1 + логи в «Реальный монитор»: нативный write_clipboard_text для «Копировать сессию»
   и честные ошибки в тосте; stderr + try_wait() у mpv и автооткат на системный плеер; поддержка .app и
   use_embedded_player в player_tracker/sidecars/LibreGet; UI выбора внешнего плеера и автопоиска в
   MatrixPlayersPanel; маршрутизация act_download на aria2c/hybrid с автозапуском 6с и логами; упаковка
   libevent*.dylib для Tor в bundle_sidecars_macos.py; пересборка squircle icon.icns через iconutil +
   smoke-тесты и otool -L в build-tauri.yml, cache v5).
-  Следующий шаг: сделать push в GitHub, запустить workflow build-tauri.yml (Windows + macOS) и проверить
-  всё на macOS: иконку, копирование сессии, MPV/внешний плеер, LibreGet, Tor и загрузки rqbit/aria2c.
   v1.6.8 (тумблер Вкл/Выкл для заставки запуска + стандарт самодиагностики AGENTS.md + контрольные логи
   «Реального монитора»: IconStudioSection явный UiSwitch «Заставка запуска (Splash)» и отдельная строка
   режима анимации; AGENTS.md п.10 усилен правилом самодиагностики при любой неясности и контрольного лога

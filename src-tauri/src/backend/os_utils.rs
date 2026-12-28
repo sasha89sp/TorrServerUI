@@ -66,52 +66,105 @@ pub fn set_windows_system_proxy(enable: bool, host_port: &str) -> Result<(), Str
 }
 
 #[cfg(target_os = "macos")]
-fn set_macos_system_proxy(enable: bool, host_port: &str) -> Result<(), String> {
+fn macos_active_services() -> Result<Vec<String>, String> {
     use std::process::Command;
     let out = Command::new("networksetup")
         .arg("-listallnetworkservices")
         .output()
         .map_err(|e| format!("networksetup error: {e}"))?;
-    let list = String::from_utf8_lossy(&out.stdout);
-    let services: Vec<&str> = list
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(format!("networksetup -listallnetworkservices завершился с ошибкой: {stderr}"));
+    }
+    let services: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .skip(1)
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.starts_with('*'))
+        .map(str::to_string)
         .collect();
     if services.is_empty() {
         return Err("Не найдены активные сетевые интерфейсы macOS".to_string());
     }
-    let clean = host_port.trim().strip_prefix("socks=").unwrap_or(host_port.trim());
+    Ok(services)
+}
+
+#[cfg(target_os = "macos")]
+fn run_networksetup(args: &[&str]) -> bool {
+    std::process::Command::new("networksetup")
+        .args(args)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "macos")]
+fn set_macos_system_proxy(enable: bool, host_port: &str) -> Result<(), String> {
+    let services = macos_active_services()?;
+    let trimmed = host_port.trim();
+    let socks_prefix = trimmed.starts_with("socks=");
+    let clean = trimmed.strip_prefix("socks=").unwrap_or(trimmed);
     let (host, port) = clean.rsplit_once(':').unwrap_or(("127.0.0.1", "10808"));
-    for svc in services {
-        if enable {
-            let _ = Command::new("networksetup").args(["-setwebproxy", svc, host, port]).status();
-            let _ = Command::new("networksetup").args(["-setsecurewebproxy", svc, host, port]).status();
-            let _ = Command::new("networksetup").args(["-setsocksfirewallproxy", svc, host, port]).status();
-            let _ = Command::new("networksetup")
-                .args([
-                    "-setproxybypassdomains",
-                    svc,
-                    "localhost",
-                    "127.0.0.1",
-                    "*.local",
-                    "10.0.0.0/8",
-                    "172.16.0.0/12",
-                    "192.168.0.0/16",
-                ])
-                .status();
-            let _ = Command::new("networksetup").args(["-setwebproxystate", svc, "on"]).status();
-            let _ = Command::new("networksetup").args(["-setsecurewebproxystate", svc, "on"]).status();
-            let _ = Command::new("networksetup").args(["-setsocksfirewallproxystate", svc, "on"]).status();
+    let socks_only = socks_prefix || port.trim() == "10809";
+    let mut ok_count = 0usize;
+    let mut failed: Vec<String> = Vec::new();
+    for svc in &services {
+        let svc_ok = if enable {
+            if socks_only {
+                let a = run_networksetup(&["-setwebproxystate", svc, "off"]);
+                let b = run_networksetup(&["-setsecurewebproxystate", svc, "off"]);
+                let c = run_networksetup(&["-setsocksfirewallproxy", svc, host, port]);
+                let d = run_networksetup(&[
+                    "-setproxybypassdomains", svc, "localhost", "127.0.0.1", "*.local",
+                    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                ]);
+                let e = run_networksetup(&["-setsocksfirewallproxystate", svc, "on"]);
+                a && b && c && d && e
+            } else {
+                let a = run_networksetup(&["-setwebproxy", svc, host, port]);
+                let b = run_networksetup(&["-setsecurewebproxy", svc, host, port]);
+                let c = run_networksetup(&["-setsocksfirewallproxy", svc, host, port]);
+                let d = run_networksetup(&[
+                    "-setproxybypassdomains", svc, "localhost", "127.0.0.1", "*.local",
+                    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                ]);
+                let e = run_networksetup(&["-setwebproxystate", svc, "on"]);
+                let f = run_networksetup(&["-setsecurewebproxystate", svc, "on"]);
+                let g = run_networksetup(&["-setsocksfirewallproxystate", svc, "on"]);
+                a && b && c && d && e && f && g
+            }
         } else {
-            let _ = Command::new("networksetup").args(["-setwebproxystate", svc, "off"]).status();
-            let _ = Command::new("networksetup").args(["-setsecurewebproxystate", svc, "off"]).status();
-            let _ = Command::new("networksetup").args(["-setsocksfirewallproxystate", svc, "off"]).status();
+            let a = run_networksetup(&["-setwebproxystate", svc, "off"]);
+            let b = run_networksetup(&["-setsecurewebproxystate", svc, "off"]);
+            let c = run_networksetup(&["-setsocksfirewallproxystate", svc, "off"]);
+            a && b && c
+        };
+        if svc_ok {
+            ok_count += 1;
+        } else {
+            failed.push(svc.clone());
         }
     }
-    SYSTEM_PROXY_OWNED.store(enable, Ordering::Relaxed);
-    Ok(())
+    if enable {
+        if ok_count == 0 {
+            SYSTEM_PROXY_OWNED.store(false, Ordering::Relaxed);
+            return Err(format!(
+                "Не удалось включить системный прокси macOS ни на одном интерфейсе ({})",
+                failed.into_iter().take(3).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        SYSTEM_PROXY_OWNED.store(true, Ordering::Relaxed);
+        Ok(())
+    } else {
+        SYSTEM_PROXY_OWNED.store(false, Ordering::Relaxed);
+        if ok_count == 0 {
+            return Err(format!(
+                "Не удалось выключить системный прокси macOS ({})",
+                failed.into_iter().take(3).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -137,6 +190,10 @@ fn set_linux_system_proxy(enable: bool, host_port: &str) -> Result<(), String> {
         SYSTEM_PROXY_OWNED.store(false, Ordering::Relaxed);
         Ok(())
     }
+}
+
+pub fn system_proxy_label() -> &'static str {
+    if cfg!(target_os = "windows") { "Win Прокси" } else { "Системный прокси" }
 }
 
 pub fn clear_owned_system_proxy(_userdata_dir: &Path) {
@@ -165,6 +222,20 @@ pub fn is_system_proxy_active() -> bool {
             return text.contains("0x1");
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(services) = macos_active_services() {
+            for svc in services {
+                for cmd in ["-getwebproxy", "-getsecurewebproxy", "-getsocksfirewallproxy"] {
+                    if let Ok(out) = std::process::Command::new("networksetup").args([cmd, &svc]).output() {
+                        if out.status.success() && String::from_utf8_lossy(&out.stdout).contains("Enabled: Yes") {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
     false
 }
 
@@ -176,6 +247,42 @@ pub fn disable_system_proxy_if_active(userdata_dir: &Path) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(target_os = "macos")]
+fn dir_bytes(path: &Path) -> u64 {
+    let Ok(rd) = std::fs::read_dir(path) else { return 0 };
+    rd.flatten().fold(0u64, |acc, e| {
+        let p = e.path();
+        if let Ok(m) = std::fs::metadata(&p) {
+            acc + if m.is_file() { m.len() } else if m.is_dir() { dir_bytes(&p) } else { 0 }
+        } else { acc }
+    })
+}
+
+#[cfg(target_os = "macos")]
+pub fn clear_macos_webkit_cache() -> Result<String, String> {
+    let home = std::env::var_os("HOME").ok_or_else(|| "Переменная HOME не задана".to_string())?;
+    let base = std::path::PathBuf::from(home).join("Library").join("Caches").join("io.asrx.app");
+    if !base.exists() {
+        return Ok("Кэш WKWebView уже пуст; cookies и пароли сохранены".to_string());
+    }
+    let mut freed = 0u64;
+    let mut removed = 0usize;
+    if let Ok(rd) = std::fs::read_dir(&base) {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                freed += dir_bytes(&p);
+                if std::fs::remove_dir_all(&p).is_ok() { removed += 1; }
+            } else if p.is_file() {
+                if let Ok(m) = std::fs::metadata(&p) { freed += m.len(); }
+                if std::fs::remove_file(&p).is_ok() { removed += 1; }
+            }
+        }
+    }
+    let mb = (freed as f64) / (1024.0 * 1024.0);
+    Ok(format!("Очищен кэш WKWebView: {mb:.1} МБ ({removed} элементов); cookies и пароли сохранены"))
 }
 
 pub fn set_windows_autostart(mode: &str) -> Result<(), String> {
@@ -195,9 +302,33 @@ pub fn set_windows_autostart(mode: &str) -> Result<(), String> {
         };
         run_reg(&["add", key, "/v", name, "/t", "REG_SZ", "/d", &val, "/f"])
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME").ok_or_else(|| "Переменная HOME не задана".to_string())?;
+        let agents_dir = std::path::PathBuf::from(home).join("Library").join("LaunchAgents");
+        let plist_path = agents_dir.join("io.asrx.app.plist");
+        if mode == "off" {
+            if plist_path.exists() {
+                std::fs::remove_file(&plist_path).map_err(|e| format!("Не удалось удалить LaunchAgent: {e}"))?;
+            }
+            return Ok(());
+        }
+        std::fs::create_dir_all(&agents_dir).map_err(|e| format!("Не удалось создать LaunchAgents: {e}"))?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_esc = crate::backend::dlna_server::xml_escape(&exe.to_string_lossy());
+        let args_xml = if mode == "minimized" {
+            format!("<string>{exe_esc}</string>\n    <string>--minimized</string>")
+        } else {
+            format!("<string>{exe_esc}</string>")
+        };
+        let plist = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>io.asrx.app</string>\n  <key>ProgramArguments</key>\n  <array>\n    {args_xml}\n  </array>\n  <key>RunAtLoad</key>\n  <true/>\n</dict>\n</plist>\n"
+        );
+        std::fs::write(&plist_path, plist).map_err(|e| format!("Не удалось записать LaunchAgent: {e}"))
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
         let _ = mode;
-        Err("Автозапуск реестра доступен только на Windows".to_string())
+        Err("Автозапуск пока доступен только на Windows и macOS".to_string())
     }
 }

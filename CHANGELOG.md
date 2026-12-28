@@ -2,6 +2,22 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.10] - 2026-12-28
+- **Логирование сайдкаров, проверка старта и защита macOS `TUN` (`sidecar_logs.rs`, `process_mgr.rs`, `backend/mod.rs`):**
+  - Добавлен модуль `sidecar_logs.rs`: запись `stderr` сайдкаров (`matrix`, `rqbit`, `aria2c`, `asrx_p2p`) в `UserData/Logs/`, проверка быстрого падения через `try_wait()` (220 мс) с возвратом хвоста лога, завершение дерева дочерних процессов на Unix (`pkill -TERM -P` + `kill -TERM`).
+  - Добавлена проверка `ensure_macos_tun_allowed`: режим `TUN` на macOS без прав root отклоняется с понятной ошибкой и рекомендацией использовать `SystemProxy`.
+- **Укрепление системного прокси, автозапуска и подписей на macOS (`os_utils.rs`, `commands_extra.rs`, `commands_modules_ext.rs`, `vpn_failover.rs`):**
+  - В `set_macos_system_proxy` добавлен SOCKS-only режим (для Tor `10809` / `socks=` отключаются HTTP/HTTPS-прокси, включается только SOCKS), проверка кодов возврата `networksetup` с возвратом ошибки при отказе на всех интерфейсах и выставлением `SYSTEM_PROXY_OWNED = true` только при реальном успехе.
+  - Реализована реальная проверка `is_system_proxy_active()` на macOS через `networksetup -get*proxy`.
+  - Реализован автозапуск на macOS через `~/Library/LaunchAgents/io.asrx.app.plist` (`off` / `normal` / `minimized`).
+  - Добавлен `system_proxy_label()` — вместо жёсткого «Win Прокси» на macOS/Linux отображается «Системный прокси».
+- **Скриншот `F9` и очистка кэша на macOS (`screenshot.rs`, `commands_system_ops.rs`):**
+  - Реализован захват окна по `F9` на macOS через `/usr/sbin/screencapture -x -R` в логических точках с проверкой на чёрный/пустой кадр и подсказкой о разрешении «Запись экрана».
+  - В `clear_browser_cache` добавлена очистка кэша WKWebView (`~/Library/Caches/io.asrx.app`) без удаления cookies и паролей.
+- **Упаковка macOS-сайдкаров (`.github/scripts/bundle_macos_aria2.py`, `.github/scripts/bundle_sidecars_macos.py`):**
+  - Добавлено разрешение `@rpath/` в `bundle_macos_aria2.py`; из `bundle_sidecars_macos.py` убран небезопасный fallback, копировавший динамический Homebrew `ffmpeg` без dylib.
+- **Версия (`1.6.9 → 1.6.10`):** синхронно повышена на `+0.01`.
+
 ## [1.6.9] - 2026-12-28
 - **Буфер обмена на macOS (`commands_system_ops.rs`, `activityFormat.ts`, `BottomStatusBar.tsx`, `ActivityTracePopover.tsx`, `DiagnosticsPanel.tsx`):**
   - Добавлена нативная Rust-команда `write_clipboard_text` (через `tauri-plugin-clipboard-manager`) и единый хелпер `copyTextToClipboard` с откатом на `navigator.clipboard` и `execCommand`. Устранена проблема WKWebView со сбросом user gesture после async IPC; ошибки теперь честно показываются в тосте и «Реальном мониторе».

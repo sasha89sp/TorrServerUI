@@ -96,9 +96,9 @@ fn apply_direct_fallback(
     CONSECUTIVE_HEALTH_FAILS.store(0, Ordering::Relaxed);
 
     let proxy_note = if proxy_disabled {
-        "Win Прокси отключён, выполнен переход на прямой интернет (direct)."
+        format!("{} отключён, выполнен переход на прямой интернет (direct).", crate::backend::os_utils::system_proxy_label())
     } else {
-        "Выполнен переход на обычный интернет (direct)."
+        "Выполнен переход на обычный интернет (direct).".to_string()
     };
     let full_msg = format!("{reason}. {proxy_note}");
     if let Some(a) = app {

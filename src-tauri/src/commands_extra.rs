@@ -132,12 +132,13 @@ pub fn os_set_system_proxy(
     let mut vpn_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(&backend.userdata_dir);
     vpn_cfg.sys_proxy_enabled = enable;
     let _ = crate::backend::vpn_state::save_tauri_vpn_settings(&backend.userdata_dir, &vpn_cfg);
+    let proxy_label = crate::backend::os_utils::system_proxy_label();
     emit_activity(
         &app,
         &backend.userdata_dir,
         "VPN",
         "ok",
-        if enable { "Win Прокси включён" } else { "Win Прокси выключен" },
+        &format!("{proxy_label} {}", if enable { "включён" } else { "выключен" }),
         if enable { &host_port } else { "direct" },
         "OS Proxy",
         0,

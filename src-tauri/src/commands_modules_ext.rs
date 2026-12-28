@@ -213,7 +213,7 @@ pub async fn vpn_stop_amnezia_box(
         emit_vpn_state_changed(&app);
     }
     let msg = if proxy_cleared {
-        "amnezia-box остановлен, Win Прокси выключен".to_string()
+        format!("amnezia-box остановлен, {} выключен", crate::backend::os_utils::system_proxy_label())
     } else {
         "amnezia-box остановлен".to_string()
     };

@@ -306,6 +306,7 @@ impl ProcessManager {
             _ => crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?,
         };
         let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
+        crate::backend::sidecar_logs::ensure_macos_tun_allowed(route_mode)?;
         let args = vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()];
         self.spawn_configured_child(userdata_dir, "amnezia_box", label, bin_path, args, Some((socks_port, is_sys)), None)
     }
@@ -329,6 +330,7 @@ impl ProcessManager {
             let (conf_path, socks_port, _, route_mode) =
                 crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?;
             let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
+            crate::backend::sidecar_logs::ensure_macos_tun_allowed(route_mode)?;
             vpn_verify = Some((socks_port, is_sys));
             vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()]
         } else if id == "tor" {
@@ -357,7 +359,7 @@ impl ProcessManager {
         } else if id == "tor" {
             crate::backend::tor_config::open_tor_log_stdio(userdata_dir)
         } else {
-            (Stdio::null(), Stdio::null())
+            crate::backend::sidecar_logs::open_sidecar_log_stdio(userdata_dir, id)
         };
 
         let mut cmd = Command::new(&bin_path);
@@ -392,9 +394,10 @@ impl ProcessManager {
             if is_sys {
                 let _ = crate::backend::os_utils::set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
             }
-        }
-        if let Some(tor_port) = tor_verify_port {
+        } else if let Some(tor_port) = tor_verify_port {
             crate::backend::tor_config::verify_tor_child(&mut child, userdata_dir, &bin_path, tor_port)?;
+        } else {
+            crate::backend::sidecar_logs::verify_fast_exit(&mut child, userdata_dir, id, label)?;
         }
 
         let pid = child.id();
@@ -425,14 +428,7 @@ impl ProcessManager {
                 .status();
         }
         #[cfg(not(target_os = "windows"))]
-        {
-            let _ = Command::new("kill")
-                .args(["-TERM", &pid.to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
+        { crate::backend::sidecar_logs::kill_unix_tree(pid); }
     }
 
     pub fn stop(&self, userdata_dir: &Path, id: &str) -> Result<bool, String> {

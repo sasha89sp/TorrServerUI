@@ -248,10 +248,7 @@ def bundle_arch(arch: str, app: Path) -> None:
             make_executable(ff_dst)
 
         if not ff_dst.is_file():
-            brew_ff = shutil.which("ffmpeg")
-            if brew_ff and Path(brew_ff).is_file():
-                shutil.copy2(os.path.realpath(brew_ff), ff_dst)
-                make_executable(ff_dst)
+            print(f"::warning::Static ffmpeg download failed ({ff_asset}); skipping unsafe dynamic Homebrew copy")
 
         # 8. gallery-dl (standalone Mach-O binary via PyInstaller, fallback to zipapp)
         gdl_dst = macos_dir / "gallery-dl"

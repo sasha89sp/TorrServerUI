@@ -58,6 +58,10 @@ def resolve_dep_file(dep, dylib_index, origin_dir):
         cand = os.path.join(origin_dir, dep[len("@loader_path/"):])
         if os.path.isfile(cand):
             return os.path.realpath(cand)
+    if dep.startswith("@rpath/"):
+        base = os.path.basename(dep)
+        if base in dylib_index:
+            return dylib_index[base]
     if os.path.isfile(dep) and not is_system_lib(dep):
         return os.path.realpath(dep)
     base = os.path.basename(dep)
