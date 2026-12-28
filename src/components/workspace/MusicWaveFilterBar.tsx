@@ -16,6 +16,7 @@ interface MusicWaveFilterBarProps {
   onQualityFilterChange?: (q: string) => void;
   onChange: (next: WaveFilterState) => void;
   onReset: () => void;
+  onHideSlot?: () => void;
 }
 
 const GENRES = ['Все', 'Рок', 'Поп', 'Электроника', 'Рэп/Хип-хоп', 'Джаз/Соул', 'Инди', 'Саундтреки'];
@@ -92,6 +93,7 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
   onQualityFilterChange,
   onChange,
   onReset,
+  onHideSlot,
 }) => {
   const [subExpanded, setSubExpanded] = useState(false);
 
@@ -176,6 +178,17 @@ export const MusicWaveFilterBar: React.FC<MusicWaveFilterBarProps> = ({
           >
             <ArgusIcon name="x" size={11} />
             <span>Сброс</span>
+          </button>
+        )}
+        {onHideSlot && (
+          <button
+            type="button"
+            className="slot-hide-btn"
+            style={{ marginLeft: hasCustom ? 0 : 'auto' }}
+            onClick={onHideSlot}
+            title="Скрыть фильтры волны на этой вкладке"
+          >
+            Скрыть
           </button>
         )}
       </div>

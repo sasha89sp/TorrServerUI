@@ -21,6 +21,8 @@ export const MANAGED_TABS: { id: string; label: string }[] = [
   { id: 'my_tracks', label: 'Мои треки' },
   { id: 'queue', label: 'Очередь' },
   { id: 'music_playlists', label: 'Плейлисты музыки' },
+  { id: 'hum', label: 'Hum · Музыка' },
+  { id: 'libreget', label: 'LibreGet · Загрузки' },
   { id: 'lite::movies', label: 'Лайт · Фильмы' },
   { id: 'lite::downloads', label: 'Лайт · Загрузки' },
 ];
@@ -36,6 +38,8 @@ export const BUILTIN_PRESETS: { id: string; label: string }[] = [
   { id: 'music_top_trackers', label: 'Топ раздач (Трекеры музыки)' },
   { id: 'my_tracks', label: 'Мои треки (Офлайн + P2P)' },
   { id: 'music_queue', label: 'Очередь' },
+  { id: 'hum_tracks', label: 'Hum · Треки' },
+  { id: 'libreget_media', label: 'LibreGet · Клипы и аудио' },
   { id: 'lite_movies', label: 'Лайт · Фильмы' },
   { id: 'lite_downloads', label: 'Лайт · Загрузки' },
   { id: 'minimal', label: 'Минимализм' },
@@ -79,6 +83,10 @@ export function presetIdForTab(tabId: string): string {
       return 'my_tracks';
     case 'queue':
       return 'music_queue';
+    case 'hum':
+      return 'hum_tracks';
+    case 'libreget':
+      return 'libreget_media';
     default:
       return 'basic_search_top';
   }
@@ -214,6 +222,27 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     sortCol: 'date',
     sortDesc: true,
     summaries: ['records', 'volume', 'free_disk', 'active_tasks'],
+  },
+  hum_tracks: {
+    cols: [
+      'position', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'audio_codec', 'audio_cache',
+      'act_play', 'act_like', 'act_queue_add', 'act_play_next',
+      'act_add_playlist', 'act_download', 'act_lyrics',
+    ],
+    sortCol: 'position',
+    sortDesc: false,
+    summaries: ['records', 'total_duration', 'avg_bitrate_codecs'],
+  },
+  libreget_media: {
+    cols: [
+      'select_cb', 'position', 'title', 'artist', 'duration', 'quality',
+      'audio_source', 'status', 'progress', 'size', 'date',
+      'act_play', 'act_download', 'act_queue_add', 'act_tv', 'act_reveal', 'act_delete_disk',
+    ],
+    sortCol: 'date',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'total_duration', 'active_tasks'],
   },
   minimal: {
     cols: ['select_cb', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
@@ -425,6 +454,8 @@ export function createDefaultPerTabStore(): PerTabTableStore {
       my_tracks: buildTableV2Preset('my_tracks'),
       queue: buildTableV2Preset('music_queue'),
       music_playlists: buildTableV2Preset('all_playlists'),
+      hum: buildTableV2Preset('hum_tracks'),
+      libreget: buildTableV2Preset('libreget_media'),
       'lite::movies': buildTableV2Preset('lite_movies', 'expanded_poster'),
       'lite::downloads': buildTableV2Preset('lite_downloads', 'expanded_poster'),
     },
@@ -471,6 +502,10 @@ export function headerContextRu(
       return `Мои треки: ${count}`;
     case 'queue':
       return `Очередь: ${count} трек(ов)`;
+    case 'hum':
+      return `Hum: ${count} трек(ов)`;
+    case 'libreget':
+      return `LibreGet: ${count}`;
     default:
       return `Записей: ${count}`;
   }

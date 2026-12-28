@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { libregetBridge } from '../../api/libregetBridge';
 import { modulesBridge } from '../../api/modulesBridge';
 import {
   getDlnaRemoteEnabled,
@@ -13,6 +14,7 @@ import {
   type LegacyTvRemuxMode,
 } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
+import type { LibreGetConfig, LibreGetQualityPreset } from '../../types/libreget';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
   type DownloadBackendKind,
@@ -48,12 +50,16 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     playlist_sort_dirs: {},
   });
   const [plOptions, setPlOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [lgCfg, setLgCfg] = useState<LibreGetConfig | null>(null);
 
   useEffect(() => {
     let active = true;
     void modulesBridge.loadDownloads().then((loaded) => {
       if (active) setCfg(loaded);
     });
+    void libregetBridge.getConfig().then((c) => {
+      if (active) setLgCfg(c);
+    }).catch(() => undefined);
     void parityBridge.loadLampaTvPrefs().then((prefs) => {
       if (active) setLampaPrefs(prefs);
     });
@@ -84,6 +90,19 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
       window.removeEventListener('asrx:lampa-prefs-changed', onChanged);
     };
   }, []);
+
+  const saveLgCfg = (next: LibreGetConfig) => {
+    setLgCfg(next);
+    void libregetBridge
+      .saveConfig(next)
+      .then((saved) => {
+        setLgCfg(saved);
+        onToast('Настройки LibreGet сохранены');
+      })
+      .catch((err) =>
+        onToast(`Ошибка сохранения LibreGet: ${err instanceof Error ? err.message : String(err)}`)
+      );
+  };
 
   const patchLampaPrefs = (next: Partial<LampaTvPrefs>) => {
     const merged: LampaTvPrefs = { ...lampaPrefs, ...next };
@@ -611,6 +630,139 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           onToast={onToast}
         />
       </section>
+
+      {lgCfg && (
+        <section className="set-group">
+          <div className="set-group-head">
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ArgusIcon name="libreget" size={14} />
+              LibreGet (yt-dlp / gallery-dl / Расширение браузера)
+            </span>
+            <UiBadge tone="accent">:{lgCfg.bridge_port}</UiBadge>
+          </div>
+
+          <UiSettingsRow
+            icon="folder"
+            title="Папка загрузок LibreGet"
+            subtitle="Каталог сохранения аудио, видеоклипов и галерей"
+            statusNode={<UiBadge>Путь</UiBadge>}
+            wide
+            controlNode={
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', width: '100%' }}>
+                <input
+                  type="text"
+                  className="argus-inp"
+                  style={{ flex: '1 1 200px', height: 26 }}
+                  value={lgCfg.save_dir}
+                  onChange={(e) => setLgCfg({ ...lgCfg, save_dir: e.target.value })}
+                  placeholder="UserData/Downloads/LibreGet"
+                />
+                <UiButton
+                  size="xs"
+                  onClick={() =>
+                    void libregetBridge.pickFolder().then((picked) => {
+                      if (picked) saveLgCfg({ ...lgCfg, save_dir: picked });
+                    })
+                  }
+                >
+                  Обзор…
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  onClick={() => void libregetBridge.openFolder(lgCfg.save_dir)}
+                >
+                  Открыть
+                </UiButton>
+                <UiButton
+                  size="xs"
+                  variant="primary"
+                  onClick={() => saveLgCfg(lgCfg)}
+                >
+                  Сохранить путь
+                </UiButton>
+              </div>
+            }
+          />
+          <UiSettingsRow
+            icon="sliders"
+            title="Качество по умолчанию и субтитры"
+            subtitle="Пресет загрузки для видеоклипов, музыки и галерей"
+            statusNode={<UiBadge tone="accent">{lgCfg.default_quality}</UiBadge>}
+            controlNode={
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <UiSelect
+                  value={lgCfg.default_quality}
+                  options={[
+                    { value: 'best', label: 'Лучшее видео (MP4)' },
+                    { value: '2160p', label: '4K · 2160p' },
+                    { value: '1080p', label: 'Full HD · 1080p' },
+                    { value: '720p', label: 'HD · 720p' },
+                    { value: '480p', label: 'SD · 480p' },
+                    { value: 'audio_mp3', label: 'Аудио · MP3 320' },
+                    { value: 'audio_m4a', label: 'Аудио · M4A AAC' },
+                    { value: 'audio_opus', label: 'Аудио · Opus' },
+                    { value: 'gallery', label: 'Галерея (gallery-dl)' },
+                  ]}
+                  onChange={(v) => saveLgCfg({ ...lgCfg, default_quality: v as LibreGetQualityPreset })}
+                />
+                <UiSwitch
+                  checked={lgCfg.embed_subs}
+                  onChange={(v) => saveLgCfg({ ...lgCfg, embed_subs: v })}
+                  label="Субтитры"
+                />
+              </div>
+            }
+          />
+          <UiSettingsRow
+            icon="folder"
+            title="Подпапки по типу (Video / Audio / Galleries)"
+            subtitle="Автоматическая сортировка скачанных файлов LibreGet"
+            statusNode={<UiBadge tone={lgCfg.subfolders_by_type ? 'emerald' : 'default'}>{lgCfg.subfolders_by_type ? 'Вкл' : 'Выкл'}</UiBadge>}
+            controlNode={<UiSwitch checked={lgCfg.subfolders_by_type} onChange={(v) => saveLgCfg({ ...lgCfg, subfolders_by_type: v })} label="Вкл" />}
+          />
+          <UiSettingsRow
+            icon="shield"
+            title="Проксировать LibreGet через AWG / Tor"
+            subtitle="Использовать туннель AsrX для YouTube и зарубежных площадок"
+            statusNode={<UiBadge tone={lgCfg.prefer_proxy ? 'emerald' : 'default'}>{lgCfg.prefer_proxy ? 'Вкл' : 'Выкл'}</UiBadge>}
+            controlNode={<UiSwitch checked={lgCfg.prefer_proxy} onChange={(v) => saveLgCfg({ ...lgCfg, prefer_proxy: v })} label="Вкл" />}
+          />
+          <UiSettingsRow
+            icon="database"
+            title="Помнить скачанные ссылки (дедупликация)"
+            subtitle="Пропускает повторную загрузку уже скачанных URL"
+            statusNode={<UiBadge tone={lgCfg.dedup_archive ? 'emerald' : 'default'}>{lgCfg.dedup_archive ? 'Вкл' : 'Выкл'}</UiBadge>}
+            controlNode={<UiSwitch checked={lgCfg.dedup_archive} onChange={(v) => saveLgCfg({ ...lgCfg, dedup_archive: v })} label="Вкл" />}
+          />
+          <UiSettingsRow
+            icon="tv"
+            title="Отдавать файлы LibreGet в Lampa ТВ и DLNA"
+            subtitle="Публикация скачанных клипов и аудио через LAN-мост"
+            statusNode={<UiBadge tone={lgCfg.expose_to_lampa_dlna ? 'emerald' : 'default'}>{lgCfg.expose_to_lampa_dlna ? 'Вкл' : 'Выкл'}</UiBadge>}
+            controlNode={<UiSwitch checked={lgCfg.expose_to_lampa_dlna} onChange={(v) => saveLgCfg({ ...lgCfg, expose_to_lampa_dlna: v })} label="Вкл" />}
+          />
+          <UiSettingsRow
+            icon="hash"
+            title="Локальный порт моста расширения браузера"
+            subtitle="Для интеграции кнопки «В LibreGet» из Chrome / Edge / Firefox"
+            statusNode={<span className="mono tnum">:{lgCfg.bridge_port}</span>}
+            controlNode={
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <input
+                  type="number"
+                  className="argus-inp mono"
+                  style={{ width: 82, height: 26 }}
+                  value={lgCfg.bridge_port}
+                  onChange={(e) => setLgCfg({ ...lgCfg, bridge_port: Number(e.target.value) || 18765 })}
+                />
+                <UiButton size="xs" onClick={() => saveLgCfg(lgCfg)}>
+                  Применить
+                </UiButton>
+              </div>
+            }
+          />
+        </section>
+      )}
     </>
   );
 };

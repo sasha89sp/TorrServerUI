@@ -7,7 +7,6 @@ import type {
   DeviceProfileId,
   LayoutConfig,
   LiveTelemetry,
-  TelemetryBarPosition,
 } from '../types/argus';
 import { buildFullSessionLogText, copyTextToClipboard, hasActiveRunningTask } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
@@ -26,18 +25,6 @@ export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
   'version',
 ];
 
-const ALL_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
-  { id: 'online', label: 'Статус сервера / Preview' },
-  { id: 'awg', label: 'amnezia-box (VPN)' },
-  { id: 'tor', label: 'Tor' },
-  { id: 'webdav', label: 'WebDAV ревизия' },
-  { id: 'speed_spark', label: 'Скорость и пинг (компакт)' },
-  { id: 'activity', label: 'Лента активности' },
-  { id: 'cpu_ram', label: 'CPU / RAM / Ping' },
-  { id: 'profile', label: 'Переключатель ПК / Android / Лайт' },
-  { id: 'version', label: 'Версия приложения' },
-];
-
 interface BottomStatusBarProps {
   isTauri: boolean;
   appVersion?: string;
@@ -49,8 +36,7 @@ interface BottomStatusBarProps {
   onToggleTracePopover: () => void;
   onSelectProfile: (profile: DeviceProfileId) => void;
   onToggleAwg: () => void;
-  onUpdateWidgets: (next: BottomStatusWidgetId[]) => void;
-  onChangeTelemetryPosition: (pos: TelemetryBarPosition) => void;
+  onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
   sessionShotCount?: number;
   onCopySessionScreenshot?: () => void;
@@ -65,7 +51,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.23',
+  appVersion = '1.6.24',
   telemetry,
   speedHistory,
   design,
@@ -74,18 +60,13 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   onToggleTracePopover,
   onSelectProfile,
   onToggleAwg,
-  onUpdateWidgets,
-  onChangeTelemetryPosition,
+  onOpenSettings,
   onToast,
   sessionShotCount = 0,
   onCopySessionScreenshot,
   editMode,
 }) => {
-  const [cfgOpen, setCfgOpen] = useState(false);
   const [copiedSession, setCopiedSession] = useState(false);
-  const [dragId, setDragId] = useState<BottomStatusWidgetId | null>(null);
-  const [overId, setOverId] = useState<BottomStatusWidgetId | null>(null);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -108,26 +89,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
     });
   };
 
-  useEffect(() => {
-    if (!cfgOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setCfgOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCfgOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [cfgOpen]);
-
-  if (!layout.zones.bottom_status.visible) return null;
-
   const gridMode =
     layout.zones.bottom_status.grid === 'inherit'
       ? design.grid.mode
@@ -136,36 +97,12 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
     layout.bottom_status_widgets && layout.bottom_status_widgets.length > 0
       ? layout.bottom_status_widgets
       : DEFAULT_BOTTOM_WIDGETS;
-  const orderedMeta = [
-    ...activeWidgets
-      .map((id) => ALL_WIDGET_META.find((m) => m.id === id))
-      .filter((m): m is { id: BottomStatusWidgetId; label: string } => Boolean(m)),
-    ...ALL_WIDGET_META.filter((m) => !activeWidgets.includes(m.id)),
-  ];
 
   const latest = events[events.length - 1];
   const hasRunning = useMemo(() => hasActiveRunningTask(events), [events]);
   const actText = latest
     ? `${latest.action_title} · ${latest.duration_ms} мс`
     : 'Ожидание операций';
-  const telPos = layout.telemetry_bar_position ?? 'above_table';
-
-  const toggleWidget = (id: BottomStatusWidgetId) => {
-    const has = activeWidgets.includes(id);
-    if (has && activeWidgets.length === 1) return;
-    onUpdateWidgets(has ? activeWidgets.filter((w) => w !== id) : [...activeWidgets, id]);
-  };
-
-  const reorderWidget = (fromId: BottomStatusWidgetId, toId: BottomStatusWidgetId) => {
-    if (fromId === toId) return;
-    const baseOrder = orderedMeta.map((m) => m.id);
-    const fromIdx = baseOrder.indexOf(fromId);
-    const toIdx = baseOrder.indexOf(toId);
-    if (fromIdx < 0 || toIdx < 0) return;
-    const [item] = baseOrder.splice(fromIdx, 1);
-    baseOrder.splice(toIdx, 0, item);
-    onUpdateWidgets(baseOrder.filter((id) => activeWidgets.includes(id)));
-  };
 
   const renderWidget = (id: BottomStatusWidgetId) => {
     switch (id) {
@@ -355,7 +292,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   };
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
+    <div style={{ position: 'relative', flexShrink: 0 }}>
       <UiSurface as="footer" className="z7-bar" gridMode={gridMode} editable={editMode}>
         {activeWidgets.map((id, idx) => (
           <React.Fragment key={id}>
@@ -366,113 +303,18 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </React.Fragment>
         ))}
 
-        <button
-          type="button"
-          className="sb-chip clickable gear-btn"
-          style={{ borderRight: 'none', padding: '0 7px' }}
-          onClick={() => setCfgOpen((v) => !v)}
-          title="Настроить отображение статус-бара"
-        >
-          <ArgusIcon name="gear" size={12} />
-        </button>
+        {onOpenSettings && (
+          <button
+            type="button"
+            className="sb-chip clickable gear-btn"
+            style={{ borderRight: 'none', padding: '0 7px' }}
+            onClick={onOpenSettings}
+            title="Настроить статус-бар в Настройках"
+          >
+            <ArgusIcon name="gear" size={12} />
+          </button>
+        )}
       </UiSurface>
-
-      {cfgOpen && (
-        <div className="z7-config-pop">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 12 }}>Настройка статус-бара</strong>
-            <button
-              type="button"
-              className="btn-icon"
-              style={{ width: 20, height: 20 }}
-              onClick={() => setCfgOpen(false)}
-            >
-              <ArgusIcon name="x" size={12} />
-            </button>
-          </div>
-
-          <div style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>
-            Полоса скорости (спарклайн)
-          </div>
-          <div className="seg-row">
-            {([
-              { id: 'above_table' as const, label: 'Над таблицей' },
-              { id: 'above_bottom' as const, label: 'Снизу' },
-              { id: 'hidden' as const, label: 'Скрыть' },
-            ]).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`seg-btn${telPos === p.id ? ' active' : ''}`}
-                style={{ fontSize: 10.4 }}
-                onClick={() => onChangeTelemetryPosition(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 10.6, color: 'var(--text-dim)', marginTop: 2 }}>
-            Элементы (перетаскивайте для порядка)
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {orderedMeta.map((m) => (
-              <div
-                key={m.id}
-                draggable
-                className={`dnd-row${dragId === m.id ? ' dragging' : ''}${overId === m.id && dragId !== m.id ? ' drag-over' : ''}`}
-                onDragStart={(e) => {
-                  setDragId(m.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', m.id);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (overId !== m.id) setOverId(m.id);
-                }}
-                onDragLeave={() => {
-                  if (overId === m.id) setOverId(null);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const from = dragId ?? (e.dataTransfer.getData('text/plain') as BottomStatusWidgetId);
-                  if (from) reorderWidget(from, m.id);
-                  setDragId(null);
-                  setOverId(null);
-                }}
-                onDragEnd={() => {
-                  setDragId(null);
-                  setOverId(null);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  padding: '4px 6px',
-                  borderRadius: 4,
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-soft)',
-                  fontSize: 11.2,
-                }}
-              >
-                <span className="dnd-grip" title="Перетащить для изменения порядка">
-                  <ArgusIcon name="grip" size={12} />
-                </span>
-                <input
-                  type="checkbox"
-                  checked={activeWidgets.includes(m.id)}
-                  onChange={() => toggleWidget(m.id)}
-                  style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
-                />
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {m.label}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

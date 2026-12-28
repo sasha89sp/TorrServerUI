@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.23-tauri-preview',
+      version: '1.6.24-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.23 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.24 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.23',
-      latest_version: 'v1.6.23',
+      current_version: '1.6.24',
+      latest_version: 'v1.6.24',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1285,8 +1285,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.23',
-      changelog: '## [1.6.23]\n- **Единый вид строк «Расширенный с постером» во всех таблицах (Основной режим + Лайт-режим), общие UnifiedTableV2/TableV2Modal и кликабельные постеры/обложки (трейлер / клип / Play-Пауза).**\n\n## [1.6.22]\n- **Добор описаний в каскаде метаданных, колонка `Дата` (`Дата ↓` по умолчанию) и единый логотип `AsrxIconCanvas` в Лайт-режиме.**',
+      version: '1.6.24',
+      changelog: '## [1.6.24]\n- **Единый фиксированный 3-колоночный каркас основного режима, перенос модалок в «Настройки → Таблицы и панели», Hum и LibreGet на `UnifiedTableV2`.**\n\n## [1.6.23]\n- **Единый вид строк «Расширенный с постером» во всех таблицах (Основной режим + Лайт-режим), общие UnifiedTableV2/TableV2Modal и кликабельные постеры/обложки.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

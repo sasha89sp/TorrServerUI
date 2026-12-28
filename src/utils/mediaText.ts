@@ -41,3 +41,55 @@ export function formatMediaFooterLine(row: MediaRow): string {
   if (row.tracker && row.tracker !== '—') parts.push(row.tracker);
   return parts.join(' · ');
 }
+
+export interface CoverClickActionMeta {
+  actionId: 'act_play' | 'act_trailer';
+  kind: 'audio' | 'video' | 'trailer';
+  iconKind: 'play' | 'pause' | 'trailer';
+  tooltip: string;
+  overlayLabel: string;
+}
+
+export function resolveCoverClickAction(
+  row: Pick<MediaRow, 'id' | 'type' | 'source'>,
+  rowPlayState: 'playing' | 'paused' | 'idle' = 'idle'
+): CoverClickActionMeta {
+  const isPlaying = rowPlayState === 'playing';
+  const isAudio =
+    row.type === 'Трек' ||
+    row.type === 'Альбом' ||
+    row.source === 'libreget_audio' ||
+    row.source === 'hum' ||
+    row.id.startsWith('hum-') ||
+    row.id.startsWith('lga-');
+  if (isAudio) {
+    return {
+      actionId: 'act_play',
+      kind: 'audio',
+      iconKind: isPlaying ? 'pause' : 'play',
+      tooltip: isPlaying ? 'Пауза' : 'Слушать',
+      overlayLabel: isPlaying ? 'Пауза' : 'Слушать',
+    };
+  }
+  const isVideoClip =
+    row.source === 'libreget_video' ||
+    row.id.startsWith('lgv-') ||
+    row.id.startsWith('lg-clip-');
+  if (isVideoClip) {
+    return {
+      actionId: 'act_play',
+      kind: 'video',
+      iconKind: isPlaying ? 'pause' : 'play',
+      tooltip: isPlaying ? 'Пауза' : 'Смотреть клип',
+      overlayLabel: isPlaying ? 'Пауза' : 'Клип',
+    };
+  }
+  return {
+    actionId: 'act_trailer',
+    kind: 'trailer',
+    iconKind: 'trailer',
+    tooltip: 'Смотреть трейлер',
+    overlayLabel: 'Трейлер',
+  };
+}
+

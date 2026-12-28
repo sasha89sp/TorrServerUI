@@ -34,6 +34,10 @@ interface HeaderStatusBarProps {
   onOpenHeaderModal: () => void;
   onOpenTableModal: () => void;
   onOpenTracePopover: () => void;
+  onHideSlot?: () => void;
+  forceHidden?: boolean;
+  humExtras?: React.ReactNode;
+  libreGetExtras?: React.ReactNode;
   editMode: boolean;
   searchFeedMode?: 'top24' | 'query';
   searchQuery?: string;
@@ -63,12 +67,16 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onOpenHeaderModal,
   onOpenTableModal,
   onOpenTracePopover,
+  onHideSlot,
+  forceHidden = false,
+  humExtras,
+  libreGetExtras,
   editMode,
   searchFeedMode,
   searchQuery,
   onToast,
 }) => {
-  const section = resolveTopStatusSection(activeTab);
+  const section = resolveTopStatusSection(activeTab) ?? 'settings';
   const vpnModule = resolveModuleVpnKeyFromTab(activeTab);
 
   const stats = useMemo(() => {
@@ -105,7 +113,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
     };
   }, [rows]);
 
-  const activeIds = section ? topStatusConfig.perSection[section] : [];
+  const activeIds = topStatusConfig.perSection[section] ?? [];
 
   const chipMap = useMemo(() => {
     const computed = computeSummaryChips(
@@ -140,7 +148,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
     activeIds,
   ]);
 
-  if (!layout.zones.header_status.visible || !section) return null;
+  if (forceHidden || !layout.zones.header_status.visible) return null;
 
   const gridMode =
     layout.zones.header_status.grid === 'inherit'
@@ -177,7 +185,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           type="button"
           className="sb-chip clickable gear-btn"
           onClick={onOpenHeaderModal}
-          title="Настроить шапку"
+          title="Настроить шапку и панели в Настройках"
         >
           <ArgusIcon name="gear" size={12} />
           <span>Шапка</span>
@@ -188,12 +196,15 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           type="button"
           className="sb-chip clickable gear-btn"
           onClick={onOpenTableModal}
-          title="Настроить таблицу"
+          title="Настроить таблицу в Настройках"
         >
           <ArgusIcon name="table" size={12} />
           <span>Таблица</span>
         </button>
       )}
+
+      {humExtras}
+      {libreGetExtras}
 
       {activeIds.map((id) => {
         if (isCards) {
@@ -326,10 +337,20 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         className="btn-icon gear-btn"
         style={{ width: 24, height: 24, flexShrink: 0 }}
         onClick={onOpenTopStatusModal}
-        title="Настроить статус-бар, графики, шапку и таблицу"
+        title="Настроить статус-бар, графики, шапку и таблицу в Настройках"
       >
         <ArgusIcon name="gear" size={13} />
       </button>
+      {onHideSlot && (
+        <button
+          type="button"
+          className="slot-hide-btn"
+          onClick={onHideSlot}
+          title="Скрыть виджеты на этой вкладке"
+        >
+          Скрыть
+        </button>
+      )}
     </UiSurface>
   );
 };

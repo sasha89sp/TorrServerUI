@@ -49,6 +49,8 @@ interface RightInspectorProps {
   onOpenStorageSettings?: () => void;
   onMetadataResolved?: (row: MediaRow, meta: ResolvedMetadata) => void;
   playState?: 'playing' | 'paused' | 'idle';
+  embedded?: boolean;
+  onHidePanel?: () => void;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -91,6 +93,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onOpenStorageSettings,
   onMetadataResolved,
   playState = 'idle',
+  embedded = false,
+  onHidePanel,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
@@ -191,8 +195,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     };
   }, [row?.id, row?.title, metaCfg.auto_fetch]);
 
-  if (forceHidden || !layout.zones.inspector.visible) return null;
-  if (overlayMode && !overlayOpen) return null;
+  if (!embedded && (forceHidden || !layout.zones.inspector.visible)) return null;
+  if (!embedded && overlayMode && !overlayOpen) return null;
 
   const gridMode =
     layout.zones.inspector.grid === 'inherit' ? design.grid.mode : layout.zones.inspector.grid;
@@ -217,39 +221,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     });
   };
 
-  return (
+  const innerContent = (
     <>
-      {overlayMode && overlayOpen && <div className="insp-backdrop" onClick={onCloseOverlay} />}
-      <UiSurface
-        as="aside"
-        className={`right-panel${overlayMode ? ' overlay' : ''}${onLeft ? ' on-left' : ''}${dragOver ? ' panel-drag-over' : ''}`}
-        gridMode={gridMode}
-        editable={editMode}
-        style={
-          design.decorators.ambient_poster_tint && row?.poster_tint
-            ? {
-                backgroundImage: `radial-gradient(circle at 30% 10%, rgba(${row.poster_tint}, 0.16), transparent 55%)`,
-              }
-            : undefined
-        }
-        onDragOver={(e) => {
-          if (overlayMode || !e.dataTransfer.types.includes('text/asrx-panel')) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          if (!dragOver) setDragOver(true);
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
-        }}
-        onDrop={(e) => {
-          const src = e.dataTransfer.getData('text/asrx-panel');
-          setDragOver(false);
-          if (!overlayMode && src === 'left' && onSwapSides) {
-            e.preventDefault();
-            onSwapSides();
-          }
-        }}
-      >
         <div className="z6-tabs">
           <div style={{ display: 'flex', height: '100%' }}>
             {activeTab === 'offline_downloads'
@@ -312,10 +285,20 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               type="button"
               className="btn-icon gear-btn"
               onClick={() => onOpenZoneModal('inspector')}
-              title="Настройки Зоны 6 (Инспектор)"
+              title="Настройки правого меню в Настройках"
             >
               <ArgusIcon name="gear" size={13} />
             </button>
+            {onHidePanel && !overlayMode && (
+              <button
+                type="button"
+                className="slot-hide-btn"
+                onClick={onHidePanel}
+                title="Скрыть правое меню (центр расширится)"
+              >
+                Скрыть
+              </button>
+            )}
             {overlayMode && (
               <button type="button" className="btn-icon" onClick={onCloseOverlay}>
                 <ArgusIcon name="x" size={13} />
@@ -839,6 +822,51 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             </div>
           </>
         )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {overlayMode && overlayOpen && <div className="insp-backdrop" onClick={onCloseOverlay} />}
+      <UiSurface
+        as="aside"
+        className={`right-panel${overlayMode ? ' overlay' : ''}${onLeft ? ' on-left' : ''}${dragOver ? ' panel-drag-over' : ''}`}
+        gridMode={gridMode}
+        editable={editMode}
+        style={
+          design.decorators.ambient_poster_tint && row?.poster_tint
+            ? {
+                backgroundImage: `radial-gradient(circle at 30% 10%, rgba(${row.poster_tint}, 0.16), transparent 55%)`,
+              }
+            : undefined
+        }
+        onDragOver={(e) => {
+          if (overlayMode || !e.dataTransfer.types.includes('text/asrx-panel')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!dragOver) setDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+        }}
+        onDrop={(e) => {
+          const src = e.dataTransfer.getData('text/asrx-panel');
+          setDragOver(false);
+          if (!overlayMode && src === 'left' && onSwapSides) {
+            e.preventDefault();
+            onSwapSides();
+          }
+        }}
+      >
+        {innerContent}
       </UiSurface>
     </>
   );

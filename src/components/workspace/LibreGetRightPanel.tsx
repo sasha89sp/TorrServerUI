@@ -34,6 +34,7 @@ interface LibreGetRightPanelProps {
   onExportExtension: () => void;
   onOpenInAppBrowser: () => void;
   onImportCookies: () => void;
+  embedded?: boolean;
 }
 
 export const LibreGetRightPanel: React.FC<LibreGetRightPanelProps> = ({
@@ -61,21 +62,35 @@ export const LibreGetRightPanel: React.FC<LibreGetRightPanelProps> = ({
   onExportExtension,
   onOpenInAppBrowser,
   onImportCookies,
+  embedded = false,
 }) => {
   return (
     <aside
-      style={{
-        width: 304,
-        minWidth: 256,
-        maxWidth: '100vw',
-        flexShrink: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        borderLeft: '1px solid var(--border)',
-        background: 'var(--bg-chrome)',
-        minHeight: 0,
-        overflow: 'hidden',
-      }}
+      style={
+        embedded
+          ? {
+              width: '100%',
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              background: 'var(--bg-chrome)',
+              minHeight: 0,
+              overflow: 'hidden',
+            }
+          : {
+              width: 304,
+              minWidth: 256,
+              maxWidth: '100vw',
+              flexShrink: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              borderLeft: '1px solid var(--border)',
+              background: 'var(--bg-chrome)',
+              minHeight: 0,
+              overflow: 'hidden',
+            }
+      }
     >
       {/* Top tab strip (full height panel header) */}
       <div

@@ -47,6 +47,7 @@ interface ReleasesControlBarProps {
   restoreProgress?: { active: boolean; done: number; total: number };
   onRestoreMissingPlaylistRows?: () => void;
   compact?: boolean;
+  onHideSlot?: () => void;
 }
 
 const RELEASE_CHIPS: { key: ReleaseFilterKey; label: string }[] = [
@@ -96,6 +97,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   restoreProgress,
   onRestoreMissingPlaylistRows,
   compact = false,
+  onHideSlot,
 }) => {
   const [magnetOpen, setMagnetOpen] = useState(false);
   const [magnetDraft, setMagnetDraft] = useState('');
@@ -532,7 +534,27 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               <ArgusIcon name="refresh" size={11} />
               <span>RAM</span>
             </button>
+            {onHideSlot && (
+              <button
+                type="button"
+                className="slot-hide-btn"
+                onClick={onHideSlot}
+                title="Скрыть вторую панель быстрых команд на этой вкладке"
+              >
+                Скрыть
+              </button>
+            )}
           </div>
+        )}
+        {selectedCount === 0 && !compact && onHideSlot && (
+          <button
+            type="button"
+            className="slot-hide-btn"
+            onClick={onHideSlot}
+            title="Скрыть вторую панель быстрых команд на этой вкладке"
+          >
+            Скрыть
+          </button>
         )}
       </div>
 

@@ -13,6 +13,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
   Database,
@@ -20,6 +21,7 @@ import {
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FileText,
   Film,
   Filter,
@@ -49,6 +51,7 @@ import {
   Radio,
   RefreshCw,
   Repeat,
+  RotateCcw,
   Search,
   Send,
   Settings,
@@ -117,6 +120,7 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'lock': return <Lock {...props} />;
     case 'unlock': return <Unlock {...props} />;
     case 'eye': return <Eye {...props} />;
+    case 'eye-off': return <EyeOff {...props} />;
     case 'trash': return <Trash2 {...props} />;
     case 'x': return <X {...props} />;
     case 'arrow-up': return <ArrowUp {...props} />;
@@ -127,6 +131,8 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'check-square': return <CheckSquare {...props} />;
     case 'chevron-down': return <ChevronDown {...props} />;
     case 'chevron-right': return <ChevronRight {...props} />;
+    case 'chevron-up': return <ChevronUp {...props} />;
+    case 'rotate-ccw': return <RotateCcw {...props} />;
     case 'copy': return <Copy {...props} />;
     case 'edit': return <Pencil {...props} />;
     case 'external': return <ExternalLink {...props} />;

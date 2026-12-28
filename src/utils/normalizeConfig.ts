@@ -300,6 +300,13 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
       ? telPos
       : undefined;
 
+  const rawLeftBlocks = asObj(r.left_blocks);
+  const left_blocks = {
+    nav: asBool(rawLeftBlocks.nav, true),
+    audio: asBool(rawLeftBlocks.audio, true),
+    quick_panel: asBool(rawLeftBlocks.quick_panel, true),
+  };
+
   return {
     schema_version: 2,
     active_device_profile,
@@ -313,6 +320,9 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
         : 'dd.mm.yy',
     hover_freeze: asBool(r.hover_freeze, DEFAULT_LAYOUT.hover_freeze),
     panels_swapped: asBool(r.panels_swapped, false),
+    show_dev_toolbar: typeof r.show_dev_toolbar === 'boolean' ? r.show_dev_toolbar : undefined,
+    show_lite_in_statusbar:
+      typeof r.show_lite_in_statusbar === 'boolean' ? r.show_lite_in_statusbar : undefined,
     bottom_status_widgets: Array.isArray(r.bottom_status_widgets)
       ? (r.bottom_status_widgets as LayoutConfig['bottom_status_widgets'])
       : undefined,
@@ -320,6 +330,17 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
     telemetry_bar_widgets: Array.isArray(r.telemetry_bar_widgets)
       ? (r.telemetry_bar_widgets as LayoutConfig['telemetry_bar_widgets'])
       : undefined,
+    nav_order: Array.isArray(r.nav_order)
+      ? (r.nav_order as LayoutConfig['nav_order'])
+      : undefined,
+    workspace_presets: Array.isArray(r.workspace_presets)
+      ? (r.workspace_presets as LayoutConfig['workspace_presets'])
+      : undefined,
+    active_workspace_preset_id:
+      typeof r.active_workspace_preset_id === 'string' && r.active_workspace_preset_id.trim()
+        ? r.active_workspace_preset_id.trim()
+        : undefined,
+    left_blocks,
     zones,
     tab_overrides: asObj(r.tab_overrides) as LayoutConfig['tab_overrides'],
   };

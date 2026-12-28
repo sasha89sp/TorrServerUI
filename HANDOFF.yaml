@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.23"
+version: "1.6.24"
 current_stage: 8
 last_updated: "2026-12-28"
 next_action: >
+  v1.6.24 (единый фиксированный 3-колоночный каркас основного режима без перескакивания слотов:
+  HeaderStatusBar + верхние аудиоплееры на всех вкладках, единая правая панель для Инспектора / Настроек / HumLyrics / LibreGetRight,
+  Hum и LibreGet на общем UnifiedTableV2, перенос настроек таблиц/шапки/статус-баров в Настройки → «Таблицы и панели»
+  и скрытие/восстановление слотов по вкладкам; Лайт-режим без изменений).
+  Следующий шаг: проверить сборку и переключение всех вкладок в v1.6.24, затем доработать Лайт-режим по новым требованиям.
   v1.6.23 (единый режим отображения строк «Компактный / Расширенный с постером» во всех таблицах обоих режимов:
   TableV2Config/tablePresets.ts + lite::movies/lite::downloads на общем UnifiedTableV2 и TableV2Modal;
   RowSizeSliders 4 контрола вида, ExpandedMediaCard, карточки в HumView/LibreGetView/LiteMusicView/LiteClipsView;

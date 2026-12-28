@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { MediaRow } from '../../types/argus';
 import type { CheckboxShowMode, DateFormatKindV2 } from '../../types/tableV2';
-import { cleanMediaDescription, formatMediaFooterLine } from '../../utils/mediaText';
+import {
+  cleanMediaDescription,
+  formatMediaFooterLine,
+  resolveCoverClickAction,
+} from '../../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
 import { formatDateV2 } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
@@ -50,8 +54,10 @@ export const ExpandedMediaCard: React.FC<ExpandedMediaCardProps> = React.memo(({
   onToggleCheck,
   onRowAction,
 }) => {
-  const isAudioRow = row.type === 'Трек' || row.type === 'Альбом';
-  const isDownloadRow = row.id.startsWith('rq-') || row.id.startsWith('a2-') || row.progress > 0 || row.status === 'Загрузка';
+  const coverMeta = resolveCoverClickAction(row, rowPlayState);
+  const isAudioRow = coverMeta.kind === 'audio';
+  const isVideoClip = coverMeta.kind === 'video';
+  const isDownloadRow = row.id.startsWith('rq-') || row.id.startsWith('a2-') || row.id.startsWith('lg') || row.progress > 0 || row.status === 'Загрузка';
   const isPlaying = rowPlayState === 'playing';
   const isPaused = rowPlayState === 'paused';
   const scale = headerScalePct / 100;
@@ -97,19 +103,21 @@ export const ExpandedMediaCard: React.FC<ExpandedMediaCardProps> = React.memo(({
           .filter(Boolean)
           .join(' · ') || '—';
 
-  const posterActionId = isAudioRow ? 'act_play' : 'act_trailer';
-  const posterTooltip = isAudioRow
-    ? (isPlaying ? 'Пауза' : 'Слушать')
-    : 'Смотреть трейлер';
+  const posterActionId = coverMeta.actionId;
+  const posterTooltip = coverMeta.tooltip;
 
   const seedsCls = row.seeds >= 50 ? 'fast' : row.seeds >= 10 ? 'medium' : 'low';
   const statusLabel = row.id.startsWith('rq-')
     ? (row.progress >= 100 ? 'Готово' : `rqbit ${Math.round(row.progress)}%`)
     : row.id.startsWith('a2-')
       ? (row.progress >= 100 ? 'Готово' : `aria2 ${Math.round(row.progress)}%`)
-      : row.not_in_matrix
-        ? 'SQLite'
-        : 'TorrServer';
+      : row.id.startsWith('lg')
+        ? (row.status || 'LibreGet')
+        : row.not_in_matrix
+          ? 'SQLite'
+          : row.source === 'hum'
+            ? 'Hum'
+            : 'TorrServer';
 
   return (
     <div
@@ -117,7 +125,7 @@ export const ExpandedMediaCard: React.FC<ExpandedMediaCardProps> = React.memo(({
       style={
         {
           '--exp-poster-h': `${posterPx}px`,
-          '--exp-poster-w': `${posterW}px`,
+          '--exp-poster-w': `${isVideoClip ? Math.round(posterPx * 1.45) : posterW}px`,
           '--exp-scale': String(scale),
         } as React.CSSProperties
       }
@@ -154,10 +162,8 @@ export const ExpandedMediaCard: React.FC<ExpandedMediaCardProps> = React.memo(({
             <span className="vt-exp-poster-code">{row.poster_code}</span>
           )}
           <span className="vt-exp-poster-overlay" aria-hidden="true">
-            <ArgusIcon name={isAudioRow && isPlaying ? 'pause' : 'play'} size={posterPx >= 130 ? 22 : 17} />
-            {posterPx >= 120 && (
-              <span>{isAudioRow ? (isPlaying ? 'Пауза' : 'Слушать') : 'Трейлер'}</span>
-            )}
+            <ArgusIcon name={coverMeta.iconKind === 'pause' ? 'pause' : 'play'} size={posterPx >= 130 ? 22 : 17} />
+            {posterPx >= 120 && <span>{coverMeta.overlayLabel}</span>}
           </span>
         </button>
 
@@ -217,7 +223,7 @@ export const ExpandedMediaCard: React.FC<ExpandedMediaCardProps> = React.memo(({
               >
                 <ArgusIcon name={isTrashTab ? 'rotate-ccw' : 'download'} size={13} />
               </button>
-              {!isAudioRow && (
+              {!isAudioRow && !isVideoClip && (
                 <button type="button" className="vt-act-btn" title="Трейлер" onClick={(e) => onRowAction('act_trailer', row, e)}>
                   <ArgusIcon name="film" size={13} />
                 </button>

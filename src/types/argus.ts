@@ -146,9 +146,19 @@ export type TabId =
   | 'constructor'
   | 'settings';
 
+export type LeftBlockKey = 'nav' | 'audio' | 'quick_panel';
+export type CenterSlotKey =
+  | 'widgets'
+  | 'search'
+  | 'quick_1'
+  | 'quick_2'
+  | 'playlists'
+  | 'albums';
+
 export type SettingsTabId =
   | 'appearance'
   | 'layout'
+  | 'tables_panels'
   | 'system'
   | 'animations'
   | 'matrix'
@@ -211,10 +221,12 @@ export interface LayoutConfig {
   nav_order?: NavModuleItemConfig[];
   workspace_presets?: WorkspacePreset[];
   active_workspace_preset_id?: string;
+  left_blocks?: Partial<Record<LeftBlockKey, boolean>>;
   tab_overrides: Record<
     string,
     {
       zone_overrides?: Partial<Record<ZoneId, Partial<ZoneConfig>>>;
+      center_slots?: Partial<Record<CenterSlotKey, boolean>>;
       sort_col?: string;
       sort_dir?: 'asc' | 'desc';
     }

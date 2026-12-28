@@ -1,31 +1,32 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { getBrowserOpenMode, setBrowserOpenMode, tauriBridge, type BrowserOpenMode } from '../api/tauriBridge';
-import { ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
-import { searchSettingsIndex, type SettingsSearchHit } from '../data/settingsSearchIndex';
-import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
+import { ARGUS_ACCENTS, ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
+import type { TopStatusConfig } from '../data/topStatusRegistry';
+import type { SettingsSearchController } from '../hooks/useSettingsSearch';
 import type {
   ActivityEvent,
   AppSettingsSplit,
   BottomStatusWidgetId,
   DesignConfig,
   DeviceProfileId,
+  GridMode,
   LayoutConfig,
-  LiveTelemetry,
   SettingsTabId,
+  TabId,
   ThemeId,
   ZoneId,
 } from '../types/argus';
 import type { ProfileSnapshotMeta } from '../types/stage3';
+import type { HeaderConfig, PerTabTableStore, TableV2Config } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
+import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
 import { IconStudioSection } from './IconStudioSection';
-import { SettingsRightNav } from './settings/SettingsRightNav';
-import { GaugeTile, MetricTile } from './workspace/TopStatusWidgets';
-import { loadNotifications, subscribeNotifications } from '../utils/notificationStore';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton, UiSelect, UiSlider, UiSwitch } from './primitives/UiControl';
 import { UiSettingsRow } from './primitives/UiSettingsRow';
 import { UiSurface } from './primitives/UiSurface';
+import type { TablesPanelsFocusRequest } from './settings/TablesPanelsSettingsPanel';
 
 const AboutUpdatesPanel = lazy(() => import('./settings/AboutUpdatesPanel').then((m) => ({ default: m.AboutUpdatesPanel })));
 const DiagnosticsPanel = lazy(() => import('./settings/DiagnosticsPanel').then((m) => ({ default: m.DiagnosticsPanel })));
@@ -39,13 +40,21 @@ const P2pSettingsPanel = lazy(() => import('./settings/P2pSettingsPanel').then((
 const SearchSettingsPanel = lazy(() => import('./settings/SearchSettingsPanel').then((m) => ({ default: m.SearchSettingsPanel })));
 const SidecarHubPanel = lazy(() => import('./settings/SidecarHubPanel').then((m) => ({ default: m.SidecarHubPanel })));
 const StorageBackupPanel = lazy(() => import('./settings/StorageBackupPanel').then((m) => ({ default: m.StorageBackupPanel })));
+const TablesPanelsSettingsPanel = lazy(() => import('./settings/TablesPanelsSettingsPanel').then((m) => ({ default: m.TablesPanelsSettingsPanel })));
 const VpnTorSettingsPanel = lazy(() => import('./settings/VpnTorSettingsPanel').then((m) => ({ default: m.VpnTorSettingsPanel })));
 const WebDavSyncPanel = lazy(() => import('./settings/WebDavSyncPanel').then((m) => ({ default: m.WebDavSyncPanel })));
 
 interface SettingsViewProps {
   isTauri?: boolean;
   activeSubTab: SettingsTabId;
+  activeWorkspaceTab?: TabId;
   onSelectSubTab: (id: SettingsTabId) => void;
+  searchController: SettingsSearchController;
+  tablesPanelsFocus?: TablesPanelsFocusRequest | null;
+  focusZone?: ZoneId | null;
+  showSearchSlot?: boolean;
+  onHideSearchSlot?: () => void;
+  onOpenRightMobile?: () => void;
   design: DesignConfig;
   layout: LayoutConfig;
   settings: AppSettingsSplit;
@@ -59,7 +68,6 @@ interface SettingsViewProps {
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
   snapshotsMeta?: ProfileSnapshotMeta[];
-  onOpenZoneModal?: (zone: ZoneId) => void;
   onSaveSnapshot?: () => Promise<void> | void;
   onRestoreSnapshotById?: (id: string, label: string) => Promise<void> | void;
   onDeleteSnapshotById?: (id: string, label: string) => Promise<void> | void;
@@ -72,9 +80,15 @@ interface SettingsViewProps {
   onCopySessionScreenshot?: () => void;
   onCaptureScreenshot?: () => void;
   appVersion?: string;
-  telemetry?: LiveTelemetry;
-  runningSidecarsCount?: number;
-  bottomSlot?: React.ReactNode;
+  tableStore?: PerTabTableStore;
+  perTabScopeMap?: Record<string, boolean>;
+  headerConfig?: HeaderConfig;
+  topStatusConfig?: TopStatusConfig;
+  onUpdateTableConfig?: (tabId: string, next: TableV2Config) => void;
+  onToggleTableScope?: (tabId: string, perTab: boolean) => void;
+  onApplyTableToTabs?: (sourceTabId: string, targetTabIds: string[]) => void;
+  onUpdateHeaderConfig?: (next: HeaderConfig) => void;
+  onUpdateTopStatusConfig?: (next: TopStatusConfig) => void;
 }
 
 const ICON_PRESETS = [
@@ -88,7 +102,14 @@ const ICON_PRESETS = [
 export const SettingsView: React.FC<SettingsViewProps> = ({
   isTauri = false,
   activeSubTab,
+  activeWorkspaceTab = 'releases',
   onSelectSubTab,
+  searchController,
+  tablesPanelsFocus,
+  focusZone,
+  showSearchSlot = true,
+  onHideSearchSlot,
+  onOpenRightMobile,
   design,
   layout,
   settings,
@@ -102,7 +123,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onReplaySplash,
   onToast,
   snapshotsMeta = [],
-  onOpenZoneModal,
   onSaveSnapshot,
   onRestoreSnapshotById,
   onDeleteSnapshotById,
@@ -114,22 +134,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sessionShotCount = 0,
   onCopySessionScreenshot,
   onCaptureScreenshot,
-  appVersion = '1.6.23',
-  telemetry,
-  runningSidecarsCount = 0,
-  bottomSlot,
+  tableStore,
+  perTabScopeMap = {},
+  headerConfig,
+  topStatusConfig,
+  onUpdateTableConfig,
+  onToggleTableScope,
+  onApplyTableToTabs,
+  onUpdateHeaderConfig,
+  onUpdateTopStatusConfig,
 }) => {
-  const [query, setQuery] = useState('');
-  const [searchMode, setSearchMode] = useState<'global' | 'tab'>('global');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [pendingJump, setPendingJump] = useState<{
-    tabId: SettingsTabId;
-    title: string;
-    group: string;
-    query: string;
-    nonce: number;
-  } | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const OS_PREFS_KEY = 'asrx.os_prefs.v1';
   const loadOsPrefs = () => {
@@ -144,15 +158,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [osNotif, setOsNotif] = useState(() => loadOsPrefs().osNotif ?? true);
   const [lanRefreshWake, setLanRefreshWake] = useState(() => loadOsPrefs().lanRefreshWake ?? true);
   const [browserMode, setBrowserMode] = useState<BrowserOpenMode>(() => getBrowserOpenMode());
-  const [unreadNotifications, setUnreadNotifications] = useState<number>(() =>
-    loadNotifications().filter((n) => !n.read).length
-  );
-
-  useEffect(() => {
-    return subscribeNotifications(() => {
-      setUnreadNotifications(loadNotifications().filter((n) => !n.read).length);
-    });
-  }, []);
 
   const [engineRestoreMode, setEngineRestoreMode] = useState<'restore_last' | 'defaults'>('restore_last');
   const [rememberWindowState, setRememberWindowState] = useState(true);
@@ -202,37 +207,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateDesign({ ...design, decorators: { ...design.decorators, [key]: val } });
   };
 
-  const trimmedQuery = query.trim();
-  const { hits: globalHits, countsByTab } = useMemo(() => searchSettingsIndex(trimmedQuery), [trimmedQuery]);
-  const groupedHits = useMemo(() => {
-    const groups = new Map<SettingsTabId, { tabLabel: string; tabIcon: string; items: SettingsSearchHit[] }>();
-    for (const h of globalHits) {
-      let bucket = groups.get(h.tabId);
-      if (!bucket) {
-        bucket = { tabLabel: h.tabLabel, tabIcon: h.tabIcon, items: [] };
-        groups.set(h.tabId, bucket);
-      }
-      bucket.items.push(h);
-    }
-    return Array.from(groups.entries()).map(([tabId, data]) => ({ tabId, ...data }));
-  }, [globalHits]);
-
-  const showGlobalResults = Boolean(trimmedQuery) && searchMode === 'global';
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-      } else if (e.key === 'Escape' && document.activeElement === searchInputRef.current) {
-        setQuery('');
-        setSearchMode('global');
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const {
+    query,
+    setQuery,
+    setSearchMode,
+    setMobileNavOpen,
+    pendingJump,
+    setPendingJump,
+    searchInputRef,
+    trimmedQuery,
+    globalHits,
+    groupedHits,
+    showGlobalResults,
+    jumpToHit,
+  } = searchController;
 
   useEffect(() => {
     const root = scrollWrapRef.current;
@@ -242,7 +230,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       rows.forEach((el) => { el.style.display = ''; });
       return;
     }
-    // When jumping from global search, keep all rows visible in the destination tab so the target is easy to inspect.
     const filterQ = pendingJump ? '' : trimmedQuery.toLowerCase().replace(/ё/g, 'е');
     rows.forEach((el) => {
       if (!filterQ) {
@@ -335,144 +322,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, [pendingJump, activeSubTab, showGlobalResults]);
 
-  const handleJumpToHit = (hit: SettingsSearchHit) => {
-    setSearchMode('tab');
-    setPendingJump({
-      tabId: hit.tabId,
-      title: hit.title,
-      group: hit.group,
-      query: trimmedQuery,
-      nonce: Date.now(),
-    });
-    onSelectSubTab(hit.tabId);
-  };
-
   const activeTabMeta = SETTINGS_TABS.find((t) => t.id === activeSubTab);
-  const netLabel = telemetry
-    ? telemetry.awg_mode === 'on'
-      ? 'AWG · Вкл'
-      : telemetry.tor_on
-        ? 'Tor · Вкл'
-        : telemetry.awg_mode === 'auto'
-          ? 'Авто'
-          : 'Прямое'
-    : 'Авто';
-  const netTone = telemetry?.awg_mode === 'on' || telemetry?.tor_on ? 'emerald' : 'default';
-  const tileBtnStyle: React.CSSProperties = {
-    background: 'transparent',
-    border: 'none',
-    padding: 0,
-    cursor: 'pointer',
-    textAlign: 'left',
-    flexShrink: 0,
-  };
 
   return (
-    <div className="settings-shell">
-      {/* CENTER COLUMN: 62px status bar -> settings content -> bottom status bar */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
-        {/* 1. Unified 62px Status Bar (.z4-bar) */}
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+      {/* Slot 2: Панель поиска настроек + быстрый переход по разделам */}
+      {showSearchSlot && (
         <div
-          className="z4-bar"
+          className="center-slot-bar"
           style={{
-            height: 62,
-            minHeight: 62,
-            padding: '5px 10px',
-            gap: 6,
+            display: 'flex',
             alignItems: 'center',
-            overflowX: 'auto',
-            overflowY: 'hidden',
+            gap: 8,
+            padding: '5px 10px',
+            background: 'var(--bg-surface)',
+            borderBottom: '1px solid var(--border)',
+            flexShrink: 0,
+            flexWrap: 'wrap',
           }}
         >
-          <button
-            type="button"
-            style={tileBtnStyle}
-            onClick={() => {
-              setPendingJump(null);
-              onSelectSubTab('system');
-            }}
-            title="Перейти к Sidecar Hub (Система)"
-          >
-            <GaugeTile
-              label="Сайдкары"
-              value={`${runningSidecarsCount} / 11`}
-              pct={(runningSidecarsCount / 11) * 100}
-              color="var(--emerald)"
+          <div style={{ position: 'relative', flex: '1 1 240px', minWidth: 160, display: 'flex', alignItems: 'center' }}>
+            <input
+              ref={searchInputRef}
+              type="text"
+              className="argus-inp"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPendingJump(null);
+                setSearchMode('global');
+              }}
+              placeholder="Поиск по настройкам (Ctrl+F)…"
+              style={{ width: '100%', height: 27, paddingRight: trimmedQuery ? 56 : 10, fontSize: 12 }}
             />
-          </button>
+            {trimmedQuery && (
+              <div style={{ position: 'absolute', right: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span className="tnum" style={{ fontSize: 10.6, color: 'var(--accent)', fontWeight: 600 }}>
+                  {globalHits.length}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Очистить поиск"
+                  onClick={() => {
+                    setQuery('');
+                    setPendingJump(null);
+                    setSearchMode('global');
+                  }}
+                  style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 14, lineHeight: 1 }}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+          </div>
+          <UiBadge tone="accent">{activeTabMeta?.label ?? 'Настройки'}</UiBadge>
           <button
             type="button"
-            style={tileBtnStyle}
-            onClick={() => {
-              setPendingJump(null);
-              onSelectSubTab('vpn');
-            }}
-            title="Перейти к VPN / Tor"
-          >
-            <MetricTile label="Сеть" value={netLabel} tone={netTone} />
-          </button>
-          <button
-            type="button"
-            style={tileBtnStyle}
-            onClick={() => {
-              setPendingJump(null);
-              onSelectSubTab('webdav');
-            }}
-            title="Перейти к WebDAV синхронизации"
-          >
-            <MetricTile label="WebDAV" value={`rev. ${telemetry?.webdav_rev ?? 0}`} />
-          </button>
-          <button
-            type="button"
-            style={tileBtnStyle}
-            onClick={() => {
-              setPendingJump(null);
-              onSelectSubTab('notifications');
-            }}
-            title="Открыть журнал уведомлений"
-          >
-            <MetricTile
-              label="Уведомления"
-              value={unreadNotifications > 0 ? `${unreadNotifications} новых` : 'Нет новых'}
-              tone={unreadNotifications > 0 ? 'amber' : 'default'}
-            />
-          </button>
-          <button
-            type="button"
-            style={tileBtnStyle}
+            className="argus-btn xs"
             onClick={() => {
               setPendingJump(null);
               onSelectSubTab('diagnostics');
-            }}
-            title="Открыть Диагностику и Реальный монитор"
-          >
-            <MetricTile
-              label="CPU / RAM"
-              value={`${Math.round(telemetry?.cpu_pct ?? 0)}% · ${Math.round(telemetry?.ram_mb ?? 0)} МБ`}
-            />
-          </button>
-          <MetricTile label="Раздел" value={activeTabMeta?.label ?? '—'} tone="accent" />
-          <div style={{ flex: 1, minWidth: 8 }} />
-          {trimmedQuery && (
-            <span className="tnum" style={{ color: 'var(--accent)', fontWeight: 600, fontSize: 10.8, whiteSpace: 'nowrap', flexShrink: 0 }}>
-              Найдено: {globalHits.length}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setPendingJump(null);
-              onSelectSubTab('diagnostics');
-            }}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-dim)',
-              fontSize: 10.8,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              fontFamily: 'inherit',
-              flexShrink: 0,
             }}
           >
             ● Диагностика ↗
@@ -481,15 +390,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="button"
             className="argus-btn xs settings-mobile-nav-btn"
             style={{ flexShrink: 0 }}
-            onClick={() => setMobileNavOpen((v) => !v)}
+            onClick={() => (onOpenRightMobile ? onOpenRightMobile() : setMobileNavOpen((v) => !v))}
           >
             Разделы ▾
           </button>
+          {onHideSearchSlot && (
+            <button
+              type="button"
+              className="argus-btn xs slot-hide-btn"
+              onClick={onHideSearchSlot}
+              title="Скрыть панель поиска на этой вкладке"
+            >
+              Скрыть
+            </button>
+          )}
         </div>
+      )}
 
-        {/* 2. Main Settings Content */}
-        <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
+      {/* Main Settings Content */}
+      <div ref={scrollWrapRef} style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        <UiSurface className={`settings-scroll ${capClass}`} gridMode={design.grid.mode}>
       {trimmedQuery && !showGlobalResults && (
         <div className="set-search-banner">
           <span>
@@ -568,7 +488,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     key={item.id}
                     type="button"
                     className="set-search-item"
-                    onClick={() => handleJumpToHit(item)}
+                    onClick={() => jumpToHit(item)}
                   >
                     <div className="set-search-item-main">
                       <span className="set-search-item-title">{item.title}</span>
@@ -735,6 +655,125 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 subtitle="Тонкая полоса загрузки внизу строки таблицы"
                 statusNode={<UiBadge tone={design.decorators.progress_underline ? 'emerald' : 'default'}>{design.decorators.progress_underline ? 'Вкл' : 'Выкл'}</UiBadge>}
                 controlNode={<UiSwitch checked={design.decorators.progress_underline} onChange={(v) => patchDec('progress_underline', v)} label="Вкл" />}
+              />
+            </section>
+
+            <section className="set-group">
+              <div className="set-group-head"><span>Размеры и подсветка интерфейса</span></div>
+              <UiSettingsRow
+                icon="sparkles"
+                title="Акцентный цвет"
+                subtitle="Основной цвет выделения, кнопок и индикаторов"
+                statusNode={<UiBadge tone="accent">{design.accent}</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {ARGUS_ACCENTS.map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        title={a.label}
+                        onClick={() => onUpdateDesign({ ...design, accent: a.hex })}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 999,
+                          background: a.hex,
+                          border: design.accent === a.hex ? '2px solid var(--text)' : '2px solid transparent',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    ))}
+                  </div>
+                }
+              />
+              <UiSettingsRow
+                icon="layout"
+                title="Режим сетки и прозрачность"
+                subtitle="Разделители строк и столбцов в таблицах и настройках"
+                statusNode={<UiBadge>{design.grid.mode} · {design.grid.opacity_pct}%</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <UiSelect
+                      value={design.grid.mode}
+                      options={[
+                        { value: 'none', label: 'Без сетки' },
+                        { value: 'rows_only', label: 'Только строки' },
+                        { value: 'full', label: 'Полная сетка' },
+                      ]}
+                      onChange={(v) => onUpdateDesign({ ...design, grid: { ...design.grid, mode: v as GridMode } })}
+                    />
+                    <UiSlider
+                      value={design.grid.opacity_pct}
+                      min={0}
+                      max={30}
+                      unit="%"
+                      onChange={(v) => onUpdateDesign({ ...design, grid: { ...design.grid, opacity_pct: v } })}
+                    />
+                  </div>
+                }
+              />
+              <UiSettingsRow
+                icon="sliders"
+                title="Высота строк и постер по умолчанию"
+                subtitle="Базовые размеры компактного режима таблиц"
+                statusNode={<UiBadge>{design.sizes.table_row_px} px / {design.sizes.poster_px} px</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <UiSlider
+                      value={design.sizes.table_row_px}
+                      min={24}
+                      max={84}
+                      unit="px"
+                      onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, table_row_px: v } })}
+                    />
+                    <UiSlider
+                      value={design.sizes.poster_px}
+                      min={18}
+                      max={72}
+                      unit="px"
+                      onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, poster_px: v } })}
+                    />
+                  </div>
+                }
+              />
+              <UiSettingsRow
+                icon="sliders"
+                title="Ширина левого меню и поля поиска"
+                subtitle="Стандартная ширина левой панели (px) и поиска"
+                statusNode={<UiBadge>{design.sizes.left_nav_px} px</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <UiSlider
+                      value={design.sizes.left_nav_px}
+                      min={160}
+                      max={320}
+                      unit="px"
+                      onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, left_nav_px: v } })}
+                    />
+                    <UiSlider
+                      value={design.sizes.search_px}
+                      min={220}
+                      max={640}
+                      unit="px"
+                      onChange={(v) => onUpdateDesign({ ...design, sizes: { ...design.sizes, search_px: v } })}
+                    />
+                  </div>
+                }
+              />
+              <UiSettingsRow
+                icon="sparkles"
+                title="Верхний блик Mica"
+                subtitle="Мягкое свечение верхней части окна (0–100%)"
+                statusNode={<UiBadge>{design.decorators.mica_glow_pct}%</UiBadge>}
+                controlNode={
+                  <UiSlider
+                    value={design.decorators.mica_glow_pct}
+                    min={0}
+                    max={100}
+                    unit="%"
+                    onChange={(v) => patchDec('mica_glow_pct', v)}
+                  />
+                }
               />
             </section>
           </>
@@ -1014,9 +1053,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <LayoutConstructorPanel
             design={design}
             layout={layout}
+            activeWorkspaceTab={activeWorkspaceTab}
+            focusZone={focusZone}
             snapshotsMeta={snapshotsMeta}
             onUpdateLayout={onUpdateLayout}
-            onOpenZoneModal={onOpenZoneModal ?? (() => undefined)}
             onOpenSettingsSubTab={onSelectSubTab}
             onSaveSnapshot={onSaveSnapshot ?? (() => undefined)}
             onRestoreSnapshotById={onRestoreSnapshotById ?? (() => undefined)}
@@ -1029,6 +1069,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onToast={onToast}
           />
         )}
+
+        {activeSubTab === 'tables_panels' &&
+          tableStore &&
+          headerConfig &&
+          topStatusConfig &&
+          onUpdateTableConfig &&
+          onToggleTableScope &&
+          onApplyTableToTabs &&
+          onUpdateHeaderConfig &&
+          onUpdateTopStatusConfig && (
+            <TablesPanelsSettingsPanel
+              activeWorkspaceTab={activeWorkspaceTab}
+              focusRequest={tablesPanelsFocus}
+              layout={layout}
+              defaultRowHeightPx={design.sizes.table_row_px}
+              tableStore={tableStore}
+              perTabScopeMap={perTabScopeMap}
+              headerConfig={headerConfig}
+              topStatusConfig={topStatusConfig}
+              onUpdateLayout={onUpdateLayout}
+              onUpdateTableConfig={onUpdateTableConfig}
+              onToggleTableScope={onToggleTableScope}
+              onApplyTableToTabs={onApplyTableToTabs}
+              onUpdateHeaderConfig={onUpdateHeaderConfig}
+              onUpdateTopStatusConfig={onUpdateTopStatusConfig}
+              onToast={onToast}
+            />
+          )}
 
         {activeSubTab === 'matrix' && (
           <MatrixPlayersPanel
@@ -1048,42 +1116,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
       </UiSurface>
       </div>
-      {bottomSlot}
-      </div>
-
-      {/* RIGHT FULL-HEIGHT MENU: Search + Capsules at top -> all 16 sections below */}
-      <SettingsRightNav
-        activeSubTab={activeSubTab}
-        showGlobalResults={showGlobalResults}
-        query={query}
-        trimmedQuery={trimmedQuery}
-        totalHits={globalHits.length}
-        countsByTab={countsByTab}
-        unreadNotifications={unreadNotifications}
-        capsulesEnabled={design.capsules.enabled}
-        searchInputRef={searchInputRef}
-        mobileOpen={mobileNavOpen}
-        onCloseMobile={() => setMobileNavOpen(false)}
-        onChangeQuery={(val) => {
-          setQuery(val);
-          setPendingJump(null);
-          setSearchMode('global');
-        }}
-        onClearQuery={() => {
-          setQuery('');
-          setPendingJump(null);
-          setSearchMode('global');
-          searchInputRef.current?.focus();
-        }}
-        onToggleCapsules={() =>
-          onUpdateDesign({ ...design, capsules: { ...design.capsules, enabled: !design.capsules.enabled } })
-        }
-        onSelectSubTab={(id) => {
-          setPendingJump(null);
-          if (trimmedQuery) setSearchMode('tab');
-          onSelectSubTab(id);
-        }}
-      />
     </div>
   );
 };

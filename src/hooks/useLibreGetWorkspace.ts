@@ -1,0 +1,794 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { libregetBridge } from '../api/libregetBridge';
+import { tauriBridge } from '../api/tauriBridge';
+import type { LibreGetAudioController, LibreGetQueueItem } from './useLibreGetAudioPlayer';
+import type {
+  LibreGetBridgeStatus,
+  LibreGetConfig,
+  LibreGetProbeResult,
+  LibreGetQualityPreset,
+  LibreGetSearchResult,
+  LibreGetTask,
+  LibreGetToolChoice,
+  LibreGetToolsStatus,
+  LibreGetToolUpdateInfo,
+} from '../types/libreget';
+import type { MediaRow } from '../types/argus';
+import type { LibreGetRightTab } from '../components/workspace/LibreGetRightPanel';
+import { logUiAction } from '../utils/activityLogger';
+import {
+  LIBREGET_FAVORITES_EVENT,
+  loadLibreGetFavorites,
+  toggleLibreGetFavorite,
+} from '../utils/libregetFavoritesStore';
+import {
+  libreSearchToMediaRow,
+  libreTaskToMediaRow,
+  type LibreGetViewMode,
+} from '../utils/libreGetTableAdapter';
+import { addSearchHistory } from '../utils/searchHistoryStore';
+import { readTabState, writeTabState } from '../utils/tabStateStore';
+
+export type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search' | 'favorites';
+
+function toQueueItem(item: LibreGetSearchResult): LibreGetQueueItem {
+  return {
+    id: item.id || item.url,
+    url: item.url,
+    title: item.title,
+    subtitle: item.uploader || item.provider,
+    thumb_url: item.thumbnail || undefined,
+    provider: item.provider,
+    duration_sec: item.duration_sec || 0,
+    duration_str: item.duration_str || undefined,
+  };
+}
+
+interface LibreGetPersistedState {
+  urlInput: string;
+  toolChoice: LibreGetToolChoice;
+  filter: QueueFilter;
+  taskSearch: string;
+  searchResults: LibreGetSearchResult[];
+  searchProvider: 'auto' | 'youtube' | 'soundcloud';
+  lastSearchQuery: string;
+  inputMode: 'search' | 'url';
+  mediaCategory: 'all' | 'clips' | 'music' | 'movies';
+  rightTab: LibreGetRightTab;
+}
+
+export function useLibreGetWorkspace(
+  audioPlayer: LibreGetAudioController,
+  onToast: (msg: string) => void,
+  onCastUrlToTv: (url: string, title: string, thumbUrl?: string) => Promise<void>,
+  onOpenRightPanel?: () => void
+) {
+  const initState = useMemo(
+    () =>
+      readTabState<LibreGetPersistedState>('libreget', {
+        urlInput: '',
+        toolChoice: 'auto',
+        filter: 'all',
+        taskSearch: '',
+        searchResults: [],
+        searchProvider: 'auto',
+        lastSearchQuery: '',
+        inputMode: 'search',
+        mediaCategory: 'all',
+        rightTab: 'probe',
+      }),
+    []
+  );
+
+  const [viewMode, setViewMode] = useState<LibreGetViewMode>(() => {
+    try {
+      return localStorage.getItem('asrx.libreget_view_mode') === 'video' ? 'video' : 'audio';
+    } catch {
+      return 'audio';
+    }
+  });
+
+  const [urlInput, setUrlInput] = useState(initState.urlInput);
+  const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>(initState.toolChoice);
+  const [quality, setQuality] = useState<LibreGetQualityPreset>('audio_mp3');
+  const [probing, setProbing] = useState(false);
+  const [probe, setProbe] = useState<LibreGetProbeResult | null>(null);
+  const [selectedFormatId, setSelectedFormatId] = useState<string>('');
+  const [embedSubs, setEmbedSubs] = useState(false);
+
+  const [tasks, setTasks] = useState<LibreGetTask[]>([]);
+  const [filter, setFilter] = useState<QueueFilter>(initState.filter);
+  const [taskSearch, setTaskSearch] = useState(initState.taskSearch);
+
+  const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>(initState.searchResults);
+  const [favoriteItems, setFavoriteItems] = useState<LibreGetSearchResult[]>(() => loadLibreGetFavorites());
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>(
+    initState.searchProvider
+  );
+  const [lastSearchQuery, setLastSearchQuery] = useState(initState.lastSearchQuery);
+  const [inputMode, setInputMode] = useState<'search' | 'url'>(initState.inputMode);
+  const [mediaCategory, setMediaCategory] = useState<'all' | 'clips' | 'music' | 'movies'>(
+    initState.mediaCategory
+  );
+
+  const [cfg, setCfg] = useState<LibreGetConfig | null>(null);
+  const [tools, setTools] = useState<LibreGetToolsStatus | null>(null);
+  const [bridge, setBridge] = useState<LibreGetBridgeStatus | null>(null);
+  const [installingTool, setInstallingTool] = useState<string | null>(null);
+  const [checkingTool, setCheckingTool] = useState<string | null>(null);
+  const [toolUpdates, setToolUpdates] = useState<
+    Partial<Record<'ytdlp' | 'gallerydl', LibreGetToolUpdateInfo>>
+  >({});
+
+  const [showFilters, setShowFilters] = useState(false);
+  const [rightTab, setRightTab] = useState<LibreGetRightTab>(initState.rightTab);
+  const [cookieDomain, setCookieDomain] = useState('');
+  const [cookieText, setCookieText] = useState('');
+  const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');
+
+  useEffect(() => {
+    writeTabState<LibreGetPersistedState>('libreget', {
+      urlInput,
+      toolChoice,
+      filter,
+      taskSearch,
+      searchResults: searchResults.slice(0, 40),
+      searchProvider,
+      lastSearchQuery,
+      inputMode,
+      mediaCategory,
+      rightTab,
+    });
+  }, [
+    urlInput,
+    toolChoice,
+    filter,
+    taskSearch,
+    searchResults,
+    searchProvider,
+    lastSearchQuery,
+    inputMode,
+    mediaCategory,
+    rightTab,
+  ]);
+
+  useEffect(() => {
+    const syncFavs = () => setFavoriteItems(loadLibreGetFavorites());
+    window.addEventListener(LIBREGET_FAVORITES_EVENT, syncFavs);
+    return () => window.removeEventListener(LIBREGET_FAVORITES_EVENT, syncFavs);
+  }, []);
+
+  const changeViewMode = useCallback(
+    (mode: LibreGetViewMode) => {
+      setViewMode(mode);
+      try {
+        localStorage.setItem('asrx.libreget_view_mode', mode);
+      } catch {
+        // ignore
+      }
+      if (mode === 'audio' && !quality.startsWith('audio_')) {
+        setQuality('audio_mp3');
+      } else if (mode === 'video' && quality.startsWith('audio_')) {
+        setQuality('best');
+      }
+    },
+    [quality]
+  );
+
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+
+  const refreshAll = useCallback(async () => {
+    try {
+      const [c, t, b, list] = await Promise.all([
+        libregetBridge.getConfig(),
+        libregetBridge.toolsStatus(),
+        libregetBridge.bridgeStatus(),
+        libregetBridge.listTasks(),
+      ]);
+      setCfg(c);
+      setQuality(
+        (c.default_quality as LibreGetQualityPreset) ||
+          (viewModeRef.current === 'audio' ? 'audio_mp3' : 'best')
+      );
+      setEmbedSubs(Boolean(c.embed_subs));
+      setTools(t);
+      setBridge(b);
+      setTasks(list);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void refreshAll();
+    const unsubProg = libregetBridge.subscribeProgress((updated) => {
+      setTasks((prev) => {
+        const idx = prev.findIndex((x) => x.id === updated.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = updated;
+          return copy;
+        }
+        return [updated, ...prev];
+      });
+    });
+    const unsubBridge = libregetBridge.subscribeBridgeEvent(() => {
+      void libregetBridge.listTasks().then(setTasks).catch(() => undefined);
+      void libregetBridge.bridgeStatus().then(setBridge).catch(() => undefined);
+    });
+    return () => {
+      unsubProg();
+      unsubBridge();
+    };
+  }, [refreshAll]);
+
+  const handlePaste = useCallback(async () => {
+    const txt = await tauriBridge.readClipboardText();
+    if (!txt.trim()) {
+      onToast('Буфер обмена пуст');
+      return;
+    }
+    setUrlInput(txt.trim());
+    if (/^https?:\/\//i.test(txt.trim())) setInputMode('url');
+    if (!cookieDomain) {
+      try {
+        setCookieDomain(new URL(txt.trim()).hostname.replace(/^www\./, ''));
+      } catch {
+        // ignore invalid url
+      }
+    }
+  }, [cookieDomain, onToast]);
+
+  const handleSearch = useCallback(
+    async (queryOverride?: string, categoryOverride?: 'all' | 'clips' | 'music' | 'movies') => {
+      const raw = (queryOverride ?? urlInput).trim();
+      if (!raw) {
+        onToast('Введите название клипа, фильма или трека');
+        return;
+      }
+      const cat = categoryOverride ?? mediaCategory;
+      const low = raw.toLowerCase();
+      const effectiveQuery =
+        cat === 'clips' && !low.includes('клип') && !low.includes('clip') && !low.includes('video')
+          ? `${raw} клип`
+          : cat === 'movies' && !low.includes('фильм') && !low.includes('трейлер') && !low.includes('trailer')
+            ? `${raw} трейлер`
+            : cat === 'music' && !low.includes('audio') && !low.includes('трек') && !low.includes('музык')
+              ? `${raw} audio`
+              : raw;
+      setIsSearching(true);
+      setFilter('search');
+      setLastSearchQuery(raw);
+      addSearchHistory('tab_libreget', raw);
+      try {
+        const res = await libregetBridge.searchMedia(effectiveQuery, searchProvider, 25);
+        setSearchResults(res);
+        onToast(res.length === 0 ? `По запросу «${raw}» ничего не найдено` : `Найдено ${res.length} результатов`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      } finally {
+        setIsSearching(false);
+      }
+    },
+    [urlInput, mediaCategory, searchProvider, onToast]
+  );
+
+  const handleDownloadSearchResult = useCallback(
+    async (item: LibreGetSearchResult) => {
+      try {
+        const task = await libregetBridge.startDownload({
+          url: item.url,
+          title: item.title,
+          tool: 'ytdlp',
+          quality,
+          thumb_url: item.thumbnail,
+          extractor: item.provider,
+        });
+        setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
+        setFilter('all');
+        onToast(`Загрузка добавлена: ${item.title}`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [quality, onToast]
+  );
+
+  const handleDownloadQueueItem = useCallback(
+    async (item: LibreGetQueueItem) => {
+      try {
+        const task = await libregetBridge.startDownload({
+          url: item.url,
+          title: item.title,
+          tool: 'ytdlp',
+          quality: viewMode === 'audio' ? (quality.startsWith('audio_') ? quality : 'audio_mp3') : quality,
+          thumb_url: item.thumb_url,
+          extractor: item.provider,
+        });
+        setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
+        onToast(`Загрузка добавлена: ${item.title}`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [viewMode, quality, onToast]
+  );
+
+  const runProbeForUrl = useCallback(
+    async (targetUrl: string, forcedTool: LibreGetToolChoice = toolChoice) => {
+      setUrlInput(targetUrl);
+      setProbing(true);
+      setProbe(null);
+      setSelectedFormatId('');
+      setRightTab('probe');
+      onOpenRightPanel?.();
+      try {
+        const res = await libregetBridge.probeUrl(targetUrl, forcedTool);
+        setProbe(res);
+        if (res.formats.length > 0) {
+          const bestCombined = res.formats.find((f) => f.has_video && f.has_audio) || res.formats[0];
+          if (bestCombined) setSelectedFormatId(bestCombined.format_id);
+        }
+        if (res.already_downloaded_path) onToast('Ссылка уже скачивалась ранее — проверьте панель справа');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      } finally {
+        setProbing(false);
+      }
+    },
+    [toolChoice, onOpenRightPanel, onToast]
+  );
+
+  const handleProbe = useCallback(async () => {
+    const raw = urlInput.trim();
+    if (!raw) {
+      onToast('Вставьте ссылку на видео, аудио или введите поисковый запрос');
+      return;
+    }
+    if (!/^https?:\/\//i.test(raw)) {
+      void handleSearch(raw);
+      return;
+    }
+    await runProbeForUrl(raw, toolChoice);
+  }, [urlInput, toolChoice, handleSearch, runProbeForUrl, onToast]);
+
+  const handleStartDownload = useCallback(
+    async (opts?: { useProbe?: boolean }) => {
+      const targetUrl = (opts?.useProbe && probe ? probe.url : urlInput).trim();
+      if (!targetUrl) {
+        onToast('Укажите URL для загрузки');
+        return;
+      }
+      try {
+        const task = await libregetBridge.startDownload({
+          url: targetUrl,
+          title: opts?.useProbe && probe ? probe.title : undefined,
+          tool: opts?.useProbe && probe ? probe.tool : toolChoice,
+          quality,
+          format_id: opts?.useProbe && selectedFormatId ? selectedFormatId : undefined,
+          embed_subs: embedSubs,
+          thumb_url: opts?.useProbe && probe ? probe.thumbnail : undefined,
+          extractor: opts?.useProbe && probe ? probe.extractor : undefined,
+        });
+        setTasks((prev) => [task, ...prev.filter((x) => x.id !== task.id)]);
+        if (opts?.useProbe) setProbe(null);
+        setUrlInput('');
+        setFilter('all');
+        onToast(`Загрузка запущена: ${task.title}`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [probe, urlInput, toolChoice, quality, selectedFormatId, embedSubs, onToast]
+  );
+
+  const handleInstallTool = useCallback(
+    async (id: 'ytdlp' | 'gallerydl') => {
+      setInstallingTool(id);
+      try {
+        const msg = await libregetBridge.installTool(id);
+        onToast(msg);
+        const nextTools = await libregetBridge.toolsStatus();
+        setTools(nextTools);
+        setToolUpdates((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      } finally {
+        setInstallingTool(null);
+      }
+    },
+    [onToast]
+  );
+
+  const handleCheckToolUpdate = useCallback(
+    async (id: 'ytdlp' | 'gallerydl') => {
+      setCheckingTool(id);
+      try {
+        const info = await libregetBridge.checkToolUpdate(id);
+        setToolUpdates((prev) => ({ ...prev, [id]: info }));
+        onToast(`${id === 'ytdlp' ? 'yt-dlp' : 'gallery-dl'}: ${info.note}`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      } finally {
+        setCheckingTool(null);
+      }
+    },
+    [onToast]
+  );
+
+  const handleToggleBridge = useCallback(async () => {
+    if (!bridge) return;
+    try {
+      const next = await libregetBridge.toggleBridge(!bridge.running);
+      setBridge(next);
+      setCfg((c) => (c ? { ...c, bridge_enabled: next.running } : c));
+      onToast(next.running ? `Мост браузера запущен (${next.endpoint})` : 'Мост браузера остановлен');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [bridge, onToast]);
+
+  const handleExportExtension = useCallback(async () => {
+    try {
+      const dir = await libregetBridge.exportExtension(true);
+      onToast(`Расширение сохранено в ${dir}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [onToast]);
+
+  const handleImportCookies = useCallback(async () => {
+    const dom = cookieDomain.trim();
+    const txt = cookieText.trim();
+    if (!dom || !txt) {
+      onToast('Укажите домен и содержимое cookies');
+      return;
+    }
+    try {
+      const saved = await libregetBridge.importCookies(dom, txt);
+      setCookieText('');
+      onToast(`Cookies сохранены: ${saved}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [cookieDomain, cookieText, onToast]);
+
+  const handleOpenInAppBrowser = useCallback(async () => {
+    const target = urlInput.trim().startsWith('http') ? urlInput.trim() : browserUrl;
+    try {
+      await libregetBridge.openInAppBrowser(target);
+      onToast('Открыт встроенный браузер (кнопка «⬇ В LibreGet» активна на странице)');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err));
+    }
+  }, [urlInput, browserUrl, onToast]);
+
+  const handleCastTask = useCallback(
+    async (task: LibreGetTask) => {
+      if (!task.file_path) return;
+      try {
+        const lanUrl = await libregetBridge.getLanUrl(task.file_path);
+        await onCastUrlToTv(lanUrl, task.title, task.thumb_url || undefined);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [onCastUrlToTv, onToast]
+  );
+
+  const handleCopyUrl = useCallback(
+    (url: string) => {
+      if (navigator.clipboard) void navigator.clipboard.writeText(url);
+      onToast('Ссылка скопирована');
+    },
+    [onToast]
+  );
+
+  const favoriteUrlSet = useMemo(() => new Set(favoriteItems.map((c) => c.url)), [favoriteItems]);
+  const activeCatalogList = filter === 'favorites' ? favoriteItems : searchResults;
+  const isCatalogView = filter === 'search' || filter === 'favorites';
+  const queueItemsFromSearch = useMemo(() => activeCatalogList.map(toQueueItem), [activeCatalogList]);
+
+  const visibleTasks = useMemo(() => {
+    const q = taskSearch.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (filter === 'active' && t.status !== 'downloading' && t.status !== 'queued' && t.status !== 'paused') return false;
+      if (filter === 'done' && t.status !== 'done') return false;
+      if (filter === 'error' && t.status !== 'error') return false;
+      if (
+        q &&
+        !t.title.toLowerCase().includes(q) &&
+        !t.url.toLowerCase().includes(q) &&
+        !t.extractor.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tasks, filter, taskSearch]);
+
+  const visibleSearchResults = useMemo(() => {
+    const q = taskSearch.trim().toLowerCase();
+    if (!q) return activeCatalogList;
+    return activeCatalogList.filter((item) =>
+      `${item.title} ${item.uploader} ${item.provider}`.toLowerCase().includes(q)
+    );
+  }, [activeCatalogList, taskSearch]);
+
+  const counts = useMemo(() => {
+    let active = 0;
+    let done = 0;
+    let error = 0;
+    let pctSum = 0;
+    let pctCnt = 0;
+    for (const t of tasks) {
+      if (t.status === 'downloading' || t.status === 'queued' || t.status === 'paused') {
+        active++;
+        pctSum += Math.max(0, Math.min(100, t.progress_pct));
+        pctCnt++;
+      } else if (t.status === 'done') {
+        done++;
+      } else if (t.status === 'error') {
+        error++;
+      }
+    }
+    const avgPct = pctCnt > 0 ? Math.round(pctSum / pctCnt) : done > 0 ? 100 : 0;
+    return { all: tasks.length, active, done, error, avgPct };
+  }, [tasks]);
+
+  const { rows, searchLookup, taskLookup } = useMemo(() => {
+    const sMap = new Map<string, LibreGetSearchResult>();
+    const tMap = new Map<string, LibreGetTask>();
+    if (isCatalogView) {
+      const adapted = visibleSearchResults.map((item, idx) => {
+        const isCurrent = audioPlayer.currentTrack?.url === item.url;
+        const row = libreSearchToMediaRow(item, idx, {
+          viewMode,
+          isFav: favoriteUrlSet.has(item.url),
+          isCurrent,
+          isPlaying: isCurrent && audioPlayer.isPlaying,
+        });
+        sMap.set(row.id, item);
+        return row;
+      });
+      return { rows: adapted, searchLookup: sMap, taskLookup: tMap };
+    }
+    const adapted = visibleTasks.map((t) => {
+      const row = libreTaskToMediaRow(t, viewMode);
+      tMap.set(row.id, t);
+      return row;
+    });
+    return { rows: adapted, searchLookup: sMap, taskLookup: tMap };
+  }, [
+    isCatalogView,
+    visibleSearchResults,
+    visibleTasks,
+    viewMode,
+    favoriteUrlSet,
+    audioPlayer.currentTrack?.url,
+    audioPlayer.isPlaying,
+  ]);
+
+  const getRowPlayState = useCallback(
+    (row: MediaRow): 'playing' | 'paused' | 'idle' => {
+      const item = searchLookup.get(row.id);
+      if (item && viewMode === 'audio') {
+        if (audioPlayer.currentTrack?.url !== item.url) return 'idle';
+        return audioPlayer.isPlaying ? 'playing' : 'paused';
+      }
+      return 'idle';
+    },
+    [searchLookup, viewMode, audioPlayer.currentTrack?.url, audioPlayer.isPlaying]
+  );
+
+  const handleRowAction = useCallback(
+    (actionId: string, row: MediaRow) => {
+      const searchItem = searchLookup.get(row.id);
+      if (searchItem) {
+        const isCurrent = audioPlayer.currentTrack?.url === searchItem.url;
+        const isPlayingThis = isCurrent && audioPlayer.isPlaying;
+        switch (actionId) {
+          case 'act_play':
+          case 'act_trailer':
+            if (viewMode === 'audio') {
+              logUiAction(
+                'LibreGet',
+                'ok',
+                isPlayingThis ? 'Пауза аудио по обложке' : 'Запуск аудио по обложке',
+                searchItem.title
+              );
+              if (isCurrent) {
+                void audioPlayer.togglePlay();
+              } else {
+                void audioPlayer.playItem(toQueueItem(searchItem), queueItemsFromSearch);
+              }
+            } else {
+              logUiAction('LibreGet', 'ok', 'Запуск видеоклипа', searchItem.title);
+              void libregetBridge
+                .playFile(searchItem.url)
+                .then((msg) => onToast(msg || `Открыто: ${searchItem.title}`))
+                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+            }
+            break;
+          case 'act_download':
+            void handleDownloadSearchResult(searchItem);
+            break;
+          case 'act_queue_add':
+            audioPlayer.addToQueue(toQueueItem(searchItem));
+            onToast(`Добавлено в очередь: ${searchItem.title}`);
+            break;
+          case 'act_tv':
+            void onCastUrlToTv(searchItem.url, searchItem.title, searchItem.thumbnail);
+            break;
+          case 'act_favorite':
+          case 'act_like':
+            setFavoriteItems(toggleLibreGetFavorite(searchItem));
+            break;
+          case 'act_copy_magnet':
+          case 'act_share':
+            handleCopyUrl(searchItem.url);
+            break;
+          case 'act_open_web':
+          case 'act_refresh':
+            void runProbeForUrl(searchItem.url, 'ytdlp');
+            break;
+          default:
+            break;
+        }
+        return;
+      }
+
+      const task = taskLookup.get(row.id);
+      if (!task) return;
+      const playTarget = task.file_path || task.url;
+      switch (actionId) {
+        case 'act_play':
+        case 'act_trailer':
+          if (playTarget && task.ext !== 'gallery') {
+            logUiAction('LibreGet', 'ok', 'Запуск задачи', task.title);
+            void libregetBridge
+              .playFile(playTarget)
+              .then((msg) => onToast(msg))
+              .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+          }
+          break;
+        case 'act_pause':
+          if (task.status === 'downloading' || task.status === 'queued') {
+            void libregetBridge.pauseTask(task.id).then(() => refreshAll());
+          } else if (task.status === 'error' || task.status === 'paused') {
+            void libregetBridge.retryTask(task.id).then(() => refreshAll());
+          }
+          break;
+        case 'act_download':
+        case 'act_readd':
+          if (task.status === 'error' || task.status === 'paused') {
+            void libregetBridge.retryTask(task.id).then(() => refreshAll());
+          }
+          break;
+        case 'act_tv':
+          void handleCastTask(task);
+          break;
+        case 'act_reveal':
+          if (task.file_path || task.output_dir) {
+            void libregetBridge.openFolder(task.file_path || task.output_dir);
+          }
+          break;
+        case 'act_delete_disk':
+        case 'act_remove_list':
+          void libregetBridge
+            .removeTask(task.id)
+            .then(() => setTasks((prev) => prev.filter((x) => x.id !== task.id)));
+          break;
+        case 'act_copy_magnet':
+        case 'act_share':
+          handleCopyUrl(task.url);
+          break;
+        default:
+          break;
+      }
+    },
+    [
+      searchLookup,
+      taskLookup,
+      audioPlayer,
+      viewMode,
+      queueItemsFromSearch,
+      handleDownloadSearchResult,
+      onCastUrlToTv,
+      handleCopyUrl,
+      runProbeForUrl,
+      refreshAll,
+      handleCastTask,
+      onToast,
+    ]
+  );
+
+  const emptyText = useMemo(() => {
+    if (isCatalogView) {
+      if (filter === 'search' && isSearching) {
+        return `Поиск «${lastSearchQuery}» через ${searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'}…`;
+      }
+      return filter === 'favorites'
+        ? 'В «Избранном» пока пусто. Нажимайте звёздочку рядом с клипами или треками.'
+        : 'Ничего не найдено. Выберите подборку сверху или уточните запрос.';
+    }
+    return `Очередь LibreGet пуста. Мост расширений: ${bridge?.endpoint || 'http://127.0.0.1:18765'}`;
+  }, [isCatalogView, filter, isSearching, lastSearchQuery, searchProvider, bridge?.endpoint]);
+
+  return {
+    viewMode,
+    changeViewMode,
+    urlInput,
+    setUrlInput,
+    toolChoice,
+    setToolChoice,
+    quality,
+    setQuality,
+    probing,
+    probe,
+    setProbe,
+    selectedFormatId,
+    setSelectedFormatId,
+    embedSubs,
+    setEmbedSubs,
+    tasks,
+    filter,
+    setFilter,
+    taskSearch,
+    setTaskSearch,
+    searchResults,
+    favoriteItems,
+    isSearching,
+    searchProvider,
+    setSearchProvider,
+    lastSearchQuery,
+    inputMode,
+    setInputMode,
+    mediaCategory,
+    setMediaCategory,
+    cfg,
+    tools,
+    bridge,
+    installingTool,
+    checkingTool,
+    toolUpdates,
+    showFilters,
+    setShowFilters,
+    rightTab,
+    setRightTab,
+    cookieDomain,
+    setCookieDomain,
+    cookieText,
+    setCookieText,
+    browserUrl,
+    setBrowserUrl,
+    counts,
+    isCatalogView,
+    rows,
+    emptyText,
+    refreshAll,
+    handlePaste,
+    handleSearch,
+    handleDownloadQueueItem,
+    runProbeForUrl,
+    handleProbe,
+    handleStartDownload,
+    handleInstallTool,
+    handleCheckToolUpdate,
+    handleToggleBridge,
+    handleExportExtension,
+    handleImportCookies,
+    handleOpenInAppBrowser,
+    handleCopyUrl,
+    getRowPlayState,
+    handleRowAction,
+  };
+}
+
+export type LibreGetWorkspaceController = ReturnType<typeof useLibreGetWorkspace>;

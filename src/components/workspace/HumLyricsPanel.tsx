@@ -13,7 +13,7 @@ interface HumLyricsPanelProps {
   prefetchedVideoId?: string | null;
   nextVideoId?: string | null;
   isActivePlayingTrack?: boolean;
-  variant?: 'default' | 'lite';
+  variant?: 'default' | 'lite' | 'embedded';
   onSeekTo: (sec: number) => void;
   onRefreshLyrics?: () => void;
   onClose?: () => void;
@@ -87,17 +87,28 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
       style={
         variant === 'lite'
           ? undefined
-          : {
-              width: 310,
-              minWidth: 260,
-              flexShrink: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              borderLeft: '1px solid var(--border)',
-              background: 'var(--bg-chrome)',
-              minHeight: 0,
-              overflow: 'hidden',
-            }
+          : variant === 'embedded'
+            ? {
+                width: '100%',
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                background: 'var(--bg-chrome)',
+                minHeight: 0,
+                overflow: 'hidden',
+              }
+            : {
+                width: 310,
+                minWidth: 260,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                borderLeft: '1px solid var(--border)',
+                background: 'var(--bg-chrome)',
+                minHeight: 0,
+                overflow: 'hidden',
+              }
       }
     >
       <div

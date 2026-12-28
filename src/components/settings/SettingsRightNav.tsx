@@ -10,7 +10,7 @@ interface SettingsNavGroup {
 }
 
 const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
-  { title: 'Интерфейс', ids: ['appearance', 'layout', 'animations'] },
+  { title: 'Интерфейс', ids: ['appearance', 'layout', 'tables_panels', 'animations'] },
   { title: 'Система и сеть', ids: ['system', 'vpn', 'matrix', 'downloads', 'webdav'] },
   { title: 'Контент', ids: ['search_cfg', 'metadata', 'music', 'p2p', 'storage'] },
   { title: 'Сервис', ids: ['notifications', 'diagnostics', 'about'] },
@@ -28,6 +28,8 @@ interface SettingsRightNavProps {
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onHidePanel?: () => void;
+  embedded?: boolean;
   onChangeQuery: (q: string) => void;
   onClearQuery: () => void;
   onToggleCapsules: () => void;
@@ -46,6 +48,8 @@ export const SettingsRightNav: React.FC<SettingsRightNavProps> = ({
   searchInputRef,
   mobileOpen,
   onCloseMobile,
+  onHidePanel,
+  embedded = false,
   onChangeQuery,
   onClearQuery,
   onToggleCapsules,
@@ -55,14 +59,17 @@ export const SettingsRightNav: React.FC<SettingsRightNavProps> = ({
 
   return (
     <>
-      {mobileOpen && (
+      {!embedded && mobileOpen && (
         <div
           className="settings-nav-backdrop"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
-      <aside className={`settings-right-menu${mobileOpen ? ' open' : ''}`} aria-label="Разделы настроек">
+      <aside
+        className={`settings-right-menu${embedded ? ' embedded' : ''}${mobileOpen ? ' open' : ''}`}
+        aria-label="Разделы настроек"
+      >
         {/* Top bar: Search + Capsules side by side */}
         <div
           style={{
@@ -123,6 +130,17 @@ export const SettingsRightNav: React.FC<SettingsRightNavProps> = ({
             <span>Разделы настроек</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <span className="mono tnum">{SETTINGS_TABS.length}</span>
+              {onHidePanel && (
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  style={{ height: 20, padding: '0 6px', fontSize: 10 }}
+                  onClick={onHidePanel}
+                  title="Скрыть правое меню (центр расширится)"
+                >
+                  Скрыть
+                </button>
+              )}
               {mobileOpen && (
                 <button
                   type="button"

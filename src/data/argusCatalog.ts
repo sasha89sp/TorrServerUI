@@ -154,6 +154,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   width_mode: 'auto',
   date_format: 'dd.mm.yy',
   hover_freeze: true,
+  left_blocks: { nav: true, audio: true, quick_panel: true },
   zones: {
     left_nav: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
     quick_settings: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
@@ -287,6 +288,7 @@ export function resolveOrderedNavItems(navOrder?: NavModuleItemConfig[]) {
 export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[] = [
   { id: 'appearance', label: 'Язык и вид', icon: 'globe' },
   { id: 'layout', label: 'Раскладка', icon: 'layout' },
+  { id: 'tables_panels', label: 'Таблицы и панели', icon: 'table' },
   { id: 'system', label: 'Система', icon: 'monitor' },
   { id: 'animations', label: 'Анимации', icon: 'sparkles' },
   { id: 'matrix', label: 'Движок MatriX', icon: 'bolt' },

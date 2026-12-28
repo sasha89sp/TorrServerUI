@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { loadNavTreeMode, saveNavTreeMode } from '../data/navTreeMeta';
-import type { DesignConfig, LayoutConfig, ServiceItem, TabId, ZoneId } from '../types/argus';
+import type { DesignConfig, LayoutConfig, LeftBlockKey, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
 import { SidebarNavList } from './SidebarNavList';
@@ -18,6 +18,8 @@ interface LeftSidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onOpenZoneModal: (zone: ZoneId) => void;
+  onHideSidebar?: () => void;
+  onToggleLeftBlock?: (block: LeftBlockKey, visible: boolean) => void;
   onServiceAction: (svc: ServiceItem) => void;
   onRefreshService?: (svc: ServiceItem) => void;
   winProxyPorts?: { awg: number; tor: number };
@@ -47,6 +49,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   collapsed,
   onToggleCollapse,
   onOpenZoneModal,
+  onHideSidebar,
+  onToggleLeftBlock,
   onServiceAction,
   onRefreshService,
   winProxyPorts,
@@ -108,6 +112,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const gridMode = layout.zones.left_nav.grid === 'inherit' ? design.grid.mode : layout.zones.left_nav.grid;
   const capStyle = layout.zones.left_nav.capsules === 'inherit' ? (design.capsules.enabled ? design.capsules.style : 'off') : layout.zones.left_nav.capsules;
   const z2Grid = layout.zones.quick_settings.grid === 'inherit' ? design.grid.mode : layout.zones.quick_settings.grid;
+  const showNavBlock = layout.left_blocks?.nav !== false;
+  const showAudioBlock = layout.left_blocks?.audio !== false;
+  const showQuickBlock = layout.left_blocks?.quick_panel !== false && layout.zones.quick_settings.visible;
+  const hiddenBlocks: { key: LeftBlockKey; label: string }[] = [
+    ...(!showNavBlock ? [{ key: 'nav' as const, label: 'Разделы' }] : []),
+    ...(!showAudioBlock ? [{ key: 'audio' as const, label: 'Плеер' }] : []),
+    ...(!showQuickBlock && layout.zones.quick_settings.visible ? [{ key: 'quick_panel' as const, label: 'Быстрая' }] : []),
+  ];
   const ic = design.icon_system;
   const logoMode =
     ic.header.idle_mode === 'scatter_hover'
@@ -215,40 +227,113 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             className="btn-icon gear-btn"
             style={{ width: 20, height: 20 }}
             onClick={() => onOpenZoneModal('left_nav')}
-            title="Настройки Зоны 1"
+            title="Настройки левого меню в Настройках"
           >
             <ArgusIcon name="gear" size={12} />
           </button>
+          {!isRail && onHideSidebar && (
+            <button
+              type="button"
+              className="btn-icon"
+              style={{ width: 20, height: 20 }}
+              onClick={onHideSidebar}
+              title="Скрыть левое меню (центр расширится)"
+              aria-label="Скрыть левое меню"
+            >
+              <ArgusIcon name="eye-off" size={11} />
+            </button>
+          )}
         </div>
       </div>
 
-      <SidebarNavList
-        activeTab={activeTab}
-        layout={layout}
-        isRail={isRail}
-        treeMode={treeMode}
-        releasesCount={releasesCount}
-        downloadsCount={downloadsCount}
-        trashCount={trashCount}
-        onSelectTab={onSelectTab}
-      />
+      {/* Block 1: Разделы */}
+      {showNavBlock && (
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          {!isRail && (
+            <div className="zone-subhead">
+              <span>Разделы</span>
+              {onToggleLeftBlock && (
+                <button
+                  type="button"
+                  className="slot-hide-btn"
+                  onClick={() => onToggleLeftBlock('nav', false)}
+                  title="Скрыть блок «Разделы»"
+                >
+                  Скрыть
+                </button>
+              )}
+            </div>
+          )}
+          <SidebarNavList
+            activeTab={activeTab}
+            layout={layout}
+            isRail={isRail}
+            treeMode={treeMode}
+            releasesCount={releasesCount}
+            downloadsCount={downloadsCount}
+            trashCount={trashCount}
+            onSelectTab={onSelectTab}
+          />
+        </div>
+      )}
 
-      {miniAudio && <SidebarMiniPlayer miniAudio={miniAudio} isRail={isRail} />}
+      {!showNavBlock && <div style={{ flex: 1 }} />}
 
-      {layout.zones.quick_settings.visible && (
+      {/* Block 2: Аудиоплеер */}
+      {showAudioBlock && (
+        <div style={{ borderTop: '1px solid var(--border-soft)', flexShrink: 0 }}>
+          {!isRail && (
+            <div className="zone-subhead">
+              <span>Аудиоплеер</span>
+              {onToggleLeftBlock && (
+                <button
+                  type="button"
+                  className="slot-hide-btn"
+                  onClick={() => onToggleLeftBlock('audio', false)}
+                  title="Скрыть блок «Аудиоплеер»"
+                >
+                  Скрыть
+                </button>
+              )}
+            </div>
+          )}
+          {miniAudio ? (
+            <SidebarMiniPlayer miniAudio={miniAudio} isRail={isRail} />
+          ) : !isRail ? (
+            <div style={{ padding: '7px 10px', fontSize: 10.6, color: 'var(--text-dim)' }}>
+              Плеер готов — выберите трек
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Block 3: Быстрая панель */}
+      {showQuickBlock && (
         <UiSurface className="z2-wrap" gridMode={z2Grid} editable={editMode}>
           <div className="zone-subhead">
             <span>Браузер · Службы</span>
-            <span style={{ fontSize: 9.8, color: 'var(--text-dim)', marginRight: 4 }}>AWG/Tor</span>
-            <button
-              type="button"
-              className="btn-icon gear-btn"
-              style={{ width: 20, height: 20 }}
-              onClick={() => onOpenZoneModal('quick_settings')}
-              title="Настройки Зоны 2"
-            >
-              <ArgusIcon name="gear" size={12} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: 9.8, color: 'var(--text-dim)' }}>AWG/Tor</span>
+              {onToggleLeftBlock && (
+                <button
+                  type="button"
+                  className="slot-hide-btn"
+                  onClick={() => onToggleLeftBlock('quick_panel', false)}
+                  title="Скрыть «Быструю панель»"
+                >
+                  Скрыть
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-icon gear-btn"
+                style={{ width: 20, height: 20 }}
+                onClick={() => onOpenZoneModal('quick_settings')}
+                title="Настройки быстрой панели в Настройках"
+              >
+                <ArgusIcon name="gear" size={12} />
+              </button>
+            </div>
           </div>
           {services.map((svc) => {
             const isCopied = copiedId === svc.id;
@@ -390,6 +475,34 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
           )}
         </UiSurface>
+      )}
+
+      {!isRail && hiddenBlocks.length > 0 && onToggleLeftBlock && (
+        <div
+          style={{
+            padding: '5px 8px',
+            borderTop: '1px solid var(--border-soft)',
+            background: 'var(--bg-chrome)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 4,
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ fontSize: 9.8, color: 'var(--text-dim)' }}>Скрыто:</span>
+          {hiddenBlocks.map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              className="slot-restore-pill"
+              onClick={() => onToggleLeftBlock(b.key, true)}
+              title={`Вернуть блок «${b.label}»`}
+            >
+              + {b.label}
+            </button>
+          ))}
+        </div>
       )}
     </UiSurface>
   );

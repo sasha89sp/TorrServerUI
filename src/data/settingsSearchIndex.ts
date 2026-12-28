@@ -116,6 +116,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     subtitle: 'Тонкая полоса загрузки внизу строки таблицы',
     keywords: 'progress underline загрузка линия',
   },
+  {
+    id: 'app-design-sizes',
+    tabId: 'appearance',
+    group: 'Размеры и подсветка интерфейса',
+    title: 'Акцент, высота строк, размер постеров и ширина панелей',
+    subtitle: 'Палитра акцентов, сетка, блик Mica, ширина поиска и боковых колонок',
+    keywords: 'accent mica glow poster row height sidebar width размеры постер акцент',
+  },
 
   // 2. Раскладка (layout)
   {
@@ -127,12 +135,54 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'layout desktop tablet android tv preset раскладка зоны',
   },
   {
+    id: 'layout-columns-slots',
+    tabId: 'layout',
+    group: '3 колонки и слоты центра',
+    title: 'Левое меню (Разделы, Аудиоплеер, Быстрая панель), Правое меню и слоты вкладок',
+    subtitle: 'Скрытие и возврат боковых колонок, глобальных блоков слева и панелей по вкладкам',
+    keywords: 'левое меню правое меню аудиоплеер быстрая панель виджеты поиск плейлисты альбомы скрыть',
+  },
+  {
     id: 'layout-zones',
     tabId: 'layout',
     group: 'Зоны интерфейса',
-    title: 'Видимость и размеры зон (Зона 1–7)',
-    subtitle: 'Левое меню, быстрые службы, шапка, таблица, инспектор, статус-бар',
-    keywords: 'zones inspector sidebar header statusbar конструктор',
+    title: 'Видимость, сетка и капсулы 7 зон Argus',
+    subtitle: 'Встроенная настройка области, сетки и капсул каждой зоны без всплывающих окон',
+    keywords: 'zones inspector sidebar header statusbar конструктор сетка капсулы',
+  },
+
+  // 2.5 Таблицы и панели (tables_panels)
+  {
+    id: 'tp-tables',
+    tabId: 'tables_panels',
+    group: 'Таблицы и панели',
+    title: 'Настройка таблиц: компактный и расширенный вид с постером, 138 столбцов, сводка',
+    subtitle: 'Управление столбцами, размерами строк и постеров, пресетами и итогами для всех вкладок включая Hum и LibreGet',
+    keywords: 'table columns expanded poster compact row height hum libreget таблица столбцы постер расширенный компактный',
+  },
+  {
+    id: 'tp-top-widgets',
+    tabId: 'tables_panels',
+    group: 'Таблицы и панели',
+    title: 'Верхняя полоса виджетов (Слот 1)',
+    subtitle: 'Выбор карточек и графиков над поиском для каждого раздела',
+    keywords: 'widgets top status bar карточки графики виджеты',
+  },
+  {
+    id: 'tp-header',
+    tabId: 'tables_panels',
+    group: 'Таблицы и панели',
+    title: 'Поиск и командные панели шапки',
+    subtitle: 'Ширина поиска, ось, строки команд и порядок виджетов шапки',
+    keywords: 'header search width row preset поиск шапка команды',
+  },
+  {
+    id: 'tp-bottom',
+    tabId: 'tables_panels',
+    group: 'Таблицы и панели',
+    title: 'Нижний статус-бар и полоса телеметрии',
+    subtitle: 'Порядок виджетов снизу, кнопка Лайт, формат дат и положение спарклайна скорости',
+    keywords: 'bottom status bar telemetry date format статус-бар телеметрия дата',
   },
 
   // 3. Система (system)

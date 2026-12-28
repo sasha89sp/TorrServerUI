@@ -492,6 +492,26 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .bp-sm .settings-right-menu, .bp-xs .settings-right-menu { display: none; position: absolute; top: 0; right: 0; bottom: 0; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.55); }
 .bp-sm .settings-right-menu.open, .bp-xs .settings-right-menu.open { display: flex; }
 .bp-sm .settings-nav-backdrop, .bp-xs .settings-nav-backdrop { display: block; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 40; }
+.settings-right-menu.embedded,
+.bp-sm .settings-right-menu.embedded,
+.bp-xs .settings-right-menu.embedded {
+  display: flex !important;
+  position: static !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  border-left: none !important;
+  box-shadow: none !important;
+  flex: 1 1 auto;
+  z-index: auto !important;
+}
+@media (max-width: 960px) {
+  .settings-right-menu.embedded {
+    display: flex !important;
+    position: static !important;
+    box-shadow: none !important;
+  }
+}
 .settings-topbar { background: var(--bg-surface); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
 .settings-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 6px; border-bottom: 1px solid var(--border-soft); }
 .settings-tabs-row { display: flex; align-items: center; gap: 2px; padding: 0 10px; height: 34px; overflow-x: auto; }
@@ -841,4 +861,106 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 }
 .sb-ver-spin {
   animation: sbVerSpin 0.9s linear infinite;
+}
+
+/* Unified Fixed-Slot Controls & Edge Panel Restore (v1.6.24) */
+.slot-hide-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--trans), color var(--trans), border-color var(--trans);
+}
+.slot-hide-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+.slot-restore-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--bg-thead);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.slot-restore-label {
+  color: var(--text-dim);
+  font-size: 10.5px;
+}
+.slot-restore-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 10.8px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background var(--trans), color var(--trans), border-color var(--trans);
+}
+.slot-restore-pill:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border-color: var(--text-dim);
+}
+.slot-restore-pill.accent {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.panel-edge-restore {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 45;
+  width: 18px;
+  height: 46px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: background var(--trans), color var(--trans), border-color var(--trans), width var(--trans);
+}
+.panel-edge-restore:hover {
+  width: 22px;
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--accent);
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+.panel-edge-restore.left {
+  left: 0;
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+.panel-edge-restore.right {
+  right: 0;
+  border-right: none;
+  border-radius: 6px 0 0 6px;
+}
+.center-slot-bar {
+  max-width: 100%;
+  overflow-x: auto;
 }

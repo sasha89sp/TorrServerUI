@@ -7,9 +7,11 @@ import {
 } from '../../data/argusCatalog';
 import type {
   CapsuleStyle,
+  CenterSlotKey,
   DesignConfig,
   GridMode,
   LayoutConfig,
+  LeftBlockKey,
   NavModuleItemConfig,
   SettingsTabId,
   TabId,
@@ -19,15 +21,16 @@ import type {
 import type { ProfileSnapshotMeta } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
-import { UiButton, UiSwitch } from '../primitives/UiControl';
+import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
 
 interface LayoutConstructorPanelProps {
   design: DesignConfig;
   layout: LayoutConfig;
+  activeWorkspaceTab?: TabId;
+  focusZone?: ZoneId | null;
   snapshotsMeta: ProfileSnapshotMeta[];
   onUpdateLayout: (next: LayoutConfig) => void;
-  onOpenZoneModal: (zone: ZoneId) => void;
   onOpenSettingsSubTab: (tab: SettingsTabId) => void;
   onSaveSnapshot: () => Promise<void> | void;
   onRestoreSnapshotById: (id: string, label: string) => Promise<void> | void;
@@ -65,7 +68,22 @@ const CAPSULE_LABELS: Record<CapsuleStyle | 'off' | 'inherit', string> = {
   pill: 'Пилюли',
 };
 
-const LOCKED_VISIBLE_ZONES = new Set<ZoneId>(['left_nav', 'header', 'table']);
+const LOCKED_VISIBLE_ZONES = new Set<ZoneId>(['table', 'bottom_status']);
+
+const LEFT_BLOCK_ITEMS: { key: LeftBlockKey; label: string; desc: string }[] = [
+  { key: 'nav', label: '1. Разделы', desc: 'Навигация по вкладкам приложения' },
+  { key: 'audio', label: '2. Аудиоплеер', desc: 'Компактный мини-плеер в левом меню' },
+  { key: 'quick_panel', label: '3. Быстрая панель', desc: 'Браузер · Службы · Питание/ОЗУ · Win Прокси' },
+];
+
+const CENTER_SLOT_ITEMS: { key: CenterSlotKey; label: string; desc: string }[] = [
+  { key: 'widgets', label: '1. Виджеты (верхний статус-бар)', desc: 'Сводка и быстрые плитки над поиском' },
+  { key: 'search', label: '2. Панель поиска', desc: 'Поисковая строка и главная кнопка действия' },
+  { key: 'quick_1', label: '3. Быстрые команды (верхняя панель 1)', desc: 'Первый ряд быстрых фильтров и действий' },
+  { key: 'quick_2', label: '4. Быстрые команды (вторая панель 2)', desc: 'Вторая панель фильтров, тегов и телеметрии' },
+  { key: 'playlists', label: '5. Панель «Плейлисты»', desc: 'Быстрый выбор плейлистов вкладки' },
+  { key: 'albums', label: '6. Панель «Альбомы / Подборки»', desc: 'Подборки, альбомы и категории' },
+];
 
 function pluralPresets(n: number): string {
   const mod100 = n % 100;
@@ -101,9 +119,10 @@ function normalizeNavOrder(navOrder?: NavModuleItemConfig[]): NavModuleItemConfi
 export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   design,
   layout,
+  activeWorkspaceTab = 'releases',
+  focusZone = null,
   snapshotsMeta,
   onUpdateLayout,
-  onOpenZoneModal,
   onOpenSettingsSubTab,
   onSaveSnapshot,
   onRestoreSnapshotById,
@@ -119,6 +138,10 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsRef = useRef<HTMLDivElement | null>(null);
 
+  const [expandedZone, setExpandedZone] = useState<ZoneId | null>(focusZone);
+  const [slotTargetTab, setSlotTargetTab] = useState<TabId>(
+    activeWorkspaceTab === 'settings' ? 'releases' : activeWorkspaceTab
+  );
   const [openMenuOrder, setOpenMenuOrder] = useState(false);
   const [openExtModules, setOpenExtModules] = useState(false);
   const [openSnapshots, setOpenSnapshots] = useState(false);
@@ -131,6 +154,10 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   const [extScanned, setExtScanned] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [overIdx, setOverIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (focusZone) setExpandedZone(focusZone);
+  }, [focusZone]);
 
   useEffect(() => {
     if (!actionsOpen) return;
@@ -455,7 +482,144 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
 
       <section className="set-group">
         <div className="set-group-head">
-          <span>7 зон интерфейса Argus</span>
+          <span>3 колонки: Левое меню, Правое меню и 3 глобальных блока слева</span>
+          <UiBadge tone="accent">Глобально</UiBadge>
+        </div>
+        <UiSettingsRow
+          icon="layout"
+          title="Левое меню (вся левая колонка)"
+          subtitle="При скрытии центральный блок расширяется по ширине; при возврате всё возвращается на место"
+          statusNode={<UiBadge tone={layout.zones.left_nav.visible ? 'emerald' : 'default'}>{layout.zones.left_nav.visible ? 'Показано' : 'Скрыто'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={layout.zones.left_nav.visible}
+              onChange={(v) =>
+                onUpdateLayout({
+                  ...layout,
+                  zones: { ...layout.zones, left_nav: { ...layout.zones.left_nav, visible: v } },
+                })
+              }
+              label="Показать"
+            />
+          }
+        />
+        {LEFT_BLOCK_ITEMS.map((blk) => {
+          const visible = layout.left_blocks?.[blk.key] ?? true;
+          return (
+            <UiSettingsRow
+              key={blk.key}
+              icon={blk.key === 'audio' ? 'music' : blk.key === 'quick_panel' ? 'sliders' : 'layers'}
+              title={blk.label}
+              subtitle={blk.desc}
+              statusNode={<UiBadge tone={visible ? 'emerald' : 'default'}>{visible ? 'Вкл' : 'Скрыт'}</UiBadge>}
+              controlNode={
+                <UiSwitch
+                  checked={visible}
+                  onChange={(v) =>
+                    onUpdateLayout({
+                      ...layout,
+                      left_blocks: { ...(layout.left_blocks ?? {}), [blk.key]: v },
+                    })
+                  }
+                  label={visible ? 'Вкл' : 'Скрыт'}
+                />
+              }
+            />
+          );
+        })}
+        <UiSettingsRow
+          icon="eye"
+          title="Правое меню (инспектор / тексты / меню настроек)"
+          subtitle="При скрытии центральный блок расширяется до правого края экрана"
+          statusNode={<UiBadge tone={layout.zones.inspector.visible ? 'emerald' : 'default'}>{layout.zones.inspector.visible ? 'Показано' : 'Скрыто'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={layout.zones.inspector.visible}
+              onChange={(v) =>
+                onUpdateLayout({
+                  ...layout,
+                  zones: { ...layout.zones, inspector: { ...layout.zones.inspector, visible: v } },
+                })
+              }
+              label="Показать"
+            />
+          }
+        />
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <span>Слоты центрального блока (запоминаются для каждой вкладки)</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <UiSelect
+              value={slotTargetTab}
+              options={NAV_ITEMS.map((item) => ({ value: item.id, label: item.label }))}
+              onChange={(v) => setSlotTargetTab(v as TabId)}
+            />
+            <UiButton
+              size="xs"
+              onClick={() => {
+                const prevTabOv = layout.tab_overrides[slotTargetTab] ?? {};
+                onUpdateLayout({
+                  ...layout,
+                  tab_overrides: {
+                    ...layout.tab_overrides,
+                    [slotTargetTab]: {
+                      ...prevTabOv,
+                      center_slots: {
+                        widgets: true,
+                        search: true,
+                        quick_1: true,
+                        quick_2: true,
+                        playlists: true,
+                        albums: true,
+                      },
+                    },
+                  },
+                });
+                onToast('Все слоты выбранной вкладки включены');
+              }}
+            >
+              Показать все
+            </UiButton>
+          </div>
+        </div>
+        {CENTER_SLOT_ITEMS.map((slot) => {
+          const tabOv = layout.tab_overrides[slotTargetTab] ?? {};
+          const slotVisible = tabOv.center_slots?.[slot.key] ?? true;
+          return (
+            <UiSettingsRow
+              key={slot.key}
+              icon="sliders"
+              title={slot.label}
+              subtitle={slot.desc}
+              statusNode={<UiBadge tone={slotVisible ? 'emerald' : 'default'}>{slotVisible ? 'Виден' : 'Скрыт'}</UiBadge>}
+              controlNode={
+                <UiSwitch
+                  checked={slotVisible}
+                  onChange={(v) =>
+                    onUpdateLayout({
+                      ...layout,
+                      tab_overrides: {
+                        ...layout.tab_overrides,
+                        [slotTargetTab]: {
+                          ...tabOv,
+                          center_slots: { ...(tabOv.center_slots ?? {}), [slot.key]: v },
+                        },
+                      },
+                    })
+                  }
+                  label={slotVisible ? 'Вкл' : 'Скрыт'}
+                />
+              }
+            />
+          );
+        })}
+      </section>
+
+      <section className="set-group">
+        <div className="set-group-head">
+          <span>7 зон интерфейса Argus (сетка и капсулы)</span>
           <UiBadge tone="default">
             {zoneKeys.filter((id) => layout.zones[id].visible).length}/{zoneKeys.length} вкл.
           </UiBadge>
@@ -463,34 +627,112 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         {zoneKeys.map((id) => {
           const z = layout.zones[id];
           const locked = LOCKED_VISIBLE_ZONES.has(id);
+          const isExpanded = expandedZone === id;
           const subtitle = `Сетка: ${GRID_LABELS[z.grid]} · Капсулы: ${CAPSULE_LABELS[z.capsules]} · Область: ${z.scope === 'tab' ? 'Своя' : 'Общая'}`;
           return (
-            <UiSettingsRow
-              key={id}
-              icon={ZONE_ICONS[id]}
-              title={ZONE_LABELS[id]}
-              subtitle={subtitle}
-              statusNode={<UiBadge tone={z.visible ? 'emerald' : 'default'}>{z.visible ? 'Вкл' : 'Скрыта'}</UiBadge>}
-              controlNode={
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {!locked && (
-                    <UiSwitch
-                      checked={z.visible}
-                      onChange={(v) =>
+            <React.Fragment key={id}>
+              <UiSettingsRow
+                icon={ZONE_ICONS[id]}
+                title={ZONE_LABELS[id]}
+                subtitle={subtitle}
+                statusNode={<UiBadge tone={z.visible ? 'emerald' : 'default'}>{z.visible ? 'Вкл' : 'Скрыта'}</UiBadge>}
+                controlNode={
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {!locked && (
+                      <UiSwitch
+                        checked={z.visible}
+                        onChange={(v) =>
+                          onUpdateLayout({
+                            ...layout,
+                            zones: { ...layout.zones, [id]: { ...z, visible: v } },
+                          })
+                        }
+                        label={z.visible ? 'Вкл' : 'Выкл'}
+                      />
+                    )}
+                    <UiButton
+                      size="xs"
+                      variant={isExpanded ? 'accent' : 'default'}
+                      onClick={() => setExpandedZone(isExpanded ? null : id)}
+                    >
+                      {isExpanded ? 'Свернуть' : 'Настроить'}
+                    </UiButton>
+                  </div>
+                }
+              />
+              {isExpanded && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    background: 'var(--bg-chrome)',
+                    borderBottom: '1px solid var(--border-soft)',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                    gap: 10,
+                  }}
+                >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.2, color: 'var(--text-muted)' }}>
+                    Область настроек
+                    <select
+                      className="argus-select"
+                      value={z.scope || 'global'}
+                      onChange={(e) =>
                         onUpdateLayout({
                           ...layout,
-                          zones: { ...layout.zones, [id]: { ...z, visible: v } },
+                          zones: {
+                            ...layout.zones,
+                            [id]: { ...z, scope: e.target.value as 'global' | 'tab' },
+                          },
                         })
                       }
-                      label={z.visible ? 'Вкл' : 'Выкл'}
-                    />
-                  )}
-                  <UiButton size="xs" onClick={() => onOpenZoneModal(id)}>
-                    Настроить
-                  </UiButton>
+                    >
+                      <option value="global">Общая (все вкладки)</option>
+                      <option value="tab">Своя для вкладки</option>
+                    </select>
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.2, color: 'var(--text-muted)' }}>
+                    Сетка разделителей
+                    <select
+                      className="argus-select"
+                      value={z.grid}
+                      onChange={(e) =>
+                        onUpdateLayout({
+                          ...layout,
+                          zones: {
+                            ...layout.zones,
+                            [id]: { ...z, grid: e.target.value as GridMode | 'inherit' },
+                          },
+                        })
+                      }
+                    >
+                      {(Object.keys(GRID_LABELS) as (GridMode | 'inherit')[]).map((g) => (
+                        <option key={g} value={g}>{GRID_LABELS[g]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.2, color: 'var(--text-muted)' }}>
+                    Капсулы (одинаковый размер)
+                    <select
+                      className="argus-select"
+                      value={z.capsules}
+                      onChange={(e) =>
+                        onUpdateLayout({
+                          ...layout,
+                          zones: {
+                            ...layout.zones,
+                            [id]: { ...z, capsules: e.target.value as CapsuleStyle | 'off' | 'inherit' },
+                          },
+                        })
+                      }
+                    >
+                      {(Object.keys(CAPSULE_LABELS) as (CapsuleStyle | 'off' | 'inherit')[]).map((c) => (
+                        <option key={c} value={c}>{CAPSULE_LABELS[c]}</option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
-              }
-            />
+              )}
+            </React.Fragment>
           );
         })}
       </section>

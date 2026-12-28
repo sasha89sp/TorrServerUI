@@ -32,6 +32,7 @@ interface DownloadsControlBarProps {
   onOpenEngineSettings: () => void;
   onOpenStorageSettings: () => void;
   compact?: boolean;
+  onHideSlot?: () => void;
 }
 
 const FILTER_CHIPS: { key: DlFilterKey; label: string }[] = [
@@ -64,6 +65,7 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
   onOpenEngineSettings,
   onOpenStorageSettings,
   compact = false,
+  onHideSlot,
 }) => {
   const [queueOpen, setQueueOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -267,6 +269,16 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
               </div>
             )}
           </div>
+          {onHideSlot && (
+            <button
+              type="button"
+              className="slot-hide-btn"
+              onClick={onHideSlot}
+              title="Скрыть панель быстрых команд"
+            >
+              Скрыть
+            </button>
+          )}
         </div>
       )}
     </div>

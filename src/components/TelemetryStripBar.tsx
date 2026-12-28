@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import type {
   LiveTelemetry,
   TelemetryBarPosition,
@@ -14,21 +14,13 @@ export const DEFAULT_TELEMETRY_WIDGETS: TelemetryWidgetId[] = [
   'ping',
 ];
 
-const TELEMETRY_WIDGET_META: { id: TelemetryWidgetId; label: string }[] = [
-  { id: 'spark', label: 'Спарклайн скорости' },
-  { id: 'dl', label: 'Скорость загрузки (↓)' },
-  { id: 'ul', label: 'Скорость отдачи (↑)' },
-  { id: 'cache', label: 'Кэш RAM' },
-  { id: 'ping', label: 'Пинг (мс)' },
-];
-
 interface TelemetryStripBarProps {
   telemetry: LiveTelemetry;
   speedHistory: number[];
   position: TelemetryBarPosition;
   widgets?: TelemetryWidgetId[];
   onChangePosition: (pos: TelemetryBarPosition) => void;
-  onChangeWidgets: (next: TelemetryWidgetId[]) => void;
+  onOpenSettings?: () => void;
 }
 
 function fmtSpeedRu(bps: number): string {
@@ -48,29 +40,9 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
   position,
   widgets,
   onChangePosition,
-  onChangeWidgets,
+  onOpenSettings,
 }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   const activeWidgets = widgets && widgets.length > 0 ? widgets : DEFAULT_TELEMETRY_WIDGETS;
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
 
   if (position === 'hidden') return null;
 
@@ -81,13 +53,6 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
   const showUl = activeWidgets.includes('ul');
   const showCache = activeWidgets.includes('cache');
   const showPing = activeWidgets.includes('ping');
-
-  const toggleWidget = (id: TelemetryWidgetId) => {
-    const has = activeWidgets.includes(id);
-    if (has && activeWidgets.length === 1) return;
-    const next = has ? activeWidgets.filter((w) => w !== id) : [...activeWidgets, id];
-    onChangeWidgets(next);
-  };
 
   const dlDisplay = fmtSpeedRu(telemetry.dl_bps);
   const ulDisplay = fmtSpeedRu(telemetry.ul_bps);
@@ -101,7 +66,7 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
           : 'var(--rose)';
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
+    <div style={{ position: 'relative', flexShrink: 0 }}>
       <div
         draggable
         onDragStart={(e) => {
@@ -169,89 +134,18 @@ export const TelemetryStripBar: React.FC<TelemetryStripBarProps> = ({
           <ArgusIcon name={position === 'above_table' ? 'arrow-down' : 'arrow-up'} size={11} />
         </button>
 
-        <button
-          type="button"
-          className="btn-icon gear-btn"
-          style={{ width: 20, height: 20 }}
-          onClick={() => setMenuOpen((v) => !v)}
-          title="Настроить отображение полосы скорости"
-        >
-          <ArgusIcon name="gear" size={11} />
-        </button>
+        {onOpenSettings && (
+          <button
+            type="button"
+            className="btn-icon gear-btn"
+            style={{ width: 20, height: 20 }}
+            onClick={onOpenSettings}
+            title="Настроить полосу скорости в Настройках"
+          >
+            <ArgusIcon name="gear" size={11} />
+          </button>
+        )}
       </div>
-
-      {menuOpen && (
-        <div
-          className="z7-config-pop"
-          style={
-            position === 'above_table'
-              ? { bottom: 'auto', top: 'calc(100% + 4px)', right: 8 }
-              : { bottom: 'calc(100% + 4px)', right: 8 }
-          }
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 11.8 }}>Полоса телеметрии</strong>
-            <button
-              type="button"
-              className="btn-icon"
-              style={{ width: 20, height: 20 }}
-              onClick={() => setMenuOpen(false)}
-            >
-              <ArgusIcon name="x" size={12} />
-            </button>
-          </div>
-
-          <div style={{ fontSize: 10.6, color: 'var(--text-dim)' }}>Положение</div>
-          <div className="seg-row">
-            {([
-              { id: 'above_table' as const, label: 'Над таблицей' },
-              { id: 'above_bottom' as const, label: 'Снизу' },
-              { id: 'hidden' as const, label: 'Скрыть' },
-            ]).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`seg-btn${position === p.id ? ' active' : ''}`}
-                style={{ fontSize: 10.4 }}
-                onClick={() => {
-                  onChangePosition(p.id);
-                  if (p.id === 'hidden') setMenuOpen(false);
-                }}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ fontSize: 10.6, color: 'var(--text-dim)', marginTop: 2 }}>
-            Показывать показатели
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {TELEMETRY_WIDGET_META.map((m) => (
-              <label
-                key={m.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontSize: 11.2,
-                  cursor: 'pointer',
-                  padding: '2px 4px',
-                  borderRadius: 4,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={activeWidgets.includes(m.id)}
-                  onChange={() => toggleWidget(m.id)}
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                <span>{m.label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 };

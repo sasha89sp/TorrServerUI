@@ -5,6 +5,7 @@ import type {
   ColumnSpec,
   DateFormatKindV2,
 } from '../../types/tableV2';
+import { resolveCoverClickAction } from '../../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
 import { getCellRawValue } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
@@ -36,9 +37,10 @@ const PosterThumb: React.FC<{
   lanBaseUrl?: string;
   code: string;
   tint: string;
-  actionKind?: 'trailer' | 'play' | 'pause';
+  iconKind?: 'trailer' | 'play' | 'pause';
+  tooltip?: string;
   onPosterClick?: (e: React.MouseEvent) => void;
-}> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint, actionKind = 'trailer', onPosterClick }) => {
+}> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint, iconKind = 'trailer', tooltip, onPosterClick }) => {
   const candidates = React.useMemo(() => {
     let proxyBase = '';
     if (lanBaseUrl) {
@@ -75,19 +77,16 @@ const PosterThumb: React.FC<{
   );
   const bg = `linear-gradient(145deg, rgba(${tint}, 0.9), rgba(15, 23, 42, 0.95))`;
   if (onPosterClick) {
-    const tooltip =
-      actionKind === 'pause'
-        ? 'Пауза'
-        : actionKind === 'play'
-          ? 'Слушать'
-          : 'Смотреть трейлер';
+    const resolvedTooltip =
+      tooltip ||
+      (iconKind === 'pause' ? 'Пауза' : iconKind === 'play' ? 'Слушать' : 'Смотреть трейлер');
     return (
       <button
         type="button"
         className="poster-badge is-clickable"
         style={{ background: bg }}
-        title={tooltip}
-        aria-label={`${tooltip}: ${title || ''}`}
+        title={resolvedTooltip}
+        aria-label={`${resolvedTooltip}: ${title || ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onPosterClick(e);
@@ -96,7 +95,7 @@ const PosterThumb: React.FC<{
       >
         {inner}
         <span className="poster-badge-overlay" aria-hidden="true">
-          <ArgusIcon name={actionKind === 'pause' ? 'pause' : 'play'} size={12} />
+          <ArgusIcon name={iconKind === 'pause' ? 'pause' : 'play'} size={12} />
         </span>
       </button>
     );
@@ -184,8 +183,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   }
 
   if (spec.id === 'title') {
-    const isAudio = row.type === 'Трек' || row.type === 'Альбом';
-    const posterKind = isAudio ? (rowPlayState === 'playing' ? 'pause' : 'play') : 'trailer';
+    const coverMeta = resolveCoverClickAction(row, rowPlayState);
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {showRowDragGrip && (
@@ -206,8 +204,9 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           lanBaseUrl={lanBaseUrl}
           code={row.poster_code}
           tint={row.poster_tint}
-          actionKind={posterKind}
-          onPosterClick={(e) => onRowAction(isAudio ? 'act_play' : 'act_trailer', row, e)}
+          iconKind={coverMeta.iconKind}
+          tooltip={coverMeta.tooltip}
+          onPosterClick={(e) => onRowAction(coverMeta.actionId, row, e)}
         />
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
