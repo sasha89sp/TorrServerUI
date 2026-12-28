@@ -113,6 +113,7 @@ import { useMusicDeck } from './hooks/useMusicDeck';
 import { useHumPlayer } from './hooks/useHumPlayer';
 import { useLibreGetAudioPlayer } from './hooks/useLibreGetAudioPlayer';
 import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
+import { LiteModeShell } from './components/lite/LiteModeShell';
 import {
   ARGUS_THEMES,
   DEFAULT_DESIGN,
@@ -294,6 +295,7 @@ export default function App() {
   const [searchMusicSourceFilter, setSearchMusicSourceFilter] = useState<SearchMusicSourceFilter>('all');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
+  const [liteFullSettingsOpen, setLiteFullSettingsOpen] = useState(false);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
   const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
@@ -526,7 +528,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.10');
+  const [appVersion, setAppVersion] = useState<string>('1.6.11');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -857,7 +859,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.10',
+            version: '1.6.11',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3537,6 +3539,10 @@ export default function App() {
       } else if (profile === 'lite') {
         setSimWidth('100%');
         setLeftCollapsed(false);
+        setLiteFullSettingsOpen(false);
+      }
+      if (profile !== 'lite') {
+        setLiteFullSettingsOpen(false);
       }
 
       if (profile === 'lite') {
@@ -3573,6 +3579,7 @@ export default function App() {
         tv: 'ТВ (1280px)',
         lite: 'Лайт (минимум эффектов)',
       };
+      logUiAction('Лайт-режим', 'ok', 'Смена профиля интерфейса', `${layout.active_device_profile} → ${profile}`);
       pushToast(`Режим отображения: ${labels[profile]}`);
     },
     [design, layout, pushToast, updateDesign, updateLayout]
@@ -5498,7 +5505,7 @@ export default function App() {
               onDrop={handleStripDrop('bottom')}
               style={{ flexShrink: 0 }}
             >
-              {telPos === 'above_bottom' && (
+              {telPos === 'above_bottom' && layout.active_device_profile !== 'lite' && (
                 <TelemetryStripBar
                   telemetry={telemetry}
                   speedHistory={speedHistory}
@@ -5518,7 +5525,7 @@ export default function App() {
                   onToast={pushToast}
                 />
               )}
-              {!(
+              {layout.active_device_profile !== 'lite' && !(
                 layout.zones.left_nav.visible &&
                 layout.nav_position !== 'top' &&
                 layout.active_device_profile !== 'android'
@@ -5538,7 +5545,7 @@ export default function App() {
                   onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
                   onClose={() => libreAudioPlayer.clearQueue()}
                 />
-              ) : !(
+              ) : layout.active_device_profile !== 'lite' && !(
                   layout.zones.left_nav.visible &&
                   layout.nav_position !== 'top' &&
                   layout.active_device_profile !== 'android'
@@ -5597,7 +5604,102 @@ export default function App() {
             </div>
           );
 
+          if (layout.active_device_profile === 'lite' && !liteFullSettingsOpen) {
+            return (
+              <LiteModeShell
+                isTauri={isTauri}
+                telemetry={telemetry}
+                runningSidecars={runningSidecars}
+                mediaRows={mediaRows}
+                searchRows={searchRows}
+                searchBusy={searchBusy}
+                musicRows={musicRows}
+                musicBusy={waveBusy}
+                downloadRows={[...rqbitRows, ...aria2Rows]}
+                events={events}
+                dlnaSession={dlnaSession}
+                deck={{
+                  currentTrack: deck.currentTrack,
+                  isPlaying: deck.isPlaying,
+                  isResolving: deck.isResolving,
+                  progressSec: deck.progressSec,
+                  durationSec: deck.durationSec,
+                  volume: deck.volume,
+                  togglePlay: deck.togglePlay,
+                  prevTrack: deck.prevTrack,
+                  nextTrack: deck.nextTrack,
+                  seek: deck.setProgressSec,
+                  setVolume: deck.setVolume,
+                  stop: deck.stop,
+                }}
+                getRowPlayState={getRowPlayState}
+                onPlayRow={handlePlayRow}
+                onRowAction={handleRowAction}
+                onCastToTv={handleCastToTv}
+                onRunSearch={(q) => {
+                  setSearchTabQuery(q);
+                  runSearchQuery(q);
+                }}
+                onRefreshMusic={() => {
+                  if (!isTauri) {
+                    pushToast('Подборка музыки доступна в приложении AsrX');
+                    return;
+                  }
+                  setWaveBusy(true);
+                  void modulesExtBridge
+                    .fetchMusicCharts(35)
+                    .then((rows) => {
+                      const merged = mergeDbStates(rows);
+                      if (merged.length > 0) setMusicRows(merged);
+                      else pushToast('Треки не найдены — проверьте интернет или включите VPN');
+                    })
+                    .catch((err) => pushToast(`Музыка недоступна: ${err instanceof Error ? err.message : String(err)}`))
+                    .finally(() => setWaveBusy(false));
+                }}
+                onToggleAwg={handleToggleAwgService}
+                onRestartMatrix={() => {
+                  if (!isTauri) {
+                    pushToast('Предпросмотр: сервис просмотра запущен');
+                    return;
+                  }
+                  void tauriBridge
+                    .startSidecar('matrix')
+                    .then(() => {
+                      void refreshRunningSidecars();
+                      pushToast('Сервис просмотра запущен');
+                    })
+                    .catch((err) =>
+                      pushToast(`Ошибка запуска MatriX: ${err instanceof Error ? err.message : String(err)}`)
+                    );
+                }}
+                onOpenFullSettings={() => {
+                  setLiteFullSettingsOpen(true);
+                  setActiveTab('settings');
+                  logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
+                }}
+                onToast={pushToast}
+                bottomBar={bottomSlotNode}
+              />
+            );
+          }
+
           return (
+            <>
+            {layout.active_device_profile === 'lite' && liteFullSettingsOpen && (
+              <div className="lite-back-bar">
+                <strong style={{ fontSize: 15, color: '#e6f9fc' }}>Расширенные настройки</strong>
+                <button
+                  type="button"
+                  className="lite-btn lite-btn-play"
+                  onClick={() => {
+                    setLiteFullSettingsOpen(false);
+                    logUiAction('Лайт-режим', 'ok', 'Возврат в простой режим', 'Из полных настроек');
+                  }}
+                >
+                  ← Назад в простой режим
+                </button>
+              </div>
+            )}
             <div className="app-middle">
               {swapped ? rightNode : leftNode}
 
@@ -6872,6 +6974,7 @@ export default function App() {
 
               {swapped ? leftNode : rightNode}
             </div>
+            </>
           );
         })()}
 

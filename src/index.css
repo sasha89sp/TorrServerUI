@@ -2,6 +2,7 @@
 @import "./styles/argus.css";
 @import "./styles/argus-layout.css";
 @import "./styles/argus-table.css";
+@import "./styles/lite-mode.css";
 
 html,
 body,
