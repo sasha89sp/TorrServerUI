@@ -786,3 +786,59 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   background: transparent;
   display: flex; align-items: center; justify-content: center;
 }
+
+/* Clickable version & inline updater button in BottomStatusBar */
+.sb-ver-btn {
+  position: relative;
+  border: none;
+  border-right: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.2px;
+  cursor: pointer;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sb-ver-btn:hover {
+  background: var(--bg-row-hover);
+  color: var(--text);
+}
+.sb-ver-btn.is-available {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  font-weight: 600;
+}
+.sb-ver-btn.is-downloading {
+  color: var(--accent);
+  min-width: 112px;
+  justify-content: center;
+}
+.sb-ver-btn.is-ok {
+  color: var(--emerald);
+}
+.sb-ver-btn.is-err {
+  color: var(--rose);
+}
+.sb-ver-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.sb-ver-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.18s ease;
+}
+@keyframes sbVerSpin {
+  to { transform: rotate(360deg); }
+}
+.sb-ver-spin {
+  animation: sbVerSpin 0.9s linear infinite;
+}

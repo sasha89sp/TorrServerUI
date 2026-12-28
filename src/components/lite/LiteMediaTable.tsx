@@ -10,17 +10,23 @@ import {
   Star,
   ChevronDown,
   ChevronUp,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
-  GripVertical,
 } from 'lucide-react';
 import type { MediaRow } from '../../types/argus';
 import type { LiteColumnDef } from './liteColumnConfig';
 import type { LiteSortState } from './litePrefsStore';
+import {
+  fmtSize,
+  formatLiteDescription,
+  formatQuality,
+  getEpisodeFiles,
+  qualityScore,
+  qualityTooltip,
+  ratingScore,
+  speedLabel,
+} from './liteMediaHelpers';
 import { cleanEpisodeLabel } from './litePresets';
 import { LitePoster } from './LitePoster';
-import { useLiteColDrag } from './useLiteColDrag';
+import { LiteTableHeaderRow } from './LiteTableHeaderRow';
 
 type SortKey = 'title' | 'rating' | 'quality' | 'size' | 'seeds' | 'progress';
 type SortDir = 'asc' | 'desc';
@@ -41,6 +47,10 @@ export interface LiteMediaTableProps {
   onSortChange?: (sort: LiteSortState) => void;
   onScrollChange?: (scrollTop: number) => void;
   onReorderColumn: (fromId: string, toId: string) => void;
+  onResizeColumn: (colId: string, width: number | undefined) => void;
+  onToggleColumn: (colId: string) => void;
+  onToggleLockColumns: (locked: boolean) => void;
+  onResetColumns: () => void;
   onToggleFavorite: (row: MediaRow) => void;
   getRowPlayState: (row: MediaRow) => 'playing' | 'paused' | 'idle';
   onPlayRow: (row: MediaRow, fileIndex?: number) => void;
@@ -50,50 +60,6 @@ export interface LiteMediaTableProps {
   onToggleDownloadPause: (row: MediaRow) => void;
   onRevealFolder: (row: MediaRow) => void;
   onDeleteDownload: (row: MediaRow) => void;
-}
-
-function fmtSize(sizeGb: number): string {
-  if (!Number.isFinite(sizeGb) || sizeGb <= 0) return '—';
-  return sizeGb < 1 ? `${Math.round(sizeGb * 1024)} МБ` : `${sizeGb.toFixed(1)} ГБ`;
-}
-
-function qualityScore(row: MediaRow): number {
-  const s = `${row.quality || ''} ${row.hdr || ''} ${row.raw_name || ''}`.toUpperCase();
-  if (s.includes('2160') || s.includes('4K')) return 40 + (s.includes('HDR') || s.includes('DV') ? 5 : 0);
-  if (s.includes('1080')) return 20;
-  if (s.includes('720')) return 10;
-  return 0;
-}
-
-function qualityTooltip(row: MediaRow): string {
-  const s = `${row.quality || ''} ${row.hdr || ''}`.toUpperCase();
-  if (s.includes('2160') || s.includes('4K')) return 'Очень чёткое изображение (4K Ultra HD)';
-  if (s.includes('1080')) return 'Хорошее чёткое изображение (Full HD)';
-  if (s.includes('720')) return 'Обычное изображение (HD)';
-  return 'Качество видео';
-}
-
-function ratingScore(row: MediaRow): number {
-  return row.kp && row.kp > 0 ? row.kp : row.imdb && row.imdb > 0 ? row.imdb : 0;
-}
-
-function formatQuality(row: MediaRow): string {
-  return [row.quality, row.hdr && row.hdr !== 'SDR' ? row.hdr : '']
-    .map((x) => (x || '').trim())
-    .filter((x) => x && x !== '—' && x !== '-')
-    .join(' ') || '—';
-}
-
-function getEpisodeFiles(row: MediaRow): string[] {
-  const files = (row.files || []).filter(Boolean);
-  const video = files.filter((f) => /\.(mkv|mp4|avi|mov|m4v|webm|ts)$/i.test(f));
-  return video.length > 0 ? video : files;
-}
-
-function speedLabel(seeds: number): { cls: 'fast' | 'medium' | 'low'; text: string } {
-  if (seeds >= 50) return { cls: 'fast', text: 'Быстро' };
-  if (seeds >= 10) return { cls: 'medium', text: 'Средне' };
-  return { cls: 'low', text: 'Медленно' };
 }
 
 export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
@@ -112,6 +78,10 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   onSortChange,
   onScrollChange,
   onReorderColumn,
+  onResizeColumn,
+  onToggleColumn,
+  onToggleLockColumns,
+  onResetColumns,
   onToggleFavorite,
   getRowPlayState,
   onPlayRow,
@@ -127,7 +97,6 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>((initialSort?.key as SortKey) || defaultSortKey);
   const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir || (defaultSortKey === 'title' ? 'asc' : 'desc'));
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn, lockColumns);
 
   const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
   const useTwoRowCard = !isDownloadView;
@@ -139,7 +108,8 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
     restoredScrollRef.current = true;
   }, [initialScrollTop, rows.length]);
 
-  const toggleSort = (next: SortKey) => {
+  const toggleSort = (colId: string) => {
+    const next = colId as SortKey;
     const nextDir: SortDir = sortKey === next ? (sortDir === 'asc' ? 'desc' : 'asc') : (next === 'title' ? 'asc' : 'desc');
     setSortKey(next);
     setSortDir(nextDir);
@@ -168,9 +138,6 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
     if (isDownloadView) return null;
     return rows.find((r) => !r.watched && r.resume && r.resume.trim() && r.resume.trim() !== '—') || null;
   }, [rows, isDownloadView]);
-
-  const SortIcon = ({ col }: { col: SortKey }) =>
-    sortKey !== col ? <ArrowUpDown size={14} opacity={0.5} /> : sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
 
   if (sorted.length === 0) {
     return (
@@ -215,9 +182,9 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                   title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                   aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
                 >
-                  <Star size={16} fill={isFav ? 'currentColor' : 'none'} />
+                  <Star size={15} fill={isFav ? 'currentColor' : 'none'} />
                 </button>
-                <span className="lite-row-title">{row.title}</span>
+                <span className="lite-row-title" title={row.title}>{row.title}</span>
                 {row.year > 1900 && <span className="lite-row-year">{row.year}</span>}
                 {isSeries && <span className="lite-badge lite-badge-series">Сериал</span>}
                 {resumeText && resumeText !== '—' && (
@@ -250,9 +217,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
                     </span>
                   )}
                 </div>
-                {row.description?.trim() && (
-                  <p className="lite-cell-desc">{row.description}</p>
-                )}
+                <p className="lite-cell-desc">{formatLiteDescription(row)}</p>
               </div>
             </div>
           </td>
@@ -276,7 +241,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
       case 'size':
         return (
           <td key={col.id} className={col.className}>
-            <span className="lite-val-bold">{fmtSize(row.size_gb)}</span>
+            <span className="lite-val-bold tnum">{fmtSize(row.size_gb)}</span>
           </td>
         );
       case 'seeds':
@@ -286,7 +251,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
               <span className={`lite-seeds ${sp.cls}`} title={`Источников (сидов): ${seeds}`}>
                 <span className="lite-seeds-dot" />
                 <span>{sp.text}</span>
-                <small className="lite-seeds-num">({seeds})</small>
+                <small className="lite-seeds-num tnum">({seeds})</small>
               </span>
             ) : <span className="lite-muted-val">—</span>}
           </td>
@@ -323,16 +288,16 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
             <td key={col.id} className={col.className}>
               <div className="lite-actions-grid cols-4">
                 <button type="button" className="lite-btn lite-btn-play" onClick={() => onPlayRow(row, 1)}>
-                  <Play size={15} /><span>Открыть</span>
+                  <Play size={14} /><span>Открыть</span>
                 </button>
-                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onTrailer(row)}>
-                  <Clapperboard size={15} /><span>Трейлер</span>
+                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onTrailer(row)} title="Трейлер">
+                  <Clapperboard size={14} /><span>Трейлер</span>
                 </button>
-                <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)}>
-                  <Tv size={15} /><span>На ТВ</span>
+                <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)} title="На ТВ">
+                  <Tv size={14} /><span>На ТВ</span>
                 </button>
-                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownload(row)}>
-                  <Download size={15} /><span>Скачать</span>
+                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownload(row)} title="Скачать">
+                  <Download size={14} /><span>Скачать</span>
                 </button>
               </div>
             </td>
@@ -343,25 +308,25 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
             <td key={col.id} className={col.className}>
               <div className="lite-actions-grid cols-dl">
                 <button type="button" className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`} onClick={() => onPlayRow(row, 1)}>
-                  {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
                   <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
                 </button>
                 <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)}>
-                  <Tv size={15} /><span>На ТВ</span>
+                  <Tv size={14} /><span>На ТВ</span>
                 </button>
                 {!isDone && !isClipItem ? (
                   <button type="button" className="lite-btn lite-btn-dl" onClick={() => onToggleDownloadPause(row)}>
-                    {isPausedDl ? <Play size={14} /> : <Pause size={14} />}
+                    {isPausedDl ? <Play size={13} /> : <Pause size={13} />}
                     <span>{isPausedDl ? 'Дальше' : 'Пауза'}</span>
                   </button>
                 ) : (
                   <span className="lite-action-spacer" aria-hidden="true" />
                 )}
                 <button type="button" className="lite-btn lite-btn-icon" onClick={() => onRevealFolder(row)} title="Открыть папку" aria-label="Открыть папку">
-                  <FolderOpen size={16} />
+                  <FolderOpen size={15} />
                 </button>
                 <button type="button" className="lite-btn lite-btn-icon danger" onClick={() => onDeleteDownload(row)} title="Удалить" aria-label="Удалить загрузку">
-                  <Trash2 size={16} />
+                  <Trash2 size={15} />
                 </button>
               </div>
             </td>
@@ -372,23 +337,23 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
             <div className="lite-actions-grid cols-4">
               {isSeries ? (
                 <button type="button" className={`lite-btn lite-btn-play${isExpanded ? ' active' : ''}`} onClick={() => setExpandedId(isExpanded ? null : row.id)}>
-                  {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   <span>Серии</span>
                 </button>
               ) : (
                 <button type="button" className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`} onClick={() => onPlayRow(row, 1)}>
-                  {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
                   <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
                 </button>
               )}
               <button type="button" className="lite-btn lite-btn-dl" onClick={() => onTrailer(row)} title="Смотреть трейлер">
-                <Clapperboard size={15} /><span>Трейлер</span>
+                <Clapperboard size={14} /><span>Трейлер</span>
               </button>
               <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)} title="Передать на телевизор">
-                <Tv size={15} /><span>На ТВ</span>
+                <Tv size={14} /><span>На ТВ</span>
               </button>
               <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownload(row)} title="Скачать оффлайн">
-                <Download size={15} /><span>Скачать</span>
+                <Download size={14} /><span>Скачать</span>
               </button>
             </div>
           </td>
@@ -413,47 +378,37 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
           </div>
           <div className="lite-continue-actions">
             <button type="button" className="lite-btn lite-btn-play lite-btn-sm" onClick={() => onPlayRow(continueRow, 1)}>
-              <Play size={15} /><span>Продолжить</span>
+              <Play size={14} /><span>Продолжить</span>
             </button>
             <button type="button" className="lite-btn lite-btn-tv lite-btn-sm" onClick={() => onCastToTv(continueRow)}>
-              <Tv size={15} /><span>На ТВ</span>
+              <Tv size={14} /><span>На ТВ</span>
             </button>
           </div>
         </div>
       )}
 
-      <table className={`lite-table${useTwoRowCard ? ' is-movie-cards' : ''}`}>
-        <thead>
-          <tr>
-            {useTwoRowCard && <th className="col-poster-slot" aria-label="Постер" />}
-            {visibleCols.map((col) => {
-              const sortable = col.sortable && col.id !== 'actions';
-              const sKey = col.id as SortKey;
-              return (
-                <th
-                  key={col.id}
-                  className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
-                  {...getHeaderDragProps(col.id)}
-                >
-                  <div
-                    className={`lite-th-inner${lockColumns ? ' is-locked' : ''}`}
-                    title={lockColumns ? 'Колонки зафиксированы в настройках' : 'Перетащите заголовок, чтобы поменять порядок колонок'}
-                  >
-                    {!lockColumns && <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />}
-                    {sortable ? (
-                      <button type="button" className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`} onClick={() => toggleSort(sKey)}>
-                        <span>{isTorrentSearchInDownloads && col.id === 'progress' ? 'Скорость' : col.id === 'seeds' ? 'Скорость' : col.label}</span>
-                        <SortIcon col={sKey} />
-                      </button>
-                    ) : (
-                      <span>{col.label}</span>
-                    )}
-                  </div>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
+      <table className={`lite-table is-fixed${useTwoRowCard ? ' is-movie-cards' : ''}`}>
+        <LiteTableHeaderRow
+          allColumns={columns}
+          visibleColumns={visibleCols}
+          hasPosterSlot={useTwoRowCard}
+          lockColumns={lockColumns}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          getLabel={(col) =>
+            isTorrentSearchInDownloads && col.id === 'progress'
+              ? 'Сиды'
+              : col.id === 'seeds'
+                ? 'Сиды'
+                : col.label
+          }
+          onToggleSort={toggleSort}
+          onReorderColumn={onReorderColumn}
+          onResizeColumn={onResizeColumn}
+          onToggleColumn={onToggleColumn}
+          onToggleLockColumns={onToggleLockColumns}
+          onResetColumns={onResetColumns}
+        />
         <tbody>
           {sorted.map((row, rowIdx) => {
             const epFiles = getEpisodeFiles(row);
@@ -461,7 +416,7 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
             const isExpanded = isSeries && expandedId === row.id;
             const isPlaying = getRowPlayState(row) === 'playing';
             const resumeText = (row.resume || '').trim();
-            const desc = row.description?.trim() || 'Описание пока не загружено.';
+            const desc = formatLiteDescription(row);
 
             return (
               <React.Fragment key={row.id}>

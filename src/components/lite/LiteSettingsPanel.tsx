@@ -4,13 +4,9 @@ import {
   Shield,
   PlayCircle,
   SlidersHorizontal,
-  Columns3,
   Image,
   History,
   Lock,
-  ArrowUp,
-  ArrowDown,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { modulesBridge } from '../../api/modulesBridge';
@@ -25,11 +21,6 @@ import {
 } from '../../utils/searchHistoryStore';
 import type { LiteVpnState } from './LiteAlertBar';
 import type { LiteScaleId } from './litePrefsStore';
-import {
-  LITE_TABLE_LABELS,
-  type LiteColumnsState,
-  type LiteTableId,
-} from './liteColumnConfig';
 
 export type { LiteScaleId };
 
@@ -39,15 +30,11 @@ interface LiteSettingsPanelProps {
   lockColumns: boolean;
   protectExitLite: boolean;
   vpnState: LiteVpnState;
-  columnsState: LiteColumnsState;
   onChangeScale: (next: LiteScaleId) => void;
   onChangePosterZoom: (next: number) => void;
   onChangeLockColumns: (locked: boolean) => void;
   onChangeProtectExitLite: (enabled: boolean) => void;
   onToggleVpn: () => void;
-  onToggleColumn: (tableId: LiteTableId, colId: string) => void;
-  onMoveColumn: (tableId: LiteTableId, colId: string, delta: -1 | 1) => void;
-  onResetColumns: (tableId: LiteTableId) => void;
   onOpenFullSettings: () => void;
   onToast: (msg: string) => void;
 }
@@ -58,29 +45,22 @@ const SCALE_OPTIONS: { id: LiteScaleId; label: string; desc: string }[] = [
   { id: 'xlarge', label: 'Очень крупный', desc: '128%' },
 ];
 
-const TABLE_TABS: LiteTableId[] = ['movies', 'music', 'clips', 'downloads'];
-
 export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   scale,
   posterZoom,
   lockColumns,
   protectExitLite,
   vpnState,
-  columnsState,
   onChangeScale,
   onChangePosterZoom,
   onChangeLockColumns,
   onChangeProtectExitLite,
   onToggleVpn,
-  onToggleColumn,
-  onMoveColumn,
-  onResetColumns,
   onOpenFullSettings,
   onToast,
 }) => {
   const [playerCfg, setPlayerCfg] = useState<PlayerSettingsConfig | null>(null);
   const [savingPlayer, setSavingPlayer] = useState(false);
-  const [activeTable, setActiveTable] = useState<LiteTableId>('movies');
   const [saveHistory, setSaveHistory] = useState(() => isSearchHistoryEnabled());
   const [historyCount, setHistoryCount] = useState(() => getTotalSearchHistoryCount());
 
@@ -119,8 +99,6 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
       setSavingPlayer(false);
     }
   };
-
-  const tableCols = columnsState[activeTable];
 
   return (
     <div className="lite-settings">
@@ -248,74 +226,6 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
               <span>Спрашивать подтверждение перед выходом в сложный режим</span>
             </label>
           </div>
-        </div>
-      </section>
-
-      <section className="lite-setting-card">
-        <div className="lite-setting-head">
-          <Columns3 size={22} />
-          <div>
-            <h3>Колонки и порядок в таблицах</h3>
-            <p>Скрывайте лишние колонки или меняйте их порядок. Когда фиксация выключена, колонки также можно перетаскивать за заголовки.</p>
-          </div>
-        </div>
-        <div className="lite-col-tabs">
-          {TABLE_TABS.map((tid) => (
-            <button
-              key={tid}
-              type="button"
-              className={`lite-chip${activeTable === tid ? ' active' : ''}`}
-              onClick={() => setActiveTable(tid)}
-            >
-              {LITE_TABLE_LABELS[tid]}
-            </button>
-          ))}
-        </div>
-        <div className="lite-col-list">
-          {tableCols.map((col, idx) => (
-            <div key={col.id} className="lite-col-item">
-              <label className="lite-col-toggle">
-                <input
-                  type="checkbox"
-                  checked={col.visible || Boolean(col.locked)}
-                  disabled={Boolean(col.locked)}
-                  onChange={() => onToggleColumn(activeTable, col.id)}
-                />
-                <span>{col.label}</span>
-                {col.locked && <small>всегда</small>}
-              </label>
-              <div className="lite-col-move">
-                <button
-                  type="button"
-                  className="lite-btn lite-btn-icon lite-btn-sm"
-                  disabled={idx === 0}
-                  onClick={() => onMoveColumn(activeTable, col.id, -1)}
-                  aria-label="Переместить выше"
-                >
-                  <ArrowUp size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="lite-btn lite-btn-icon lite-btn-sm"
-                  disabled={idx === tableCols.length - 1}
-                  onClick={() => onMoveColumn(activeTable, col.id, 1)}
-                  aria-label="Переместить ниже"
-                >
-                  <ArrowDown size={15} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="lite-setting-options">
-          <button
-            type="button"
-            className="lite-btn lite-btn-dl"
-            onClick={() => onResetColumns(activeTable)}
-          >
-            <RotateCcw size={15} />
-            <span>Сбросить колонки «{LITE_TABLE_LABELS[activeTable]}»</span>
-          </button>
         </div>
       </section>
 

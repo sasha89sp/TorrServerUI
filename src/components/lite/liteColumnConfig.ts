@@ -7,6 +7,9 @@ export interface LiteColumnDef {
   sortable?: boolean;
   locked?: boolean;
   className: string;
+  width?: number;
+  defaultWidth?: number;
+  minWidth?: number;
 }
 
 export type LiteColumnsState = Record<LiteTableId, LiteColumnDef[]>;
@@ -23,32 +26,38 @@ export const LITE_TABLE_LABELS: Record<LiteTableId, string> = {
 export function createDefaultLiteColumns(): LiteColumnsState {
   return {
     movies: [
-      { id: 'title', label: 'Название и описание', visible: true, sortable: true, locked: true, className: 'col-title' },
-      { id: 'rating', label: 'Рейтинг', visible: true, sortable: true, className: 'col-rating' },
-      { id: 'quality', label: 'Качество', visible: true, sortable: true, className: 'col-quality' },
-      { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size' },
-      { id: 'seeds', label: 'Сиды', visible: true, sortable: true, className: 'col-seeds' },
-      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions' },
+      { id: 'title', label: 'Название и описание', visible: true, sortable: true, locked: true, className: 'col-title', minWidth: 200 },
+      { id: 'rating', label: 'Рейтинг', visible: true, sortable: true, className: 'col-rating', defaultWidth: 122, minWidth: 86 },
+      { id: 'quality', label: 'Качество', visible: true, sortable: true, className: 'col-quality', defaultWidth: 84, minWidth: 68 },
+      { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size', defaultWidth: 74, minWidth: 60 },
+      { id: 'seeds', label: 'Сиды', visible: true, sortable: true, className: 'col-seeds', defaultWidth: 112, minWidth: 78 },
+      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions', defaultWidth: 344, minWidth: 280 },
     ],
     music: [
-      { id: 'title', label: 'Трек', visible: true, sortable: true, locked: true, className: 'col-title' },
-      { id: 'artist', label: 'Исполнитель', visible: true, sortable: true, className: 'col-artist' },
-      { id: 'duration', label: 'Время', visible: true, sortable: true, className: 'col-size' },
-      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions-compact' },
+      { id: 'title', label: 'Трек', visible: true, sortable: true, locked: true, className: 'col-title', minWidth: 200 },
+      { id: 'artist', label: 'Исполнитель', visible: true, sortable: true, className: 'col-artist', defaultWidth: 220, minWidth: 120 },
+      { id: 'duration', label: 'Время', visible: true, sortable: true, className: 'col-size', defaultWidth: 78, minWidth: 60 },
+      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions-compact', defaultWidth: 190, minWidth: 160 },
     ],
     clips: [
-      { id: 'title', label: 'Клип', visible: true, sortable: true, locked: true, className: 'col-title' },
-      { id: 'uploader', label: 'Канал', visible: true, sortable: true, className: 'col-artist' },
-      { id: 'duration', label: 'Время', visible: true, sortable: true, className: 'col-size' },
-      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions-3' },
+      { id: 'title', label: 'Клип', visible: true, sortable: true, locked: true, className: 'col-title', minWidth: 200 },
+      { id: 'uploader', label: 'Канал', visible: true, sortable: true, className: 'col-artist', defaultWidth: 180, minWidth: 110 },
+      { id: 'duration', label: 'Время', visible: true, sortable: true, className: 'col-size', defaultWidth: 78, minWidth: 60 },
+      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions-3', defaultWidth: 356, minWidth: 290 },
     ],
     downloads: [
-      { id: 'title', label: 'Название', visible: true, sortable: true, locked: true, className: 'col-title' },
-      { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size' },
-      { id: 'progress', label: 'Статус / Сиды', visible: true, sortable: true, className: 'col-progress' },
-      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions' },
+      { id: 'title', label: 'Название', visible: true, sortable: true, locked: true, className: 'col-title', minWidth: 200 },
+      { id: 'size', label: 'Размер', visible: true, sortable: true, className: 'col-size', defaultWidth: 82, minWidth: 64 },
+      { id: 'progress', label: 'Статус / Сиды', visible: true, sortable: true, className: 'col-progress', defaultWidth: 190, minWidth: 130 },
+      { id: 'actions', label: 'Действия', visible: true, sortable: false, locked: true, className: 'col-actions', defaultWidth: 344, minWidth: 280 },
     ],
   };
+}
+
+function clampWidth(col: LiteColumnDef, raw?: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const minW = col.minWidth ?? 60;
+  return Math.max(minW, Math.min(900, Math.round(raw)));
 }
 
 function mergeTableColumns(defaults: LiteColumnDef[], saved: unknown): LiteColumnDef[] {
@@ -59,7 +68,7 @@ function mergeTableColumns(defaults: LiteColumnDef[], saved: unknown): LiteColum
 
   for (const item of saved) {
     if (!item || typeof item !== 'object') continue;
-    const raw = item as { id?: unknown; visible?: unknown };
+    const raw = item as { id?: unknown; visible?: unknown; width?: unknown };
     if (typeof raw.id !== 'string') continue;
     const base = byId.get(raw.id);
     if (!base || seen.has(base.id)) continue;
@@ -67,6 +76,7 @@ function mergeTableColumns(defaults: LiteColumnDef[], saved: unknown): LiteColum
     result.push({
       ...base,
       visible: base.locked ? true : typeof raw.visible === 'boolean' ? raw.visible : base.visible,
+      width: clampWidth(base, raw.width),
     });
   }
 
@@ -96,10 +106,10 @@ export function loadLiteColumnsState(): LiteColumnsState {
 export function saveLiteColumnsState(state: LiteColumnsState): void {
   try {
     const compact = {
-      movies: state.movies.map((c) => ({ id: c.id, visible: c.visible })),
-      music: state.music.map((c) => ({ id: c.id, visible: c.visible })),
-      clips: state.clips.map((c) => ({ id: c.id, visible: c.visible })),
-      downloads: state.downloads.map((c) => ({ id: c.id, visible: c.visible })),
+      movies: state.movies.map((c) => ({ id: c.id, visible: c.visible, width: c.width })),
+      music: state.music.map((c) => ({ id: c.id, visible: c.visible, width: c.width })),
+      clips: state.clips.map((c) => ({ id: c.id, visible: c.visible, width: c.width })),
+      downloads: state.downloads.map((c) => ({ id: c.id, visible: c.visible, width: c.width })),
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
   } catch {
@@ -130,4 +140,11 @@ export function moveLiteColumnByStep(cols: LiteColumnDef[], colId: string, delta
 
 export function toggleLiteColumnVisibility(cols: LiteColumnDef[], colId: string): LiteColumnDef[] {
   return cols.map((c) => (c.id === colId && !c.locked ? { ...c, visible: !c.visible } : c));
+}
+
+export function setLiteColumnWidth(cols: LiteColumnDef[], colId: string, width: number | undefined): LiteColumnDef[] {
+  return cols.map((c) => {
+    if (c.id !== colId) return c;
+    return { ...c, width: width === undefined ? undefined : clampWidth(c, width) };
+  });
 }

@@ -2251,6 +2251,624 @@ th:hover .lite-th-grip {
   }
 }
 
+/* ==========================================================================
+   v1.6.17 — Argus Graphite Restyle, Resizable Fixed Columns & Header Gear
+   ========================================================================== */
+.lite-shell {
+  --lite-bg: #111317;
+  --lite-chrome: #13151a;
+  --lite-thead: #17171a;
+  --lite-card: #181a1f;
+  --lite-card-hover: #21242b;
+  --lite-elevated: #232327;
+  --lite-border: #2a2f38;
+  --lite-border-soft: rgba(255, 255, 255, 0.065);
+  --lite-text: #e6eaf0;
+  --lite-muted: #949ba8;
+  --lite-dim: #6e7380;
+  --lite-accent: #22d3ee;
+  --lite-accent-ink: #07191f;
+  --lite-emerald: #34d399;
+  --lite-amber: #f59e0b;
+  --lite-rose: #fb7185;
+  background:
+    radial-gradient(60% 35% at 50% -12%, rgba(34, 211, 238, 0.085), transparent 72%),
+    radial-gradient(38% 28% at 88% 2%, rgba(139, 92, 246, 0.055), transparent 70%),
+    var(--lite-bg);
+  font-family: var(--font-ui, 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lite-shell .lite-sidebar {
+  width: 216px;
+  padding: 12px 10px;
+  gap: 8px;
+  background: var(--lite-chrome);
+  border-right: 1px solid var(--lite-border);
+}
+
+.lite-shell .lite-brand {
+  padding: 2px 6px 12px;
+  border-bottom: 1px solid var(--lite-border-soft);
+}
+
+.lite-shell .lite-brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #22d3ee, rgba(34, 211, 238, 0.58));
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.lite-shell .lite-brand-text strong {
+  font-size: 15.5px;
+  letter-spacing: 0.01em;
+}
+
+.lite-shell .lite-brand-text span {
+  font-size: 11px;
+  color: var(--lite-dim);
+}
+
+.lite-shell .lite-nav {
+  gap: 2px;
+}
+
+.lite-shell .lite-nav-item {
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--lite-muted);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.lite-shell .lite-nav-item:hover {
+  background: var(--lite-card-hover);
+  color: var(--lite-text);
+}
+
+.lite-shell .lite-nav-item.active {
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.03));
+  box-shadow: inset 2px 0 0 var(--lite-accent);
+  color: var(--lite-text);
+  font-weight: 600;
+}
+
+.lite-shell .lite-nav-badge {
+  font-size: 11px;
+  padding: 1px 7px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--lite-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lite-shell .lite-nav-item.active .lite-nav-badge {
+  background: rgba(34, 211, 238, 0.18);
+  color: var(--lite-accent);
+}
+
+.lite-shell .lite-status-bar {
+  padding: 7px 14px;
+  gap: 8px;
+  background: var(--lite-thead);
+  border-bottom: 1px solid var(--lite-border);
+}
+
+.lite-shell .lite-vpn-pill,
+.lite-shell .lite-engine-pill {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--lite-card);
+  border: 1px solid var(--lite-border);
+}
+
+.lite-shell .lite-vpn-pill.state-on {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.lite-shell .lite-vpn-pill.state-off {
+  background: rgba(251, 113, 133, 0.1);
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+.lite-shell .lite-vpn-action {
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.lite-shell .lite-top-picks {
+  padding: 7px 14px;
+  gap: 6px;
+  background: var(--lite-chrome);
+  border-bottom: 1px solid var(--lite-border-soft);
+}
+
+.lite-shell .lite-topbar {
+  padding: 9px 14px 8px;
+  gap: 8px;
+  background: var(--lite-card);
+  border-bottom: 1px solid var(--lite-border);
+}
+
+.lite-shell .lite-search-input {
+  height: 38px;
+  border-radius: 6px;
+  background: #14161b;
+  border: 1px solid var(--lite-border);
+  font-size: 13.5px;
+}
+
+.lite-shell .lite-search-input:focus {
+  border-color: var(--lite-accent);
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.14);
+}
+
+.lite-shell .lite-search-btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 6px;
+}
+
+.lite-shell .lite-chip {
+  min-height: 29px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: #14161b;
+  border: 1px solid var(--lite-border);
+  color: var(--lite-muted);
+  font-size: 12.2px;
+  font-weight: 500;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.lite-shell .lite-chip:hover {
+  background: var(--lite-card-hover);
+  color: var(--lite-text);
+}
+
+.lite-shell .lite-chip.active {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: rgba(34, 211, 238, 0.55);
+  color: var(--lite-accent);
+  font-weight: 600;
+}
+
+.lite-shell .lite-continue-bar {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(34, 211, 238, 0.11), rgba(34, 211, 238, 0.03));
+  border: 1px solid rgba(34, 211, 238, 0.3);
+}
+
+/* Crisp Argus table surfaces & fixed column layout */
+.lite-shell .lite-table-wrap {
+  padding: 10px 14px 16px;
+}
+
+.lite-shell .lite-table.is-fixed {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 720px;
+}
+
+.lite-shell .lite-table.is-fixed .col-title {
+  width: auto;
+  min-width: 200px;
+}
+
+.lite-shell .lite-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--lite-thead);
+  border-top: 1px solid var(--lite-border);
+  border-bottom: 1px solid var(--lite-border);
+  padding: 5px 8px;
+  font-size: 11.8px;
+  font-weight: 600;
+  color: var(--lite-muted);
+  vertical-align: middle;
+}
+
+.lite-shell .lite-table thead th.sort-active {
+  color: #38bdf8;
+  box-shadow: inset 0 -2px 0 #38bdf8;
+}
+
+.lite-shell .lite-table thead th:first-child {
+  border-left: 1px solid var(--lite-border);
+  border-radius: 6px 0 0 0;
+}
+
+.lite-shell .lite-table thead th:last-child {
+  border-right: 1px solid var(--lite-border);
+  border-radius: 0 6px 0 0;
+}
+
+.lite-th-cell-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.lite-th-cell-box .lite-th-inner {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lite-th-static {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Draggable column border resize handle */
+.lite-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 12;
+}
+
+.lite-col-resizer:hover::after,
+.lite-col-resizer:active::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--lite-accent);
+}
+
+/* Trailing table settings gear button & popover */
+.lite-th-gear-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lite-th-gear-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lite-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.lite-th-gear-btn:hover,
+.lite-th-gear-btn.active {
+  background: var(--lite-elevated);
+  border-color: var(--lite-border);
+  color: var(--lite-accent);
+}
+
+.lite-col-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 232px;
+  background: var(--lite-elevated);
+  border: 1px solid #38383d;
+  border-radius: 8px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+  padding: 8px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-transform: none;
+  font-weight: 500;
+}
+
+.lite-col-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lite-muted);
+  padding: 2px 6px 5px;
+  border-bottom: 1px solid var(--lite-border-soft);
+}
+
+.lite-col-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lite-col-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  font-size: 12.2px;
+  color: var(--lite-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lite-col-popover-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lite-col-popover-item input[type="checkbox"] {
+  accent-color: var(--lite-accent);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.lite-col-popover-item small {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--lite-dim);
+}
+
+.lite-col-popover-sep {
+  height: 1px;
+  background: var(--lite-border-soft);
+  margin: 3px 0;
+}
+
+.lite-col-popover-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 2px;
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid var(--lite-border);
+  background: #181a1f;
+  color: var(--lite-muted);
+  font-size: 11.8px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.lite-col-popover-reset:hover {
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.4);
+  color: var(--lite-rose);
+}
+
+/* Sleek Argus movie card rows & compact buttons that never clip */
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-top-row td.col-poster-slot {
+  border-radius: 8px 0 0 8px;
+}
+
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-top-row td:last-child {
+  border-radius: 0 8px 0 0;
+}
+
+.lite-shell .lite-table.is-movie-cards tbody tr.lite-movie-desc-row td.lite-movie-desc-cell {
+  border-radius: 0 0 8px 0;
+}
+
+.lite-shell .lite-table tbody td {
+  padding: 7px 8px;
+}
+
+.lite-shell .lite-table tbody td:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.lite-shell .lite-table tbody td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.lite-shell .lite-table tbody tr.lite-movie-gap-row td {
+  height: 6px;
+}
+
+.lite-shell .lite-btn {
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 5px;
+  background: #20232a;
+  border: 1px solid var(--lite-border);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.lite-shell .lite-btn:hover {
+  background: #2b303a;
+  border-color: #3f4654;
+}
+
+.lite-shell .lite-btn-play {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: rgba(34, 211, 238, 0.58);
+  color: #67e8f9;
+}
+
+.lite-shell .lite-btn-play:hover {
+  background: rgba(34, 211, 238, 0.28);
+  color: #ecfeff;
+}
+
+.lite-shell .lite-btn-play.active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.65);
+  color: #fcd34d;
+}
+
+.lite-shell .lite-btn-tv {
+  background: #1c2430;
+  border-color: #2f3e52;
+  color: #bae6fd;
+}
+
+.lite-shell .lite-btn-lg {
+  min-height: 38px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+.lite-shell .lite-btn-sm {
+  min-height: 29px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.lite-shell .lite-btn-icon {
+  width: 32px;
+  padding: 0;
+}
+
+.lite-shell .lite-actions-grid {
+  gap: 4px;
+}
+
+.lite-shell .lite-actions-grid .lite-btn {
+  min-height: 31px;
+  padding: 0 6px;
+  font-size: 11.6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lite-shell .lite-actions-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lite-shell .lite-actions-grid.cols-clip-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lite-shell .lite-actions-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lite-shell .lite-actions-grid.cols-dl {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.9fr) minmax(0, 0.95fr) 30px 30px;
+}
+
+.lite-shell .lite-actions-grid .lite-btn-icon {
+  width: 30px;
+  padding: 0;
+}
+
+.lite-shell .lite-badge {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11.2px;
+  font-weight: 600;
+}
+
+.lite-shell .lite-badge-kp {
+  background: rgba(217, 119, 6, 0.22);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.lite-shell .lite-badge-imdb {
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(234, 179, 8, 0.4);
+  color: #facc15;
+}
+
+.lite-shell .lite-badge-quality {
+  background: #22262e;
+  border: 1px solid var(--lite-border);
+  color: var(--lite-text);
+}
+
+.lite-shell .lite-seeds {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11.4px;
+  gap: 4px;
+}
+
+.lite-shell .lite-seeds-dot {
+  width: 6px;
+  height: 6px;
+}
+
+.lite-shell .lite-setting-card {
+  border-radius: 8px;
+  background: var(--lite-card);
+  border: 1px solid var(--lite-border);
+  padding: 15px 18px;
+}
+
+.lite-shell .lite-choice-btn {
+  border-radius: 6px;
+  background: #14161b;
+  border: 1px solid var(--lite-border);
+}
+
+.lite-shell .lite-choice-btn.active {
+  background: rgba(34, 211, 238, 0.13);
+  border-color: rgba(34, 211, 238, 0.55);
+}
+
+.lite-shell .lite-side-player {
+  border-radius: 8px;
+  background: var(--lite-card);
+  border: 1px solid var(--lite-border);
+  padding: 10px;
+}
+
+.lite-shell .lite-side-ctrl {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: #14161b;
+}
+
+.lite-shell .lite-side-ctrl.main {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+
+.lite-shell .lite-row-title {
+  font-size: calc(var(--lite-title-sz) * 0.92);
+  font-weight: 600;
+}
+
+.lite-shell .lite-val-bold {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .lite-shell .lite-table.is-fixed {
+    min-width: 680px;
+  }
+}
+
 
 
 

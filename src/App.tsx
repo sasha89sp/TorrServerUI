@@ -532,7 +532,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.16');
+  const [appVersion, setAppVersion] = useState<string>('1.6.17');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -863,7 +863,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.16',
+            version: '1.6.17',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1813,12 +1813,16 @@ export default function App() {
       return norm.length >= 2 ? `t:${norm}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
     };
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
+    const isRawSourceDesc = (d?: string | null) => {
+      const s = (d || '').trim();
+      return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
+    };
     const needsMeta = (r: MediaRow) => {
       if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return false;
       const k = attemptKey(r);
       if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return false;
       if (forceMetaKeysRef.current.has(k)) return true;
-      if (!r.poster_url || r.kp == null || r.imdb == null) {
+      if (!r.poster_url || r.kp == null || r.imdb == null || isRawSourceDesc(r.description)) {
         return !isMetaCheckedRecently(k);
       }
       return false;
@@ -1849,6 +1853,7 @@ export default function App() {
     ) => {
       if (unmountedRef.current || !res) return;
       const matchTitle = orig.title.toLowerCase();
+      const resDesc = (res.description || '').trim();
       const apply = (prev: MediaRow[]) =>
         prev.map((row) => {
           if (row.title.toLowerCase() !== matchTitle && row.id !== orig.id) return row;
@@ -1857,12 +1862,15 @@ export default function App() {
           const nextKp = row.kp ?? res.kp_rating ?? null;
           const nextImdb = row.imdb ?? res.imdb_rating ?? null;
           const nextYear = row.year > 1900 ? row.year : res.year || row.year;
+          const nextDescription =
+            resDesc && isRawSourceDesc(row.description) ? resDesc : row.description;
           if (
             nextPoster === row.poster_url &&
             nextImdbId === row.imdb_id &&
             nextKp === row.kp &&
             nextImdb === row.imdb &&
-            nextYear === row.year
+            nextYear === row.year &&
+            nextDescription === row.description
           ) {
             return row;
           }
@@ -1873,6 +1881,7 @@ export default function App() {
             kp: nextKp,
             imdb: nextImdb,
             year: nextYear,
+            description: nextDescription,
           };
         });
       if (isRel) {
@@ -1883,6 +1892,7 @@ export default function App() {
           kp: orig.kp ?? res.kp_rating ?? null,
           imdb: orig.imdb ?? res.imdb_rating ?? null,
           year: orig.year > 1900 ? orig.year : res.year || orig.year,
+          description: resDesc && isRawSourceDesc(orig.description) ? resDesc : orig.description,
         };
         if (orig.not_in_matrix && orig.infohash) {
           void tauriBridge.savePlaylistMetaEntry({

@@ -46,9 +46,9 @@ import {
 import {
   createDefaultLiteColumns,
   loadLiteColumnsState,
-  moveLiteColumnByStep,
   reorderLiteColumn,
   saveLiteColumnsState,
+  setLiteColumnWidth,
   toggleLiteColumnVisibility,
   type LiteColumnsState,
   type LiteTableId,
@@ -404,15 +404,12 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               </div>
               <LiteSettingsPanel
                 scale={scale} posterZoom={posterZoom} lockColumns={lockColumns} protectExitLite={protectExitLite}
-                vpnState={vpnState} columnsState={columnsState}
+                vpnState={vpnState}
                 onChangeScale={(next) => { setScale(next); saveLiteScale(next); logUiAction('Лайт-режим', 'ok', 'Изменён масштаб текста', next); }}
                 onChangePosterZoom={(next) => { setPosterZoom(next); saveLitePosterZoom(next); logUiAction('Лайт-режим', 'ok', 'Изменён размер постера', `${next}%`); }}
                 onChangeLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно перетаскивать'); }}
                 onChangeProtectExitLite={(v) => { setProtectExitLite(v); saveLiteProtectExit(v); onToast(v ? 'Защита выхода включена' : 'Защита выхода выключена'); }}
                 onToggleVpn={onToggleAwg}
-                onToggleColumn={(tid, cid) => updateColumns(tid, (c) => toggleLiteColumnVisibility(c, cid))}
-                onMoveColumn={(tid, cid, delta) => updateColumns(tid, (c) => moveLiteColumnByStep(c, cid, delta))}
-                onResetColumns={(tid) => updateColumns(tid, () => createDefaultLiteColumns()[tid])}
                 onOpenFullSettings={onOpenFullSettings}
                 onToast={onToast}
               />
@@ -431,6 +428,10 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onSortChange={(s) => setSorts((prev) => ({ ...prev, music: s }))}
               onScrollChange={(top) => recordScroll('music', top)}
               onReorderColumn={(from, to) => updateColumns('music', (c) => reorderLiteColumn(c, from, to))}
+              onResizeColumn={(cid, w) => updateColumns('music', (c) => setLiteColumnWidth(c, cid, w))}
+              onToggleColumn={(cid) => updateColumns('music', (c) => toggleLiteColumnVisibility(c, cid))}
+              onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
+              onResetColumns={() => updateColumns('music', () => createDefaultLiteColumns().music)}
               onRefresh={() => { const p = LITE_MUSIC_PRESETS.find((x) => x.id === feeds.musicPreset) || LITE_MUSIC_PRESETS[1]; void feeds.loadMusicPreset(p); }}
             />
           )}
@@ -446,6 +447,10 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onSortChange={(s) => setSorts((prev) => ({ ...prev, clips: s }))}
               onScrollChange={(top) => recordScroll('clips', top)}
               onReorderColumn={(from, to) => updateColumns('clips', (c) => reorderLiteColumn(c, from, to))}
+              onResizeColumn={(cid, w) => updateColumns('clips', (c) => setLiteColumnWidth(c, cid, w))}
+              onToggleColumn={(cid) => updateColumns('clips', (c) => toggleLiteColumnVisibility(c, cid))}
+              onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
+              onResetColumns={() => updateColumns('clips', () => createDefaultLiteColumns().clips)}
               onPlayClip={(clip, task) => void feeds.handlePlayClip(clip, task)}
               onPlayClipAsAudio={handlePlayClipAsAudio}
               onCastClip={(clip, task) => void feeds.handleCastClip(clip, task)}
@@ -474,6 +479,10 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onSortChange={(s) => setSorts((prev) => ({ ...prev, [section]: s }))}
               onScrollChange={(top) => recordScroll(section, top)}
               onReorderColumn={(from, to) => updateColumns(section, (c) => reorderLiteColumn(c, from, to))}
+              onResizeColumn={(cid, w) => updateColumns(section, (c) => setLiteColumnWidth(c, cid, w))}
+              onToggleColumn={(cid) => updateColumns(section, (c) => toggleLiteColumnVisibility(c, cid))}
+              onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
+              onResetColumns={() => updateColumns(section, () => createDefaultLiteColumns()[section])}
               onToggleFavorite={(row) => setFavorites((prev) => toggleFavoriteMovie(prev, row.id))}
               getRowPlayState={getRowPlayState}
               onPlayRow={handlePlayAnyRow}

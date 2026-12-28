@@ -13,6 +13,7 @@ import { buildFullSessionLogText, copyTextToClipboard, hasActiveRunningTask } fr
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
+import { VersionUpdateButton } from './VersionUpdateButton';
 
 export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
   'online',
@@ -64,7 +65,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.16',
+  appVersion = '1.6.17',
   telemetry,
   speedHistory,
   design,
@@ -340,7 +341,14 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </div>
         );
       case 'version':
-        return <UiStatusWidget key={id} value={`v${appVersion}`} className="sb-hide-xs" />;
+        return (
+          <VersionUpdateButton
+            key={id}
+            isTauri={isTauri}
+            appVersion={appVersion}
+            onToast={onToast}
+          />
+        );
       default:
         return null;
     }

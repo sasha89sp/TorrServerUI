@@ -6,17 +6,13 @@ import {
   Tv,
   Download,
   Star,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   RefreshCw,
-  GripVertical,
 } from 'lucide-react';
 import type { LibreGetSearchResult, LibreGetTask } from '../../types/libreget';
 import type { LiteColumnDef } from './liteColumnConfig';
 import type { LiteSortState } from './litePrefsStore';
 import { LitePoster } from './LitePoster';
-import { useLiteColDrag } from './useLiteColDrag';
+import { LiteTableHeaderRow } from './LiteTableHeaderRow';
 
 type ClipSortKey = 'title' | 'uploader' | 'duration';
 type SortDir = 'asc' | 'desc';
@@ -39,6 +35,10 @@ interface LiteClipsViewProps {
   onSortChange?: (sort: LiteSortState) => void;
   onScrollChange?: (scrollTop: number) => void;
   onReorderColumn: (fromId: string, toId: string) => void;
+  onResizeColumn: (colId: string, width: number | undefined) => void;
+  onToggleColumn: (colId: string) => void;
+  onToggleLockColumns: (locked: boolean) => void;
+  onResetColumns: () => void;
   onPlayClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
   onPlayClipAsAudio: (clip: LibreGetSearchResult, allClips: LibreGetSearchResult[]) => void;
   onCastClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
@@ -64,6 +64,10 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   onSortChange,
   onScrollChange,
   onReorderColumn,
+  onResizeColumn,
+  onToggleColumn,
+  onToggleLockColumns,
+  onResetColumns,
   onPlayClip,
   onPlayClipAsAudio,
   onCastClip,
@@ -74,12 +78,12 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   const restoredScrollRef = useRef(false);
   const [sortKey, setSortKey] = useState<ClipSortKey>((initialSort?.key as ClipSortKey) || 'title');
   const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir || 'asc');
-  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn, lockColumns);
 
   const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
   const favUrls = useMemo(() => new Set(favoriteClips.map((c) => c.url)), [favoriteClips]);
 
-  const toggleSort = (next: ClipSortKey) => {
+  const toggleSort = (colId: string) => {
+    const next = colId as ClipSortKey;
     const nextDir: SortDir = sortKey === next ? (sortDir === 'asc' ? 'desc' : 'asc') : (next === 'duration' ? 'desc' : 'asc');
     setSortKey(next);
     setSortDir(nextDir);
@@ -97,7 +101,7 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   const sourceList = showFavoritesOnly ? favoriteClips : clips;
 
   const sorted = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = showFavoritesOnly ? searchQuery.trim().toLowerCase() : '';
     const list = q
       ? sourceList.filter(
           (c) =>
@@ -111,16 +115,13 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
       if (sortKey === 'uploader') return (a.uploader || '').localeCompare(b.uploader || '', 'ru') * mult;
       return ((a.duration_sec || 0) - (b.duration_sec || 0)) * mult;
     });
-  }, [sourceList, searchQuery, sortKey, sortDir]);
+  }, [sourceList, showFavoritesOnly, searchQuery, sortKey, sortDir]);
 
   useEffect(() => {
     if (restoredScrollRef.current || !wrapRef.current || initialScrollTop <= 0) return;
     wrapRef.current.scrollTop = initialScrollTop;
     restoredScrollRef.current = true;
   }, [initialScrollTop, sorted.length]);
-
-  const SortIcon = ({ col }: { col: ClipSortKey }) =>
-    sortKey !== col ? <ArrowUpDown size={14} opacity={0.5} /> : sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
 
   if (busy && sorted.length === 0 && !showFavoritesOnly) {
     return <div className="lite-empty">Ищем видеоклипы…</div>;
@@ -153,41 +154,20 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
       <div className="lite-clips-hint">
         Обычно клип открывается как видео. Нажмите <strong>«Как аудио»</strong>, чтобы слушать только звук в фоне через мини-плеер слева.
       </div>
-      <table className="lite-table">
-        <thead>
-          <tr>
-            {visibleCols.map((col) => {
-              const sortable = col.sortable && col.id !== 'actions';
-              const sKey = col.id as ClipSortKey;
-              return (
-                <th
-                  key={col.id}
-                  className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
-                  {...getHeaderDragProps(col.id)}
-                >
-                  <div
-                    className={`lite-th-inner${lockColumns ? ' is-locked' : ''}`}
-                    title={lockColumns ? 'Колонки зафиксированы в настройках' : 'Перетащите заголовок, чтобы поменять порядок колонок'}
-                  >
-                    {!lockColumns && <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />}
-                    {sortable ? (
-                      <button
-                        type="button"
-                        className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`}
-                        onClick={() => toggleSort(sKey)}
-                      >
-                        <span>{col.label}</span>
-                        <SortIcon col={sKey} />
-                      </button>
-                    ) : (
-                      <span>{col.label}</span>
-                    )}
-                  </div>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
+      <table className="lite-table is-fixed">
+        <LiteTableHeaderRow
+          allColumns={columns}
+          visibleColumns={visibleCols}
+          lockColumns={lockColumns}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onToggleSort={toggleSort}
+          onReorderColumn={onReorderColumn}
+          onResizeColumn={onResizeColumn}
+          onToggleColumn={onToggleColumn}
+          onToggleLockColumns={onToggleLockColumns}
+          onResetColumns={onResetColumns}
+        />
         <tbody>
           {sorted.map((clip) => {
             const task = taskByUrl.get(clip.url);
