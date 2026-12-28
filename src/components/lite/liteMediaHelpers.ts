@@ -1,4 +1,5 @@
 import type { MediaRow } from '../../types/argus';
+import { cleanMediaDescription } from '../../utils/mediaText';
 
 export function fmtSize(sizeGb: number): string {
   if (!Number.isFinite(sizeGb) || sizeGb <= 0) return '—';
@@ -47,16 +48,5 @@ export function speedLabel(seeds: number): { cls: 'fast' | 'medium' | 'low'; tex
 }
 
 export function formatLiteDescription(row: MediaRow): string {
-  const raw = (row.description || '').trim();
-  if (!raw || /^источник:/i.test(raw) || /^загружено напрямую из/i.test(raw)) {
-    const parts: string[] = [];
-    if (row.tracker && row.tracker !== '—') parts.push(row.tracker);
-    if (row.year > 1900) parts.push(String(row.year));
-    if (row.studio && row.studio !== '—' && !/^rutor$/i.test(row.studio)) parts.push(row.studio);
-    if (parts.length > 0) {
-      return `${parts.join(' · ')} — описание пока не загружено.`;
-    }
-    return 'Описание пока не загружено.';
-  }
-  return raw;
+  return cleanMediaDescription(row).text;
 }

@@ -27,6 +27,14 @@ import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
 import { ModuleVpnToggle } from './ModuleVpnToggle';
 import { RowSizeSliders } from '../table/RowSizeSliders';
+import type { RowViewMode } from '../../types/tableV2';
+import {
+  clampExpandedHeaderScalePct,
+  clampExpandedPosterPx,
+  DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  DEFAULT_EXPANDED_POSTER_PX,
+} from '../../utils/mediaText';
+import { logUiAction } from '../../utils/activityLogger';
 
 interface LibreGetViewProps {
   audioPlayer: LibreGetAudioController;
@@ -118,6 +126,10 @@ interface LibreGetPersistedState {
   rightTab: LibreGetRightTab;
   rowHeightPx?: number;
   widthScalePct?: number;
+  rowViewMode?: RowViewMode;
+  expandedPosterPx?: number;
+  expandedHeaderScalePct?: number;
+  expandedShowDesc?: boolean;
 }
 
 export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast, onCastUrlToTv }) => {
@@ -191,6 +203,16 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
   const [rightTab, setRightTab] = useState<LibreGetRightTab>(initState.rightTab);
   const [rowHeightPx, setRowHeightPx] = useState<number | undefined>(initState.rowHeightPx);
   const [widthScalePct, setWidthScalePct] = useState<number>(initState.widthScalePct ?? 100);
+  const [rowViewMode, setRowViewMode] = useState<RowViewMode>(
+    initState.rowViewMode === 'expanded_poster' ? 'expanded_poster' : 'compact'
+  );
+  const [expandedPosterPx, setExpandedPosterPx] = useState<number>(
+    clampExpandedPosterPx(initState.expandedPosterPx)
+  );
+  const [expandedHeaderScalePct, setExpandedHeaderScalePct] = useState<number>(
+    clampExpandedHeaderScalePct(initState.expandedHeaderScalePct)
+  );
+  const [expandedShowDesc, setExpandedShowDesc] = useState<boolean>(initState.expandedShowDesc ?? true);
 
   useEffect(() => {
     writeTabState<LibreGetPersistedState>('libreget', {
@@ -207,8 +229,31 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
       rightTab,
       rowHeightPx,
       widthScalePct: widthScalePct === 100 ? undefined : widthScalePct,
+      rowViewMode: rowViewMode === 'compact' ? undefined : rowViewMode,
+      expandedPosterPx: expandedPosterPx === DEFAULT_EXPANDED_POSTER_PX ? undefined : expandedPosterPx,
+      expandedHeaderScalePct:
+        expandedHeaderScalePct === DEFAULT_EXPANDED_HEADER_SCALE_PCT ? undefined : expandedHeaderScalePct,
+      expandedShowDesc: expandedShowDesc ? undefined : false,
     });
-  }, [urlInput, toolChoice, filter, taskSearch, searchResults, searchProvider, lastSearchQuery, inputMode, mediaCategory, rightOpen, rightTab, rowHeightPx, widthScalePct]);
+  }, [
+    urlInput,
+    toolChoice,
+    filter,
+    taskSearch,
+    searchResults,
+    searchProvider,
+    lastSearchQuery,
+    inputMode,
+    mediaCategory,
+    rightOpen,
+    rightTab,
+    rowHeightPx,
+    widthScalePct,
+    rowViewMode,
+    expandedPosterPx,
+    expandedHeaderScalePct,
+    expandedShowDesc,
+  ]);
   const [cookieDomain, setCookieDomain] = useState('');
   const [cookieText, setCookieText] = useState('');
   const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');
@@ -886,13 +931,13 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
               <button
                 type="button"
-                className={`argus-btn xs${showRowSizing ? ' accent' : ''}`}
+                className={`argus-btn xs${showRowSizing || rowViewMode === 'expanded_poster' ? ' accent' : ''}`}
                 style={{ height: 26 }}
                 onClick={() => setShowRowSizing((v) => !v)}
-                title="Высота и масштаб строк LibreGet (сохраняется отдельно)"
+                title="Вид строк (Компактный / Расширенный с постером), размер и масштаб LibreGet"
               >
                 <ArgusIcon name="sliders" size={11} />
-                <span>Строки</span>
+                <span>{rowViewMode === 'expanded_poster' ? 'Вид: Постеры' : 'Строки'}</span>
               </button>
               <button
                 type="button"
@@ -1018,6 +1063,15 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
               defaultRowHeightPx={38}
               isCustomHeight={rowHeightPx !== undefined}
               widthScalePct={widthScalePct}
+              rowViewMode={rowViewMode}
+              expandedPosterPx={expandedPosterPx}
+              expandedHeaderScalePct={expandedHeaderScalePct}
+              expandedShowDesc={expandedShowDesc}
+              descCheckboxLabel="Показывать канал, статистику и детали"
+              onChangeRowViewMode={setRowViewMode}
+              onChangeExpandedPosterPx={setExpandedPosterPx}
+              onChangeExpandedHeaderScalePct={setExpandedHeaderScalePct}
+              onChangeExpandedShowDesc={setExpandedShowDesc}
               onChangeRowHeight={(px) => setRowHeightPx(px)}
               onResetRowHeight={() => setRowHeightPx(undefined)}
               onChangeWidthScale={(pct) => setWidthScalePct(pct)}
@@ -1268,6 +1322,224 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                   ? 'В «Избранном» пока пусто. Нажимайте звёздочку рядом с клипами или треками.'
                   : 'Ничего не найдено. Выберите подборку сверху или уточните запрос.'}
               </div>
+            ) : rowViewMode === 'expanded_poster' ? (
+              /* EXPANDED CARD VIEW FOR AUDIO & VIDEO CLIPS SEARCH */
+              (() => {
+                const posterPx = clampExpandedPosterPx(expandedPosterPx);
+                const posterW = viewMode === 'video' ? Math.round((posterPx * 16) / 9) : posterPx;
+                const scale = clampExpandedHeaderScalePct(expandedHeaderScalePct) / 100;
+                const estUpperH = Math.round(70 * scale);
+                const lineH = Math.round(17 * Math.max(0.9, Math.min(1.15, scale)));
+                const availDescH = Math.max(0, posterPx - estUpperH - 22);
+                const clampLines = expandedShowDesc && availDescH >= lineH ? Math.max(1, Math.min(5, Math.floor(availDescH / lineH))) : 0;
+
+                return (
+                  <div className="vt-exp-list">
+                    {visibleSearchResults.map((item) => {
+                      const isCurrent = audioPlayer.currentTrack?.url === item.url;
+                      const isPlayingThis = isCurrent && audioPlayer.isPlaying;
+                      const isFav = favoriteUrlSet.has(item.url);
+                      const viewsStr =
+                        item.view_count >= 1_000_000
+                          ? `${(item.view_count / 1_000_000).toFixed(1)}M просм.`
+                          : item.view_count >= 1_000
+                            ? `${(item.view_count / 1_000).toFixed(0)}K просм.`
+                            : item.view_count > 0
+                              ? `${item.view_count} просм.`
+                              : '';
+                      const descText = [
+                        item.uploader ? `Канал / автор: ${item.uploader}` : '',
+                        viewsStr,
+                        item.provider ? `Источник: ${item.provider}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ');
+
+                      const handleCoverClick = (e: React.MouseEvent) => {
+                        e.stopPropagation();
+                        if (viewMode === 'audio') {
+                          logUiAction('LibreGet', 'ok', isPlayingThis ? 'Пауза аудио по обложке' : 'Запуск аудио по обложке', item.title);
+                          if (isCurrent) {
+                            void audioPlayer.togglePlay();
+                          } else {
+                            void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch);
+                          }
+                        } else {
+                          logUiAction('LibreGet', 'ok', 'Запуск видеоклипа по превью', item.title);
+                          void libregetBridge
+                            .playFile(item.url)
+                            .then((msg) => onToast(msg || `Открыто: ${item.title}`))
+                            .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+                        }
+                      };
+
+                      return (
+                        <div
+                          key={item.id || item.url}
+                          className={`vt-exp-card${isCurrent ? ' is-playing' : ''}`}
+                          style={
+                            {
+                              '--exp-poster-h': `${posterPx}px`,
+                              '--exp-poster-w': `${posterW}px`,
+                              '--exp-scale': String(scale),
+                            } as React.CSSProperties
+                          }
+                          onDoubleClick={handleCoverClick}
+                        >
+                          <div className={`vt-exp-poster-col${viewMode === 'video' ? ' is-clip' : ''}`}>
+                            <button
+                              type="button"
+                              className={`vt-exp-poster-btn${viewMode === 'audio' && isPlayingThis ? ' is-playing' : ''}`}
+                              title={viewMode === 'audio' ? (isPlayingThis ? 'Пауза' : 'Слушать') : 'Смотреть клип'}
+                              aria-label={`${viewMode === 'audio' ? (isPlayingThis ? 'Пауза' : 'Слушать') : 'Смотреть клип'}: ${item.title}`}
+                              style={{
+                                background: 'linear-gradient(145deg, rgba(var(--accent-rgb), 0.22), rgba(15, 23, 42, 0.95))',
+                              }}
+                              onClick={handleCoverClick}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                            >
+                              {item.thumbnail ? (
+                                <img src={item.thumbnail} alt={item.title} loading="lazy" referrerPolicy="no-referrer" />
+                              ) : (
+                                <ArgusIcon name={viewMode === 'audio' ? 'music' : 'film'} size={Math.max(22, Math.round(posterPx * 0.28))} />
+                              )}
+                              <span className="vt-exp-poster-overlay" aria-hidden="true">
+                                <ArgusIcon
+                                  name={viewMode === 'audio' && isPlayingThis ? 'pause' : 'play'}
+                                  size={posterPx >= 130 ? 22 : 17}
+                                />
+                                {posterPx >= 120 && (
+                                  <span>{viewMode === 'audio' ? (isPlayingThis ? 'Пауза' : 'Слушать') : 'Смотреть'}</span>
+                                )}
+                              </span>
+                            </button>
+                          </div>
+
+                          <div className="vt-exp-body">
+                            <div className="vt-exp-top">
+                              <div className="vt-exp-title-row">
+                                <span className="vt-exp-title" title={item.title}>{item.title}</span>
+                                {viewMode === 'audio' && isPlayingThis && <span className="vt-exp-tag accent">Играет</span>}
+                                {isFav && <span className="vt-exp-tag emerald">Избранное</span>}
+                              </div>
+
+                              <div className="vt-exp-subtitle">
+                                {[item.uploader, viewsStr].filter(Boolean).join(' · ') || item.provider}
+                              </div>
+
+                              <div className="vt-exp-meta-bar" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                                <div className="vt-exp-actions">
+                                  {viewMode === 'video' ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="vt-act-btn"
+                                        title="Воспроизвести видео"
+                                        onClick={handleCoverClick}
+                                      >
+                                        <ArgusIcon name="play" size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`vt-act-btn${isPlayingThis ? ' active' : ''}`}
+                                        title={isPlayingThis ? 'Пауза аудио' : 'Слушать только аудио в фоне'}
+                                        onClick={() =>
+                                          isCurrent
+                                            ? void audioPlayer.togglePlay()
+                                            : void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)
+                                        }
+                                      >
+                                        <ArgusIcon name={isPlayingThis ? 'pause' : 'music'} size={13} />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className={`vt-act-btn${isCurrent ? ' active' : ''}`}
+                                        title={isPlayingThis ? 'Пауза' : 'Слушать'}
+                                        onClick={handleCoverClick}
+                                      >
+                                        <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={13} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="vt-act-btn"
+                                        title="Добавить в очередь"
+                                        onClick={() => audioPlayer.addToQueue(toQueueItem(item))}
+                                      >
+                                        <ArgusIcon name="list-plus" size={13} />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className={`vt-act-btn${isFav ? ' active' : ''}`}
+                                    title={isFav ? 'Убрать из избранного' : 'В избранное'}
+                                    onClick={() => setFavoriteItems(toggleLibreGetFavorite(item))}
+                                  >
+                                    <ArgusIcon name="star" size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    title="Скачать"
+                                    onClick={() => void handleDownloadSearchResult(item)}
+                                  >
+                                    <ArgusIcon name="download" size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    title="На ТВ (DLNA)"
+                                    onClick={() => void onCastUrlToTv(item.url, item.title, item.thumbnail)}
+                                  >
+                                    <ArgusIcon name="tv" size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    title="Форматы (Probe)"
+                                    onClick={() => void runProbeForUrl(item.url, 'ytdlp')}
+                                  >
+                                    <ArgusIcon name="info" size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    title="Копировать URL"
+                                    onClick={() => handleCopyUrl(item.url)}
+                                  >
+                                    <ArgusIcon name="copy" size={12} />
+                                  </button>
+                                </div>
+
+                                <div className="vt-exp-chips">
+                                  {item.duration_str && item.duration_str !== '—' && (
+                                    <span className="vt-exp-muted tnum">{item.duration_str}</span>
+                                  )}
+                                  <span className="vt-exp-pill engine">{item.provider}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {expandedShowDesc && clampLines > 0 && (
+                              <div className="vt-exp-desc-wrap">
+                                <div className="vt-exp-desc" style={{ WebkitLineClamp: clampLines }}>
+                                  {descText || item.url}
+                                </div>
+                                {posterPx >= 130 && (
+                                  <div className="vt-exp-footer">{item.url}</div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
             ) : viewMode === 'audio' ? (
               /* AUDIO MODE SEARCH TABLE (Hum-style) */
               <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -1307,7 +1579,17 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                       </div>
                       {visibleSearchResults.map((item, idx) => {
                         const isCurrent = audioPlayer.currentTrack?.url === item.url;
+                        const isPlayingThis = isCurrent && audioPlayer.isPlaying;
                         const srcShort = item.provider === 'SoundCloud' ? 'SC' : item.provider === 'YouTube' ? 'YT' : item.provider;
+                        const toggleAudioCover = (e: React.MouseEvent) => {
+                          e.stopPropagation();
+                          logUiAction('LibreGet', 'ok', isPlayingThis ? 'Пауза аудио по обложке' : 'Запуск аудио по обложке', item.title);
+                          if (isCurrent) {
+                            void audioPlayer.togglePlay();
+                          } else {
+                            void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch);
+                          }
+                        };
                         return (
                           <div
                             key={item.id || item.url}
@@ -1339,23 +1621,28 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                                   ? void audioPlayer.togglePlay()
                                   : void audioPlayer.playItem(toQueueItem(item), queueItemsFromSearch)
                               }
-                              title={isCurrent && audioPlayer.isPlaying ? 'Пауза' : 'Слушать'}
+                              title={isPlayingThis ? 'Пауза' : 'Слушать'}
                             >
-                              <ArgusIcon name={isCurrent && audioPlayer.isPlaying ? 'pause' : 'play'} size={13} />
+                              <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={13} />
                             </button>
-                            {item.thumbnail ? (
-                              <img
-                                src={item.thumbnail}
-                                alt=""
-                                loading="lazy"
-                                referrerPolicy="no-referrer"
-                                style={{ width: thumbPx, height: thumbPx, borderRadius: 4, objectFit: 'cover', border: '1px solid var(--border-soft)' }}
-                              />
-                            ) : (
-                              <div style={{ width: thumbPx, height: thumbPx, borderRadius: 4, background: 'var(--bg-elevated)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)' }}>
+                            <button
+                              type="button"
+                              className={`vt-cover-btn${isPlayingThis ? ' is-playing' : ''}`}
+                              style={{ width: thumbPx, height: thumbPx }}
+                              title={isPlayingThis ? 'Пауза' : 'Слушать'}
+                              aria-label={`${isPlayingThis ? 'Пауза' : 'Слушать'}: ${item.title}`}
+                              onClick={toggleAudioCover}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                            >
+                              {item.thumbnail ? (
+                                <img src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                              ) : (
                                 <ArgusIcon name="music" size={13} />
-                              </div>
-                            )}
+                              )}
+                              <span className="vt-cover-overlay" aria-hidden="true">
+                                <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={Math.max(10, Math.min(14, Math.round(thumbPx * 0.45)))} />
+                              </span>
+                            </button>
                       <div style={{ minWidth: 0 }}>
                         <div
                           style={{
@@ -1462,18 +1749,33 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                             background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
                           }}
                         >
-                          <div
+                          <button
+                            type="button"
+                            className="vt-cover-btn"
+                            title="Воспроизвести клип"
+                            aria-label={`Воспроизвести клип: ${item.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              logUiAction('LibreGet', 'ok', 'Запуск видеоклипа по превью', item.title);
+                              void libregetBridge
+                                .playFile(item.url)
+                                .then((msg) => onToast(msg || `Открыто: ${item.title}`))
+                                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+                            }}
                             style={{
-                              position: 'relative',
                               width: thumbW,
                               height: thumbH,
-                              borderRadius: 4,
-                              overflow: 'hidden',
-                              background: 'var(--bg-elevated)',
                               border: '1px solid var(--border)',
                             }}
                           >
-                            {item.thumbnail && <img src={item.thumbnail} alt="" referrerPolicy="no-referrer" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                            {item.thumbnail ? (
+                              <img src={item.thumbnail} alt="" referrerPolicy="no-referrer" />
+                            ) : (
+                              <ArgusIcon name="film" size={14} />
+                            )}
+                            <span className="vt-cover-overlay" aria-hidden="true">
+                              <ArgusIcon name="play" size={Math.max(12, Math.min(18, Math.round(thumbH * 0.4)))} />
+                            </span>
                             {item.duration_str && item.duration_str !== '—' && (
                               <span
                                 className="mono tnum"
@@ -1486,12 +1788,13 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                                   background: 'rgba(0,0,0,0.8)',
                                   color: '#fff',
                                   fontSize: 9.2,
+                                  zIndex: 2,
                                 }}
                               >
                                 {item.duration_str}
                               </span>
                             )}
-                          </div>
+                          </button>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 600, fontSize: 12.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.title}>
                               {item.title}
@@ -1580,6 +1883,187 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
               <br />
               Мост расширений: <span className="mono">{bridge?.endpoint || 'http://127.0.0.1:18765'}</span>.
             </div>
+          ) : rowViewMode === 'expanded_poster' ? (
+            /* EXPANDED CARD VIEW FOR QUEUE TASKS */
+            (() => {
+              const posterPx = clampExpandedPosterPx(expandedPosterPx);
+              const posterW = viewMode === 'video' ? Math.round((posterPx * 16) / 9) : posterPx;
+              const scale = clampExpandedHeaderScalePct(expandedHeaderScalePct) / 100;
+              const estUpperH = Math.round(70 * scale);
+              const lineH = Math.round(17 * Math.max(0.9, Math.min(1.15, scale)));
+              const availDescH = Math.max(0, posterPx - estUpperH - 22);
+              const clampLines = expandedShowDesc && availDescH >= lineH ? Math.max(1, Math.min(5, Math.floor(availDescH / lineH))) : 0;
+
+              return (
+                <div className="vt-exp-list">
+                  {visibleTasks.map((t) => {
+                    const st = statusBadge(t.status);
+                    const isPlayable = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
+                    const playTarget = t.file_path || t.url;
+                    const speedText = t.speed_text
+                      ? `${t.speed_text}${t.eta_text && t.status === 'downloading' ? ` · ${t.eta_text}` : ''}`
+                      : t.progress_pct > 0 && t.progress_pct < 100
+                        ? `${Math.round(t.progress_pct)}%`
+                        : '';
+                    const descText = [
+                      t.error_msg || '',
+                      `${t.extractor || t.tool} · ${t.quality}`,
+                      t.cookie_domain ? `Cookies: ${t.cookie_domain}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    const handleTaskCoverPlay = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      if (!playTarget || t.ext === 'gallery') return;
+                      logUiAction('LibreGet', 'ok', 'Запуск задачи по превью', t.title);
+                      void libregetBridge
+                        .playFile(playTarget)
+                        .then((msg) => onToast(msg))
+                        .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+                    };
+
+                    return (
+                      <div
+                        key={t.id}
+                        className="vt-exp-card"
+                        style={
+                          {
+                            '--exp-poster-h': `${posterPx}px`,
+                            '--exp-poster-w': `${posterW}px`,
+                            '--exp-scale': String(scale),
+                          } as React.CSSProperties
+                        }
+                      >
+                        <div className={`vt-exp-poster-col${viewMode === 'video' ? ' is-clip' : ''}`}>
+                          <button
+                            type="button"
+                            className="vt-exp-poster-btn"
+                            title={playTarget && t.ext !== 'gallery' ? 'Воспроизвести' : t.title}
+                            aria-label={`Воспроизвести: ${t.title}`}
+                            style={{
+                              background: 'linear-gradient(145deg, rgba(var(--accent-rgb), 0.22), rgba(15, 23, 42, 0.95))',
+                            }}
+                            onClick={handleTaskCoverPlay}
+                          >
+                            {t.thumb_url ? (
+                              <img src={t.thumb_url} alt={t.title} loading="lazy" referrerPolicy="no-referrer" />
+                            ) : (
+                              <span className="vt-exp-poster-code">{(t.ext || t.tool || 'MEDIA').toUpperCase()}</span>
+                            )}
+                            {playTarget && t.ext !== 'gallery' && (
+                              <span className="vt-exp-poster-overlay" aria-hidden="true">
+                                <ArgusIcon name="play" size={posterPx >= 130 ? 22 : 17} />
+                                {posterPx >= 120 && <span>Воспроизвести</span>}
+                              </span>
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="vt-exp-body">
+                          <div className="vt-exp-top">
+                            <div className="vt-exp-title-row">
+                              <span className="vt-exp-title" title={t.title}>{t.title}</span>
+                              <span className="vt-exp-tag" style={{ color: st.color, background: st.bg }}>
+                                {st.label}
+                              </span>
+                            </div>
+
+                            <div className="vt-exp-subtitle">
+                              {t.extractor || t.tool} · {t.quality}
+                              {speedText ? ` · ${speedText}` : ''}
+                            </div>
+
+                            <div className="vt-exp-meta-bar" onClick={(e) => e.stopPropagation()}>
+                              <div className="vt-exp-actions">
+                                {isPlayable && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="vt-act-btn"
+                                      onClick={handleTaskCoverPlay}
+                                      title="Воспроизвести через mpv"
+                                    >
+                                      <ArgusIcon name="play" size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="vt-act-btn"
+                                      onClick={() => void handleCastTask(t)}
+                                      title="Отправить на ТВ (DLNA)"
+                                    >
+                                      <ArgusIcon name="tv" size={13} />
+                                    </button>
+                                  </>
+                                )}
+                                {(t.status === 'downloading' || t.status === 'queued') && (
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    onClick={() => void libregetBridge.pauseTask(t.id).then(() => refreshAll())}
+                                    title="Пауза"
+                                  >
+                                    <ArgusIcon name="pause" size={13} />
+                                  </button>
+                                )}
+                                {(t.status === 'error' || t.status === 'paused') && (
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    onClick={() => void libregetBridge.retryTask(t.id).then(() => refreshAll())}
+                                    title="Повторить"
+                                  >
+                                    <ArgusIcon name="refresh" size={13} />
+                                  </button>
+                                )}
+                                {(t.file_path || t.output_dir) && (
+                                  <button
+                                    type="button"
+                                    className="vt-act-btn"
+                                    onClick={() => void libregetBridge.openFolder(t.file_path || t.output_dir)}
+                                    title="Открыть папку"
+                                  >
+                                    <ArgusIcon name="folder" size={13} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="vt-act-btn"
+                                  onClick={() =>
+                                    void libregetBridge.removeTask(t.id).then(() => setTasks((prev) => prev.filter((x) => x.id !== t.id)))
+                                  }
+                                  title="Удалить из списка"
+                                >
+                                  <ArgusIcon name="trash" size={13} />
+                                </button>
+                              </div>
+
+                              <div className="vt-exp-chips">
+                                <span className="vt-exp-size tnum">{formatBytesMb(t.size_bytes)}</span>
+                                {t.progress_pct > 0 && t.progress_pct < 100 && (
+                                  <span className="vt-exp-pill">{Math.round(t.progress_pct)}%</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {expandedShowDesc && clampLines > 0 && (
+                            <div className="vt-exp-desc-wrap">
+                              <div className="vt-exp-desc" style={{ WebkitLineClamp: clampLines, color: t.error_msg ? 'var(--rose)' : undefined }}>
+                                {descText}
+                              </div>
+                              {posterPx >= 130 && (
+                                <div className="vt-exp-footer">{t.file_path || t.url}</div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()
           ) : (
             /* UNIFIED QUEUE TABLE (All / Active / Done / Error) */
             <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -1620,6 +2104,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                     {visibleTasks.map((t, idx) => {
                       const st = statusBadge(t.status);
                       const isPlayable = t.status === 'done' && Boolean(t.file_path) && t.ext !== 'gallery';
+                      const playTarget = t.file_path || t.url;
                       return (
                         <div
                           key={t.id}
@@ -1636,29 +2121,43 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({ audioPlayer, onToast
                             background: idx % 2 === 1 ? 'var(--bg-row-alt)' : 'transparent',
                           }}
                         >
-                          {t.thumb_url ? (
-                            <img src={t.thumb_url} alt="" referrerPolicy="no-referrer" style={{ width: thumbW, height: thumbH, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--border)' }} />
-                          ) : (
-                            <div
-                              className="mono"
-                              style={{
-                                width: thumbW,
-                                height: thumbH,
-                                borderRadius: 4,
-                                border: '1px solid var(--border)',
-                                background: 'var(--bg-elevated)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: Math.max(8.5, Math.min(10, Math.round(thumbH * 0.3))),
-                                fontWeight: 600,
-                                color: 'var(--accent)',
-                                textTransform: 'uppercase',
-                              }}
-                            >
-                              {t.ext || t.tool}
-                            </div>
-                          )}
+                          <button
+                            type="button"
+                            className="vt-cover-btn"
+                            style={{ width: thumbW, height: thumbH, border: '1px solid var(--border)' }}
+                            title={playTarget && t.ext !== 'gallery' ? 'Воспроизвести' : t.title}
+                            aria-label={`Воспроизвести: ${t.title}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!playTarget || t.ext === 'gallery') return;
+                              logUiAction('LibreGet', 'ok', 'Запуск задачи по превью', t.title);
+                              void libregetBridge
+                                .playFile(playTarget)
+                                .then((msg) => onToast(msg))
+                                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+                            }}
+                          >
+                            {t.thumb_url ? (
+                              <img src={t.thumb_url} alt="" referrerPolicy="no-referrer" />
+                            ) : (
+                              <span
+                                className="mono"
+                                style={{
+                                  fontSize: Math.max(8.5, Math.min(10, Math.round(thumbH * 0.3))),
+                                  fontWeight: 600,
+                                  color: 'var(--accent)',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                {t.ext || t.tool}
+                              </span>
+                            )}
+                            {playTarget && t.ext !== 'gallery' && (
+                              <span className="vt-cover-overlay" aria-hidden="true">
+                                <ArgusIcon name="play" size={Math.max(11, Math.min(16, Math.round(thumbH * 0.4)))} />
+                              </span>
+                            )}
+                          </button>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 600, fontSize: 12.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={t.title}>
                               {t.title}

@@ -348,6 +348,7 @@ export interface MediaRow {
   poster_code: string;
   poster_url?: string;
   imdb_id?: string;
+  trailer_url?: string;
   magnet?: string;
   topic_url?: string;
   not_in_matrix?: boolean;

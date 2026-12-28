@@ -3236,8 +3236,61 @@ th:hover .lite-th-grip {
   overflow: hidden;
 }
 
+/* v1.6.23 — Unified TableV2 wrapper, quick view switcher & expanded card responsiveness */
+.lite-unified-table-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
+.lite-unified-table-wrap .lite-continue-bar {
+  margin: 8px 14px 0;
+}
 
+.lite-table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: var(--lite-chrome);
+  border-bottom: 1px solid var(--lite-border);
+  flex-shrink: 0;
+}
 
+.lite-table-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 
+.lite-inline-sliders {
+  padding: 8px 14px;
+  background: var(--lite-chrome);
+  border-bottom: 1px solid var(--lite-border);
+  flex-shrink: 0;
+}
 
+.lite-exp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 16px;
+}
+
+@media (max-width: 600px) {
+  .lite-unified-table-wrap .lite-continue-bar {
+    margin: 6px 8px 0;
+  }
+  .lite-table-toolbar,
+  .lite-inline-sliders {
+    padding: 6px 10px;
+  }
+  .lite-exp-list {
+    padding: 8px 10px 14px;
+  }
+}

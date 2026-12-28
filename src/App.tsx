@@ -390,6 +390,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [zoneModalId, setZoneModalId] = useState<ZoneId | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
+  const [liteTableScope, setLiteTableScope] = useState<'lite::movies' | 'lite::downloads' | null>(null);
   const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view' | 'summary'>('columns');
   const [headerModalOpen, setHeaderModalOpen] = useState(false);
   const [addTorrentOpen, setAddTorrentOpen] = useState(false);
@@ -534,7 +535,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.22');
+  const [appVersion, setAppVersion] = useState<string>('1.6.23');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -877,7 +878,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.22',
+            version: '1.6.23',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2862,6 +2863,33 @@ export default function App() {
     [tableStore, activeTableConfig, persistTableStore, pushToast]
   );
 
+  const liteMoviesTableConfig = useMemo(
+    () => tableStore.perTab['lite::movies'] || defaultTableV2ForTab('lite::movies'),
+    [tableStore]
+  );
+  const liteDownloadsTableConfig = useMemo(
+    () => tableStore.perTab['lite::downloads'] || defaultTableV2ForTab('lite::downloads'),
+    [tableStore]
+  );
+  const handleUpdateLiteTableConfig = useCallback(
+    (scopeKey: 'lite::movies' | 'lite::downloads', next: TableV2Config) => {
+      const prevStore = tableStoreRef.current;
+      persistTableStore({
+        ...prevStore,
+        perTab: { ...prevStore.perTab, [scopeKey]: next },
+      });
+    },
+    [persistTableStore]
+  );
+  const handleOpenLiteTableModal = useCallback(
+    (scopeKey: 'lite::movies' | 'lite::downloads', initialTab: 'columns' | 'view' | 'summary' = 'columns') => {
+      setLiteTableScope(scopeKey);
+      setTableModalInitialTab(initialTab);
+      setTableModalOpen(true);
+    },
+    []
+  );
+
   const dropdownValueForSortStack = useCallback((cfg: TableV2Config, fallback: string): string => {
     const colId = cfg.sortStack[0]?.colId;
     if (!colId) return fallback;
@@ -4607,7 +4635,17 @@ export default function App() {
           runSearchQuery(row.title);
           break;
         case 'act_trailer': {
-          const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${row.title} ${row.year > 1900 ? row.year : ''} трейлер`.trim())}`;
+          const directTrailer = row.trailer_url?.trim();
+          const url =
+            directTrailer && /^https?:\/\//i.test(directTrailer)
+              ? directTrailer
+              : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${row.title} ${row.year > 1900 ? row.year : ''} трейлер`.trim())}`;
+          logUiAction(
+            'Таблица',
+            'ok',
+            'Открыт трейлер',
+            `${row.title}${directTrailer && /^https?:\/\//i.test(directTrailer) ? ' (прямая ссылка)' : ' (поиск YouTube)'}`
+          );
           void tauriBridge.openExternalUrl(url).catch((err) => {
             pushToast(`Ошибка открытия трейлера: ${err instanceof Error ? err.message : String(err)}`);
           });
@@ -5677,6 +5715,17 @@ export default function App() {
                   onMetaContextChange={setLiteMetaCtx}
                   onVisibleRowsChange={handleLiteVisibleRowsChange}
                   design={design}
+                  layout={layout}
+                  lanBaseUrl={
+                    lanInfo.lanIp && lanInfo.lanIp !== '127.0.0.1' && lanInfo.lanIp !== 'localhost'
+                      ? `http://${lanInfo.lanIp}:${lanInfo.port}`
+                      : ''
+                  }
+                  playlistMemberHashes={playlistMemberHashes}
+                  moviesTableConfig={liteMoviesTableConfig}
+                  downloadsTableConfig={liteDownloadsTableConfig}
+                  onUpdateTableConfig={handleUpdateLiteTableConfig}
+                  onOpenTableConfig={handleOpenLiteTableModal}
                   hasRunningTask={hasRunningTask}
                   isLightTheme={Boolean(ARGUS_THEMES[design.theme]?.light)}
                   onToggleTheme={() => {
@@ -5702,6 +5751,38 @@ export default function App() {
                   }}
                   bottomBar={bottomSlotNode}
                 />
+                {tableModalOpen && liteTableScope && (
+                  <Suspense fallback={null}>
+                    <TableV2Modal
+                      tabId={liteTableScope}
+                      tabLabel={liteTableScope === 'lite::downloads' ? 'Лайт · Загрузки' : 'Лайт · Фильмы'}
+                      isPerTabScope={true}
+                      config={liteTableScope === 'lite::downloads' ? liteDownloadsTableConfig : liteMoviesTableConfig}
+                      defaultRowHeightPx={design.sizes.table_row_px || 38}
+                      initialTab={tableModalInitialTab}
+                      onUpdateConfig={(next) => handleUpdateLiteTableConfig(liteTableScope, next)}
+                      onToggleScope={(perTab) => {
+                        if (!perTab) {
+                          handleUpdateLiteTableConfig(liteTableScope, defaultTableV2ForTab(liteTableScope));
+                          pushToast('Вид таблицы сброшен к стандартному (Лайт)');
+                        }
+                      }}
+                      onApplyToTabs={(targets) => {
+                        const srcCfg = liteTableScope === 'lite::downloads' ? liteDownloadsTableConfig : liteMoviesTableConfig;
+                        const nextPerTab = { ...tableStore.perTab };
+                        for (const tid of targets) {
+                          nextPerTab[tid] = structuredClone(srcCfg);
+                        }
+                        persistTableStore({ ...tableStore, perTab: nextPerTab });
+                        pushToast(`Вид таблицы применён к вкладкам: ${targets.length}`);
+                      }}
+                      onClose={() => {
+                        setTableModalOpen(false);
+                        setLiteTableScope(null);
+                      }}
+                    />
+                  </Suspense>
+                )}
                 {pendingExitLiteProfile && (
                   <LiteConfirmModal
                     title="Выйти из простого режима?"

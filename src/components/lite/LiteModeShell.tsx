@@ -1,17 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Film, Music, Video, Download, Settings, Menu, X } from 'lucide-react';
-import type { ActivityEvent, DesignConfig, LiveTelemetry, MediaRow } from '../../types/argus';
+import { Film, Music, Video, Download, Settings, Menu, X, Play, SlidersHorizontal } from 'lucide-react';
+import type { ActivityEvent, DesignConfig, LayoutConfig, LiveTelemetry, MediaRow } from '../../types/argus';
+import type { RowDisplaySettings, TableV2Config } from '../../types/tableV2';
 import type { DlnaRemoteSession } from '../../api/parityBridge';
 import type { HumTrack } from '../../types/hum';
 import type { LibreGetSearchResult } from '../../types/libreget';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import type { LibreGetAudioController } from '../../hooks/useLibreGetAudioPlayer';
-import { DEFAULT_DESIGN } from '../../data/argusCatalog';
+import { DEFAULT_DESIGN, DEFAULT_LAYOUT } from '../../data/argusCatalog';
+import { defaultTableV2ForTab } from '../../data/tablePresets';
 import { libregetBridge } from '../../api/libregetBridge';
 import { humBridge } from '../../api/humBridge';
 import { logUiAction } from '../../utils/activityLogger';
 import { hasActiveRunningTask } from '../../utils/activityFormat';
+import {
+  DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  DEFAULT_EXPANDED_POSTER_PX,
+} from '../../utils/mediaText';
 import { addSearchHistory } from '../../utils/searchHistoryStore';
+import { readTabState, writeTabState } from '../../utils/tabStateStore';
 import {
   LIBREGET_FAVORITES_EVENT,
   loadLibreGetFavorites,
@@ -19,11 +26,11 @@ import {
 } from '../../utils/libregetFavoritesStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from '../../utils/audioMiniProps';
 import { AsrxIconCanvas } from '../AsrxIconCanvas';
+import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DlnaRemoteBar } from '../workspace/DlnaRemoteBar';
 import { HumLyricsPanel } from '../workspace/HumLyricsPanel';
 import { SidebarMiniPlayer } from '../workspace/SidebarMiniPlayer';
 import { deriveLiteVpnState, LiteAlertBar } from './LiteAlertBar';
-import { LiteMediaTable } from './LiteMediaTable';
 import { LiteCastModal } from './LiteCastModal';
 import { LiteConfirmModal } from './LiteConfirmModal';
 import { LiteHelpModal } from './LiteHelpModal';
@@ -35,12 +42,10 @@ import { useLiteMediaFeeds } from './useLiteMediaFeeds';
 import { clipTaskToMediaRow, filterLiteVideoRows, getClipFilePath } from './liteDownloadsHelper';
 import {
   readLiteLockColumns,
-  readLitePosterZoom,
   readLiteProtectExit,
   readLiteScale,
   readLiteUiSnapshot,
   saveLiteLockColumns,
-  saveLitePosterZoom,
   saveLiteProtectExit,
   saveLiteScale,
   writeLiteUiSnapshot,
@@ -67,6 +72,13 @@ import {
   type LiteTorrentSearchChip,
   type LiteTopPreset,
 } from './litePresets';
+
+const DEFAULT_LITE_ROW_DISPLAY: RowDisplaySettings = {
+  rowViewMode: 'expanded_poster',
+  expandedPosterPx: DEFAULT_EXPANDED_POSTER_PX,
+  expandedHeaderScalePct: DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  expandedShowDesc: true,
+};
 
 interface LiteModeShellProps {
   isTauri: boolean;
@@ -96,6 +108,13 @@ interface LiteModeShellProps {
   onMetaContextChange?: (ctx: { section: LiteSection; isSearch: boolean }) => void;
   onVisibleRowsChange?: (rows: MediaRow[]) => void;
   design?: DesignConfig;
+  layout?: LayoutConfig;
+  lanBaseUrl?: string;
+  playlistMemberHashes?: Set<string>;
+  moviesTableConfig?: TableV2Config;
+  downloadsTableConfig?: TableV2Config;
+  onUpdateTableConfig?: (scopeKey: 'lite::movies' | 'lite::downloads', next: TableV2Config) => void;
+  onOpenTableConfig?: (scopeKey: 'lite::movies' | 'lite::downloads', initialTab?: 'columns' | 'view' | 'summary') => void;
   hasRunningTask?: boolean;
   isLightTheme?: boolean;
   onToggleTheme?: () => void;
@@ -138,6 +157,13 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   onMetaContextChange,
   onVisibleRowsChange,
   design = DEFAULT_DESIGN,
+  layout = DEFAULT_LAYOUT,
+  lanBaseUrl = '',
+  playlistMemberHashes,
+  moviesTableConfig,
+  downloadsTableConfig,
+  onUpdateTableConfig,
+  onOpenTableConfig,
   hasRunningTask,
   isLightTheme = false,
   onToggleTheme,
@@ -149,7 +175,6 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 
   const [section, setSection] = useState<LiteSection>(initialSnap.section);
   const [scale, setScale] = useState<LiteScaleId>(() => readLiteScale());
-  const [posterZoom, setPosterZoom] = useState<number>(() => readLitePosterZoom());
   const [lockColumns, setLockColumns] = useState<boolean>(() => readLiteLockColumns());
   const [protectExitLite, setProtectExitLite] = useState<boolean>(() => readLiteProtectExit());
   const [favoriteClips, setFavoriteClips] = useState<LibreGetSearchResult[]>(() => loadLibreGetFavorites());
@@ -170,6 +195,43 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   const [logoHovered, setLogoHovered] = useState(false);
   const [logoReplay, setLogoReplay] = useState(0);
   const [logoBurstActive, setLogoBurstActive] = useState(false);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+
+  const [fallbackMoviesCfg, setFallbackMoviesCfg] = useState<TableV2Config>(() => defaultTableV2ForTab('lite::movies'));
+  const [fallbackDownloadsCfg, setFallbackDownloadsCfg] = useState<TableV2Config>(() => defaultTableV2ForTab('lite::downloads'));
+  const resolvedMoviesCfg = moviesTableConfig ?? fallbackMoviesCfg;
+  const resolvedDownloadsCfg = downloadsTableConfig ?? fallbackDownloadsCfg;
+
+  const [musicRowDisplay, setMusicRowDisplay] = useState<RowDisplaySettings>(() =>
+    readTabState<RowDisplaySettings>('lite::music', DEFAULT_LITE_ROW_DISPLAY)
+  );
+  const [clipsRowDisplay, setClipsRowDisplay] = useState<RowDisplaySettings>(() =>
+    readTabState<RowDisplaySettings>('lite::clips', DEFAULT_LITE_ROW_DISPLAY)
+  );
+
+  const handleChangeMusicRowDisplay = useCallback((next: RowDisplaySettings) => {
+    setMusicRowDisplay(next);
+    writeTabState('lite::music', next);
+  }, []);
+
+  const handleChangeClipsRowDisplay = useCallback((next: RowDisplaySettings) => {
+    setClipsRowDisplay(next);
+    writeTabState('lite::clips', next);
+  }, []);
+
+  const handleUpdateLiteTableCfg = useCallback(
+    (scopeKey: 'lite::movies' | 'lite::downloads', next: TableV2Config) => {
+      if (onUpdateTableConfig) {
+        onUpdateTableConfig(scopeKey, next);
+      } else if (scopeKey === 'lite::downloads') {
+        setFallbackDownloadsCfg(next);
+      } else {
+        setFallbackMoviesCfg(next);
+      }
+    },
+    [onUpdateTableConfig]
+  );
 
   useEffect(() => {
     if (logoReplay <= 0) return;
@@ -291,6 +353,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     if (next === section && next !== 'settings') resetSectionSearch(next);
     else { setSection(next); feeds.ensureSectionLoaded(next); }
     setMobileMenuOpen(false);
+    setCheckedIds(new Set());
     logUiAction('Лайт-режим', 'ok', 'Переход в раздел', next);
   };
 
@@ -327,6 +390,11 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     }),
     [section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads, movieChip, downloadChip, torrentChip, favoritesPool]
   );
+
+  const continueRow = useMemo(() => {
+    if (section !== 'movies') return null;
+    return visibleVideoRows.find((r) => !r.watched && r.resume && r.resume.trim() && r.resume.trim() !== '—') || null;
+  }, [section, visibleVideoRows]);
 
   const humTrack = humPlayer.currentTrack;
   const clipTrack = libreAudioPlayer.currentTrack;
@@ -377,6 +445,33 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     onRowAction('act_reveal', row);
   };
 
+  const handleLiteTableRowAction = (actionId: string, row: MediaRow) => {
+    if (actionId === 'act_play') {
+      handlePlayAnyRow(row, 1);
+      return;
+    }
+    if (actionId === 'act_tv') {
+      handleCastAnyRow(row);
+      return;
+    }
+    if (actionId === 'act_reveal') {
+      handleRevealDownload(row);
+      return;
+    }
+    if (actionId === 'act_delete_disk') {
+      setPendingDeleteRow(row);
+      return;
+    }
+    if (actionId === 'act_trailer') {
+      logUiAction('Лайт-режим', 'ok', 'Открыт трейлер', row.title);
+    } else if (actionId === 'act_favorite') {
+      logUiAction('Лайт-режим', 'ok', row.in_lib ? 'Убрано из избранного' : 'Добавлено в избранное', row.title);
+    } else if (actionId === 'act_download') {
+      logUiAction('Лайт-режим', 'ok', 'Нажато Скачать', row.title);
+    }
+    onRowAction(actionId, row);
+  };
+
   const handlePlayClipAsAudio = (clip: LibreGetSearchResult, allClips: LibreGetSearchResult[]) => {
     if (libreAudioPlayer.currentTrack?.url === clip.url) { void libreAudioPlayer.togglePlay(); return; }
     if (humPlayer.isPlaying) humPlayer.stop();
@@ -395,8 +490,12 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
         ? feeds.clipsBusy
         : searchBusy && (isMovieSearchActive || isDownloadSearchActive);
 
+  const activeVideoScopeKey = section === 'downloads' ? 'lite::downloads' : 'lite::movies';
+  const activeVideoCfg = section === 'downloads' ? resolvedDownloadsCfg : resolvedMoviesCfg;
+  const activeVideoViewMode = activeVideoCfg.rowViewMode ?? 'expanded_poster';
+
   return (
-    <div className={`lite-shell lite-scale-${scale}${isLightTheme ? ' is-light' : ''}`} style={{ '--lite-poster-zoom': String(posterZoom / 100) } as React.CSSProperties}>
+    <div className={`lite-shell lite-scale-${scale}${isLightTheme ? ' is-light' : ''}`}>
       <div className="lite-body">
         {mobileMenuOpen && <div className="lite-nav-backdrop" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />}
 
@@ -508,10 +607,19 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
                 <h1 className="lite-section-title">Настройки простого режима</h1>
               </div>
               <LiteSettingsPanel
-                scale={scale} posterZoom={posterZoom} lockColumns={lockColumns} protectExitLite={protectExitLite}
+                scale={scale}
+                lockColumns={lockColumns}
+                protectExitLite={protectExitLite}
                 vpnState={vpnState}
+                moviesTableConfig={resolvedMoviesCfg}
+                downloadsTableConfig={resolvedDownloadsCfg}
+                musicRowDisplay={musicRowDisplay}
+                clipsRowDisplay={clipsRowDisplay}
+                onUpdateTableConfig={handleUpdateLiteTableCfg}
+                onChangeMusicRowDisplay={handleChangeMusicRowDisplay}
+                onChangeClipsRowDisplay={handleChangeClipsRowDisplay}
+                onOpenTableConfig={onOpenTableConfig}
                 onChangeScale={(next) => { setScale(next); saveLiteScale(next); logUiAction('Лайт-режим', 'ok', 'Изменён масштаб текста', next); }}
-                onChangePosterZoom={(next) => { setPosterZoom(next); saveLitePosterZoom(next); logUiAction('Лайт-режим', 'ok', 'Изменён размер постера', `${next}%`); }}
                 onChangeLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно перетаскивать'); }}
                 onChangeProtectExitLite={(v) => { setProtectExitLite(v); saveLiteProtectExit(v); onToast(v ? 'Защита выхода включена' : 'Защита выхода выключена'); }}
                 onToggleVpn={onToggleAwg}
@@ -528,6 +636,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               initialSort={sorts.music} initialScrollTop={scrollTopsRef.current.music ?? 0}
               busy={feeds.musicBusy} error={feeds.musicError} searchQuery={currentQuery}
               humPlayer={humPlayer} lyricsTrackId={lyricsTrack?.video_id ?? null}
+              rowDisplay={musicRowDisplay}
+              onChangeRowDisplay={handleChangeMusicRowDisplay}
               onToggleFavorite={(t) => {
                 void humBridge.toggleLike(t)
                   .then((nextLiked) => humPlayer.syncTrackLikedFlag(t.video_id, nextLiked))
@@ -552,6 +662,8 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               initialSort={sorts.clips} initialScrollTop={scrollTopsRef.current.clips ?? 0}
               busy={feeds.clipsBusy} error={feeds.clipsError} searchQuery={currentQuery}
               playingAudioUrl={libreAudioPlayer.currentTrack?.url ?? null} isAudioPlaying={libreAudioPlayer.isPlaying}
+              rowDisplay={clipsRowDisplay}
+              onChangeRowDisplay={handleChangeClipsRowDisplay}
               onToggleFavorite={(c) => setFavoriteClips(toggleLibreGetFavorite(c))}
               onSortChange={(s) => setSorts((prev) => ({ ...prev, clips: s }))}
               onScrollChange={(top) => recordScroll('clips', top)}
@@ -569,42 +681,108 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
           )}
 
           {(section === 'movies' || section === 'downloads') && (
-            <LiteMediaTable
-              rows={visibleVideoRows}
-              columns={section === 'downloads' ? columnsState.downloads : columnsState.movies}
-              favoriteIds={favoritesPool.map((m) => m.id)}
-              lockColumns={lockColumns}
-              posterZoom={posterZoom}
-              isDownloadView={section === 'downloads'} isTorrentSearchInDownloads={isDownloadSearchActive}
-              defaultSortKey="date"
-              initialSort={sorts[section]} initialScrollTop={scrollTopsRef.current[section] ?? 0}
-              emptyText={
-                searchBusy && (isMovieSearchActive || isDownloadSearchActive) ? 'Ищем по торрентам…'
-                  : movieChip === 'fav' && section === 'movies' ? 'В «Избранном» пока нет фильмов. Нажимайте звёздочку рядом с названием.'
-                    : section === 'downloads' && isDownloadSearchActive ? 'По этому запросу ничего не найдено.'
-                      : section === 'downloads' ? 'Здесь появятся скачанные фильмы, клипы и файлы.'
-                        : 'По этому фильтру пока ничего нет.'
-              }
-              emptyActionLabel={section === 'downloads' && !isDownloadSearchActive ? 'Перейти к фильмам' : undefined}
-              onEmptyAction={section === 'downloads' ? () => handleSelectSection('movies') : undefined}
-              onSortChange={(s) => setSorts((prev) => ({ ...prev, [section]: s }))}
-              onScrollChange={(top) => recordScroll(section, top)}
-              onVisibleRowsChange={onVisibleRowsChange}
-              onReorderColumn={(from, to) => updateColumns(section, (c) => reorderLiteColumn(c, from, to))}
-              onResizeColumn={(cid, w) => updateColumns(section, (c) => setLiteColumnWidth(c, cid, w))}
-              onToggleColumn={(cid) => updateColumns(section, (c) => toggleLiteColumnVisibility(c, cid))}
-              onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
-              onResetColumns={() => updateColumns(section, () => createDefaultLiteColumns()[section])}
-              onToggleFavorite={(row) => { logUiAction('Лайт-режим', 'ok', row.in_lib ? 'Убрано из избранного' : 'Добавлено в избранное', row.title); onRowAction('act_favorite', row); }}
-              getRowPlayState={getRowPlayState}
-              onPlayRow={handlePlayAnyRow}
-              onTrailer={(r) => { logUiAction('Лайт-режим', 'ok', 'Открыт трейлер', r.title); onRowAction('act_trailer', r); }}
-              onCastToTv={handleCastAnyRow}
-              onDownload={(r) => { logUiAction('Лайт-режим', 'ok', 'Нажато Скачать', r.title); onRowAction('act_download', r); }}
-              onToggleDownloadPause={(r) => onRowAction('act_seed', r)}
-              onRevealFolder={handleRevealDownload}
-              onDeleteDownload={(r) => setPendingDeleteRow(r)}
-            />
+            <div className="lite-unified-table-wrap">
+              {continueRow && (
+                <div className="lite-continue-bar" role="region" aria-label="Продолжить просмотр">
+                  <div className="lite-continue-info">
+                    <span className="lite-badge lite-badge-resume">Продолжить</span>
+                    <strong>{continueRow.title}</strong>
+                    <span className="lite-continue-pos">{continueRow.resume}</span>
+                  </div>
+                  <div className="lite-continue-actions">
+                    <button
+                      type="button"
+                      className="lite-btn lite-btn-play lite-btn-sm"
+                      onClick={() => handlePlayAnyRow(continueRow, 1)}
+                    >
+                      <Play size={15} />
+                      <span>Продолжить</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="lite-table-toolbar">
+                <div className="lite-table-toolbar-group">
+                  <button
+                    type="button"
+                    className={`lite-chip${activeVideoViewMode === 'compact' ? ' active' : ''}`}
+                    onClick={() => {
+                      logUiAction('Лайт-режим', 'ok', 'Изменён вид строк', `Компактный (${section})`);
+                      handleUpdateLiteTableCfg(activeVideoScopeKey, { ...activeVideoCfg, rowViewMode: 'compact' });
+                    }}
+                  >
+                    Компактный
+                  </button>
+                  <button
+                    type="button"
+                    className={`lite-chip${activeVideoViewMode === 'expanded_poster' ? ' active' : ''}`}
+                    onClick={() => {
+                      logUiAction('Лайт-режим', 'ok', 'Изменён вид строк', `Расширенный с постером (${section})`);
+                      handleUpdateLiteTableCfg(activeVideoScopeKey, { ...activeVideoCfg, rowViewMode: 'expanded_poster' });
+                    }}
+                  >
+                    Расширенный с постером
+                  </button>
+                </div>
+
+                {onOpenTableConfig && (
+                  <button
+                    type="button"
+                    className="lite-btn lite-btn-sm"
+                    onClick={() => onOpenTableConfig(activeVideoScopeKey, 'view')}
+                    title="Настроить столбцы, вид строк, размер постера и пресеты"
+                  >
+                    <SlidersHorizontal size={14} />
+                    <span>Настройка таблицы</span>
+                  </button>
+                )}
+              </div>
+
+              <UnifiedTableV2
+                rows={visibleVideoRows}
+                config={activeVideoCfg}
+                design={design}
+                layout={layout}
+                selectedId={selectedRowId}
+                checkedIds={checkedIds}
+                skeletonMode={searchBusy && (isMovieSearchActive || isDownloadSearchActive)}
+                editMode={false}
+                playlistMemberHashes={playlistMemberHashes}
+                lanBaseUrl={lanBaseUrl}
+                onSelect={(r) => setSelectedRowId(r.id)}
+                onToggleCheck={(id) =>
+                  setCheckedIds((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  })
+                }
+                onToggleCheckAll={() =>
+                  setCheckedIds((prev) =>
+                    prev.size === visibleVideoRows.length ? new Set() : new Set(visibleVideoRows.map((r) => r.id))
+                  )
+                }
+                onRowAction={handleLiteTableRowAction}
+                onPlayFile={handlePlayAnyRow}
+                getRowPlayState={getRowPlayState}
+                onUpdateConfig={(next) => handleUpdateLiteTableCfg(activeVideoScopeKey, next)}
+                onOpenTableConfig={(tab) => onOpenTableConfig?.(activeVideoScopeKey, tab)}
+                onVisibleRowsChange={onVisibleRowsChange}
+                initialScrollTop={scrollTopsRef.current[section] ?? 0}
+                onScrollChange={(top) => recordScroll(section, top)}
+                emptyText={
+                  searchBusy && (isMovieSearchActive || isDownloadSearchActive) ? 'Ищем по торрентам…'
+                    : movieChip === 'fav' && section === 'movies' ? 'В «Избранном» пока нет фильмов. Нажимайте звёздочку рядом с названием.'
+                      : section === 'downloads' && isDownloadSearchActive ? 'По этому запросу ничего не найдено.'
+                        : section === 'downloads' ? 'Здесь появятся скачанные фильмы, клипы и файлы.'
+                          : 'По этому фильтру пока ничего нет.'
+                }
+                emptyActionLabel={section === 'downloads' && !isDownloadSearchActive ? 'Перейти к фильмам' : undefined}
+                onEmptyAction={section === 'downloads' ? () => handleSelectSection('movies') : undefined}
+              />
+            </div>
           )}
         </main>
 

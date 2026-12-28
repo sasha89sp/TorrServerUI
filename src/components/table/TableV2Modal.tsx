@@ -208,6 +208,10 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           groupBy: config.groupBy,
           rowHeightPx: config.rowHeightPx,
           widthScalePct: config.widthScalePct,
+          rowViewMode: config.rowViewMode,
+          expandedPosterPx: config.expandedPosterPx,
+          expandedHeaderScalePct: config.expandedHeaderScalePct,
+          expandedShowDesc: config.expandedShowDesc,
         },
       },
     });
@@ -392,13 +396,21 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           groupBy: custom.groupBy,
                           rowHeightPx: custom.rowHeightPx,
                           widthScalePct: custom.widthScalePct,
+                          rowViewMode: custom.rowViewMode ?? config.rowViewMode,
+                          expandedPosterPx: custom.expandedPosterPx ?? config.expandedPosterPx,
+                          expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
+                          expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
                         });
                       } else {
-                        const fresh = buildTableV2Preset(pid);
+                        const fresh = buildTableV2Preset(pid, config.rowViewMode);
                         onUpdateConfig({
                           ...fresh,
                           rowHeightPx: config.rowHeightPx,
                           widthScalePct: config.widthScalePct,
+                          rowViewMode: config.rowViewMode,
+                          expandedPosterPx: config.expandedPosterPx,
+                          expandedHeaderScalePct: config.expandedHeaderScalePct,
+                          expandedShowDesc: config.expandedShowDesc,
                           customPresets: config.customPresets,
                         });
                       }
@@ -434,12 +446,22 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 isCustomHeight={config.rowHeightPx !== undefined}
                 widthScalePct={config.widthScalePct ?? 100}
                 scopeLabel={isPerTabScope ? tabLabel : 'общая'}
+                rowViewMode={config.rowViewMode ?? 'compact'}
+                expandedPosterPx={config.expandedPosterPx ?? 145}
+                expandedHeaderScalePct={config.expandedHeaderScalePct ?? 100}
+                expandedShowDesc={config.expandedShowDesc ?? true}
                 onChangeRowHeight={(px) => onUpdateConfig({ ...config, rowHeightPx: px })}
                 onResetRowHeight={() => onUpdateConfig({ ...config, rowHeightPx: undefined })}
                 onChangeWidthScale={(pct) =>
                   onUpdateConfig({ ...config, widthScalePct: pct === 100 ? undefined : pct })
                 }
                 onResetWidthScale={() => onUpdateConfig({ ...config, widthScalePct: undefined })}
+                onChangeRowViewMode={(mode) => onUpdateConfig({ ...config, rowViewMode: mode })}
+                onChangeExpandedPosterPx={(px) => onUpdateConfig({ ...config, expandedPosterPx: px })}
+                onChangeExpandedHeaderScalePct={(pct) =>
+                  onUpdateConfig({ ...config, expandedHeaderScalePct: pct })
+                }
+                onChangeExpandedShowDesc={(show) => onUpdateConfig({ ...config, expandedShowDesc: show })}
               />
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>

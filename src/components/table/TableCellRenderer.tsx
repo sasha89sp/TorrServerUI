@@ -36,7 +36,9 @@ const PosterThumb: React.FC<{
   lanBaseUrl?: string;
   code: string;
   tint: string;
-}> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint }) => {
+  actionKind?: 'trailer' | 'play' | 'pause';
+  onPosterClick?: (e: React.MouseEvent) => void;
+}> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint, actionKind = 'trailer', onPosterClick }) => {
   const candidates = React.useMemo(() => {
     let proxyBase = '';
     if (lanBaseUrl) {
@@ -54,31 +56,60 @@ const PosterThumb: React.FC<{
     setCandIdx(0);
   }, [url, imdbId]);
   const activeUrl = candidates[candIdx];
+  const inner = activeUrl ? (
+    <img
+      src={activeUrl}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (candIdx + 1 >= candidates.length) {
+          logPosterLoadFailure(url || activeUrl, title);
+        }
+        setCandIdx((prev) => prev + 1);
+      }}
+      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+    />
+  ) : (
+    code
+  );
+  const bg = `linear-gradient(145deg, rgba(${tint}, 0.9), rgba(15, 23, 42, 0.95))`;
+  if (onPosterClick) {
+    const tooltip =
+      actionKind === 'pause'
+        ? 'Пауза'
+        : actionKind === 'play'
+          ? 'Слушать'
+          : 'Смотреть трейлер';
+    return (
+      <button
+        type="button"
+        className="poster-badge is-clickable"
+        style={{ background: bg }}
+        title={tooltip}
+        aria-label={`${tooltip}: ${title || ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onPosterClick(e);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        {inner}
+        <span className="poster-badge-overlay" aria-hidden="true">
+          <ArgusIcon name={actionKind === 'pause' ? 'pause' : 'play'} size={12} />
+        </span>
+      </button>
+    );
+  }
   return (
     <div
       className="poster-badge"
       style={{
-        background: `linear-gradient(145deg, rgba(${tint}, 0.9), rgba(15, 23, 42, 0.95))`,
+        background: bg,
         overflow: 'hidden',
       }}
     >
-      {activeUrl ? (
-        <img
-          src={activeUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => {
-            if (candIdx + 1 >= candidates.length) {
-              logPosterLoadFailure(url || activeUrl, title);
-            }
-            setCandIdx((prev) => prev + 1);
-          }}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-        />
-      ) : (
-        code
-      )}
+      {inner}
     </div>
   );
 });
@@ -153,6 +184,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   }
 
   if (spec.id === 'title') {
+    const isAudio = row.type === 'Трек' || row.type === 'Альбом';
+    const posterKind = isAudio ? (rowPlayState === 'playing' ? 'pause' : 'play') : 'trailer';
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {showRowDragGrip && (
@@ -173,6 +206,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           lanBaseUrl={lanBaseUrl}
           code={row.poster_code}
           tint={row.poster_tint}
+          actionKind={posterKind}
+          onPosterClick={(e) => onRowAction(isAudio ? 'act_play' : 'act_trailer', row, e)}
         />
         <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
           <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>

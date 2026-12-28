@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Film, Music, Play } from 'lucide-react';
+import { Film, Music, Pause, Play } from 'lucide-react';
 import { buildPosterCandidates } from '../../utils/posterFallback';
 
 interface LitePosterProps {
@@ -10,6 +10,10 @@ interface LitePosterProps {
   kind?: 'video' | 'audio';
   size?: 'row' | 'square' | 'clip' | 'large';
   trailerAction?: () => void;
+  posterAction?: () => void;
+  posterActionLabel?: string;
+  posterActionTooltip?: string;
+  posterActionIcon?: 'play' | 'pause';
 }
 
 export const LitePoster: React.FC<LitePosterProps> = ({
@@ -20,6 +24,10 @@ export const LitePoster: React.FC<LitePosterProps> = ({
   kind = 'video',
   size = 'row',
   trailerAction,
+  posterAction,
+  posterActionLabel = 'Трейлер',
+  posterActionTooltip = 'Смотреть трейлер',
+  posterActionIcon = 'play',
 }) => {
   const candidates = useMemo(
     () => buildPosterCandidates(posterUrl, imdbId),
@@ -32,7 +40,8 @@ export const LitePoster: React.FC<LitePosterProps> = ({
   }, [posterUrl, imdbId]);
 
   const current = candidates[idx];
-  const cls = `lite-poster lite-poster-${size}${trailerAction ? ' is-clickable' : ''}`;
+  const action = posterAction ?? trailerAction;
+  const cls = `lite-poster lite-poster-${size}${action ? ' is-clickable' : ''}`;
 
   const content = current ? (
     <img
@@ -48,7 +57,7 @@ export const LitePoster: React.FC<LitePosterProps> = ({
     <Film size={26} />
   );
 
-  if (trailerAction) {
+  if (action) {
     return (
       <button
         type="button"
@@ -56,15 +65,19 @@ export const LitePoster: React.FC<LitePosterProps> = ({
         style={{ background: tint || '#1e2430' }}
         onClick={(e) => {
           e.stopPropagation();
-          trailerAction();
+          action();
         }}
-        title="Смотреть трейлер"
-        aria-label={`Смотреть трейлер: ${title}`}
+        title={posterActionTooltip}
+        aria-label={`${posterActionTooltip}: ${title}`}
       >
         {content}
         <span className="lite-poster-trailer-overlay" aria-hidden="true">
-          <Play size={18} fill="currentColor" />
-          <span>Трейлер</span>
+          {posterActionIcon === 'pause' ? (
+            <Pause size={18} fill="currentColor" />
+          ) : (
+            <Play size={18} fill="currentColor" />
+          )}
+          {posterActionLabel && <span>{posterActionLabel}</span>}
         </span>
       </button>
     );

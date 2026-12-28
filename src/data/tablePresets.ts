@@ -1,8 +1,10 @@
 import type {
   ColumnRuntimeState,
   PerTabTableStore,
+  RowViewMode,
   TableV2Config,
 } from '../types/tableV2';
+import { clampExpandedHeaderScalePct, clampExpandedPosterPx } from '../utils/mediaText';
 import { MASTER_COLUMN_CATALOG } from './tableCatalog';
 
 export const MANAGED_TABS: { id: string; label: string }[] = [
@@ -19,6 +21,8 @@ export const MANAGED_TABS: { id: string; label: string }[] = [
   { id: 'my_tracks', label: 'Мои треки' },
   { id: 'queue', label: 'Очередь' },
   { id: 'music_playlists', label: 'Плейлисты музыки' },
+  { id: 'lite::movies', label: 'Лайт · Фильмы' },
+  { id: 'lite::downloads', label: 'Лайт · Загрузки' },
 ];
 
 export const BUILTIN_PRESETS: { id: string; label: string }[] = [
@@ -32,12 +36,22 @@ export const BUILTIN_PRESETS: { id: string; label: string }[] = [
   { id: 'music_top_trackers', label: 'Топ раздач (Трекеры музыки)' },
   { id: 'my_tracks', label: 'Мои треки (Офлайн + P2P)' },
   { id: 'music_queue', label: 'Очередь' },
+  { id: 'lite_movies', label: 'Лайт · Фильмы' },
+  { id: 'lite_downloads', label: 'Лайт · Загрузки' },
   { id: 'minimal', label: 'Минимализм' },
   { id: 'extended', label: 'Расширенный' },
 ];
 
+export function defaultRowViewModeForTab(tabId: string): RowViewMode {
+  return tabId.startsWith('lite::') ? 'expanded_poster' : 'compact';
+}
+
 export function presetIdForTab(tabId: string): string {
   switch (tabId) {
+    case 'lite::movies':
+      return 'lite_movies';
+    case 'lite::downloads':
+      return 'lite_downloads';
     case 'search_and_top':
     case 'search':
     case 'top':
@@ -183,6 +197,24 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     sortDesc: true,
     summaries: ['records', 'volume', 'total_duration'],
   },
+  lite_movies: {
+    cols: [
+      'title', 'kp', 'imdb', 'quality', 'size', 'seeds', 'date',
+      'act_play', 'act_tv', 'act_trailer', 'act_download', 'act_favorite',
+    ],
+    sortCol: 'date',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'max_seeds', 'in_library'],
+  },
+  lite_downloads: {
+    cols: [
+      'title', 'status', 'progress', 'quality', 'size', 'seeds', 'date',
+      'act_play', 'act_pause', 'act_tv', 'act_reveal', 'act_delete_disk',
+    ],
+    sortCol: 'date',
+    sortDesc: true,
+    summaries: ['records', 'volume', 'free_disk', 'active_tasks'],
+  },
   minimal: {
     cols: ['select_cb', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
     sortCol: 'seeds',
@@ -204,7 +236,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
 };
 
-export function buildTableV2Preset(presetId: string): TableV2Config {
+export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode): TableV2Config {
   const spec = PRESET_SPECS[presetId] || PRESET_SPECS.extended;
   const visSet = new Set(spec.cols);
   const columns: ColumnRuntimeState[] = [];
@@ -230,6 +262,9 @@ export function buildTableV2Preset(presetId: string): TableV2Config {
     }
   }
 
+  const resolvedViewMode: RowViewMode =
+    rowViewMode ?? (presetId.startsWith('lite_') ? 'expanded_poster' : 'compact');
+
   return {
     schemaVersion: 3,
     revision: 1,
@@ -238,6 +273,10 @@ export function buildTableV2Preset(presetId: string): TableV2Config {
     columnFilters: {},
     groupBy: null,
     widthMode: 'full',
+    rowViewMode: resolvedViewMode,
+    expandedPosterPx: 145,
+    expandedHeaderScalePct: 100,
+    expandedShowDesc: true,
     dateFormat: 'dd.mm.yy',
     checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'hover',
     showSummary: true,
@@ -252,7 +291,7 @@ export function buildTableV2Preset(presetId: string): TableV2Config {
 }
 
 export function defaultTableV2ForTab(tabId: string): TableV2Config {
-  return buildTableV2Preset(presetIdForTab(tabId));
+  return buildTableV2Preset(presetIdForTab(tabId), defaultRowViewModeForTab(tabId));
 }
 
 export function normalizeTableConfig(
@@ -307,6 +346,19 @@ export function normalizeTableConfig(
       ? Math.max(60, Math.min(180, Math.round(rawScale)))
       : undefined;
 
+  const rowViewMode: RowViewMode =
+    raw.rowViewMode === 'expanded_poster' || raw.rowViewMode === 'compact'
+      ? raw.rowViewMode
+      : base.rowViewMode ?? defaultRowViewModeForTab(fallbackTabId);
+  const expandedPosterPx = clampExpandedPosterPx(
+    raw.expandedPosterPx ?? base.expandedPosterPx
+  );
+  const expandedHeaderScalePct = clampExpandedHeaderScalePct(
+    raw.expandedHeaderScalePct ?? base.expandedHeaderScalePct
+  );
+  const expandedShowDesc =
+    typeof raw.expandedShowDesc === 'boolean' ? raw.expandedShowDesc : (base.expandedShowDesc ?? true);
+
   return {
     ...base,
     ...raw,
@@ -323,6 +375,10 @@ export function normalizeTableConfig(
     widthMode,
     rowHeightPx,
     widthScalePct,
+    rowViewMode,
+    expandedPosterPx,
+    expandedHeaderScalePct,
+    expandedShowDesc,
   };
 }
 
@@ -338,6 +394,8 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
       perTab[key] = normalizeTableConfig(cfg, baseTab, migrateAutoToFull);
     }
   }
+  if (!perTab['lite::movies']) perTab['lite::movies'] = defaultTableV2ForTab('lite::movies');
+  if (!perTab['lite::downloads']) perTab['lite::downloads'] = defaultTableV2ForTab('lite::downloads');
   return {
     schemaVersion: 3,
     shared: normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull),
@@ -367,6 +425,8 @@ export function createDefaultPerTabStore(): PerTabTableStore {
       my_tracks: buildTableV2Preset('my_tracks'),
       queue: buildTableV2Preset('music_queue'),
       music_playlists: buildTableV2Preset('all_playlists'),
+      'lite::movies': buildTableV2Preset('lite_movies', 'expanded_poster'),
+      'lite::downloads': buildTableV2Preset('lite_downloads', 'expanded_poster'),
     },
   };
 }

@@ -20,6 +20,14 @@ import type { MusicPlayerPosition } from './MusicDeckBar';
 import { GaugeTile, MetricTile } from './TopStatusWidgets';
 import { ModuleVpnToggle } from './ModuleVpnToggle';
 import { RowSizeSliders } from '../table/RowSizeSliders';
+import type { RowViewMode } from '../../types/tableV2';
+import {
+  clampExpandedHeaderScalePct,
+  clampExpandedPosterPx,
+  DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  DEFAULT_EXPANDED_POSTER_PX,
+} from '../../utils/mediaText';
+import { logUiAction } from '../../utils/activityLogger';
 
 const HUM_QUICK_PRESETS: { label: string; query: string }[] = [
   { label: 'РФ', query: 'русские хиты новинки' },
@@ -102,6 +110,10 @@ interface HumPersistedState {
   browseData: HumBrowseResult | null;
   rowHeightPx?: number;
   widthScalePct?: number;
+  rowViewMode?: RowViewMode;
+  expandedPosterPx?: number;
+  expandedHeaderScalePct?: number;
+  expandedShowDesc?: boolean;
 }
 
 export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
@@ -140,6 +152,16 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [rowHeightPx, setRowHeightPx] = useState<number | undefined>(initState.rowHeightPx);
   const [widthScalePct, setWidthScalePct] = useState<number>(initState.widthScalePct ?? 100);
+  const [rowViewMode, setRowViewMode] = useState<RowViewMode>(
+    initState.rowViewMode === 'expanded_poster' ? 'expanded_poster' : 'compact'
+  );
+  const [expandedPosterPx, setExpandedPosterPx] = useState<number>(
+    clampExpandedPosterPx(initState.expandedPosterPx)
+  );
+  const [expandedHeaderScalePct, setExpandedHeaderScalePct] = useState<number>(
+    clampExpandedHeaderScalePct(initState.expandedHeaderScalePct)
+  );
+  const [expandedShowDesc, setExpandedShowDesc] = useState<boolean>(initState.expandedShowDesc ?? true);
   const [showRowSizing, setShowRowSizing] = useState(false);
 
   useEffect(() => {
@@ -156,8 +178,30 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
       browseData: browseData ? { ...browseData, tracks: browseData.tracks.slice(0, 80) } : null,
       rowHeightPx,
       widthScalePct: widthScalePct === 100 ? undefined : widthScalePct,
+      rowViewMode: rowViewMode === 'compact' ? undefined : rowViewMode,
+      expandedPosterPx: expandedPosterPx === DEFAULT_EXPANDED_POSTER_PX ? undefined : expandedPosterPx,
+      expandedHeaderScalePct:
+        expandedHeaderScalePct === DEFAULT_EXPANDED_HEADER_SCALE_PCT ? undefined : expandedHeaderScalePct,
+      expandedShowDesc: expandedShowDesc ? undefined : false,
     });
-  }, [subView, query, filter, activePreset, libTab, showLyrics, showAlbums, homeData, searchData, browseData, rowHeightPx, widthScalePct]);
+  }, [
+    subView,
+    query,
+    filter,
+    activePreset,
+    libTab,
+    showLyrics,
+    showAlbums,
+    homeData,
+    searchData,
+    browseData,
+    rowHeightPx,
+    widthScalePct,
+    rowViewMode,
+    expandedPosterPx,
+    expandedHeaderScalePct,
+    expandedShowDesc,
+  ]);
   const [playerPos, setPlayerPos] = useState<MusicPlayerPosition>(() => {
     try {
       return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
@@ -302,6 +346,17 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
     return player.queue[player.currentIndex + 1] || null;
   }, [player.queue, player.currentIndex]);
 
+  const handleCoverToggle = (track: HumTrack, listContext: HumTrack[], isCurrent: boolean, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const isPlayingNow = isCurrent && player.isPlaying;
+    logUiAction('Hum', 'ok', isPlayingNow ? 'Пауза по обложке' : 'Запуск по обложке', track.title);
+    if (isCurrent) {
+      void player.togglePlay();
+    } else {
+      void player.playTrack(track, listContext);
+    }
+  };
+
   const renderTrackTable = (tracks: HumTrack[], listContext: HumTrack[], emptyText: string, queueMode = false) => {
     if (!tracks.length) {
       return (
@@ -310,6 +365,204 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
         </div>
       );
     }
+    if (rowViewMode === 'expanded_poster') {
+      const posterPx = clampExpandedPosterPx(expandedPosterPx);
+      const scale = clampExpandedHeaderScalePct(expandedHeaderScalePct) / 100;
+      const estUpperH = Math.round(70 * scale);
+      const lineH = Math.round(17 * Math.max(0.9, Math.min(1.15, scale)));
+      const availDescH = Math.max(0, posterPx - estUpperH - 22);
+      const clampLines = expandedShowDesc && availDescH >= lineH ? Math.max(1, Math.min(5, Math.floor(availDescH / lineH))) : 0;
+
+      return (
+        <div className="vt-exp-list">
+          {tracks.map((track, idx) => {
+            const isCurrent =
+              player.currentTrack?.video_id === track.video_id &&
+              (!queueMode || idx === player.currentIndex);
+            const isPlayingThis = isCurrent && player.isPlaying;
+            const displayDuration =
+              isCurrent && player.durationSec > 0 && (!track.duration || track.duration === '—')
+                ? formatHumTime(player.durationSec)
+                : track.duration || '—';
+            const descParts = [
+              track.album ? `Альбом: ${track.album}` : '',
+              track.artist ? `Исполнитель: ${track.artist}` : '',
+              'YouTube Music · Hum Audio',
+            ].filter(Boolean);
+
+            return (
+              <div
+                key={`${track.video_id}-${idx}`}
+                className={`vt-exp-card${isCurrent ? ' is-playing' : ''}`}
+                style={
+                  {
+                    '--exp-poster-h': `${posterPx}px`,
+                    '--exp-poster-w': `${posterPx}px`,
+                    '--exp-scale': String(scale),
+                  } as React.CSSProperties
+                }
+                onDoubleClick={() => void player.playTrack(track, listContext)}
+              >
+                <div className="vt-exp-poster-col">
+                  <button
+                    type="button"
+                    className={`vt-exp-poster-btn${isPlayingThis ? ' is-playing' : ''}`}
+                    title={isPlayingThis ? 'Пауза' : 'Слушать'}
+                    aria-label={`${isPlayingThis ? 'Пауза' : 'Слушать'}: ${track.title}`}
+                    style={{
+                      background: 'linear-gradient(145deg, rgba(var(--accent-rgb), 0.25), rgba(15, 23, 42, 0.95))',
+                    }}
+                    onClick={(e) => handleCoverToggle(track, listContext, isCurrent, e)}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                  >
+                    {track.cover_url ? (
+                      <img src={track.cover_url} alt={track.title} loading="lazy" />
+                    ) : (
+                      <ArgusIcon name="music" size={Math.max(22, Math.round(posterPx * 0.28))} />
+                    )}
+                    <span className="vt-exp-poster-overlay" aria-hidden="true">
+                      <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={posterPx >= 130 ? 22 : 17} />
+                      {posterPx >= 120 && <span>{isPlayingThis ? 'Пауза' : 'Слушать'}</span>}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="vt-exp-body">
+                  <div className="vt-exp-top">
+                    <div className="vt-exp-title-row">
+                      <span className="vt-exp-title" title={track.title}>{track.title}</span>
+                      {isPlayingThis && <span className="vt-exp-tag accent">Играет</span>}
+                      {track.liked && <span className="vt-exp-tag emerald">Любимое</span>}
+                    </div>
+
+                    <div className="vt-exp-subtitle">
+                      {track.artist_id ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openBrowse(track.artist_id!);
+                          }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            color: 'inherit',
+                            font: 'inherit',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                            textDecorationColor: 'var(--border)',
+                          }}
+                        >
+                          {track.artist}
+                        </button>
+                      ) : (
+                        track.artist || '—'
+                      )}
+                      {track.album ? ` · ${track.album}` : ''}
+                    </div>
+
+                    <div className="vt-exp-meta-bar" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                      <div className="vt-exp-actions">
+                        <button
+                          type="button"
+                          className={`vt-act-btn${isCurrent ? ' active' : ''}`}
+                          title={isPlayingThis ? 'Пауза' : 'Слушать'}
+                          onClick={(e) => handleCoverToggle(track, listContext, isCurrent, e)}
+                        >
+                          <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="vt-act-btn"
+                          title="Запустить бесконечное Hum Radio по треку"
+                          onClick={() => void player.startRadioFromTrack(track)}
+                        >
+                          <ArgusIcon name="radio" size={13} />
+                        </button>
+                        {!queueMode && (
+                          <button
+                            type="button"
+                            className="vt-act-btn"
+                            title="Включить следующим в очередь"
+                            onClick={() => player.playNext(track)}
+                          >
+                            <ArgusIcon name="list-plus" size={13} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`vt-act-btn${track.liked ? ' active' : ''}`}
+                          title={track.liked ? 'Убрать из любимого' : 'В любимое'}
+                          onClick={() => void handleToggleLike(track)}
+                        >
+                          <ArgusIcon name="heart" size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="vt-act-btn"
+                          title="Сохранить офлайн в Downloads/Music"
+                          disabled={savingId === track.video_id}
+                          onClick={() => void handleSaveOffline(track)}
+                        >
+                          <ArgusIcon name={savingId === track.video_id ? 'refresh' : 'download'} size={13} />
+                        </button>
+                        {queueMode && (
+                          <button
+                            type="button"
+                            className="vt-act-btn"
+                            title="Убрать из очереди"
+                            onClick={() => player.removeFromQueue(idx)}
+                          >
+                            <ArgusIcon name="x" size={13} />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="vt-exp-chips">
+                        <span className="vt-exp-muted tnum">{displayDuration}</span>
+                        <span className="vt-exp-pill engine">Hum</span>
+                        {track.liked && <span className="vt-exp-pill mine">Мой</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {expandedShowDesc && clampLines > 0 && (
+                    <div className="vt-exp-desc-wrap">
+                      <div className="vt-exp-desc" style={{ WebkitLineClamp: clampLines }}>
+                        {descParts.join(' · ')}
+                      </div>
+                      {track.album_id && posterPx >= 130 && (
+                        <div className="vt-exp-footer">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void openBrowse(track.album_id!);
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              color: 'var(--accent)',
+                              font: 'inherit',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Открыть альбом: {track.album || 'перейти'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
     const hasAnyAlbum = tracks.some((t) => Boolean(t.album && t.album.trim() && t.album !== '—'));
     const effRowH = rowHeightPx ?? 38;
     const scale = Math.max(0.6, Math.min(1.8, widthScalePct / 100));
@@ -361,6 +614,7 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
           const isCurrent =
             player.currentTrack?.video_id === track.video_id &&
             (!queueMode || idx === player.currentIndex);
+          const isPlayingThis = isCurrent && player.isPlaying;
           const displayDuration =
             isCurrent && player.durationSec > 0 && (!track.duration || track.duration === '—')
               ? formatHumTime(player.durationSec)
@@ -391,43 +645,32 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               <button
                 type="button"
                 className="btn-icon accent"
-                title={isCurrent && player.isPlaying ? 'Пауза' : 'Играть'}
+                title={isPlayingThis ? 'Пауза' : 'Играть'}
                 onClick={() =>
                   isCurrent ? void player.togglePlay() : void player.playTrack(track, listContext)
                 }
               >
-                <ArgusIcon name={isCurrent && player.isPlaying ? 'pause' : 'play'} size={13} />
+                <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={13} />
               </button>
 
-              {track.cover_url ? (
-                <img
-                  src={track.cover_url}
-                  alt=""
-                  loading="lazy"
-                  style={{
-                    width: thumbPx,
-                    height: thumbPx,
-                    borderRadius: 4,
-                    objectFit: 'cover',
-                    border: '1px solid var(--border-soft)',
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: thumbPx,
-                    height: thumbPx,
-                    borderRadius: 4,
-                    background: 'var(--bg-elevated)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-dim)',
-                  }}
-                >
+              <button
+                type="button"
+                className={`vt-cover-btn${isPlayingThis ? ' is-playing' : ''}`}
+                style={{ width: thumbPx, height: thumbPx }}
+                title={isPlayingThis ? 'Пауза' : 'Слушать'}
+                aria-label={`${isPlayingThis ? 'Пауза' : 'Слушать'}: ${track.title}`}
+                onClick={(e) => handleCoverToggle(track, listContext, isCurrent, e)}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {track.cover_url ? (
+                  <img src={track.cover_url} alt="" loading="lazy" />
+                ) : (
                   <ArgusIcon name="music" size={Math.max(11, Math.min(18, Math.round(thumbPx * 0.48)))} />
-                </div>
-              )}
+                )}
+                <span className="vt-cover-overlay" aria-hidden="true">
+                  <ArgusIcon name={isPlayingThis ? 'pause' : 'play'} size={Math.max(10, Math.min(14, Math.round(thumbPx * 0.45)))} />
+                </span>
+              </button>
 
               <div style={{ minWidth: 0 }}>
                 <div
@@ -853,12 +1096,12 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className={`argus-btn xs${showRowSizing ? ' accent' : ''}`}
+                className={`argus-btn xs${showRowSizing || rowViewMode === 'expanded_poster' ? ' accent' : ''}`}
                 onClick={() => setShowRowSizing((v) => !v)}
-                title="Высота и масштаб строк Hum (сохраняется отдельно)"
+                title="Вид строк (Компактный / Расширенный с постером), размер и масштаб Hum"
               >
                 <ArgusIcon name="sliders" size={11} />
-                <span>Строки</span>
+                <span>{rowViewMode === 'expanded_poster' ? 'Вид: Постеры' : 'Строки'}</span>
               </button>
               {(subView === 'explore' || subView === 'search') && (
                 <button type="button" className="argus-btn xs" onClick={() => setShowAlbums((v) => !v)}>
@@ -886,6 +1129,15 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
               defaultRowHeightPx={38}
               isCustomHeight={rowHeightPx !== undefined}
               widthScalePct={widthScalePct}
+              rowViewMode={rowViewMode}
+              expandedPosterPx={expandedPosterPx}
+              expandedHeaderScalePct={expandedHeaderScalePct}
+              expandedShowDesc={expandedShowDesc}
+              descCheckboxLabel="Показывать альбом и детали трека"
+              onChangeRowViewMode={setRowViewMode}
+              onChangeExpandedPosterPx={setExpandedPosterPx}
+              onChangeExpandedHeaderScalePct={setExpandedHeaderScalePct}
+              onChangeExpandedShowDesc={setExpandedShowDesc}
               onChangeRowHeight={(px) => setRowHeightPx(px)}
               onResetRowHeight={() => setRowHeightPx(undefined)}
               onChangeWidthScale={(pct) => setWidthScalePct(pct)}

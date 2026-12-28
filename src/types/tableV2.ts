@@ -40,6 +40,14 @@ export type SummaryOp = 'none' | 'count' | 'sum' | 'avg' | 'max' | 'min' | 'rati
 export type DateFormatKindV2 = 'dd.mm.yy' | 'dd_mon_yy' | 'relative';
 export type CheckboxShowMode = 'hover' | 'selection' | 'always';
 export type TableWidthModeV2 = 'auto' | 'full';
+export type RowViewMode = 'compact' | 'expanded_poster';
+
+export interface RowDisplaySettings {
+  rowViewMode?: RowViewMode;
+  expandedPosterPx?: number;
+  expandedHeaderScalePct?: number;
+  expandedShowDesc?: boolean;
+}
 
 export interface ColumnSpec {
   index: number;
@@ -83,6 +91,10 @@ export interface CustomTablePresetSnapshot {
   groupBy: string | null;
   rowHeightPx?: number;
   widthScalePct?: number;
+  rowViewMode?: RowViewMode;
+  expandedPosterPx?: number;
+  expandedHeaderScalePct?: number;
+  expandedShowDesc?: boolean;
 }
 
 export interface TableV2Config {
@@ -95,6 +107,10 @@ export interface TableV2Config {
   widthMode: TableWidthModeV2;
   rowHeightPx?: number;
   widthScalePct?: number;
+  rowViewMode?: RowViewMode;
+  expandedPosterPx?: number;
+  expandedHeaderScalePct?: number;
+  expandedShowDesc?: boolean;
   dateFormat: DateFormatKindV2;
   checkboxMode: CheckboxShowMode;
   showSummary: boolean;

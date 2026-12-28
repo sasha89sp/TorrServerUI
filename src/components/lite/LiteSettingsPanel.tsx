@@ -11,6 +11,11 @@ import {
 } from 'lucide-react';
 import { modulesBridge } from '../../api/modulesBridge';
 import type { PlayerSettingsConfig } from '../../types/modules234';
+import type { RowDisplaySettings, TableV2Config } from '../../types/tableV2';
+import {
+  DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  DEFAULT_EXPANDED_POSTER_PX,
+} from '../../utils/mediaText';
 import { logUiAction } from '../../utils/activityLogger';
 import {
   clearSearchHistory,
@@ -19,6 +24,7 @@ import {
   SEARCH_HISTORY_EVENT,
   setSearchHistoryEnabled,
 } from '../../utils/searchHistoryStore';
+import { RowSizeSliders } from '../table/RowSizeSliders';
 import type { LiteVpnState } from './LiteAlertBar';
 import type { LiteScaleId } from './litePrefsStore';
 
@@ -26,12 +32,18 @@ export type { LiteScaleId };
 
 interface LiteSettingsPanelProps {
   scale: LiteScaleId;
-  posterZoom: number;
   lockColumns: boolean;
   protectExitLite: boolean;
   vpnState: LiteVpnState;
+  moviesTableConfig: TableV2Config;
+  downloadsTableConfig: TableV2Config;
+  musicRowDisplay: RowDisplaySettings;
+  clipsRowDisplay: RowDisplaySettings;
+  onUpdateTableConfig: (scopeKey: 'lite::movies' | 'lite::downloads', next: TableV2Config) => void;
+  onChangeMusicRowDisplay: (next: RowDisplaySettings) => void;
+  onChangeClipsRowDisplay: (next: RowDisplaySettings) => void;
+  onOpenTableConfig?: (scopeKey: 'lite::movies' | 'lite::downloads', initialTab?: 'columns' | 'view' | 'summary') => void;
   onChangeScale: (next: LiteScaleId) => void;
-  onChangePosterZoom: (next: number) => void;
   onChangeLockColumns: (locked: boolean) => void;
   onChangeProtectExitLite: (enabled: boolean) => void;
   onToggleVpn: () => void;
@@ -45,14 +57,22 @@ const SCALE_OPTIONS: { id: LiteScaleId; label: string; desc: string }[] = [
   { id: 'xlarge', label: 'Очень крупный', desc: '128%' },
 ];
 
+type LiteRowScope = 'movies' | 'downloads' | 'music' | 'clips';
+
 export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   scale,
-  posterZoom,
   lockColumns,
   protectExitLite,
   vpnState,
+  moviesTableConfig,
+  downloadsTableConfig,
+  musicRowDisplay,
+  clipsRowDisplay,
+  onUpdateTableConfig,
+  onChangeMusicRowDisplay,
+  onChangeClipsRowDisplay,
+  onOpenTableConfig,
   onChangeScale,
-  onChangePosterZoom,
   onChangeLockColumns,
   onChangeProtectExitLite,
   onToggleVpn,
@@ -63,6 +83,7 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   const [savingPlayer, setSavingPlayer] = useState(false);
   const [saveHistory, setSaveHistory] = useState(() => isSearchHistoryEnabled());
   const [historyCount, setHistoryCount] = useState(() => getTotalSearchHistoryCount());
+  const [rowScope, setRowScope] = useState<LiteRowScope>('movies');
 
   useEffect(() => {
     void modulesBridge
@@ -100,6 +121,37 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
     }
   };
 
+  const isTableBackedScope = rowScope === 'movies' || rowScope === 'downloads';
+  const activeTableCfg = rowScope === 'downloads' ? downloadsTableConfig : moviesTableConfig;
+  const activeTableScopeKey = rowScope === 'downloads' ? 'lite::downloads' : 'lite::movies';
+  const activeSimpleDisplay = rowScope === 'music' ? musicRowDisplay : clipsRowDisplay;
+
+  const activeRowDisplay: RowDisplaySettings = isTableBackedScope
+    ? {
+        rowViewMode: activeTableCfg.rowViewMode ?? 'expanded_poster',
+        expandedPosterPx: activeTableCfg.expandedPosterPx ?? DEFAULT_EXPANDED_POSTER_PX,
+        expandedHeaderScalePct: activeTableCfg.expandedHeaderScalePct ?? DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+        expandedShowDesc: activeTableCfg.expandedShowDesc ?? true,
+      }
+    : activeSimpleDisplay;
+
+  const patchRowDisplay = (patch: Partial<RowDisplaySettings>) => {
+    if (isTableBackedScope) {
+      onUpdateTableConfig(activeTableScopeKey, { ...activeTableCfg, ...patch });
+    } else if (rowScope === 'music') {
+      onChangeMusicRowDisplay({ ...musicRowDisplay, ...patch });
+    } else {
+      onChangeClipsRowDisplay({ ...clipsRowDisplay, ...patch });
+    }
+  };
+
+  const scopeLabels: Record<LiteRowScope, string> = {
+    movies: 'Фильмы',
+    downloads: 'Загрузки',
+    music: 'Музыка',
+    clips: 'Видеоклипы',
+  };
+
   return (
     <div className="lite-settings">
       <section className="lite-setting-card">
@@ -129,35 +181,70 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
         <div className="lite-setting-head">
           <Image size={22} />
           <div>
-            <h3>Размер постера и описания: {posterZoom}%</h3>
-            <p>Чем крупнее постер, тем выше строка и тем больше текста описания видно сразу (верхняя строка с данными остаётся на месте).</p>
+            <h3>Вид строк и настройки таблиц</h3>
+            <p>Переключайте «Компактный» и «Расширенный с постером» отдельно для каждой вкладки.</p>
           </div>
         </div>
-        <div className="lite-poster-slider-row">
-          <span>70%</span>
-          <input
-            type="range"
-            min={70}
-            max={200}
-            step={5}
-            value={posterZoom}
-            onChange={(e) => onChangePosterZoom(Number(e.target.value))}
-            aria-label="Размер постера"
-          />
-          <span>200%</span>
-        </div>
         <div className="lite-setting-options">
-          {[80, 110, 150, 200].map((val) => (
+          {(['movies', 'downloads', 'music', 'clips'] as LiteRowScope[]).map((id) => (
             <button
-              key={val}
+              key={id}
               type="button"
-              className={`lite-chip${posterZoom === val ? ' active' : ''}`}
-              onClick={() => onChangePosterZoom(val)}
+              className={`lite-chip${rowScope === id ? ' active' : ''}`}
+              onClick={() => setRowScope(id)}
             >
-              {val === 110 ? '110% (по умолч.)' : `${val}%`}
+              {scopeLabels[id]}
             </button>
           ))}
+          {isTableBackedScope && onOpenTableConfig && (
+            <button
+              type="button"
+              className="lite-btn lite-btn-sm"
+              style={{ marginLeft: 'auto' }}
+              onClick={() => onOpenTableConfig(activeTableScopeKey, 'columns')}
+            >
+              Столбцы и пресеты…
+            </button>
+          )}
         </div>
+        <RowSizeSliders
+          compact
+          scopeLabel={`Лайт · ${scopeLabels[rowScope]}`}
+          hideWidthScale={!isTableBackedScope}
+          rowHeightPx={isTableBackedScope ? (activeTableCfg.rowHeightPx ?? 38) : 44}
+          defaultRowHeightPx={38}
+          isCustomHeight={isTableBackedScope ? activeTableCfg.rowHeightPx !== undefined : false}
+          widthScalePct={isTableBackedScope ? (activeTableCfg.widthScalePct ?? 100) : 100}
+          rowViewMode={activeRowDisplay.rowViewMode}
+          expandedPosterPx={activeRowDisplay.expandedPosterPx}
+          expandedHeaderScalePct={activeRowDisplay.expandedHeaderScalePct}
+          expandedShowDesc={activeRowDisplay.expandedShowDesc}
+          descCheckboxLabel={
+            rowScope === 'music'
+              ? 'Показывать альбом и детали трека'
+              : rowScope === 'clips'
+                ? 'Показывать канал и детали клипа'
+                : 'Показывать описание фильма (2–3 строки)'
+          }
+          onChangeRowHeight={(px) => {
+            if (isTableBackedScope) onUpdateTableConfig(activeTableScopeKey, { ...activeTableCfg, rowHeightPx: px });
+          }}
+          onResetRowHeight={() => {
+            if (isTableBackedScope) onUpdateTableConfig(activeTableScopeKey, { ...activeTableCfg, rowHeightPx: undefined });
+          }}
+          onChangeWidthScale={(pct) => {
+            if (isTableBackedScope) {
+              onUpdateTableConfig(activeTableScopeKey, { ...activeTableCfg, widthScalePct: pct === 100 ? undefined : pct });
+            }
+          }}
+          onResetWidthScale={() => {
+            if (isTableBackedScope) onUpdateTableConfig(activeTableScopeKey, { ...activeTableCfg, widthScalePct: undefined });
+          }}
+          onChangeRowViewMode={(mode) => patchRowDisplay({ rowViewMode: mode })}
+          onChangeExpandedPosterPx={(px) => patchRowDisplay({ expandedPosterPx: px })}
+          onChangeExpandedHeaderScalePct={(pct) => patchRowDisplay({ expandedHeaderScalePct: pct })}
+          onChangeExpandedShowDesc={(show) => patchRowDisplay({ expandedShowDesc: show })}
+        />
       </section>
 
       <section className="lite-setting-card">
