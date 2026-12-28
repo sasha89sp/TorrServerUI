@@ -1,5 +1,7 @@
-export type LiteSection = 'movies' | 'search' | 'music' | 'clips' | 'downloads' | 'settings';
+export type LiteSection = 'movies' | 'music' | 'clips' | 'downloads' | 'settings';
 export type LiteMovieChip = 'top24' | 'all' | 'movie' | 'series' | 'animation' | '4k';
+export type LiteDownloadChip = 'all' | 'done' | 'active' | 'movies' | 'clips';
+export type LiteTorrentSearchChip = 'all' | 'video' | 'audio' | 'software' | 'files';
 
 export interface LiteTopPreset {
   id: string;
@@ -15,6 +17,22 @@ export const LITE_MOVIE_CHIPS: { id: LiteMovieChip; label: string }[] = [
   { id: 'series', label: 'Сериалы' },
   { id: 'animation', label: 'Мультфильмы' },
   { id: '4k', label: '4K' },
+];
+
+export const LITE_DOWNLOAD_CHIPS: { id: LiteDownloadChip; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'done', label: 'Готовые' },
+  { id: 'active', label: 'В процессе' },
+  { id: 'movies', label: 'Фильмы' },
+  { id: 'clips', label: 'Клипы' },
+];
+
+export const LITE_TORRENT_SEARCH_CHIPS: { id: LiteTorrentSearchChip; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'video', label: 'Видео' },
+  { id: 'audio', label: 'Аудио' },
+  { id: 'software', label: 'Программы' },
+  { id: 'files', label: 'Файлы' },
 ];
 
 export const LITE_MUSIC_PRESETS: LiteTopPreset[] = [
@@ -36,3 +54,15 @@ export const LITE_CLIP_PRESETS: LiteTopPreset[] = [
 ];
 
 export const LITE_ANIMATION_RE = /мульт|анимац|animation|cartoon|anime|аниме|pixar|disney|dreamworks/i;
+export const LITE_AUDIO_TORRENT_RE = /mp3|flac|lossless|album|альбом|дискограф|ost|саундтрек|audio|аудио/i;
+export const LITE_SOFTWARE_TORRENT_RE = /repack|portable|windows|macos|linux|adobe|office|x64|crack|игра|game|pc|setup|iso/i;
+export const LITE_VIDEO_TORRENT_RE = /1080p|2160p|720p|4k|web-dl|bdrip|remux|hdr|hdrip|dvdrip|сериал|фильм|movie/i;
+
+export function cleanEpisodeLabel(raw: string, idx: number): string {
+  const base = raw.split(/[\\/]/).pop() || raw;
+  const sxe = base.match(/s(\d{1,2})\s*e(\d{1,3})/i);
+  if (sxe) return `Сезон ${Number(sxe[1])} · Серия ${Number(sxe[2])}`;
+  const ep = base.match(/(?:ep\.?|сери[яи])\s*(\d{1,3})/i);
+  if (ep) return `Серия ${Number(ep[1])}`;
+  return `Серия ${idx + 1}`;
+}

@@ -528,7 +528,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.12');
+  const [appVersion, setAppVersion] = useState<string>('1.6.14');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -859,7 +859,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.12',
+            version: '1.6.14',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,

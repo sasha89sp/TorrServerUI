@@ -278,7 +278,9 @@ pub fn libreget_play_file(
             let level = if msg.contains("откат") || msg.contains("завершился") { "warn" } else { "ok" };
             emit_activity(&app, &backend.userdata_dir, "LibreGet", level, "Воспроизведение файла LibreGet", msg, "Player", 0, None);
         }
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка запуска плеера LibreGet", err, "Player", 0, None),
+        Err(err) => {
+            emit_activity(&app, &backend.userdata_dir, "LibreGet", "error", "Ошибка запуска плеера LibreGet", err, "Player", 0, None);
+        }
     };
     res
 }

@@ -5,8 +5,8 @@
   --lite-title-sz: 16.5px;
   --lite-body-sz: 14px;
   --lite-meta-sz: 12.5px;
-  --lite-poster-w: 48px;
-  --lite-poster-h: 64px;
+  --lite-poster-w: 68px;
+  --lite-poster-h: 98px;
   --lite-bg: #0e1015;
   --lite-chrome: #13161d;
   --lite-card: #181c24;
@@ -36,8 +36,8 @@
   --lite-title-sz: 18px;
   --lite-body-sz: 15px;
   --lite-meta-sz: 13.5px;
-  --lite-poster-w: 54px;
-  --lite-poster-h: 72px;
+  --lite-poster-w: 78px;
+  --lite-poster-h: 112px;
 }
 
 .lite-shell.lite-scale-xlarge {
@@ -45,8 +45,8 @@
   --lite-title-sz: 20px;
   --lite-body-sz: 16.5px;
   --lite-meta-sz: 14.5px;
-  --lite-poster-w: 60px;
-  --lite-poster-h: 80px;
+  --lite-poster-w: 88px;
+  --lite-poster-h: 126px;
 }
 
 .lite-body {
@@ -1364,4 +1364,272 @@
     min-width: 680px;
   }
 }
+
+/* v1.6.13 — Clickable poster trailer overlay, inline description & resume badge */
+.lite-poster {
+  position: relative;
+  padding: 0;
+}
+
+.lite-poster.is-clickable {
+  cursor: pointer;
+}
+
+.lite-poster-trailer-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(6, 12, 20, 0.72);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.lite-poster.is-clickable:hover .lite-poster-trailer-overlay,
+.lite-poster.is-clickable:focus-visible .lite-poster-trailer-overlay {
+  opacity: 1;
+}
+
+.lite-cell-media.is-movie {
+  align-items: flex-start;
+}
+
+.lite-cell-desc-full {
+  margin: 2px 0 0;
+  font-size: var(--lite-meta-sz);
+  line-height: 1.42;
+  color: var(--lite-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lite-badge-resume {
+  background: rgba(34, 211, 238, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  color: var(--lite-accent);
+}
+
+/* In-tab search clear button & active search indicator */
+.lite-search-input.has-clear {
+  padding-right: 46px;
+}
+
+.lite-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--lite-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.lite-search-clear:hover {
+  background: rgba(251, 113, 133, 0.25);
+  color: #fff;
+}
+
+.lite-active-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--lite-meta-sz);
+  color: var(--lite-muted);
+  flex-wrap: wrap;
+}
+
+.lite-active-search-bar strong {
+  color: var(--lite-text);
+}
+
+.lite-clear-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.12);
+  color: var(--lite-rose);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Draggable column headers */
+.lite-th-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: grab;
+  user-select: none;
+}
+
+.lite-th-grip {
+  opacity: 0.35;
+  flex-shrink: 0;
+}
+
+th:hover .lite-th-grip {
+  opacity: 0.85;
+}
+
+.lite-table thead th.is-drag-over {
+  background: rgba(34, 211, 238, 0.14);
+  box-shadow: inset 3px 0 0 var(--lite-accent);
+  color: var(--lite-accent);
+}
+
+/* Strictly aligned tabular action button grids */
+.lite-actions-grid {
+  display: grid;
+  gap: 6px;
+  align-items: center;
+}
+
+.lite-actions-grid.cols-4 {
+  grid-template-columns: minmax(112px, 1fr) minmax(106px, 1fr) minmax(92px, 1fr) minmax(106px, 1fr);
+}
+
+.lite-actions-grid.cols-3 {
+  grid-template-columns: minmax(112px, 1fr) minmax(92px, 1fr) minmax(106px, 1fr);
+}
+
+.lite-actions-grid.cols-dl {
+  grid-template-columns: minmax(112px, 1fr) minmax(92px, 1fr) minmax(96px, 1fr) 40px 40px;
+}
+
+.lite-actions-grid.cols-1 {
+  grid-template-columns: minmax(118px, 1fr);
+}
+
+.lite-actions-grid .lite-btn {
+  padding: 0 11px;
+  min-height: 40px;
+  font-size: 13.5px;
+}
+
+.lite-actions-grid .lite-btn-icon {
+  width: 40px;
+  padding: 0;
+}
+
+.lite-action-spacer {
+  display: block;
+  min-width: 96px;
+}
+
+.lite-table .col-actions-3 {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* Inline episode accordion drawer */
+.lite-table tbody tr.is-expanded td {
+  border-bottom-color: rgba(34, 211, 238, 0.45);
+}
+
+.lite-table tbody tr.lite-ep-drawer-row {
+  background: #141922;
+  cursor: default;
+}
+
+.lite-table tbody tr.lite-ep-drawer-row:hover {
+  background: #141922;
+}
+
+.lite-table tbody tr.lite-ep-drawer-row td {
+  padding: 14px 16px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 12px;
+}
+
+.lite-ep-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lite-ep-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lite-ep-drawer-head strong {
+  font-size: var(--lite-body-sz);
+}
+
+.lite-btn-sm {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* Column visibility & order editor inside Lite Settings */
+.lite-col-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lite-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lite-col-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--lite-border);
+  background: #1c222d;
+}
+
+.lite-col-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.lite-col-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--lite-accent);
+}
+
+.lite-col-toggle small {
+  font-size: 11.5px;
+  color: var(--lite-muted);
+  font-weight: 500;
+}
+
+.lite-col-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 

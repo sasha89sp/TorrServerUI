@@ -1,17 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Type, Shield, PlayCircle, SlidersHorizontal } from 'lucide-react';
+import {
+  Type,
+  Shield,
+  PlayCircle,
+  SlidersHorizontal,
+  Columns3,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+} from 'lucide-react';
 import { modulesBridge } from '../../api/modulesBridge';
 import type { PlayerSettingsConfig } from '../../types/modules234';
 import { logUiAction } from '../../utils/activityLogger';
 import type { LiteVpnState } from './LiteAlertBar';
+import {
+  LITE_TABLE_LABELS,
+  type LiteColumnsState,
+  type LiteTableId,
+} from './liteColumnConfig';
 
 export type LiteScaleId = 'normal' | 'large' | 'xlarge';
 
 interface LiteSettingsPanelProps {
   scale: LiteScaleId;
   vpnState: LiteVpnState;
+  columnsState: LiteColumnsState;
   onChangeScale: (next: LiteScaleId) => void;
   onToggleVpn: () => void;
+  onToggleColumn: (tableId: LiteTableId, colId: string) => void;
+  onMoveColumn: (tableId: LiteTableId, colId: string, delta: -1 | 1) => void;
+  onResetColumns: (tableId: LiteTableId) => void;
   onOpenFullSettings: () => void;
   onToast: (msg: string) => void;
 }
@@ -22,16 +40,23 @@ const SCALE_OPTIONS: { id: LiteScaleId; label: string; desc: string }[] = [
   { id: 'xlarge', label: 'Очень крупный', desc: '128%' },
 ];
 
+const TABLE_TABS: LiteTableId[] = ['movies', 'music', 'clips', 'downloads'];
+
 export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   scale,
   vpnState,
+  columnsState,
   onChangeScale,
   onToggleVpn,
+  onToggleColumn,
+  onMoveColumn,
+  onResetColumns,
   onOpenFullSettings,
   onToast,
 }) => {
   const [playerCfg, setPlayerCfg] = useState<PlayerSettingsConfig | null>(null);
   const [savingPlayer, setSavingPlayer] = useState(false);
+  const [activeTable, setActiveTable] = useState<LiteTableId>('movies');
 
   useEffect(() => {
     void modulesBridge
@@ -60,6 +85,8 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
     }
   };
 
+  const tableCols = columnsState[activeTable];
+
   return (
     <div className="lite-settings">
       <section className="lite-setting-card">
@@ -82,6 +109,74 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
               <span>{opt.desc}</span>
             </button>
           ))}
+        </div>
+      </section>
+
+      <section className="lite-setting-card">
+        <div className="lite-setting-head">
+          <Columns3 size={22} />
+          <div>
+            <h3>Колонки и порядок в таблицах</h3>
+            <p>Скрывайте лишние колонки или меняйте их порядок. Также колонки можно перетаскивать прямо за заголовки в таблице.</p>
+          </div>
+        </div>
+        <div className="lite-col-tabs">
+          {TABLE_TABS.map((tid) => (
+            <button
+              key={tid}
+              type="button"
+              className={`lite-chip${activeTable === tid ? ' active' : ''}`}
+              onClick={() => setActiveTable(tid)}
+            >
+              {LITE_TABLE_LABELS[tid]}
+            </button>
+          ))}
+        </div>
+        <div className="lite-col-list">
+          {tableCols.map((col, idx) => (
+            <div key={col.id} className="lite-col-item">
+              <label className="lite-col-toggle">
+                <input
+                  type="checkbox"
+                  checked={col.visible || Boolean(col.locked)}
+                  disabled={Boolean(col.locked)}
+                  onChange={() => onToggleColumn(activeTable, col.id)}
+                />
+                <span>{col.label}</span>
+                {col.locked && <small>всегда</small>}
+              </label>
+              <div className="lite-col-move">
+                <button
+                  type="button"
+                  className="lite-btn lite-btn-icon lite-btn-sm"
+                  disabled={idx === 0}
+                  onClick={() => onMoveColumn(activeTable, col.id, -1)}
+                  aria-label="Переместить выше"
+                >
+                  <ArrowUp size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="lite-btn lite-btn-icon lite-btn-sm"
+                  disabled={idx === tableCols.length - 1}
+                  onClick={() => onMoveColumn(activeTable, col.id, 1)}
+                  aria-label="Переместить ниже"
+                >
+                  <ArrowDown size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="lite-setting-options">
+          <button
+            type="button"
+            className="lite-btn lite-btn-dl"
+            onClick={() => onResetColumns(activeTable)}
+          >
+            <RotateCcw size={15} />
+            <span>Сбросить колонки «{LITE_TABLE_LABELS[activeTable]}»</span>
+          </button>
         </div>
       </section>
 

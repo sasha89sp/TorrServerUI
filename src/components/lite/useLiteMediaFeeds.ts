@@ -87,7 +87,7 @@ export function useLiteMediaFeeds({
   }, []);
 
   useEffect(() => {
-    if (section !== 'clips') return;
+    if (section !== 'clips' && section !== 'downloads') return;
     void loadClipTasks();
     const unsub = libregetBridge.subscribeProgress((task) => {
       setClipTasks((prev) => {
@@ -109,6 +109,9 @@ export function useLiteMediaFeeds({
       }
       if (next === 'clips' && clips.length === 0 && !clipsBusy) {
         void loadClipsPreset(LITE_CLIP_PRESETS[0]);
+        void loadClipTasks();
+      }
+      if (next === 'downloads') {
         void loadClipTasks();
       }
     },

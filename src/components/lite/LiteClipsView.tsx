@@ -7,9 +7,12 @@ import {
   ArrowUp,
   ArrowDown,
   RefreshCw,
+  GripVertical,
 } from 'lucide-react';
 import type { LibreGetSearchResult, LibreGetTask } from '../../types/libreget';
+import type { LiteColumnDef } from './liteColumnConfig';
 import { LitePoster } from './LitePoster';
+import { useLiteColDrag } from './useLiteColDrag';
 
 type ClipSortKey = 'title' | 'uploader' | 'duration';
 type SortDir = 'asc' | 'desc';
@@ -17,9 +20,11 @@ type SortDir = 'asc' | 'desc';
 interface LiteClipsViewProps {
   clips: LibreGetSearchResult[];
   tasks: LibreGetTask[];
+  columns: LiteColumnDef[];
   busy: boolean;
   error: string | null;
   searchQuery: string;
+  onReorderColumn: (fromId: string, toId: string) => void;
   onPlayClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
   onCastClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
   onDownloadClip: (clip: LibreGetSearchResult) => void;
@@ -29,9 +34,11 @@ interface LiteClipsViewProps {
 export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   clips,
   tasks,
+  columns,
   busy,
   error,
   searchQuery,
+  onReorderColumn,
   onPlayClip,
   onCastClip,
   onDownloadClip,
@@ -39,6 +46,9 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
 }) => {
   const [sortKey, setSortKey] = useState<ClipSortKey>('title');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn);
+
+  const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
 
   const toggleSort = (next: ClipSortKey) => {
     if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -97,25 +107,33 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
       <table className="lite-table">
         <thead>
           <tr>
-            <th className="col-title">
-              <button type="button" className={`lite-th-btn${sortKey === 'title' ? ' active' : ''}`} onClick={() => toggleSort('title')}>
-                <span>Клип</span>
-                <SortIcon col="title" />
-              </button>
-            </th>
-            <th className="col-artist">
-              <button type="button" className={`lite-th-btn${sortKey === 'uploader' ? ' active' : ''}`} onClick={() => toggleSort('uploader')}>
-                <span>Канал</span>
-                <SortIcon col="uploader" />
-              </button>
-            </th>
-            <th className="col-size">
-              <button type="button" className={`lite-th-btn${sortKey === 'duration' ? ' active' : ''}`} onClick={() => toggleSort('duration')}>
-                <span>Время</span>
-                <SortIcon col="duration" />
-              </button>
-            </th>
-            <th className="col-actions">Действия</th>
+            {visibleCols.map((col) => {
+              const sortable = col.sortable && col.id !== 'actions';
+              const sKey = col.id as ClipSortKey;
+              return (
+                <th
+                  key={col.id}
+                  className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
+                  {...getHeaderDragProps(col.id)}
+                >
+                  <div className="lite-th-inner" title="Перетащите заголовок, чтобы поменять порядок колонок">
+                    <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />
+                    {sortable ? (
+                      <button
+                        type="button"
+                        className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`}
+                        onClick={() => toggleSort(sKey)}
+                      >
+                        <span>{col.label}</span>
+                        <SortIcon col={sKey} />
+                      </button>
+                    ) : (
+                      <span>{col.label}</span>
+                    )}
+                  </div>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -124,51 +142,69 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
             const isDownloaded = Boolean(task && task.status === 'done' && task.file_path);
             return (
               <tr key={`${clip.provider}-${clip.id}`} onClick={() => onPlayClip(clip, task)}>
-                <td className="col-title">
-                  <div className="lite-cell-media">
-                    <LitePoster posterUrl={clip.thumbnail} title={clip.title} size="clip" />
-                    <div className="lite-cell-text">
-                      <span className="lite-row-title">{clip.title}</span>
-                      {isDownloaded && (
-                        <span className="lite-badge lite-badge-done">Скачан</span>
-                      )}
-                    </div>
-                  </div>
-                </td>
-                <td className="col-artist">
-                  <span className="lite-val-bold">{clip.uploader || clip.provider || '—'}</span>
-                </td>
-                <td className="col-size">
-                  <span className="lite-badge lite-badge-size">{clip.duration_str || '—'}</span>
-                </td>
-                <td className="col-actions" onClick={(e) => e.stopPropagation()}>
-                  <div className="lite-row-actions">
-                    <button
-                      type="button"
-                      className="lite-btn lite-btn-play"
-                      onClick={() => onPlayClip(clip, task)}
-                    >
-                      <Play size={16} />
-                      <span>Смотреть</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="lite-btn lite-btn-tv"
-                      onClick={() => onCastClip(clip, task)}
-                    >
-                      <Tv size={16} />
-                      <span>На ТВ</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="lite-btn lite-btn-dl"
-                      onClick={() => onDownloadClip(clip)}
-                    >
-                      <Download size={16} />
-                      <span>{isDownloaded ? 'Ещё раз' : 'Скачать'}</span>
-                    </button>
-                  </div>
-                </td>
+                {visibleCols.map((col) => {
+                  switch (col.id) {
+                    case 'title':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <div className="lite-cell-media">
+                            <LitePoster posterUrl={clip.thumbnail} title={clip.title} size="clip" />
+                            <div className="lite-cell-text">
+                              <span className="lite-row-title">{clip.title}</span>
+                              {isDownloaded && (
+                                <span className="lite-badge lite-badge-done">Скачан</span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    case 'uploader':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <span className="lite-val-bold">{clip.uploader || clip.provider || '—'}</span>
+                        </td>
+                      );
+                    case 'duration':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <span className="lite-badge lite-badge-size">{clip.duration_str || '—'}</span>
+                        </td>
+                      );
+                    case 'actions':
+                      return (
+                        <td key={col.id} className={col.className} onClick={(e) => e.stopPropagation()}>
+                          <div className="lite-actions-grid cols-3">
+                            <button
+                              type="button"
+                              className="lite-btn lite-btn-play"
+                              onClick={() => onPlayClip(clip, task)}
+                            >
+                              <Play size={15} />
+                              <span>Смотреть</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="lite-btn lite-btn-tv"
+                              onClick={() => onCastClip(clip, task)}
+                            >
+                              <Tv size={15} />
+                              <span>На ТВ</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="lite-btn lite-btn-dl"
+                              onClick={() => onDownloadClip(clip)}
+                            >
+                              <Download size={15} />
+                              <span>{isDownloaded ? 'Ещё раз' : 'Скачать'}</span>
+                            </button>
+                          </div>
+                        </td>
+                      );
+                    default:
+                      return <td key={col.id} className={col.className}>—</td>;
+                  }
+                })}
               </tr>
             );
           })}

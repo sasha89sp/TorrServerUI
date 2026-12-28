@@ -201,9 +201,9 @@ pub async fn pick_external_player(
         if want_app {
             handle.dialog().file().set_title("Выберите плеер (.app или папку)").blocking_pick_folder().and_then(|fp| fp.into_path().ok())
         } else {
-            let mut d = handle.dialog().file().set_title("Выберите исполняемый файл плеера");
+            let d = handle.dialog().file().set_title("Выберите исполняемый файл плеера");
             #[cfg(target_os = "windows")]
-            { d = d.add_filter("Исполняемый файл", &["exe"]); }
+            let d = d.add_filter("Исполняемый файл", &["exe"]);
             d.blocking_pick_file().and_then(|fp| fp.into_path().ok())
         }
     })

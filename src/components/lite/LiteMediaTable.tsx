@@ -7,26 +7,34 @@ import {
   Clapperboard,
   Trash2,
   FolderOpen,
+  ChevronDown,
+  ChevronUp,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  GripVertical,
 } from 'lucide-react';
 import type { MediaRow } from '../../types/argus';
+import type { LiteColumnDef } from './liteColumnConfig';
+import { cleanEpisodeLabel } from './litePresets';
 import { LitePoster } from './LitePoster';
+import { useLiteColDrag } from './useLiteColDrag';
 
 type SortKey = 'title' | 'rating' | 'quality' | 'size' | 'seeds' | 'progress';
 type SortDir = 'asc' | 'desc';
 
-interface LiteMediaTableProps {
+export interface LiteMediaTableProps {
   rows: MediaRow[];
+  columns: LiteColumnDef[];
   isDownloadView?: boolean;
+  isTorrentSearchInDownloads?: boolean;
   defaultSortKey?: SortKey;
   emptyText: string;
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
+  onReorderColumn: (fromId: string, toId: string) => void;
   getRowPlayState: (row: MediaRow) => 'playing' | 'paused' | 'idle';
-  onOpenDetails: (row: MediaRow) => void;
-  onPlayRow: (row: MediaRow) => void;
+  onPlayRow: (row: MediaRow, fileIndex?: number) => void;
   onTrailer: (row: MediaRow) => void;
   onCastToTv: (row: MediaRow) => void;
   onDownload: (row: MediaRow) => void;
@@ -49,27 +57,33 @@ function qualityScore(row: MediaRow): number {
 }
 
 function ratingScore(row: MediaRow): number {
-  if (row.kp && row.kp > 0) return row.kp;
-  if (row.imdb && row.imdb > 0) return row.imdb;
-  return 0;
+  return row.kp && row.kp > 0 ? row.kp : row.imdb && row.imdb > 0 ? row.imdb : 0;
 }
 
 function formatQuality(row: MediaRow): string {
-  const parts = [row.quality, row.hdr && row.hdr !== 'SDR' ? row.hdr : '']
+  return [row.quality, row.hdr && row.hdr !== 'SDR' ? row.hdr : '']
     .map((x) => (x || '').trim())
-    .filter((x) => x && x !== '—' && x !== '-');
-  return parts.join(' ') || '—';
+    .filter((x) => x && x !== '—' && x !== '-')
+    .join(' ') || '—';
+}
+
+function getEpisodeFiles(row: MediaRow): string[] {
+  const files = (row.files || []).filter(Boolean);
+  const video = files.filter((f) => /\.(mkv|mp4|avi|mov|m4v|webm|ts)$/i.test(f));
+  return video.length > 0 ? video : files;
 }
 
 export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   rows,
+  columns,
   isDownloadView = false,
+  isTorrentSearchInDownloads = false,
   defaultSortKey = 'seeds',
   emptyText,
   emptyActionLabel,
   onEmptyAction,
+  onReorderColumn,
   getRowPlayState,
-  onOpenDetails,
   onPlayRow,
   onTrailer,
   onCastToTv,
@@ -78,41 +92,38 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
   onRevealFolder,
   onDeleteDownload,
 }) => {
-  const [sortKey, setSortKey] = useState<SortKey>(isDownloadView ? 'progress' : defaultSortKey);
-  const [sortDir, setSortDir] = useState<SortDir>(sortKey === 'title' ? 'asc' : 'desc');
+  const [sortKey, setSortKey] = useState<SortKey>(defaultSortKey);
+  const [sortDir, setSortDir] = useState<SortDir>(defaultSortKey === 'title' ? 'asc' : 'desc');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn);
+
+  const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
 
   const toggleSort = (next: SortKey) => {
-    if (sortKey === next) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
+    if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
       setSortKey(next);
       setSortDir(next === 'title' ? 'asc' : 'desc');
     }
   };
 
   const sorted = useMemo(() => {
-    const copy = [...rows];
     const mult = sortDir === 'asc' ? 1 : -1;
-    copy.sort((a, b) => {
+    return [...rows].sort((a, b) => {
       switch (sortKey) {
-        case 'title':
-          return (a.title || '').localeCompare(b.title || '', 'ru') * mult;
-        case 'rating':
-          return (ratingScore(a) - ratingScore(b)) * mult;
-        case 'quality':
-          return (qualityScore(a) - qualityScore(b)) * mult;
-        case 'size':
-          return ((a.size_gb || 0) - (b.size_gb || 0)) * mult;
-        case 'seeds':
-          return ((a.seeds || 0) - (b.seeds || 0)) * mult;
+        case 'title': return (a.title || '').localeCompare(b.title || '', 'ru') * mult;
+        case 'rating': return (ratingScore(a) - ratingScore(b)) * mult;
+        case 'quality': return (qualityScore(a) - qualityScore(b)) * mult;
+        case 'size': return ((a.size_gb || 0) - (b.size_gb || 0)) * mult;
+        case 'seeds': return ((a.seeds || 0) - (b.seeds || 0)) * mult;
         case 'progress':
-          return ((a.progress || 0) - (b.progress || 0)) * mult;
-        default:
-          return 0;
+          return isTorrentSearchInDownloads
+            ? ((a.seeds || 0) - (b.seeds || 0)) * mult
+            : ((a.progress || 0) - (b.progress || 0)) * mult;
+        default: return 0;
       }
     });
-    return copy;
-  }, [rows, sortKey, sortDir]);
+  }, [rows, sortKey, sortDir, isTorrentSearchInDownloads]);
 
   const SortIcon = ({ col }: { col: SortKey }) =>
     sortKey !== col ? <ArrowUpDown size={14} opacity={0.5} /> : sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
@@ -130,216 +141,281 @@ export const LiteMediaTable: React.FC<LiteMediaTableProps> = ({
     );
   }
 
+  const renderCell = (col: LiteColumnDef, row: MediaRow) => {
+    const epFiles = getEpisodeFiles(row);
+    const isSeries = !isDownloadView && (row.type === 'Сериал' || epFiles.length > 1);
+    const isExpanded = expandedId === row.id;
+    const playState = getRowPlayState(row);
+    const isPlaying = playState === 'playing';
+    const pct = Math.max(0, Math.min(100, Math.round(row.progress || 0)));
+    const isDone = pct >= 100;
+    const isPausedDl = row.status === 'Пауза';
+    const isClipItem = row.source === 'LibreGet';
+    const seeds = row.seeds || 0;
+    const seedsCls = seeds >= 50 ? 'fast' : seeds >= 10 ? 'medium' : 'low';
+    const resumeText = (row.resume || '').trim();
+
+    switch (col.id) {
+      case 'title':
+        return (
+          <td key={col.id} className={col.className}>
+            <div className="lite-cell-media is-movie">
+              <LitePoster
+                posterUrl={row.poster_url}
+                imdbId={row.imdb_id}
+                title={row.title}
+                tint={row.poster_tint}
+                size={isClipItem ? 'clip' : 'row'}
+                trailerAction={!isDownloadView && !isClipItem ? () => onTrailer(row) : undefined}
+              />
+              <div className="lite-cell-text">
+                <div className="lite-row-title-line">
+                  <span className="lite-row-title">{row.title}</span>
+                  {row.year > 1900 && <span className="lite-row-year">{row.year}</span>}
+                  {isSeries && <span className="lite-badge lite-badge-series">Сериал</span>}
+                  {isDownloadView && !isTorrentSearchInDownloads && (
+                    <span className="lite-badge lite-badge-size">
+                      {isClipItem ? 'Клип' : row.type === 'Сериал' ? 'Сериал' : 'Файл'}
+                    </span>
+                  )}
+                  {resumeText && resumeText !== '—' && (
+                    <span className="lite-badge lite-badge-resume">Продолжить: {resumeText}</span>
+                  )}
+                  {row.watched && (!resumeText || resumeText === '—') && (
+                    <span className="lite-badge lite-badge-done">Досмотрено</span>
+                  )}
+                </div>
+                {row.description?.trim() && (
+                  <p className="lite-cell-desc-full">{row.description}</p>
+                )}
+              </div>
+            </div>
+          </td>
+        );
+      case 'rating':
+        return (
+          <td key={col.id} className={col.className}>
+            <div className="lite-stack-badges">
+              {row.kp != null && row.kp > 0 && <span className="lite-badge lite-badge-kp">КП {row.kp.toFixed(1)}</span>}
+              {row.imdb != null && row.imdb > 0 && <span className="lite-badge lite-badge-imdb">IMDb {row.imdb.toFixed(1)}</span>}
+              {!row.kp && !row.imdb && <span className="lite-muted-val">—</span>}
+            </div>
+          </td>
+        );
+      case 'quality':
+        return (
+          <td key={col.id} className={col.className}>
+            <span className="lite-badge lite-badge-quality">{formatQuality(row)}</span>
+          </td>
+        );
+      case 'size':
+        return (
+          <td key={col.id} className={col.className}>
+            <span className="lite-val-bold">{fmtSize(row.size_gb)}</span>
+          </td>
+        );
+      case 'seeds':
+        return (
+          <td key={col.id} className={col.className}>
+            {seeds > 0 ? (
+              <span className={`lite-seeds ${seedsCls}`}><span className="lite-seeds-dot" />{seeds}</span>
+            ) : <span className="lite-muted-val">—</span>}
+          </td>
+        );
+      case 'progress':
+        if (isTorrentSearchInDownloads) {
+          return (
+            <td key={col.id} className={col.className}>
+              {seeds > 0 ? (
+                <span className={`lite-seeds ${seedsCls}`}><span className="lite-seeds-dot" />{seeds} сидов</span>
+              ) : <span className="lite-muted-val">Торрент</span>}
+            </td>
+          );
+        }
+        return (
+          <td key={col.id} className={col.className}>
+            <div className="lite-dl-cell">
+              <span className={`lite-badge ${isDone ? 'lite-badge-done' : 'lite-badge-size'}`}>
+                {isDone ? 'Готово к просмотру' : isPausedDl ? `Пауза · ${pct}%` : `Загрузка · ${pct}%`}
+                {row.speed_dl_mb > 0.05 ? ` · ${row.speed_dl_mb.toFixed(1)} МБ/с` : ''}
+              </span>
+              <div className="lite-dl-progress">
+                <div className="lite-dl-progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          </td>
+        );
+      case 'actions':
+        if (isTorrentSearchInDownloads) {
+          return (
+            <td key={col.id} className={col.className}>
+              <div className="lite-actions-grid cols-4">
+                <button type="button" className="lite-btn lite-btn-play" onClick={() => onPlayRow(row, 1)}>
+                  <Play size={15} /><span>Открыть</span>
+                </button>
+                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onTrailer(row)}>
+                  <Clapperboard size={15} /><span>Трейлер</span>
+                </button>
+                <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)}>
+                  <Tv size={15} /><span>На ТВ</span>
+                </button>
+                <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownload(row)}>
+                  <Download size={15} /><span>Скачать</span>
+                </button>
+              </div>
+            </td>
+          );
+        }
+        if (isDownloadView) {
+          return (
+            <td key={col.id} className={col.className}>
+              <div className="lite-actions-grid cols-dl">
+                <button
+                  type="button"
+                  className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`}
+                  onClick={() => onPlayRow(row, 1)}
+                >
+                  {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
+                </button>
+                <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)}>
+                  <Tv size={15} /><span>На ТВ</span>
+                </button>
+                {!isDone && !isClipItem ? (
+                  <button type="button" className="lite-btn lite-btn-dl" onClick={() => onToggleDownloadPause(row)}>
+                    {isPausedDl ? <Play size={14} /> : <Pause size={14} />}
+                    <span>{isPausedDl ? 'Дальше' : 'Пауза'}</span>
+                  </button>
+                ) : (
+                  <span className="lite-action-spacer" aria-hidden="true" />
+                )}
+                <button type="button" className="lite-btn lite-btn-icon" onClick={() => onRevealFolder(row)} title="Открыть папку" aria-label="Открыть папку">
+                  <FolderOpen size={16} />
+                </button>
+                <button type="button" className="lite-btn lite-btn-icon danger" onClick={() => onDeleteDownload(row)} title="Удалить" aria-label="Удалить загрузку">
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            </td>
+          );
+        }
+        return (
+          <td key={col.id} className={col.className}>
+            <div className="lite-actions-grid cols-4">
+              {isSeries ? (
+                <button
+                  type="button"
+                  className={`lite-btn lite-btn-play${isExpanded ? ' active' : ''}`}
+                  onClick={() => setExpandedId(isExpanded ? null : row.id)}
+                >
+                  {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  <span>Серии</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`}
+                  onClick={() => onPlayRow(row, 1)}
+                >
+                  {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  <span>{isPlaying ? 'Пауза' : 'Смотреть'}</span>
+                </button>
+              )}
+              <button type="button" className="lite-btn lite-btn-dl" onClick={() => onTrailer(row)} title="Смотреть трейлер">
+                <Clapperboard size={15} /><span>Трейлер</span>
+              </button>
+              <button type="button" className="lite-btn lite-btn-tv" onClick={() => onCastToTv(row)} title="Передать на телевизор">
+                <Tv size={15} /><span>На ТВ</span>
+              </button>
+              <button type="button" className="lite-btn lite-btn-dl" onClick={() => onDownload(row)} title="Скачать оффлайн">
+                <Download size={15} /><span>Скачать</span>
+              </button>
+            </div>
+          </td>
+        );
+      default:
+        return <td key={col.id} className={col.className}>—</td>;
+    }
+  };
+
   return (
     <div className="lite-table-wrap">
       <table className="lite-table">
         <thead>
           <tr>
-            <th className="col-title">
-              <button type="button" className={`lite-th-btn${sortKey === 'title' ? ' active' : ''}`} onClick={() => toggleSort('title')}>
-                <span>Название</span>
-                <SortIcon col="title" />
-              </button>
-            </th>
-            {!isDownloadView ? (
-              <>
-                <th className="col-rating">
-                  <button type="button" className={`lite-th-btn${sortKey === 'rating' ? ' active' : ''}`} onClick={() => toggleSort('rating')}>
-                    <span>Рейтинг</span>
-                    <SortIcon col="rating" />
-                  </button>
+            {visibleCols.map((col) => {
+              const sortable = col.sortable && col.id !== 'actions';
+              const sKey = col.id as SortKey;
+              return (
+                <th
+                  key={col.id}
+                  className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
+                  {...getHeaderDragProps(col.id)}
+                >
+                  <div className="lite-th-inner" title="Перетащите заголовок, чтобы поменять порядок колонок">
+                    <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />
+                    {sortable ? (
+                      <button
+                        type="button"
+                        className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`}
+                        onClick={() => toggleSort(sKey)}
+                      >
+                        <span>{isTorrentSearchInDownloads && col.id === 'progress' ? 'Сиды' : col.label}</span>
+                        <SortIcon col={sKey} />
+                      </button>
+                    ) : (
+                      <span>{col.label}</span>
+                    )}
+                  </div>
                 </th>
-                <th className="col-quality">
-                  <button type="button" className={`lite-th-btn${sortKey === 'quality' ? ' active' : ''}`} onClick={() => toggleSort('quality')}>
-                    <span>Качество</span>
-                    <SortIcon col="quality" />
-                  </button>
-                </th>
-                <th className="col-size">
-                  <button type="button" className={`lite-th-btn${sortKey === 'size' ? ' active' : ''}`} onClick={() => toggleSort('size')}>
-                    <span>Размер</span>
-                    <SortIcon col="size" />
-                  </button>
-                </th>
-                <th className="col-seeds">
-                  <button type="button" className={`lite-th-btn${sortKey === 'seeds' ? ' active' : ''}`} onClick={() => toggleSort('seeds')}>
-                    <span>Сиды</span>
-                    <SortIcon col="seeds" />
-                  </button>
-                </th>
-              </>
-            ) : (
-              <>
-                <th className="col-size">
-                  <button type="button" className={`lite-th-btn${sortKey === 'size' ? ' active' : ''}`} onClick={() => toggleSort('size')}>
-                    <span>Размер</span>
-                    <SortIcon col="size" />
-                  </button>
-                </th>
-                <th className="col-progress">
-                  <button type="button" className={`lite-th-btn${sortKey === 'progress' ? ' active' : ''}`} onClick={() => toggleSort('progress')}>
-                    <span>Прогресс</span>
-                    <SortIcon col="progress" />
-                  </button>
-                </th>
-              </>
-            )}
-            <th className="col-actions">Действия</th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
           {sorted.map((row) => {
-            const isSeries = !isDownloadView && (row.type === 'Сериал' || (row.files && row.files.length > 1));
-            const playState = getRowPlayState(row);
-            const isPlaying = playState === 'playing';
-            const pct = Math.max(0, Math.min(100, Math.round(row.progress || 0)));
-            const isDone = pct >= 100;
-            const isPausedDl = row.status === 'Пауза';
-            const seeds = row.seeds || 0;
-            const seedsCls = seeds >= 50 ? 'fast' : seeds >= 10 ? 'medium' : 'low';
+            const epFiles = getEpisodeFiles(row);
+            const isSeries = !isDownloadView && (row.type === 'Сериал' || epFiles.length > 1);
+            const isExpanded = isSeries && expandedId === row.id;
+            const isPlaying = getRowPlayState(row) === 'playing';
+            const resumeText = (row.resume || '').trim();
 
             return (
-              <tr
-                key={row.id}
-                className={isPlaying ? 'is-playing' : undefined}
-                onClick={() => onOpenDetails(row)}
-              >
-                <td className="col-title">
-                  <div className="lite-cell-media">
-                    <LitePoster posterUrl={row.poster_url} imdbId={row.imdb_id} title={row.title} tint={row.poster_tint} size="row" />
-                    <div className="lite-cell-text">
-                      <div className="lite-row-title-line">
-                        <span className="lite-row-title">{row.title}</span>
-                        {row.year > 1900 && <span className="lite-row-year">{row.year}</span>}
-                        {isSeries && <span className="lite-badge lite-badge-series">Сериал</span>}
-                      </div>
-                      {row.description && (
-                        <span className="lite-cell-desc">{row.description}</span>
-                      )}
-                    </div>
-                  </div>
-                </td>
-
-                {!isDownloadView ? (
-                  <>
-                    <td className="col-rating">
-                      <div className="lite-stack-badges">
-                        {row.kp != null && row.kp > 0 && <span className="lite-badge lite-badge-kp">КП {row.kp.toFixed(1)}</span>}
-                        {row.imdb != null && row.imdb > 0 && <span className="lite-badge lite-badge-imdb">IMDb {row.imdb.toFixed(1)}</span>}
-                        {!row.kp && !row.imdb && <span className="lite-muted-val">—</span>}
-                      </div>
-                    </td>
-                    <td className="col-quality">
-                      <span className="lite-badge lite-badge-quality">{formatQuality(row)}</span>
-                    </td>
-                    <td className="col-size">
-                      <span className="lite-val-bold">{fmtSize(row.size_gb)}</span>
-                    </td>
-                    <td className="col-seeds">
-                      {seeds > 0 ? (
-                        <span className={`lite-seeds ${seedsCls}`}>
-                          <span className="lite-seeds-dot" />
-                          {seeds}
-                        </span>
-                      ) : (
-                        <span className="lite-muted-val">—</span>
-                      )}
-                    </td>
-                  </>
-                ) : (
-                  <>
-                    <td className="col-size">
-                      <span className="lite-val-bold">{fmtSize(row.size_gb)}</span>
-                    </td>
-                    <td className="col-progress">
-                      <div className="lite-dl-cell">
-                        <span className={`lite-badge ${isDone ? 'lite-badge-done' : 'lite-badge-size'}`}>
-                          {isDone ? 'Готово к просмотру' : isPausedDl ? `Пауза · ${pct}%` : `Загрузка · ${pct}%`}
-                          {row.speed_dl_mb > 0.05 ? ` · ${row.speed_dl_mb.toFixed(1)} МБ/с` : ''}
-                        </span>
-                        <div className="lite-dl-progress">
-                          <div className="lite-dl-progress-fill" style={{ width: `${pct}%` }} />
+              <React.Fragment key={row.id}>
+                <tr className={`${isPlaying ? 'is-playing' : ''}${isExpanded ? ' is-expanded' : ''}`}>
+                  {visibleCols.map((col) => renderCell(col, row))}
+                </tr>
+                {isExpanded && (
+                  <tr className="lite-ep-drawer-row">
+                    <td colSpan={visibleCols.length}>
+                      <div className="lite-ep-drawer">
+                        <div className="lite-ep-drawer-head">
+                          <strong>Серии: {row.title}</strong>
+                          {resumeText && resumeText !== '—' && (
+                            <span className="lite-badge lite-badge-resume">Вы остановились: {resumeText}</span>
+                          )}
+                          <button type="button" className="lite-btn lite-btn-play lite-btn-sm" onClick={() => onPlayRow(row, 1)}>
+                            <Play size={14} /><span>Смотреть с 1 серии</span>
+                          </button>
+                        </div>
+                        <div className="lite-ep-grid">
+                          {epFiles.slice(0, 60).map((f, idx) => (
+                            <button
+                              key={`${f}-${idx}`}
+                              type="button"
+                              className="lite-ep-btn"
+                              onClick={() => onPlayRow(row, idx + 1)}
+                            >
+                              <span className="lite-ep-name">{cleanEpisodeLabel(f, idx)}</span>
+                              <span className="lite-ep-play"><Play size={13} /> Смотреть</span>
+                            </button>
+                          ))}
                         </div>
                       </div>
                     </td>
-                  </>
+                  </tr>
                 )}
-
-                <td className="col-actions" onClick={(e) => e.stopPropagation()}>
-                  <div className="lite-row-actions">
-                    <button
-                      type="button"
-                      className={`lite-btn lite-btn-play${isPlaying ? ' active' : ''}`}
-                      onClick={() => onPlayRow(row)}
-                    >
-                      {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-                      <span>{isPlaying ? 'Пауза' : isSeries ? 'Серии' : 'Смотреть'}</span>
-                    </button>
-                    {!isDownloadView && (
-                      <button
-                        type="button"
-                        className="lite-btn lite-btn-dl"
-                        onClick={() => onTrailer(row)}
-                        title="Смотреть трейлер"
-                      >
-                        <Clapperboard size={16} />
-                        <span>Трейлер</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="lite-btn lite-btn-tv"
-                      onClick={() => onCastToTv(row)}
-                      title="Передать на телевизор"
-                    >
-                      <Tv size={16} />
-                      <span>На ТВ</span>
-                    </button>
-                    {!isDownloadView ? (
-                      <button
-                        type="button"
-                        className="lite-btn lite-btn-dl"
-                        onClick={() => onDownload(row)}
-                        title="Скачать оффлайн"
-                      >
-                        <Download size={16} />
-                        <span>Скачать</span>
-                      </button>
-                    ) : (
-                      <>
-                        {!isDone && (
-                          <button
-                            type="button"
-                            className="lite-btn lite-btn-dl"
-                            onClick={() => onToggleDownloadPause(row)}
-                          >
-                            {isPausedDl ? <Play size={15} /> : <Pause size={15} />}
-                            <span>{isPausedDl ? 'Дальше' : 'Пауза'}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="lite-btn lite-btn-icon"
-                          onClick={() => onRevealFolder(row)}
-                          title="Открыть папку"
-                          aria-label="Открыть папку"
-                        >
-                          <FolderOpen size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="lite-btn lite-btn-icon danger"
-                          onClick={() => onDeleteDownload(row)}
-                          title="Удалить"
-                          aria-label="Удалить загрузку"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
+              </React.Fragment>
             );
           })}
         </tbody>

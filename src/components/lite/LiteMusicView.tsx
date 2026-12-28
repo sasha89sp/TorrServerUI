@@ -6,33 +6,43 @@ import {
   ArrowUp,
   ArrowDown,
   RefreshCw,
+  GripVertical,
 } from 'lucide-react';
 import type { HumTrack } from '../../types/hum';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
+import type { LiteColumnDef } from './liteColumnConfig';
 import { LitePoster } from './LitePoster';
+import { useLiteColDrag } from './useLiteColDrag';
 
 type MusicSortKey = 'title' | 'artist' | 'duration';
 type SortDir = 'asc' | 'desc';
 
 interface LiteMusicViewProps {
   tracks: HumTrack[];
+  columns: LiteColumnDef[];
   busy: boolean;
   error: string | null;
   searchQuery: string;
   humPlayer: HumPlayerController;
+  onReorderColumn: (fromId: string, toId: string) => void;
   onRefresh: () => void;
 }
 
 export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
   tracks,
+  columns,
   busy,
   error,
   searchQuery,
   humPlayer,
+  onReorderColumn,
   onRefresh,
 }) => {
   const [sortKey, setSortKey] = useState<MusicSortKey>('title');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn);
+
+  const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
 
   const toggleSort = (next: MusicSortKey) => {
     if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -77,7 +87,7 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
   if (sorted.length === 0) {
     return (
       <div className="lite-empty">
-        <p>{error || 'Треки пока не загружены. Попробуйте выбрать подборку выше или нажать «Обновить».'}</p>
+        <p>{error || 'Треки пока не загружены. Попробуйте выбрать подборку выше или нажать «Загрузить музыку».'}</p>
         <button type="button" className="lite-btn lite-btn-play lite-btn-lg" onClick={onRefresh}>
           <RefreshCw size={17} />
           <span>Загрузить музыку</span>
@@ -91,25 +101,33 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
       <table className="lite-table">
         <thead>
           <tr>
-            <th className="col-title">
-              <button type="button" className={`lite-th-btn${sortKey === 'title' ? ' active' : ''}`} onClick={() => toggleSort('title')}>
-                <span>Трек</span>
-                <SortIcon col="title" />
-              </button>
-            </th>
-            <th className="col-artist">
-              <button type="button" className={`lite-th-btn${sortKey === 'artist' ? ' active' : ''}`} onClick={() => toggleSort('artist')}>
-                <span>Исполнитель</span>
-                <SortIcon col="artist" />
-              </button>
-            </th>
-            <th className="col-size">
-              <button type="button" className={`lite-th-btn${sortKey === 'duration' ? ' active' : ''}`} onClick={() => toggleSort('duration')}>
-                <span>Время</span>
-                <SortIcon col="duration" />
-              </button>
-            </th>
-            <th className="col-actions-compact">Действия</th>
+            {visibleCols.map((col) => {
+              const sortable = col.sortable && col.id !== 'actions';
+              const sKey = col.id as MusicSortKey;
+              return (
+                <th
+                  key={col.id}
+                  className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
+                  {...getHeaderDragProps(col.id)}
+                >
+                  <div className="lite-th-inner" title="Перетащите заголовок, чтобы поменять порядок колонок">
+                    <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />
+                    {sortable ? (
+                      <button
+                        type="button"
+                        className={`lite-th-btn${sortKey === sKey ? ' active' : ''}`}
+                        onClick={() => toggleSort(sKey)}
+                      >
+                        <span>{col.label}</span>
+                        <SortIcon col={sKey} />
+                      </button>
+                    ) : (
+                      <span>{col.label}</span>
+                    )}
+                  </div>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
@@ -122,31 +140,51 @@ export const LiteMusicView: React.FC<LiteMusicViewProps> = ({
                 className={isPlayingThis ? 'is-playing' : undefined}
                 onClick={() => handleTrackClick(track)}
               >
-                <td className="col-title">
-                  <div className="lite-cell-media">
-                    <LitePoster posterUrl={track.cover_url} title={track.title} kind="audio" size="square" />
-                    <div className="lite-cell-text">
-                      <span className="lite-row-title">{track.title}</span>
-                      {track.album && <span className="lite-cell-desc">{track.album}</span>}
-                    </div>
-                  </div>
-                </td>
-                <td className="col-artist">
-                  <span className="lite-val-bold">{track.artist || '—'}</span>
-                </td>
-                <td className="col-size">
-                  <span className="lite-badge lite-badge-size">{track.duration || '—'}</span>
-                </td>
-                <td className="col-actions-compact" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    className={`lite-btn lite-btn-play${isPlayingThis ? ' active' : ''}`}
-                    onClick={() => handleTrackClick(track)}
-                  >
-                    {isPlayingThis ? <Pause size={16} /> : <Play size={16} />}
-                    <span>{isPlayingThis ? 'Пауза' : 'Слушать'}</span>
-                  </button>
-                </td>
+                {visibleCols.map((col) => {
+                  switch (col.id) {
+                    case 'title':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <div className="lite-cell-media">
+                            <LitePoster posterUrl={track.cover_url} title={track.title} kind="audio" size="square" />
+                            <div className="lite-cell-text">
+                              <span className="lite-row-title">{track.title}</span>
+                              {track.album && <span className="lite-cell-desc">{track.album}</span>}
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    case 'artist':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <span className="lite-val-bold">{track.artist || '—'}</span>
+                        </td>
+                      );
+                    case 'duration':
+                      return (
+                        <td key={col.id} className={col.className}>
+                          <span className="lite-badge lite-badge-size">{track.duration || '—'}</span>
+                        </td>
+                      );
+                    case 'actions':
+                      return (
+                        <td key={col.id} className={col.className} onClick={(e) => e.stopPropagation()}>
+                          <div className="lite-actions-grid cols-1">
+                            <button
+                              type="button"
+                              className={`lite-btn lite-btn-play${isPlayingThis ? ' active' : ''}`}
+                              onClick={() => handleTrackClick(track)}
+                            >
+                              {isPlayingThis ? <Pause size={16} /> : <Play size={16} />}
+                              <span>{isPlayingThis ? 'Пауза' : 'Слушать'}</span>
+                            </button>
+                          </div>
+                        </td>
+                      );
+                    default:
+                      return <td key={col.id} className={col.className}>—</td>;
+                  }
+                })}
               </tr>
             );
           })}
