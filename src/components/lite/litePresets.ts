@@ -69,3 +69,18 @@ export function cleanEpisodeLabel(raw: string, idx: number): string {
   if (ep) return `Серия ${Number(ep[1])}`;
   return `Серия ${idx + 1}`;
 }
+
+/** Shared search-history scopes matching Main Mode (`tab_${activeTab}`). */
+export function getLiteHistoryScope(section: Exclude<LiteSection, 'settings'>): string {
+  switch (section) {
+    case 'movies':
+      return 'tab_releases';
+    case 'music':
+      return 'tab_hum';
+    case 'clips':
+      return 'tab_libreget';
+    case 'downloads':
+      return 'tab_offline_downloads';
+  }
+}
+

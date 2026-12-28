@@ -75,8 +75,7 @@ interface FilterLiteVideoArgs {
   movieChip: LiteMovieChip;
   downloadChip: LiteDownloadChip;
   torrentChip: LiteTorrentSearchChip;
-  favoriteMovieIds?: string[];
-  favoriteMovieItems?: MediaRow[];
+  favoritesPool?: MediaRow[];
 }
 
 export function filterLiteVideoRows({
@@ -89,38 +88,16 @@ export function filterLiteVideoRows({
   movieChip,
   downloadChip,
   torrentChip,
-  favoriteMovieIds = [],
-  favoriteMovieItems = [],
+  favoritesPool = [],
 }: FilterLiteVideoArgs): MediaRow[] {
   if (section === 'movies') {
-    let source: MediaRow[];
-    if (isMovieSearchActive) {
-      source = searchRows;
-    } else if (movieChip === 'fav') {
-      const liveById = new Map<string, MediaRow>();
-      for (const sr of searchRows) liveById.set(sr.id, sr);
-      for (const mr of mediaRows) liveById.set(mr.id, mr);
-      const seen = new Set<string>();
-      const merged: MediaRow[] = [];
-      for (const saved of favoriteMovieItems) {
-        if (seen.has(saved.id)) continue;
-        seen.add(saved.id);
-        merged.push(liveById.get(saved.id) || saved);
-      }
-      for (const id of favoriteMovieIds) {
-        if (seen.has(id)) continue;
-        const live = liveById.get(id);
-        if (live) {
-          seen.add(id);
-          merged.push(live);
-        }
-      }
-      source = merged;
-    } else {
-      source = mediaRows;
-    }
+    const source: MediaRow[] = isMovieSearchActive
+      ? searchRows
+      : movieChip === 'fav'
+        ? favoritesPool
+        : mediaRows;
     return source.filter((r) => {
-      if (movieChip === 'fav' && !favoriteMovieIds.includes(r.id) && !favoriteMovieItems.some((m) => m.id === r.id)) return false;
+      if (movieChip === 'fav' && !r.in_lib) return false;
       if (movieChip === 'movie' && r.type !== 'Фильм') return false;
       if (movieChip === 'series' && r.type !== 'Сериал') return false;
       if (movieChip === 'animation' && !LITE_ANIMATION_RE.test(`${r.title} ${r.raw_name || ''} ${r.description || ''}`)) {

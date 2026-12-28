@@ -221,6 +221,9 @@ export const HumView: React.FC<HumViewProps> = ({ player, onToast }) => {
         .catch(() => undefined);
     }
     refreshLibrary();
+    const onLibChange = () => refreshLibrary();
+    window.addEventListener('asrx:hum-library-changed', onLibChange);
+    return () => window.removeEventListener('asrx:hum-library-changed', onLibChange);
   }, [initState.homeData, loadExplore, refreshLibrary]);
 
   const runSearch = useCallback(

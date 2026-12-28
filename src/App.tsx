@@ -117,6 +117,7 @@ import { LiteModeShell } from './components/lite/LiteModeShell';
 import { LiteConfirmModal } from './components/lite/LiteConfirmModal';
 import { readLiteProtectExit } from './components/lite/litePrefsStore';
 import { addSearchHistory } from './utils/searchHistoryStore';
+import { buildHumMiniAudio, buildLibreGetMiniAudio } from './utils/audioMiniProps';
 import {
   ARGUS_THEMES,
   DEFAULT_DESIGN,
@@ -532,7 +533,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.19');
+  const [appVersion, setAppVersion] = useState<string>('1.6.20');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -867,7 +868,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.19',
+            version: '1.6.20',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5201,60 +5202,8 @@ export default function App() {
                 ]}
                 onToast={pushToast}
                 miniAudio={(() => {
-                  const lgMini = libreAudioPlayer.currentTrack
-                    ? {
-                        title: libreAudioPlayer.currentTrack.title,
-                        subtitle: libreAudioPlayer.currentTrack.subtitle || libreAudioPlayer.currentTrack.provider,
-                        source: 'LG',
-                        coverUrl: libreAudioPlayer.currentTrack.thumb_url,
-                        isPlaying: libreAudioPlayer.isPlaying,
-                        isResolving: libreAudioPlayer.isResolving,
-                        progressSec: libreAudioPlayer.progressSec,
-                        durationSec: libreAudioPlayer.durationSec,
-                        muted: libreAudioPlayer.muted,
-                        onTogglePlay: () => void libreAudioPlayer.togglePlay(),
-                        onStop: () => libreAudioPlayer.stop(),
-                        onPrev: () => void libreAudioPlayer.prevTrack(),
-                        onNext: () => void libreAudioPlayer.nextTrack(),
-                        onSeek: (sec: number) => libreAudioPlayer.seekTo(sec),
-                        onToggleMute: () => libreAudioPlayer.toggleMute(),
-                        onOpenSource: () => setActiveTab('libreget'),
-                      }
-                    : null;
-                  const humMini = humPlayer.currentTrack
-                    ? {
-                        title: humPlayer.currentTrack.title,
-                        subtitle: humPlayer.currentTrack.artist,
-                        source: 'Hum',
-                        coverUrl: humPlayer.currentTrack.cover_url || undefined,
-                        isPlaying: humPlayer.isPlaying,
-                        isResolving: humPlayer.loadingStream,
-                        progressSec: humPlayer.progressSec,
-                        durationSec: humPlayer.durationSec,
-                        muted: humPlayer.muted,
-                        liked: Boolean(humPlayer.currentTrack.liked),
-                        onTogglePlay: () => {
-                          if (!humPlayer.isPlaying) {
-                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
-                          }
-                          void humPlayer.togglePlay();
-                        },
-                        onStop: () => void humPlayer.stop(),
-                        onPrev: () => void humPlayer.prevTrack(),
-                        onNext: () => void humPlayer.nextTrack(),
-                        onSeek: (sec: number) => void humPlayer.seekTo(sec),
-                        onToggleMute: () => humPlayer.toggleMute(),
-                        onToggleLike: () => {
-                          const tr = humPlayer.currentTrack;
-                          if (!tr) return;
-                          void humBridge
-                            .toggleLike(tr)
-                            .then((nextLiked) => humPlayer.syncTrackLikedFlag(tr.video_id, nextLiked))
-                            .catch((err) => pushToast(err instanceof Error ? err.message : String(err)));
-                        },
-                        onOpenSource: () => setActiveTab('hum'),
-                      }
-                    : null;
+                  const lgMini = buildLibreGetMiniAudio(libreAudioPlayer, () => setActiveTab('libreget'), 'LG');
+                  const humMini = buildHumMiniAudio(humPlayer, () => setActiveTab('hum'), pushToast, { sourceLabel: 'Hum', exclusive: true });
                   const waveMini = deck.currentTrack
                     ? {
                         title: deck.currentTrack.title,
@@ -5648,6 +5597,7 @@ export default function App() {
                   telemetry={telemetry}
                   runningSidecars={runningSidecars}
                   mediaRows={mediaRows}
+                  favoritesPool={favoritesPool}
                   searchRows={searchRows}
                   searchBusy={searchBusy}
                   downloadRows={[...rqbitRows, ...aria2Rows]}

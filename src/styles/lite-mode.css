@@ -3211,6 +3211,26 @@ th:hover .lite-th-grip {
   cursor: progress;
 }
 
+/* v1.6.20 — Shared SidebarMiniPlayer & HumLyricsPanel inside Lite Mode */
+.lite-shell .lite-shared-mini-wrap {
+  margin-top: auto;
+  padding: 6px 4px 8px;
+  border-top: 1px solid var(--lite-border);
+  flex-shrink: 0;
+}
+
+.lite-shell .lite-lyrics-panel {
+  width: min(330px, 92vw);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--lite-border);
+  background: var(--lite-surface);
+  min-height: 0;
+  overflow: hidden;
+}
+
+
 
 
 

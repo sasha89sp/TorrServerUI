@@ -12,6 +12,7 @@ export interface MiniAudioProps {
   durationSec: number;
   muted?: boolean;
   liked?: boolean;
+  lyricsOpen?: boolean;
   onTogglePlay: () => void;
   onStop: () => void;
   onPrev?: () => void;
@@ -19,6 +20,7 @@ export interface MiniAudioProps {
   onSeek?: (sec: number) => void;
   onToggleMute?: () => void;
   onToggleLike?: () => void;
+  onToggleLyrics?: () => void;
   onOpenSource?: () => void;
 }
 
@@ -297,9 +299,23 @@ export const SidebarMiniPlayer: React.FC<{ miniAudio: MiniAudioProps; isRail: bo
           )}
         </div>
 
-        <button type="button" className="btn-icon" style={{ width: 20, height: 20 }} onClick={miniAudio.onStop} title="Остановить">
-          <ArgusIcon name="square" size={10} />
-        </button>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+          {miniAudio.onToggleLyrics && (
+            <button
+              type="button"
+              className="btn-icon"
+              style={{ width: 20, height: 20, color: miniAudio.lyricsOpen ? 'var(--accent)' : undefined }}
+              onClick={miniAudio.onToggleLyrics}
+              title={miniAudio.lyricsOpen ? 'Закрыть текст песни' : 'Показать текст песни'}
+              aria-label="Текст песни"
+            >
+              <ArgusIcon name="file-text" size={11} />
+            </button>
+          )}
+          <button type="button" className="btn-icon" style={{ width: 20, height: 20 }} onClick={miniAudio.onStop} title="Остановить">
+            <ArgusIcon name="square" size={10} />
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.20] - 2026-12-28
+- **Правило 14 в `AGENTS.md` и сведение всех дублей «Лайт-режима» к общему ядру (Single Source of Truth):**
+  - **Удалены дубликаты в `src/components/lite/`:** `LiteDlnaRemote.tsx`, `LiteLyricsPanel.tsx`, `LiteSidebarMiniPlayer.tsx`, `liteFavoritesStore.ts`.
+  - **Общие компоненты UI:** `DlnaRemoteBar` (`variant="lite"`), `HumLyricsPanel` (`variant="lite"` с автодогрузкой текста песни при просмотре другого трека), `SidebarMiniPlayer` (добавлена опциональная кнопка текста песни) и общие билдеры `buildHumMiniAudio` / `buildLibreGetMiniAudio` (`src/utils/audioMiniProps.ts`).
+  - **Общие хранилища и кэш:** избранные фильмы — общий `favoritesPool` / `row.in_lib` (SQLite); любимая музыка — общий `humBridge.getLibrary()` / `toggleLike` с событием `HUM_LIBRARY_EVENT` (мгновенная синхронизация между `HumView` и «Лайт-режимом»); общий кэш `humBridge.homePicks()`; избранные видеоклипы — общий `src/utils/libregetFavoritesStore.ts` с одноразовой миграцией; история поиска — общие `tab_*` ключи (`tab_releases`, `tab_hum`, `tab_libreget`, `tab_offline_downloads`).
+- **Версия (`1.6.19 → 1.6.20`):** синхронно повышена на `+0.01`.
+
 ## [1.6.19] - 2026-12-28
 - **Единый автозагрузчик описаний в «Лайт-режиме», фиксы мини-плеера и карточки фильма, WebView2 и кэширование:**
   - **Автодогрузка описаний, рейтингов и постеров (`App.tsx`, `LiteModeShell.tsx`):** тот же самый `resolveMediaMetadata` `useEffect` теперь работает в лайт-режиме независимо от скрытого `activeTab` основного режима (включая `🔥 Топ 24ч` и поиск в `searchRows`).

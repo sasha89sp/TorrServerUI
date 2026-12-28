@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HumTrack } from '../../types/hum';
 import type { LibreGetSearchResult, LibreGetTask } from '../../types/libreget';
-import { humBridge } from '../../api/humBridge';
+import { HUM_LIBRARY_EVENT, humBridge } from '../../api/humBridge';
 import { libregetBridge } from '../../api/libregetBridge';
 import { logUiAction } from '../../utils/activityLogger';
 import {
@@ -33,29 +33,41 @@ export function useLiteMediaFeeds({
   const [clipsError, setClipsError] = useState<string | null>(null);
   const [clipPreset, setClipPreset] = useState<string>('ru_clips');
 
-  const homePicksCacheRef = useRef<HumTrack[]>([]);
+  const [likedMusicTracks, setLikedMusicTracks] = useState<HumTrack[]>([]);
   const musicReqSeqRef = useRef(0);
   const clipsReqSeqRef = useRef(0);
 
-  const loadMusicPreset = useCallback(async (preset: LiteTopPreset, customQuery?: string) => {
+  const refreshMusicLibrary = useCallback(async () => {
+    try {
+      const lib = await humBridge.getLibrary();
+      const liked = lib.liked || [];
+      setLikedMusicTracks(liked);
+      const likedIds = new Set(liked.map((t) => t.video_id));
+      setMusicTracks((prev) => prev.map((t) => ({ ...t, liked: likedIds.has(t.video_id) })));
+    } catch {
+      // ignore non-critical library refresh errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshMusicLibrary();
+    const onChanged = () => void refreshMusicLibrary();
+    window.addEventListener(HUM_LIBRARY_EVENT, onChanged);
+    return () => window.removeEventListener(HUM_LIBRARY_EVENT, onChanged);
+  }, [refreshMusicLibrary]);
+
+  const loadMusicPreset = useCallback(async (preset: LiteTopPreset, customQuery?: string, force = false) => {
     const reqId = ++musicReqSeqRef.current;
     const isHome = Boolean(preset.isHome && !customQuery?.trim());
     setMusicError(null);
     setMusicPreset(preset.id);
-    if (isHome && homePicksCacheRef.current.length > 0) {
-      setMusicTracks(homePicksCacheRef.current);
-      setMusicBusy(false);
-      logUiAction('Лайт-режим', 'ok', 'Загружена музыка Hum (кэш)', `${preset.label}: ${homePicksCacheRef.current.length}`);
-      return;
-    }
     setMusicBusy(true);
     try {
       const res = isHome
-        ? await humBridge.homePicks()
+        ? await humBridge.homePicks(force)
         : await humBridge.search((customQuery ?? preset.query).trim(), 'songs');
       if (reqId !== musicReqSeqRef.current) return;
       const tracks = res.tracks || [];
-      if (isHome && tracks.length > 0) homePicksCacheRef.current = tracks;
       setMusicTracks(tracks);
       if (!tracks.length) {
         setMusicError('По этому запросу треки не найдены.');
@@ -198,6 +210,7 @@ export function useLiteMediaFeeds({
 
   return {
     musicTracks,
+    likedMusicTracks,
     musicBusy,
     musicError,
     musicPreset,
@@ -208,6 +221,7 @@ export function useLiteMediaFeeds({
     clipPreset,
     loadMusicPreset,
     loadClipsPreset,
+    refreshMusicLibrary,
     ensureSectionLoaded,
     handlePlayClip,
     handleCastClip,

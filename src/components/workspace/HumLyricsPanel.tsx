@@ -1,38 +1,68 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatHumTime } from '../../hooks/useHumPlayer';
+import { humBridge } from '../../api/humBridge';
 import type { HumLyricsPayload, HumStreamResult, HumTrack } from '../../types/hum';
 import { ArgusIcon } from '../ArgusIcon';
 
 interface HumLyricsPanelProps {
   track: HumTrack | null;
   progressSec: number;
-  lyrics: HumLyricsPayload | null;
-  lyricsLoading: boolean;
-  streamInfo: HumStreamResult | null;
-  prefetchedVideoId: string | null;
+  lyrics?: HumLyricsPayload | null;
+  lyricsLoading?: boolean;
+  streamInfo?: HumStreamResult | null;
+  prefetchedVideoId?: string | null;
   nextVideoId?: string | null;
+  isActivePlayingTrack?: boolean;
+  variant?: 'default' | 'lite';
   onSeekTo: (sec: number) => void;
-  onRefreshLyrics: () => void;
+  onRefreshLyrics?: () => void;
   onClose?: () => void;
 }
 
 export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
   track,
   progressSec,
-  lyrics,
-  lyricsLoading,
-  streamInfo,
-  prefetchedVideoId,
+  lyrics: controlledLyrics,
+  lyricsLoading: controlledLoading,
+  streamInfo = null,
+  prefetchedVideoId = null,
   nextVideoId,
+  isActivePlayingTrack = true,
+  variant = 'default',
   onSeekTo,
   onRefreshLyrics,
   onClose,
 }) => {
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const progressMs = Math.max(0, Math.round(progressSec * 1000));
+  const useSelfLoad = controlledLyrics === undefined;
+  const [selfLyrics, setSelfLyrics] = useState<HumLyricsPayload | null>(null);
+  const [selfLoading, setSelfLoading] = useState(false);
+
+  const loadSelf = useCallback(async (force = false) => {
+    if (!track || !useSelfLoad) return;
+    setSelfLoading(true);
+    try {
+      const res = await humBridge.getLyrics(track, force);
+      setSelfLyrics(res);
+    } catch {
+      setSelfLyrics(null);
+    } finally {
+      setSelfLoading(false);
+    }
+  }, [track, useSelfLoad]);
+
+  useEffect(() => {
+    if (!useSelfLoad || !track) return;
+    void loadSelf(false);
+  }, [useSelfLoad, track?.video_id, loadSelf]);
+
+  const lyrics = useSelfLoad ? selfLyrics : controlledLyrics;
+  const lyricsLoading = useSelfLoad ? selfLoading : Boolean(controlledLoading);
+  const handleRefresh = onRefreshLyrics ?? (() => void loadSelf(true));
 
   const activeLineIdx = useMemo(() => {
-    if (!lyrics?.synced || !lyrics.lines.length) return -1;
+    if (!isActivePlayingTrack || !lyrics?.synced || !lyrics.lines.length) return -1;
     let best = -1;
     for (let i = 0; i < lyrics.lines.length; i += 1) {
       if (lyrics.lines[i].time_ms <= progressMs + 180) {
@@ -42,7 +72,7 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
       }
     }
     return best;
-  }, [lyrics, progressMs]);
+  }, [isActivePlayingTrack, lyrics, progressMs]);
 
   useEffect(() => {
     if (activeLineRef.current) {
@@ -52,17 +82,23 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
 
   return (
     <aside
-      style={{
-        width: 310,
-        minWidth: 260,
-        flexShrink: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        borderLeft: '1px solid var(--border)',
-        background: 'var(--bg-chrome)',
-        minHeight: 0,
-        overflow: 'hidden',
-      }}
+      className={variant === 'lite' ? 'lite-lyrics-panel' : undefined}
+      aria-label="Текст песни"
+      style={
+        variant === 'lite'
+          ? undefined
+          : {
+              width: 310,
+              minWidth: 260,
+              flexShrink: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              borderLeft: '1px solid var(--border)',
+              background: 'var(--bg-chrome)',
+              minHeight: 0,
+              overflow: 'hidden',
+            }
+      }
     >
       <div
         style={{
@@ -98,7 +134,7 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
             type="button"
             className="btn-icon"
             title="Обновить текст LRCLIB"
-            onClick={onRefreshLyrics}
+            onClick={handleRefresh}
             disabled={!track || lyricsLoading}
           >
             <ArgusIcon name="refresh" size={13} />
@@ -240,7 +276,7 @@ export const HumLyricsPanel: React.FC<HumLyricsPanelProps> = ({
                       key={`${line.time_ms}-${i}`}
                       ref={isActive ? activeLineRef : null}
                       type="button"
-                      onClick={() => onSeekTo(line.time_ms / 1000)}
+                      onClick={() => isActivePlayingTrack && onSeekTo(line.time_ms / 1000)}
                       style={{
                         textAlign: 'left',
                         background: isActive ? 'rgba(var(--accent-rgb), 0.12)' : 'transparent',

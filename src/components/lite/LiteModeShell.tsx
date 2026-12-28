@@ -7,28 +7,29 @@ import type { LibreGetSearchResult } from '../../types/libreget';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import type { LibreGetAudioController } from '../../hooks/useLibreGetAudioPlayer';
 import { libregetBridge } from '../../api/libregetBridge';
+import { humBridge } from '../../api/humBridge';
 import { logUiAction } from '../../utils/activityLogger';
 import { addSearchHistory } from '../../utils/searchHistoryStore';
+import {
+  LIBREGET_FAVORITES_EVENT,
+  loadLibreGetFavorites,
+  toggleLibreGetFavorite,
+} from '../../utils/libregetFavoritesStore';
+import { buildHumMiniAudio, buildLibreGetMiniAudio } from '../../utils/audioMiniProps';
+import { DlnaRemoteBar } from '../workspace/DlnaRemoteBar';
+import { HumLyricsPanel } from '../workspace/HumLyricsPanel';
+import { SidebarMiniPlayer } from '../workspace/SidebarMiniPlayer';
 import { deriveLiteVpnState, LiteAlertBar } from './LiteAlertBar';
 import { LiteMediaTable } from './LiteMediaTable';
 import { LiteCastModal } from './LiteCastModal';
 import { LiteConfirmModal } from './LiteConfirmModal';
-import { LiteDlnaRemote } from './LiteDlnaRemote';
 import { LiteHelpModal } from './LiteHelpModal';
 import { LiteMusicView } from './LiteMusicView';
 import { LiteClipsView } from './LiteClipsView';
-import { LiteLyricsPanel } from './LiteLyricsPanel';
-import { LiteSidebarMiniPlayer } from './LiteSidebarMiniPlayer';
 import { LiteSettingsPanel } from './LiteSettingsPanel';
 import { clipToQueueItem, LiteTopBar } from './LiteTopBar';
 import { useLiteMediaFeeds } from './useLiteMediaFeeds';
 import { clipTaskToMediaRow, filterLiteVideoRows, getClipFilePath } from './liteDownloadsHelper';
-import {
-  loadLiteFavorites,
-  toggleFavoriteClip,
-  toggleFavoriteMovie,
-  toggleFavoriteMusic,
-} from './liteFavoritesStore';
 import {
   readLiteLockColumns,
   readLitePosterZoom,
@@ -54,6 +55,7 @@ import {
   type LiteTableId,
 } from './liteColumnConfig';
 import {
+  getLiteHistoryScope,
   LITE_CLIP_PRESETS,
   LITE_MUSIC_PRESETS,
   type LiteDownloadChip,
@@ -68,6 +70,7 @@ interface LiteModeShellProps {
   telemetry: LiveTelemetry;
   runningSidecars: string[];
   mediaRows: MediaRow[];
+  favoritesPool: MediaRow[];
   searchRows: MediaRow[];
   searchBusy: boolean;
   downloadRows: MediaRow[];
@@ -106,6 +109,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   telemetry,
   runningSidecars,
   mediaRows,
+  favoritesPool,
   searchRows,
   searchBusy,
   downloadRows,
@@ -139,7 +143,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
   const [posterZoom, setPosterZoom] = useState<number>(() => readLitePosterZoom());
   const [lockColumns, setLockColumns] = useState<boolean>(() => readLiteLockColumns());
   const [protectExitLite, setProtectExitLite] = useState<boolean>(() => readLiteProtectExit());
-  const [favorites, setFavorites] = useState(() => loadLiteFavorites());
+  const [favoriteClips, setFavoriteClips] = useState<LibreGetSearchResult[]>(() => loadLibreGetFavorites());
   const [lyricsTrack, setLyricsTrack] = useState<HumTrack | null>(null);
   const [columnsState, setColumnsState] = useState<LiteColumnsState>(() => loadLiteColumnsState());
   const [movieChip, setMovieChip] = useState<LiteMovieChip>(initialSnap.movieChip);
@@ -196,6 +200,12 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     }
   }, [section]);
 
+  useEffect(() => {
+    const syncFavClips = () => setFavoriteClips(loadLibreGetFavorites());
+    window.addEventListener(LIBREGET_FAVORITES_EVENT, syncFavClips);
+    return () => window.removeEventListener(LIBREGET_FAVORITES_EVENT, syncFavClips);
+  }, []);
+
   const recordScroll = (sec: LiteSection, top: number) => {
     scrollTopsRef.current[sec] = Math.round(top);
     persistSnapshot({ scrollTops: scrollTopsRef.current });
@@ -231,7 +241,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
     const trimmed = raw.trim();
     if (!trimmed) { resetSectionSearch(sec); return; }
     setQueries((p) => ({ ...p, [sec]: trimmed }));
-    addSearchHistory(`lite_${sec}`, trimmed);
+    addSearchHistory(getLiteHistoryScope(sec), trimmed);
     if (sec === 'music') { void feeds.loadMusicPreset({ id: 'search', label: `Поиск: ${trimmed}`, query: trimmed }, trimmed); return; }
     if (sec === 'clips') { void feeds.loadClipsPreset({ id: 'search', label: `Поиск: ${trimmed}`, query: trimmed }, trimmed); return; }
     if (sec === 'movies') {
@@ -273,20 +283,32 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 
   const favoriteCounts = useMemo(
     () => ({
-      movies: new Set([...favorites.movieIds, ...favorites.movieItems.map((m) => m.id)]).size,
-      music: favorites.musicTracks.length,
-      clips: favorites.clipItems.length,
+      movies: favoritesPool.length,
+      music: feeds.likedMusicTracks.length,
+      clips: favoriteClips.length,
     }),
-    [favorites.movieIds, favorites.movieItems, favorites.musicTracks.length, favorites.clipItems.length]
+    [favoritesPool.length, feeds.likedMusicTracks.length, favoriteClips.length]
   );
 
   const visibleVideoRows = useMemo(
     () => filterLiteVideoRows({
       section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads,
-      movieChip, downloadChip, torrentChip, favoriteMovieIds: favorites.movieIds, favoriteMovieItems: favorites.movieItems,
+      movieChip, downloadChip, torrentChip, favoritesPool,
     }),
-    [section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads, movieChip, downloadChip, torrentChip, favorites.movieIds, favorites.movieItems]
+    [section, isMovieSearchActive, isDownloadSearchActive, mediaRows, searchRows, combinedDownloads, movieChip, downloadChip, torrentChip, favoritesPool]
   );
+
+  const humTrack = humPlayer.currentTrack;
+  const clipTrack = libreAudioPlayer.currentTrack;
+  const useClipMini = Boolean(clipTrack && (libreAudioPlayer.isPlaying || !humTrack || (!humPlayer.isPlaying && clipTrack)));
+  const sharedMiniAudio = useClipMini
+    ? buildLibreGetMiniAudio(libreAudioPlayer, () => handleSelectSection('clips'), 'Клип', true)
+    : buildHumMiniAudio(humPlayer, () => handleSelectSection('music'), onToast, {
+        sourceLabel: 'Музыка',
+        exclusive: true,
+        lyricsOpen: Boolean(lyricsTrack),
+        onToggleLyrics: humTrack ? () => setLyricsTrack((prev) => (prev ? null : humTrack)) : undefined,
+      });
 
   const handlePlayAnyRow = (row: MediaRow, fileIndex = 1) => {
     const clipPath = row.source === 'LibreGet' ? getClipFilePath(row) : '';
@@ -368,13 +390,11 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               );
             })}
           </nav>
-          <LiteSidebarMiniPlayer
-            humPlayer={humPlayer}
-            libreAudioPlayer={libreAudioPlayer}
-            lyricsOpen={Boolean(lyricsTrack)}
-            onToggleLyrics={() => setLyricsTrack((prev) => (prev ? null : humPlayer.currentTrack ?? null))}
-            onOpenSourceSection={(target) => handleSelectSection(target)}
-          />
+          {sharedMiniAudio && (
+            <div className="lite-shared-mini-wrap">
+              <SidebarMiniPlayer miniAudio={sharedMiniAudio} isRail={false} />
+            </div>
+          )}
         </aside>
 
         <main className="lite-main">
@@ -398,7 +418,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             onToggleTheme={onToggleTheme}
           />
 
-          {dlnaSession && <LiteDlnaRemote session={dlnaSession} onClose={onCloseDlna} onToast={onToast} />}
+          {dlnaSession && <DlnaRemoteBar variant="lite" session={dlnaSession} onClose={onCloseDlna} onToast={onToast} />}
 
           {section !== 'settings' && (
             <LiteTopBar
@@ -454,12 +474,16 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
 
           {section === 'music' && (
             <LiteMusicView
-              tracks={feeds.musicTracks} columns={columnsState.music} favoriteTracks={favorites.musicTracks}
+              tracks={feeds.musicTracks} columns={columnsState.music} favoriteTracks={feeds.likedMusicTracks}
               showFavoritesOnly={feeds.musicPreset === 'fav'} lockColumns={lockColumns}
               initialSort={sorts.music} initialScrollTop={scrollTopsRef.current.music ?? 0}
               busy={feeds.musicBusy} error={feeds.musicError} searchQuery={currentQuery}
               humPlayer={humPlayer} lyricsTrackId={lyricsTrack?.video_id ?? null}
-              onToggleFavorite={(t) => setFavorites((prev) => toggleFavoriteMusic(prev, t))}
+              onToggleFavorite={(t) => {
+                void humBridge.toggleLike(t)
+                  .then((nextLiked) => humPlayer.syncTrackLikedFlag(t.video_id, nextLiked))
+                  .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+              }}
               onToggleLyrics={(t) => setLyricsTrack((prev) => (prev?.video_id === t.video_id ? null : t))}
               onSortChange={(s) => setSorts((prev) => ({ ...prev, music: s }))}
               onScrollChange={(top) => recordScroll('music', top)}
@@ -468,18 +492,18 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onToggleColumn={(cid) => updateColumns('music', (c) => toggleLiteColumnVisibility(c, cid))}
               onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
               onResetColumns={() => updateColumns('music', () => createDefaultLiteColumns().music)}
-              onRefresh={() => { const p = LITE_MUSIC_PRESETS.find((x) => x.id === feeds.musicPreset) || LITE_MUSIC_PRESETS[1]; void feeds.loadMusicPreset(p); }}
+              onRefresh={() => { const p = LITE_MUSIC_PRESETS.find((x) => x.id === feeds.musicPreset) || LITE_MUSIC_PRESETS[1]; void feeds.loadMusicPreset(p, undefined, true); }}
             />
           )}
 
           {section === 'clips' && (
             <LiteClipsView
-              clips={feeds.clips} tasks={feeds.clipTasks} columns={columnsState.clips} favoriteClips={favorites.clipItems}
+              clips={feeds.clips} tasks={feeds.clipTasks} columns={columnsState.clips} favoriteClips={favoriteClips}
               showFavoritesOnly={feeds.clipPreset === 'fav'} lockColumns={lockColumns}
               initialSort={sorts.clips} initialScrollTop={scrollTopsRef.current.clips ?? 0}
               busy={feeds.clipsBusy} error={feeds.clipsError} searchQuery={currentQuery}
               playingAudioUrl={libreAudioPlayer.currentTrack?.url ?? null} isAudioPlaying={libreAudioPlayer.isPlaying}
-              onToggleFavorite={(c) => setFavorites((prev) => toggleFavoriteClip(prev, c))}
+              onToggleFavorite={(c) => setFavoriteClips(toggleLibreGetFavorite(c))}
               onSortChange={(s) => setSorts((prev) => ({ ...prev, clips: s }))}
               onScrollChange={(top) => recordScroll('clips', top)}
               onReorderColumn={(from, to) => updateColumns('clips', (c) => reorderLiteColumn(c, from, to))}
@@ -499,7 +523,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
             <LiteMediaTable
               rows={visibleVideoRows}
               columns={section === 'downloads' ? columnsState.downloads : columnsState.movies}
-              favoriteIds={Array.from(new Set([...favorites.movieIds, ...favorites.movieItems.map((m) => m.id)]))}
+              favoriteIds={favoritesPool.map((m) => m.id)}
               lockColumns={lockColumns}
               posterZoom={posterZoom}
               isDownloadView={section === 'downloads'} isTorrentSearchInDownloads={isDownloadSearchActive}
@@ -521,7 +545,7 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
               onToggleColumn={(cid) => updateColumns(section, (c) => toggleLiteColumnVisibility(c, cid))}
               onToggleLockColumns={(v) => { setLockColumns(v); saveLiteLockColumns(v); onToast(v ? 'Колонки зафиксированы' : 'Колонки можно менять'); }}
               onResetColumns={() => updateColumns(section, () => createDefaultLiteColumns()[section])}
-              onToggleFavorite={(row) => setFavorites((prev) => toggleFavoriteMovie(prev, row))}
+              onToggleFavorite={(row) => { logUiAction('Лайт-режим', 'ok', row.in_lib ? 'Убрано из избранного' : 'Добавлено в избранное', row.title); onRowAction('act_favorite', row); }}
               getRowPlayState={getRowPlayState}
               onPlayRow={handlePlayAnyRow}
               onTrailer={(r) => { logUiAction('Лайт-режим', 'ok', 'Открыт трейлер', r.title); onRowAction('act_trailer', r); }}
@@ -535,10 +559,17 @@ export const LiteModeShell: React.FC<LiteModeShellProps> = ({
         </main>
 
         {lyricsTrack && (
-          <LiteLyricsPanel
-            track={lyricsTrack} progressSec={humPlayer.progressSec}
+          <HumLyricsPanel
+            variant="lite"
+            track={lyricsTrack}
+            progressSec={humPlayer.progressSec}
             isActivePlayingTrack={humPlayer.currentTrack?.video_id === lyricsTrack.video_id}
-            onSeek={(sec) => humPlayer.seekTo(sec)} onClose={() => setLyricsTrack(null)}
+            lyrics={humPlayer.currentTrack?.video_id === lyricsTrack.video_id ? humPlayer.lyrics : undefined}
+            lyricsLoading={humPlayer.currentTrack?.video_id === lyricsTrack.video_id ? humPlayer.lyricsLoading : undefined}
+            streamInfo={humPlayer.currentTrack?.video_id === lyricsTrack.video_id ? humPlayer.streamInfo : null}
+            onSeekTo={(sec) => humPlayer.seekTo(sec)}
+            onRefreshLyrics={humPlayer.currentTrack?.video_id === lyricsTrack.video_id ? () => void humPlayer.refreshLyrics() : undefined}
+            onClose={() => setLyricsTrack(null)}
           />
         )}
       </div>

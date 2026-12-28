@@ -97,6 +97,18 @@ function loadPreviewHistory(): HumTrack[] {
   return PREVIEW_TRACKS.slice(0, 3);
 }
 
+export const HUM_LIBRARY_EVENT = 'asrx:hum-library-changed';
+
+let cachedHomePicks: HumSearchResult | null = null;
+
+function notifyHumLibraryChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(HUM_LIBRARY_EVENT));
+  } catch {
+    // ignore
+  }
+}
+
 export const humBridge = {
   async getProxyInfo(): Promise<HumProxyInfo> {
     if (isTauriRuntime()) {
@@ -105,12 +117,17 @@ export const humBridge = {
     return { mode: 'auto', label: 'Preview', proxy_url: null };
   },
 
-  async homePicks(): Promise<HumSearchResult> {
+  async homePicks(force = false): Promise<HumSearchResult> {
+    if (!force && cachedHomePicks && cachedHomePicks.tracks.length > 0) {
+      return cachedHomePicks;
+    }
     if (isTauriRuntime()) {
-      return invokeTauri<HumSearchResult>('hum_home_picks');
+      const res = await invokeTauri<HumSearchResult>('hum_home_picks');
+      if (res.tracks?.length > 0) cachedHomePicks = res;
+      return res;
     }
     const likedSet = new Set(loadPreviewLikes().map((t) => t.video_id));
-    return {
+    const res: HumSearchResult = {
       query: 'Подборка дня',
       filter: 'explore',
       proxy_used: 'Preview',
@@ -126,6 +143,8 @@ export const humBridge = {
         { browse_id: 'VL_nightdrive', title: 'Night Drive Mix', author: 'Hum Curated', item_count: '24 трека', cover_url: PREVIEW_TRACKS[2].cover_url },
       ],
     };
+    cachedHomePicks = res;
+    return res;
   },
 
   async search(query: string, filter: HumSearchFilter = 'songs'): Promise<HumSearchResult> {
@@ -236,7 +255,17 @@ export const humBridge = {
 
   async toggleLike(track: HumTrack): Promise<boolean> {
     if (isTauriRuntime()) {
-      return invokeTauri<boolean>('hum_toggle_like', { track });
+      const nextLiked = await invokeTauri<boolean>('hum_toggle_like', { track });
+      if (cachedHomePicks) {
+        cachedHomePicks = {
+          ...cachedHomePicks,
+          tracks: cachedHomePicks.tracks.map((t) =>
+            t.video_id === track.video_id ? { ...t, liked: nextLiked } : t
+          ),
+        };
+      }
+      notifyHumLibraryChanged();
+      return nextLiked;
     }
     const list = loadPreviewLikes();
     const exists = list.some((t) => t.video_id === track.video_id);
@@ -248,6 +277,15 @@ export const humBridge = {
     } catch {
       // ignore
     }
+    if (cachedHomePicks) {
+      cachedHomePicks = {
+        ...cachedHomePicks,
+        tracks: cachedHomePicks.tracks.map((t) =>
+          t.video_id === track.video_id ? { ...t, liked: !exists } : t
+        ),
+      };
+    }
+    notifyHumLibraryChanged();
     return !exists;
   },
 

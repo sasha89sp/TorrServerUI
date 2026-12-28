@@ -10,6 +10,7 @@ import {
   SEARCH_HISTORY_EVENT,
 } from '../../utils/searchHistoryStore';
 import {
+  getLiteHistoryScope,
   LITE_CLIP_PRESETS,
   LITE_DOWNLOAD_CHIPS,
   LITE_MOVIE_CHIPS,
@@ -82,7 +83,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
   onSelectMusicPreset,
   onSelectClipPreset,
 }) => {
-  const historyScope = `lite_${section}`;
+  const historyScope = getLiteHistoryScope(section);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEnabled, setHistoryEnabled] = useState(() => isSearchHistoryEnabled());
