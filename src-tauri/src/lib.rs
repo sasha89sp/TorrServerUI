@@ -315,6 +315,7 @@ pub fn run() {
             commands_system::get_running_sidecars,
             commands_system::check_app_update,
             commands_system::download_and_install_app_update,
+            commands_system::cancel_app_update,
             commands_system::open_updates_folder,
             commands_system::get_about_bundle_cmd,
             commands_system::open_external_url,

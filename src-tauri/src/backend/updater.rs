@@ -424,4 +424,7 @@ pub async fn check_github_update(
     }
 }
 
-pub use crate::backend::updater_apply::{cleanup_after_update, download_and_install_update, updates_folder_path};
+pub use crate::backend::updater_apply::{
+    cancel_current_update, cleanup_after_update, download_and_install_update, is_update_cancelled,
+    updates_folder_path,
+};

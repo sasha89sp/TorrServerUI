@@ -331,7 +331,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.25',
+    version: '1.6.26',
     build_number: null,
     changelog: '',
     credits: [],
@@ -359,6 +359,10 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
       if (ev.stage === 'error') {
         setInstalling(false);
         onToast(`Ошибка обновления: ${ev.message}`);
+      } else if (ev.stage === 'cancelled') {
+        setInstalling(false);
+        setUpdateProgress(null);
+        onToast('Загрузка обновления отменена пользователем');
       }
     });
   }, [onToast]);
@@ -370,6 +374,15 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
       // Ignore quota errors
     }
   }, [repo, channel]);
+
+  const handleCancelUpdate = async () => {
+    try {
+      await tauriBridge.cancelAppUpdate();
+      onToast('Запрос отмены обновления отправлен');
+    } catch (err) {
+      onToast(`Ошибка отмены: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
 
   const handleCheckUpdate = async () => {
     setChecking(true);
@@ -641,18 +654,30 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
                     ) : null}
                   </div>
                   {updateInfo.asset_url && (
-                    <UiButton
-                      size="xs"
-                      variant="primary"
-                      disabled={installing}
-                      onClick={() => void handleInstallUpdate()}
-                    >
-                      {installing
-                        ? 'Установка…'
-                        : updateInfo.has_update
-                          ? `Обновить до ${updateInfo.latest_version}`
-                          : `Переустановить ${updateInfo.latest_version}`}
-                    </UiButton>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <UiButton
+                        size="xs"
+                        variant="primary"
+                        disabled={installing}
+                        onClick={() => void handleInstallUpdate()}
+                      >
+                        {installing
+                          ? 'Установка…'
+                          : updateInfo.has_update
+                            ? `Обновить до ${updateInfo.latest_version}`
+                            : `Переустановить ${updateInfo.latest_version}`}
+                      </UiButton>
+                      {installing && (
+                        <UiButton
+                          size="xs"
+                          variant="rose"
+                          onClick={() => void handleCancelUpdate()}
+                          title="Отменить скачивание обновления"
+                        >
+                          ✕ Отменить
+                        </UiButton>
+                      )}
+                    </div>
                   )}
                 </div>
                 {updateInfo.notes_preview && (
@@ -665,13 +690,25 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
 
             {updateProgress && (
               <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--bg-surface)', border: '1px solid var(--accent)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.2, flexWrap: 'wrap', gap: 6 }}>
                   <span>{updateProgress.message}</span>
-                  <span className="mono tnum">
-                    {updateProgress.total_mb > 0
-                      ? `${updateProgress.downloaded_mb.toFixed(1)} / ${updateProgress.total_mb.toFixed(1)} МБ (${updateProgress.progress_pct}%)`
-                      : `${updateProgress.progress_pct}%`}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="mono tnum">
+                      {updateProgress.total_mb > 0
+                        ? `${updateProgress.downloaded_mb.toFixed(1)} / ${updateProgress.total_mb.toFixed(1)} МБ (${updateProgress.progress_pct}%)`
+                        : `${updateProgress.progress_pct}%`}
+                    </span>
+                    {(installing || updateProgress.stage === 'downloading' || updateProgress.stage === 'verifying') && (
+                      <UiButton
+                        size="xs"
+                        variant="rose"
+                        onClick={() => void handleCancelUpdate()}
+                        title="Отменить скачивание обновления"
+                      >
+                        ✕ Отменить
+                      </UiButton>
+                    )}
+                  </div>
                 </div>
                 <div style={{ height: 5, borderRadius: 3, background: 'var(--bg-input)', overflow: 'hidden' }}>
                   <div

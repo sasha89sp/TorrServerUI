@@ -14,8 +14,8 @@ use crate::backend::sidecars::{
     SidecarInfo, WebDavProbeResult,
 };
 use crate::backend::updater::{
-    check_github_update, download_and_install_update, get_about_bundle, updates_folder_path,
-    AboutBundlePayload, AppUpdateCheckResult,
+    cancel_current_update, check_github_update, download_and_install_update, get_about_bundle,
+    updates_folder_path, AboutBundlePayload, AppUpdateCheckResult,
 };
 use crate::backend::BackendState;
 
@@ -283,6 +283,23 @@ pub async fn download_and_install_app_update(
         checksums_url.as_deref(),
     )
     .await
+}
+
+#[tauri::command]
+pub fn cancel_app_update(app: AppHandle, backend: State<'_, Arc<BackendState>>) -> Result<(), String> {
+    cancel_current_update();
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Обновление",
+        "warn",
+        "Отмена обновления",
+        "Запрос отмены скачивания обновления пользователем",
+        "Updater",
+        0,
+        None,
+    );
+    Ok(())
 }
 
 #[tauri::command]

@@ -213,12 +213,12 @@ pub async fn pick_external_player(
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let handle = app.clone();
-    let want_app = pick_app.unwrap_or(cfg!(target_os = "macos"));
+    let _want_app = pick_app.unwrap_or(cfg!(target_os = "macos"));
     let chosen = tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
         {
             let mut d = handle.dialog().file().set_title("Выберите плеер (.app или бинарник)");
-            if want_app {
+            if _want_app {
                 d = d.add_filter("Приложение macOS", &["app"]);
             }
             d.blocking_pick_file().and_then(|fp| fp.into_path().ok())

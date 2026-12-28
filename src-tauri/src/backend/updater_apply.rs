@@ -3,7 +3,18 @@
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+static UPDATE_CANCELLED: AtomicBool = AtomicBool::new(false);
+
+pub fn cancel_current_update() {
+    UPDATE_CANCELLED.store(true, Ordering::SeqCst);
+}
+
+pub fn is_update_cancelled() -> bool {
+    UPDATE_CANCELLED.load(Ordering::SeqCst)
+}
 
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
@@ -38,6 +49,8 @@ pub async fn download_and_install_update(
     if asset_url.trim().is_empty() || asset_name.trim().is_empty() {
         return Err("В релизе не найден установочный файл для вашей системы".to_string());
     }
+
+    UPDATE_CANCELLED.store(false, Ordering::SeqCst);
 
     let staging_dir = backend.userdata_dir.join("Updates");
     fs::create_dir_all(&staging_dir)
@@ -84,7 +97,7 @@ pub async fn download_and_install_update(
         Some(&backend.userdata_dir),
         asset_url,
         None,
-        Duration::from_secs(300),
+        Duration::from_secs(1800),
     )
     .await
     .map_err(|e| format!("Ошибка сети при скачивании обновления: {e}"))?;
@@ -111,11 +124,30 @@ pub async fn download_and_install_update(
     let mut downloaded = 0u64;
     let mut last_tick = Instant::now();
 
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| format!("Обрыв скачивания обновления: {e}"))?
-    {
+    while !UPDATE_CANCELLED.load(Ordering::SeqCst) {
+        let chunk_res = tokio::time::timeout(Duration::from_secs(60), resp.chunk()).await;
+        let chunk_opt = match chunk_res {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                let _ = fs::remove_file(&part_path);
+                return Err(format!("Обрыв скачивания обновления: {e}"));
+            }
+            Err(_) => {
+                let _ = fs::remove_file(&part_path);
+                return Err("Таймаут скачивания: данные не поступали более 60 секунд. Проверьте интернет или VPN.".to_string());
+            }
+        };
+
+        let Some(chunk) = chunk_opt else {
+            break;
+        };
+
+        if UPDATE_CANCELLED.load(Ordering::SeqCst) {
+            let _ = fs::remove_file(&part_path);
+            emit_upd(app, "cancelled", 0, 0.0, 0.0, "Загрузка обновления отменена пользователем");
+            return Err("Загрузка обновления отменена".to_string());
+        }
+
         file.write_all(&chunk)
             .map_err(|e| format!("Ошибка записи на диск: {e}"))?;
         hasher.update(&chunk);
@@ -136,6 +168,12 @@ pub async fn download_and_install_update(
             };
             emit_upd(app, "downloading", pct.min(82), dl_mb, total_mb, &msg);
         }
+    }
+
+    if UPDATE_CANCELLED.load(Ordering::SeqCst) {
+        let _ = fs::remove_file(&part_path);
+        emit_upd(app, "cancelled", 0, 0.0, 0.0, "Загрузка обновления отменена пользователем");
+        return Err("Загрузка обновления отменена".to_string());
     }
     let _ = file.sync_all();
     drop(file);

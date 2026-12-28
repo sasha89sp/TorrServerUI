@@ -62,6 +62,10 @@ export const VersionUpdateButton: React.FC<VersionUpdateButtonProps> = ({
         setPhase('uptodate');
         clearTimer();
         resetTimerRef.current = window.setTimeout(() => setPhase('idle'), 5000);
+      } else if (ev.stage === 'cancelled') {
+        setPhase('idle');
+        onToast?.('Загрузка обновления отменена');
+        clearTimer();
       } else if (ev.stage === 'error') {
         setPhase('error');
         onToast?.(`Ошибка обновления: ${ev.message}`);
@@ -74,6 +78,17 @@ export const VersionUpdateButton: React.FC<VersionUpdateButtonProps> = ({
       unsub();
     };
   }, [isTauri, onToast]);
+
+  const handleCancel = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await tauriBridge.cancelAppUpdate();
+      setPhase('idle');
+      onToast?.('Загрузка обновления отменена');
+    } catch (err) {
+      onToast?.(`Не удалось отменить: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
 
   const scheduleIdle = (ms = 4000) => {
     if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
@@ -184,6 +199,32 @@ export const VersionUpdateButton: React.FC<VersionUpdateButtonProps> = ({
     >
       {icon}
       <span className="tnum">{label}</span>
+      {phase === 'downloading' && (
+        <span
+          role="button"
+          tabIndex={0}
+          onClick={(e) => void handleCancel(e)}
+          title="Отменить скачивание обновления"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginLeft: 5,
+            padding: '0 4px',
+            borderRadius: 'var(--radius-sm)',
+            background: 'rgba(251, 113, 133, 0.25)',
+            color: 'var(--rose)',
+            fontSize: '10px',
+            fontWeight: 700,
+            lineHeight: 1,
+            height: '16px',
+            cursor: 'pointer',
+            zIndex: 2,
+          }}
+        >
+          ✕
+        </span>
+      )}
       {phase === 'downloading' && (
         <span className="sb-ver-progress" aria-hidden="true">
           <span className="sb-ver-progress-fill" style={{ width: `${Math.max(4, pct)}%` }} />

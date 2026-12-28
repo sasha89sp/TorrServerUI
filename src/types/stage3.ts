@@ -104,7 +104,7 @@ export interface AppUpdateCheckResult {
 }
 
 export interface UpdateProgressEvent {
-  stage: 'checking' | 'downloading' | 'verifying' | 'backup' | 'applying' | 'done' | 'error';
+  stage: 'checking' | 'downloading' | 'verifying' | 'backup' | 'applying' | 'done' | 'error' | 'cancelled';
   progress_pct: number;
   downloaded_mb: number;
   total_mb: number;
