@@ -117,7 +117,91 @@ fn is_mpv_exe(path: &Path) -> bool {
 
 fn is_vlc_exe(path: &Path) -> bool {
     let n = exe_file_name_lower(path);
-    n == "vlc.exe" || n == "vlc"
+    if n == "vlc.exe" || n == "vlc" {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if path.extension().and_then(|e| e.to_str()) == Some("app") {
+            let stem = path.file_stem().and_then(|s| s.to_str()).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            return stem == "vlc";
+        }
+    }
+    false
+}
+
+pub fn resolve_player_binary(p: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        if (p.is_dir() || !p.exists()) && p.extension().and_then(|e| e.to_str()) == Some("app") {
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let macos_dir = p.join("Contents").join("MacOS");
+            let direct = macos_dir.join(stem);
+            if direct.is_file() {
+                return direct;
+            }
+            for alt in ["VLC", "vlc", "iina-cli", "IINA", "mpv"] {
+                let cand = macos_dir.join(alt);
+                if cand.is_file() {
+                    return cand;
+                }
+            }
+            if let Ok(entries) = std::fs::read_dir(&macos_dir) {
+                for entry in entries.flatten() {
+                    let ep = entry.path();
+                    if ep.is_file() {
+                        return ep;
+                    }
+                }
+            }
+        }
+    }
+    p.to_path_buf()
+}
+
+pub fn find_vlc_binary_on_system(userdata_dir: &Path) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut candidates = vec![
+            PathBuf::from("/Applications/VLC.app/Contents/MacOS/VLC"),
+            PathBuf::from("/Applications/VLC.app/Contents/MacOS/vlc"),
+        ];
+        if let Ok(home) = std::env::var("HOME") {
+            let hp = PathBuf::from(home);
+            candidates.push(hp.join("Applications/VLC.app/Contents/MacOS/VLC"));
+            candidates.push(hp.join("Applications/VLC.app/Contents/MacOS/vlc"));
+        }
+        candidates.push(PathBuf::from("/opt/homebrew/bin/vlc"));
+        candidates.push(PathBuf::from("/usr/local/bin/vlc"));
+        candidates.push(PathBuf::from("/usr/bin/vlc"));
+        for c in candidates {
+            if c.is_file() {
+                return Some(c);
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
+        let pf86 = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".to_string());
+        for base in [&pf, &pf86] {
+            let p = Path::new(base).join(r"VideoLAN\VLC\vlc.exe");
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        for p in ["/usr/bin/vlc", "/usr/local/bin/vlc", "/usr/bin/vlc-wrapper"] {
+            let pb = PathBuf::from(p);
+            if pb.is_file() {
+                return Some(pb);
+            }
+        }
+    }
+    let vlc_names = if cfg!(target_os = "windows") { &["vlc.exe"][..] } else { &["vlc"][..] };
+    find_binary_on_disk(userdata_dir, vlc_names).map(|(pb, _)| pb)
 }
 
 fn pick_ephemeral_port() -> Result<u16, String> {
@@ -221,6 +305,32 @@ pub fn launch_tracked_player(
     let mut missing_custom_note: Option<String> = None;
     if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
         let p = Path::new(custom);
+        let resolved = resolve_player_binary(p);
+        if resolved.is_file() {
+            if is_mpv_exe(&resolved) {
+                let pid = launch_mpv_with_ipc_bin(userdata_dir, &resolved, target, title, start_opt, &extra_args)?;
+                set_active_backend(ActiveTrackedBackend::Mpv);
+                return Ok(TrackedPlayerLaunch {
+                    mode: "mpv_ipc".to_string(),
+                    tracked: true,
+                    pid,
+                    start_secs: effective_start,
+                    message: format!("Запущен пользовательский mpv (IPC): {}", resolved.display()),
+                });
+            }
+            if is_vlc_exe(&resolved) || is_vlc_exe(p) {
+                let (pid, port, password) =
+                    launch_vlc_with_http(userdata_dir, &resolved, target, title, effective_start, &extra_args)?;
+                set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+                return Ok(TrackedPlayerLaunch {
+                    mode: "vlc_http".to_string(),
+                    tracked: true,
+                    pid,
+                    start_secs: effective_start,
+                    message: format!("Запущен VLC (локальный HTTP :{port})"),
+                });
+            }
+        }
         let is_mac_app = cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app");
         if is_mac_app {
             let msg = launch_external_player_opts(userdata_dir, target, Some(custom), true)?;
@@ -234,29 +344,6 @@ pub fn launch_tracked_player(
             });
         }
         if p.is_file() {
-            if is_mpv_exe(p) {
-                let pid = launch_mpv_with_ipc_bin(userdata_dir, p, target, title, start_opt, &extra_args)?;
-                set_active_backend(ActiveTrackedBackend::Mpv);
-                return Ok(TrackedPlayerLaunch {
-                    mode: "mpv_ipc".to_string(),
-                    tracked: true,
-                    pid,
-                    start_secs: effective_start,
-                    message: format!("Запущен пользовательский mpv (IPC): {}", p.display()),
-                });
-            }
-            if is_vlc_exe(p) {
-                let (pid, port, password) =
-                    launch_vlc_with_http(userdata_dir, p, target, title, effective_start, &extra_args)?;
-                set_active_backend(ActiveTrackedBackend::Vlc { port, password });
-                return Ok(TrackedPlayerLaunch {
-                    mode: "vlc_http".to_string(),
-                    tracked: true,
-                    pid,
-                    start_secs: effective_start,
-                    message: format!("Запущен VLC (локальный HTTP :{port})"),
-                });
-            }
             let msg = launch_external_player(userdata_dir, target, Some(custom))?;
             set_active_backend(ActiveTrackedBackend::None);
             return Ok(TrackedPlayerLaunch {
@@ -295,6 +382,28 @@ pub fn launch_tracked_player(
                 }
                 Err(err) => {
                     mpv_err_note = Some(format!("встроенный mpv упал ({err})"));
+                }
+            }
+        }
+    }
+
+    // 2.5. Auto-fallback to VLC with full HTTP tracking if embedded player is disabled OR crashed!
+    if !use_embedded || mpv_err_note.is_some() {
+        if let Some(vlc_path) = find_vlc_binary_on_system(userdata_dir) {
+            match launch_vlc_with_http(userdata_dir, &vlc_path, target, title, effective_start, &extra_args) {
+                Ok((pid, port, password)) => {
+                    set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+                    let prefix = mpv_err_note.map(|e| format!("{e}; авто-откат на ")).unwrap_or_default();
+                    return Ok(TrackedPlayerLaunch {
+                        mode: "vlc_http".to_string(),
+                        tracked: true,
+                        pid,
+                        start_secs: effective_start,
+                        message: format!("{prefix}Запущен VLC (локальный HTTP :{port})"),
+                    });
+                }
+                Err(err) => {
+                    mpv_err_note = Some(format!("{}VLC не запустился ({err})", mpv_err_note.map(|m| format!("{m}; ")).unwrap_or_default()));
                 }
             }
         }

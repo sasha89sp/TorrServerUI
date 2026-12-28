@@ -149,16 +149,33 @@ pub fn detect_external_players(backend: State<'_, Arc<BackendState>>) -> Vec<Det
     };
     #[cfg(target_os = "macos")]
     {
-        for (name, p) in [
-            ("IINA", "/Applications/IINA.app"),
-            ("VLC", "/Applications/VLC.app"),
-            ("mpv (App)", "/Applications/mpv.app"),
-            ("QuickTime Player", "/System/Applications/QuickTime Player.app"),
-            ("QuickTime Player", "/Applications/QuickTime Player.app"),
-        ] {
-            let pb = std::path::PathBuf::from(p);
+        let mut mac_apps = vec![
+            ("VLC", std::path::PathBuf::from("/Applications/VLC.app")),
+            ("IINA", std::path::PathBuf::from("/Applications/IINA.app")),
+            ("mpv (App)", std::path::PathBuf::from("/Applications/mpv.app")),
+            ("QuickTime Player", std::path::PathBuf::from("/System/Applications/QuickTime Player.app")),
+            ("QuickTime Player", std::path::PathBuf::from("/Applications/QuickTime Player.app")),
+        ];
+        if let Ok(home) = std::env::var("HOME") {
+            let hp = std::path::PathBuf::from(home);
+            mac_apps.push(("VLC", hp.join("Applications/VLC.app")));
+            mac_apps.push(("IINA", hp.join("Applications/IINA.app")));
+            mac_apps.push(("mpv (App)", hp.join("Applications/mpv.app")));
+        }
+        for (name, pb) in mac_apps {
             if pb.exists() {
                 push_unique(name, pb, "app");
+            }
+        }
+        for (name, p) in [
+            ("VLC (Brew)", "/opt/homebrew/bin/vlc"),
+            ("mpv (Brew)", "/opt/homebrew/bin/mpv"),
+            ("VLC (usr)", "/usr/local/bin/vlc"),
+            ("mpv (usr)", "/usr/local/bin/mpv"),
+        ] {
+            let pb = std::path::PathBuf::from(p);
+            if pb.is_file() {
+                push_unique(name, pb, "bin");
             }
         }
     }
@@ -198,13 +215,32 @@ pub async fn pick_external_player(
     let handle = app.clone();
     let want_app = pick_app.unwrap_or(cfg!(target_os = "macos"));
     let chosen = tokio::task::spawn_blocking(move || {
-        if want_app {
-            handle.dialog().file().set_title("Выберите плеер (.app или папку)").blocking_pick_folder().and_then(|fp| fp.into_path().ok())
-        } else {
-            let d = handle.dialog().file().set_title("Выберите исполняемый файл плеера");
-            #[cfg(target_os = "windows")]
-            let d = d.add_filter("Исполняемый файл", &["exe"]);
+        #[cfg(target_os = "macos")]
+        {
+            let mut d = handle.dialog().file().set_title("Выберите плеер (.app или бинарник)");
+            if want_app {
+                d = d.add_filter("Приложение macOS", &["app"]);
+            }
             d.blocking_pick_file().and_then(|fp| fp.into_path().ok())
+        }
+        #[cfg(target_os = "windows")]
+        {
+            handle
+                .dialog()
+                .file()
+                .set_title("Выберите исполняемый файл плеера")
+                .add_filter("Исполняемый файл", &["exe"])
+                .blocking_pick_file()
+                .and_then(|fp| fp.into_path().ok())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            handle
+                .dialog()
+                .file()
+                .set_title("Выберите исполняемый файл плеера")
+                .blocking_pick_file()
+                .and_then(|fp| fp.into_path().ok())
         }
     })
     .await

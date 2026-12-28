@@ -17,6 +17,7 @@ import tarfile
 import urllib.request
 
 SYSTEM_PREFIXES = ("/System/Library/", "/usr/lib/")
+NON_UNIVERSAL_SYSTEM_DYLIBS = {"libhvf.dylib"}
 
 
 def run(cmd):
@@ -28,6 +29,9 @@ def run_quiet(cmd):
 
 
 def is_system_lib(path):
+    base = os.path.basename(path)
+    if base in NON_UNIVERSAL_SYSTEM_DYLIBS:
+        return False
     return path.startswith(SYSTEM_PREFIXES)
 
 
@@ -59,17 +63,26 @@ def get_macho_deps(path):
 
 
 def resolve_dep_file(dep, dylib_index, origin_dir):
+    base = os.path.basename(dep)
+    if base in NON_UNIVERSAL_SYSTEM_DYLIBS:
+        candidates = [
+            dep,
+            f"/usr/lib/{base}",
+            f"/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Libraries/{base}",
+            f"/System/Library/PrivateFrameworks/FontServices.framework/Libraries/{base}",
+        ]
+        for c in candidates:
+            if os.path.isfile(c):
+                return os.path.realpath(c)
     if dep.startswith("@loader_path/"):
         cand = os.path.join(origin_dir, dep[len("@loader_path/"):])
         if os.path.isfile(cand):
             return os.path.realpath(cand)
     if dep.startswith("@rpath/"):
-        base = os.path.basename(dep)
         if base in dylib_index:
             return dylib_index[base]
     if os.path.isfile(dep) and not is_system_lib(dep):
         return os.path.realpath(dep)
-    base = os.path.basename(dep)
     if base in dylib_index:
         return dylib_index[base]
     return None
@@ -118,6 +131,9 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
                 continue
             resolved = resolve_dep_file(dep, dylib_index, orig_dir)
             if not resolved:
+                if dep_base in NON_UNIVERSAL_SYSTEM_DYLIBS:
+                    print(f"Warning: {dep} not resolved on host, skipping copy")
+                    continue
                 raise RuntimeError(f"Missing dylib '{dep}' required by {macho_path}")
             target = os.path.join(fw_dir, dep_base)
             shutil.copy2(resolved, target)
@@ -145,6 +161,17 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
 
     for dylib_path in copied.values():
         run_quiet(["codesign", "--force", "--sign", "-", dylib_path])
+
+    hvf_bundled = "libhvf.dylib" in copied or "libhvf.dylib" in existing
+    for dylib_path in list(copied.values()) + [os.path.join(fw_dir, f) for f in os.listdir(fw_dir) if f.endswith(".dylib")]:
+        if not os.path.isfile(dylib_path):
+            continue
+        for dep in get_macho_deps(dylib_path):
+            if "libhvf.dylib" in dep and dep != "@loader_path/libhvf.dylib":
+                target_ref = "@loader_path/libhvf.dylib" if hvf_bundled else "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Libraries/libhvf.dylib"
+                run_quiet(["install_name_tool", "-change", dep, target_ref, dylib_path])
+                run_quiet(["codesign", "--force", "--sign", "-", dylib_path])
+                print(f"Relocated {dep} -> {target_ref} in {os.path.basename(dylib_path)}")
 
     if mpv_bin_dst:
         for dep in get_macho_deps(mpv_bin_dst):

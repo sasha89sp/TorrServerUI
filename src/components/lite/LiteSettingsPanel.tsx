@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { modulesBridge } from '../../api/modulesBridge';
+import { tauriBridge } from '../../api/tauriBridge';
 import type { PlayerSettingsConfig } from '../../types/modules234';
 import type { RowDisplaySettings, TableV2Config } from '../../types/tableV2';
 import {
@@ -84,11 +85,19 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   const [saveHistory, setSaveHistory] = useState(() => isSearchHistoryEnabled());
   const [historyCount, setHistoryCount] = useState(() => getTotalSearchHistoryCount());
   const [rowScope, setRowScope] = useState<LiteRowScope>('movies');
+  const [detectedPlayers, setDetectedPlayers] = useState<{ name: string; path: string; kind: string }[]>([]);
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
 
   useEffect(() => {
     void modulesBridge
       .loadPlayer()
       .then(setPlayerCfg)
+      .catch(() => undefined);
+    void tauriBridge
+      .detectExternalPlayers()
+      .then((arr) => {
+        if (Array.isArray(arr)) setDetectedPlayers(arr);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -116,6 +125,22 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
       );
     } catch (err) {
       onToast(`Не удалось сохранить настройку: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSavingPlayer(false);
+    }
+  };
+
+  const setCustomPlayer = async (customPath: string) => {
+    if (!playerCfg) return;
+    setSavingPlayer(true);
+    try {
+      const next = { ...playerCfg, use_embedded_player: false, custom_exe_path: customPath };
+      await modulesBridge.savePlayer(next);
+      setPlayerCfg(next);
+      logUiAction('Лайт-режим', 'ok', 'Выбран внешний плеер', customPath || 'Авто');
+      onToast(customPath ? `Выбран плеер: ${customPath}` : 'Внешний плеер: автовыбор (VLC / IINA)');
+    } catch (err) {
+      onToast(`Ошибка сохранения: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSavingPlayer(false);
     }
@@ -370,9 +395,60 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
             onClick={() => void setEmbedded(false)}
           >
             <strong>Внешний плеер</strong>
-            <span>IINA / VLC / Системный</span>
+            <span>VLC / IINA / Системный</span>
           </button>
         </div>
+
+        {playerCfg?.use_embedded_player === false && (
+          <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Выберите внешний плеер (с автоматическим отслеживанием позиции):
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className={`lite-choice-btn${!playerCfg.custom_exe_path.trim() ? ' active' : ''}`}
+                style={{ padding: '6px 12px', minWidth: 90 }}
+                onClick={() => void setCustomPlayer('')}
+                title="Автоматический запуск найденного VLC или IINA с HTTP-отслеживанием"
+              >
+                <strong>Авто (VLC / IINA)</strong>
+              </button>
+              {detectedPlayers.map((dp) => (
+                <button
+                  key={dp.path}
+                  type="button"
+                  className={`lite-choice-btn${playerCfg.custom_exe_path === dp.path ? ' active' : ''}`}
+                  style={{ padding: '6px 12px', minWidth: 90 }}
+                  onClick={() => void setCustomPlayer(dp.path)}
+                  title={dp.path}
+                >
+                  <strong>{dp.name}</strong>
+                </button>
+              ))}
+              <button
+                type="button"
+                className="lite-choice-btn"
+                style={{ padding: '6px 12px', minWidth: 90 }}
+                onClick={() => {
+                  void tauriBridge
+                    .pickExternalPlayer(isMac)
+                    .then((picked) => {
+                      if (picked) void setCustomPlayer(picked);
+                    })
+                    .catch((err) => onToast(`Ошибка выбора: ${err instanceof Error ? err.message : String(err)}`));
+                }}
+              >
+                <strong>{isMac ? 'Выбрать .app…' : 'Выбрать файл…'}</strong>
+              </button>
+            </div>
+            {playerCfg.custom_exe_path.trim() && (
+              <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+                Текущий путь: <span className="mono">{playerCfg.custom_exe_path}</span>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="lite-setting-card">

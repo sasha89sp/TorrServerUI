@@ -6,7 +6,7 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
         r#"(function(){{
   var cfg = {meta_json};
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.6.24';
+  var PLUGIN_VER = '1.6.25';
   console.log('AsrX LAN Bridge ready v' + PLUGIN_VER + ':', cfg);
   function extractHash(u) {{
     if (!u || typeof u !== 'string') return '';
