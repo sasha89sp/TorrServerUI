@@ -1917,5 +1917,340 @@ th:hover .lite-th-grip {
   }
 }
 
+/* v1.6.16 — Full DLNA TV remote, Continue Watching bar, Favorites, Search History, Help & Safety */
+.lite-help-pill {
+  color: var(--lite-accent);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.lite-btn-danger {
+  background: #9f1239;
+  border-color: #fb7185;
+  color: #fff;
+}
+
+.lite-btn-danger:hover {
+  background: #be123c;
+}
+
+.lite-seeds-num {
+  font-size: 0.88em;
+  opacity: 0.78;
+}
+
+.lite-th-inner.is-locked {
+  cursor: default;
+}
+
+.lite-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--lite-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lite-fav-btn:hover {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--lite-amber);
+}
+
+.lite-fav-btn.active {
+  color: var(--lite-amber);
+}
+
+.lite-continue-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  background: rgba(34, 211, 238, 0.09);
+  flex-wrap: wrap;
+}
+
+.lite-continue-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.lite-continue-info strong {
+  font-size: var(--lite-body-sz);
+  color: var(--lite-text);
+}
+
+.lite-continue-pos {
+  font-size: var(--lite-meta-sz);
+  color: var(--lite-muted);
+}
+
+.lite-continue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Per-tab search history dropdown */
+.lite-search-history {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  background: #171b24;
+  border: 1px solid var(--lite-border);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.lite-search-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 8px;
+  font-size: 12px;
+  color: var(--lite-muted);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 4px;
+}
+
+.lite-search-history-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.lite-history-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--lite-rose);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lite-search-history-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lite-search-history-item {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--lite-text);
+  font-size: var(--lite-body-sz);
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lite-search-history-item:hover {
+  background: rgba(34, 211, 238, 0.12);
+  color: var(--lite-accent);
+}
+
+.lite-search-history-del {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--lite-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lite-search-history-del:hover {
+  background: rgba(251, 113, 133, 0.2);
+  color: var(--lite-rose);
+}
+
+/* Full-featured Lite DLNA TV remote */
+.lite-dlna-remote {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 20px;
+  background: #141c27;
+  border-bottom: 1px solid rgba(34, 211, 238, 0.42);
+  flex-shrink: 0;
+}
+
+.lite-dlna-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lite-dlna-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.lite-dlna-tv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.16);
+  color: var(--lite-accent);
+  font-size: var(--lite-meta-sz);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lite-dlna-title {
+  font-size: var(--lite-body-sz);
+  color: var(--lite-text);
+  max-width: min(440px, 60vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lite-dlna-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lite-dlna-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lite-dlna-seek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  min-width: 170px;
+}
+
+.lite-dlna-seek input[type="range"] {
+  flex: 1;
+  accent-color: var(--lite-accent);
+  cursor: pointer;
+}
+
+.lite-dlna-time {
+  font-size: var(--lite-meta-sz);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lite-dlna-time.muted {
+  color: var(--lite-muted);
+}
+
+.lite-dlna-selects {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lite-dlna-select {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--lite-border);
+  background: #1d2532;
+  color: var(--lite-text);
+  font-size: var(--lite-meta-sz);
+  max-width: 210px;
+  cursor: pointer;
+}
+
+.lite-dlna-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lite-dlna-vol input[type="range"] {
+  width: 90px;
+  accent-color: var(--lite-accent);
+  cursor: pointer;
+}
+
+/* Help modal list */
+.lite-help-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lite-help-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #1c222d;
+  border: 1px solid var(--lite-border);
+}
+
+.lite-help-item strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--lite-body-sz);
+  color: var(--lite-accent);
+}
+
+.lite-help-item p {
+  margin: 0;
+  font-size: var(--lite-meta-sz);
+  color: var(--lite-muted);
+  line-height: 1.48;
+}
+
+.lite-switch-row {
+  padding: 6px 2px;
+}
+
+@media (max-width: 860px) {
+  .lite-dlna-remote {
+    padding: 10px 12px;
+  }
+}
+
+
 
 

@@ -12,6 +12,13 @@ import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
+import {
+  clearSearchHistory,
+  getTotalSearchHistoryCount,
+  isSearchHistoryEnabled,
+  SEARCH_HISTORY_EVENT,
+  setSearchHistoryEnabled,
+} from '../../utils/searchHistoryStore';
 
 interface SearchSettingsPanelProps {
   onToast: (msg: string) => void;
@@ -31,6 +38,17 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
   const [cookieInput, setCookieInput] = useState('');
   const [testing, setTesting] = useState(false);
   const [probe, setProbe] = useState<JacRedProbeResult | null>(null);
+  const [saveHist, setSaveHist] = useState(() => isSearchHistoryEnabled());
+  const [histCount, setHistCount] = useState(() => getTotalSearchHistoryCount());
+
+  useEffect(() => {
+    const sync = () => {
+      setSaveHist(isSearchHistoryEnabled());
+      setHistCount(getTotalSearchHistoryCount());
+    };
+    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
+    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -133,6 +151,34 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
           subtitle="Предпросмотр описания, рейтинга и файлов"
           statusNode={<UiBadge tone={cfg.show_search_inspector ? 'accent' : 'default'}>{cfg.show_search_inspector ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={cfg.show_search_inspector} onChange={(v) => patch('show_search_inspector', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="clock"
+          title="Сохранять историю поисковых запросов"
+          subtitle={`Отдельно для каждой вкладки (в основном и простом режимах). Сохранено: ${histCount}`}
+          statusNode={<UiBadge tone={saveHist ? 'emerald' : 'default'}>{saveHist ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <UiSwitch
+                checked={saveHist}
+                onChange={(v) => {
+                  setSearchHistoryEnabled(v);
+                  onToast(v ? 'История поиска включена' : 'Новые запросы не будут сохраняться');
+                }}
+                label="Вкл"
+              />
+              <UiButton
+                size="xs"
+                disabled={histCount === 0}
+                onClick={() => {
+                  clearSearchHistory();
+                  onToast('История поиска очищена');
+                }}
+              >
+                Очистить
+              </UiButton>
+            </div>
+          }
         />
       </section>
 

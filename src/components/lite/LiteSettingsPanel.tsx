@@ -6,29 +6,44 @@ import {
   SlidersHorizontal,
   Columns3,
   Image,
+  History,
+  Lock,
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import { modulesBridge } from '../../api/modulesBridge';
 import type { PlayerSettingsConfig } from '../../types/modules234';
 import { logUiAction } from '../../utils/activityLogger';
+import {
+  clearSearchHistory,
+  getTotalSearchHistoryCount,
+  isSearchHistoryEnabled,
+  SEARCH_HISTORY_EVENT,
+  setSearchHistoryEnabled,
+} from '../../utils/searchHistoryStore';
 import type { LiteVpnState } from './LiteAlertBar';
+import type { LiteScaleId } from './litePrefsStore';
 import {
   LITE_TABLE_LABELS,
   type LiteColumnsState,
   type LiteTableId,
 } from './liteColumnConfig';
 
-export type LiteScaleId = 'normal' | 'large' | 'xlarge';
+export type { LiteScaleId };
 
 interface LiteSettingsPanelProps {
   scale: LiteScaleId;
   posterZoom: number;
+  lockColumns: boolean;
+  protectExitLite: boolean;
   vpnState: LiteVpnState;
   columnsState: LiteColumnsState;
   onChangeScale: (next: LiteScaleId) => void;
   onChangePosterZoom: (next: number) => void;
+  onChangeLockColumns: (locked: boolean) => void;
+  onChangeProtectExitLite: (enabled: boolean) => void;
   onToggleVpn: () => void;
   onToggleColumn: (tableId: LiteTableId, colId: string) => void;
   onMoveColumn: (tableId: LiteTableId, colId: string, delta: -1 | 1) => void;
@@ -48,10 +63,14 @@ const TABLE_TABS: LiteTableId[] = ['movies', 'music', 'clips', 'downloads'];
 export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   scale,
   posterZoom,
+  lockColumns,
+  protectExitLite,
   vpnState,
   columnsState,
   onChangeScale,
   onChangePosterZoom,
+  onChangeLockColumns,
+  onChangeProtectExitLite,
   onToggleVpn,
   onToggleColumn,
   onMoveColumn,
@@ -62,12 +81,23 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
   const [playerCfg, setPlayerCfg] = useState<PlayerSettingsConfig | null>(null);
   const [savingPlayer, setSavingPlayer] = useState(false);
   const [activeTable, setActiveTable] = useState<LiteTableId>('movies');
+  const [saveHistory, setSaveHistory] = useState(() => isSearchHistoryEnabled());
+  const [historyCount, setHistoryCount] = useState(() => getTotalSearchHistoryCount());
 
   useEffect(() => {
     void modulesBridge
       .loadPlayer()
       .then(setPlayerCfg)
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      setSaveHistory(isSearchHistoryEnabled());
+      setHistoryCount(getTotalSearchHistoryCount());
+    };
+    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
+    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
   }, []);
 
   const setEmbedded = async (embedded: boolean) => {
@@ -154,10 +184,79 @@ export const LiteSettingsPanel: React.FC<LiteSettingsPanelProps> = ({
 
       <section className="lite-setting-card">
         <div className="lite-setting-head">
+          <History size={22} />
+          <div>
+            <h3>История поисковых запросов</h3>
+            <p>Недавние запросы запоминаются отдельно для каждой вкладки (в основном и простом режимах). Сохранено: <strong>{historyCount}</strong>.</p>
+          </div>
+        </div>
+        <div className="lite-setting-options">
+          <label className="lite-col-toggle lite-switch-row">
+            <input
+              type="checkbox"
+              checked={saveHistory}
+              onChange={(e) => {
+                setSearchHistoryEnabled(e.target.checked);
+                logUiAction('Лайт-режим', 'ok', 'Сохранение истории поиска', e.target.checked ? 'Вкл' : 'Выкл');
+                onToast(e.target.checked ? 'История поиска включена' : 'Новые запросы не будут сохраняться');
+              }}
+            />
+            <span>Сохранять историю поиска</span>
+          </label>
+          <button
+            type="button"
+            className="lite-btn lite-btn-dl"
+            disabled={historyCount === 0}
+            onClick={() => {
+              clearSearchHistory();
+              logUiAction('Лайт-режим', 'ok', 'Очищена история поиска', 'Все вкладки');
+              onToast('История поиска очищена');
+            }}
+          >
+            <Trash2 size={15} />
+            <span>Очистить историю</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="lite-setting-card">
+        <div className="lite-setting-head">
+          <Lock size={22} />
+          <div>
+            <h3>Защита от случайных действий</h3>
+            <p>Чтобы случайно не перетащить колонки мышкой или не выйти в сложный режим.</p>
+          </div>
+        </div>
+        <div className="lite-col-list">
+          <div className="lite-col-item">
+            <label className="lite-col-toggle">
+              <input
+                type="checkbox"
+                checked={lockColumns}
+                onChange={(e) => onChangeLockColumns(e.target.checked)}
+              />
+              <span>Зафиксировать колонки в таблицах (запретить перетаскивание)</span>
+            </label>
+          </div>
+          <div className="lite-col-item">
+            <label className="lite-col-toggle">
+              <input
+                type="checkbox"
+                checked={protectExitLite}
+                onChange={(e) => onChangeProtectExitLite(e.target.checked)}
+              />
+              <span>Спрашивать подтверждение перед выходом в сложный режим</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section className="lite-setting-card">
+        <div className="lite-setting-head">
           <Columns3 size={22} />
           <div>
             <h3>Колонки и порядок в таблицах</h3>
-            <p>Скрывайте лишние колонки или меняйте их порядок. Также колонки можно перетаскивать прямо за заголовки в таблице.</p>
+            <p>Скрывайте лишние колонки или меняйте их порядок. Когда фиксация выключена, колонки также можно перетаскивать за заголовки.</p>
           </div>
         </div>
         <div className="lite-col-tabs">

@@ -1,8 +1,14 @@
-import React from 'react';
-import { Menu, Search, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Menu, Search, X, History, Trash2 } from 'lucide-react';
 import type { LibreGetSearchResult } from '../../types/libreget';
 import type { LibreGetQueueItem } from '../../hooks/useLibreGetAudioPlayer';
-import type { LiteScaleId } from './LiteSettingsPanel';
+import {
+  clearSearchHistory,
+  getSearchHistory,
+  isSearchHistoryEnabled,
+  removeSearchHistoryItem,
+  SEARCH_HISTORY_EVENT,
+} from '../../utils/searchHistoryStore';
 import {
   LITE_CLIP_PRESETS,
   LITE_DOWNLOAD_CHIPS,
@@ -15,25 +21,6 @@ import {
   type LiteTorrentSearchChip,
   type LiteTopPreset,
 } from './litePresets';
-
-export const LITE_SCALE_KEY = 'asrx.lite.scale.v1';
-export const LITE_POSTER_ZOOM_KEY = 'asrx.lite.poster_zoom.v1';
-
-export function readLiteScale(): LiteScaleId {
-  try {
-    const v = localStorage.getItem(LITE_SCALE_KEY);
-    if (v === 'normal' || v === 'large' || v === 'xlarge') return v;
-  } catch { /* ignore */ }
-  return 'large';
-}
-
-export function readLitePosterZoom(): number {
-  try {
-    const n = Number(localStorage.getItem(LITE_POSTER_ZOOM_KEY));
-    if (Number.isFinite(n) && n >= 70 && n <= 200) return n;
-  } catch { /* ignore */ }
-  return 110;
-}
 
 export function clipToQueueItem(c: LibreGetSearchResult): LibreGetQueueItem {
   return {
@@ -60,6 +47,7 @@ interface LiteTopBarProps {
   clipPreset: string;
   onChangeQuery: (value: string) => void;
   onSubmitSearch: (e: React.FormEvent) => void;
+  onPickHistoryQuery: (query: string) => void;
   onResetSearch: () => void;
   onOpenMobileMenu: () => void;
   onSelectMovieChip: (chip: LiteMovieChip) => void;
@@ -81,6 +69,7 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
   clipPreset,
   onChangeQuery,
   onSubmitSearch,
+  onPickHistoryQuery,
   onResetSearch,
   onOpenMobileMenu,
   onSelectMovieChip,
@@ -89,6 +78,37 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
   onSelectMusicPreset,
   onSelectClipPreset,
 }) => {
+  const historyScope = `lite_${section}`;
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEnabled, setHistoryEnabled] = useState(() => isSearchHistoryEnabled());
+  const [historyItems, setHistoryItems] = useState<string[]>(() => getSearchHistory(historyScope));
+
+  useEffect(() => {
+    const sync = () => {
+      setHistoryEnabled(isSearchHistoryEnabled());
+      setHistoryItems(getSearchHistory(historyScope));
+    };
+    sync();
+    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
+    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
+  }, [historyScope]);
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setHistoryOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [historyOpen]);
+
+  const filteredHistory = currentQuery.trim()
+    ? historyItems.filter((item) => item.toLowerCase().includes(currentQuery.trim().toLowerCase()))
+    : historyItems;
+
   const placeholder =
     section === 'music'
       ? 'Найти песню или исполнителя…'
@@ -154,17 +174,27 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
       </div>
 
       <header className="lite-topbar">
-        <form className="lite-search-row" onSubmit={onSubmitSearch}>
+        <form
+          className="lite-search-row"
+          onSubmit={(e) => {
+            setHistoryOpen(false);
+            onSubmitSearch(e);
+          }}
+        >
           <button type="button" className="lite-menu-toggle" onClick={onOpenMobileMenu} aria-label="Открыть меню">
             <Menu size={22} />
           </button>
-          <div className="lite-search-wrap">
+          <div className="lite-search-wrap" ref={wrapRef}>
             <Search size={20} className="lite-search-ico" />
             <input
               type="text"
               className="lite-search-input has-clear"
               value={currentQuery}
+              onFocus={() => setHistoryOpen(true)}
               onChange={(e) => onChangeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setHistoryOpen(false);
+              }}
               placeholder={placeholder}
               aria-label="Поиск"
             />
@@ -178,6 +208,45 @@ export const LiteTopBar: React.FC<LiteTopBarProps> = ({
               >
                 <X size={18} />
               </button>
+            )}
+            {historyOpen && historyEnabled && filteredHistory.length > 0 && (
+              <div className="lite-search-history" role="listbox" aria-label="Недавние запросы">
+                <div className="lite-search-history-head">
+                  <span><History size={13} /> Недавние запросы</span>
+                  <button
+                    type="button"
+                    className="lite-history-clear-btn"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => clearSearchHistory(historyScope)}
+                  >
+                    <Trash2 size={12} /> Очистить
+                  </button>
+                </div>
+                {filteredHistory.map((item) => (
+                  <div key={item} className="lite-search-history-row">
+                    <button
+                      type="button"
+                      className="lite-search-history-item"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setHistoryOpen(false);
+                        onPickHistoryQuery(item);
+                      }}
+                    >
+                      {item}
+                    </button>
+                    <button
+                      type="button"
+                      className="lite-search-history-del"
+                      aria-label={`Удалить «${item}»`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => removeSearchHistoryItem(historyScope, item)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
           <button type="submit" className="lite-btn lite-btn-play lite-search-btn">Найти</button>

@@ -19,6 +19,14 @@ import {
   TopPeriodToggle,
 } from './workspace/SearchHeaderWidgets';
 import { MusicWaveFilterFields, type WaveFilterState } from './workspace/MusicWaveFilterBar';
+import {
+  addSearchHistory,
+  clearSearchHistory,
+  getSearchHistory,
+  isSearchHistoryEnabled,
+  removeSearchHistoryItem,
+  SEARCH_HISTORY_EVENT,
+} from '../utils/searchHistoryStore';
 
 interface UnifiedHeaderProps {
   activeTab: TabId;
@@ -166,10 +174,14 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const moreRef = useRef<HTMLDivElement | null>(null);
   const musicActRef = useRef<HTMLDivElement | null>(null);
   const filtersRef = useRef<HTMLDivElement | null>(null);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
   const [musicActOpen, setMusicActOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchHistOpen, setSearchHistOpen] = useState(false);
+  const [searchHistEnabled, setSearchHistEnabled] = useState(() => isSearchHistoryEnabled());
+  const [searchHistItems, setSearchHistItems] = useState<string[]>(() => getSearchHistory(`tab_${activeTab}`));
   const [searchPeriodLocal, setSearchPeriodLocal] = useState('all');
   const [searchTypeLocal, setSearchTypeLocal] = useState('all');
   const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
@@ -203,15 +215,26 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!moreOpen && !musicActOpen && !filtersOpen) return;
+    const sync = () => {
+      setSearchHistEnabled(isSearchHistoryEnabled());
+      setSearchHistItems(getSearchHistory(`tab_${activeTab}`));
+    };
+    sync();
+    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
+    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!moreOpen && !musicActOpen && !filtersOpen && !searchHistOpen) return;
     const onDown = (e: MouseEvent) => {
       if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
       if (musicActOpen && musicActRef.current && !musicActRef.current.contains(e.target as Node)) setMusicActOpen(false);
       if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
+      if (searchHistOpen && searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) setSearchHistOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [moreOpen, musicActOpen, filtersOpen]);
+  }, [moreOpen, musicActOpen, filtersOpen, searchHistOpen]);
 
   const { shown: rightShown, more: moreIds } = useMemo(
     () => splitRow1RightOverflow(headerConfig, activeTab, headerW),
@@ -783,7 +806,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
           </div>
 
           <div className="z3-center" style={{ flex: `0 1 ${headerConfig.searchWidthPx}px` }}>
-            <div className="search-box">
+            <div className="search-box" ref={searchWrapRef} style={{ position: 'relative' }}>
               <span className="search-ico">
                 <ArgusIcon name="search" size={14} />
               </span>
@@ -792,10 +815,15 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 type="text"
                 className="argus-inp"
                 value={searchQuery}
+                onFocus={() => setSearchHistOpen(true)}
                 onChange={(e) => onSearchChange(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Escape') {
+                    setSearchHistOpen(false);
+                  } else if (e.key === 'Enter') {
                     e.preventDefault();
+                    addSearchHistory(`tab_${activeTab}`, searchQuery);
+                    setSearchHistOpen(false);
                     onPrimaryAction();
                   }
                 }}
@@ -826,6 +854,74 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               ) : (
                 <span className="search-kbd mono">Ctrl+F</span>
               )}
+              {searchHistOpen && searchHistEnabled && (() => {
+                const qLow = searchQuery.trim().toLowerCase();
+                const list = qLow ? searchHistItems.filter((x) => x.toLowerCase().includes(qLow)) : searchHistItems;
+                if (list.length === 0) return null;
+                return (
+                  <div
+                    className="vt-ctx-menu"
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: 'calc(100% + 4px)',
+                      maxHeight: 280,
+                      overflowY: 'auto',
+                      zIndex: 80,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '4px 10px 6px',
+                        fontSize: 10.5,
+                        color: 'var(--text-muted)',
+                        borderBottom: '1px solid var(--border)',
+                      }}
+                    >
+                      <span>Недавние запросы</span>
+                      <button
+                        type="button"
+                        className="argus-btn xs"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => clearSearchHistory(`tab_${activeTab}`)}
+                      >
+                        Очистить
+                      </button>
+                    </div>
+                    {list.map((item) => (
+                      <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <button
+                          type="button"
+                          className="vt-ctx-item"
+                          style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            onSearchChange(item);
+                            setSearchHistOpen(false);
+                          }}
+                        >
+                          <ArgusIcon name="clock" size={12} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          style={{ width: 22, height: 22, flexShrink: 0 }}
+                          title="Удалить запрос"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => removeSearchHistoryItem(`tab_${activeTab}`, item)}
+                        >
+                          <ArgusIcon name="x" size={11} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

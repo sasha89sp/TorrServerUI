@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
   Headphones,
   Tv,
   Download,
+  Star,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { LibreGetSearchResult, LibreGetTask } from '../../types/libreget';
 import type { LiteColumnDef } from './liteColumnConfig';
+import type { LiteSortState } from './litePrefsStore';
 import { LitePoster } from './LitePoster';
 import { useLiteColDrag } from './useLiteColDrag';
 
@@ -23,11 +25,19 @@ interface LiteClipsViewProps {
   clips: LibreGetSearchResult[];
   tasks: LibreGetTask[];
   columns: LiteColumnDef[];
+  favoriteClips: LibreGetSearchResult[];
+  showFavoritesOnly?: boolean;
+  lockColumns?: boolean;
+  initialSort?: LiteSortState;
+  initialScrollTop?: number;
   busy: boolean;
   error: string | null;
   searchQuery: string;
   playingAudioUrl: string | null;
   isAudioPlaying: boolean;
+  onToggleFavorite: (clip: LibreGetSearchResult) => void;
+  onSortChange?: (sort: LiteSortState) => void;
+  onScrollChange?: (scrollTop: number) => void;
   onReorderColumn: (fromId: string, toId: string) => void;
   onPlayClip: (clip: LibreGetSearchResult, localTask?: LibreGetTask) => void;
   onPlayClipAsAudio: (clip: LibreGetSearchResult, allClips: LibreGetSearchResult[]) => void;
@@ -40,11 +50,19 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   clips,
   tasks,
   columns,
+  favoriteClips,
+  showFavoritesOnly = false,
+  lockColumns = false,
+  initialSort,
+  initialScrollTop = 0,
   busy,
   error,
   searchQuery,
   playingAudioUrl,
   isAudioPlaying,
+  onToggleFavorite,
+  onSortChange,
+  onScrollChange,
   onReorderColumn,
   onPlayClip,
   onPlayClipAsAudio,
@@ -52,18 +70,20 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
   onDownloadClip,
   onRefresh,
 }) => {
-  const [sortKey, setSortKey] = useState<ClipSortKey>('title');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
-  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const restoredScrollRef = useRef(false);
+  const [sortKey, setSortKey] = useState<ClipSortKey>((initialSort?.key as ClipSortKey) || 'title');
+  const [sortDir, setSortDir] = useState<SortDir>(initialSort?.dir || 'asc');
+  const { overColId, getHeaderDragProps } = useLiteColDrag(onReorderColumn, lockColumns);
 
   const visibleCols = useMemo(() => columns.filter((c) => c.visible || c.locked), [columns]);
+  const favUrls = useMemo(() => new Set(favoriteClips.map((c) => c.url)), [favoriteClips]);
 
   const toggleSort = (next: ClipSortKey) => {
-    if (sortKey === next) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    else {
-      setSortKey(next);
-      setSortDir(next === 'duration' ? 'desc' : 'asc');
-    }
+    const nextDir: SortDir = sortKey === next ? (sortDir === 'asc' ? 'desc' : 'asc') : (next === 'duration' ? 'desc' : 'asc');
+    setSortKey(next);
+    setSortDir(nextDir);
+    onSortChange?.({ key: next, dir: nextDir });
   };
 
   const taskByUrl = useMemo(() => {
@@ -74,44 +94,62 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
     return m;
   }, [tasks]);
 
+  const sourceList = showFavoritesOnly ? favoriteClips : clips;
+
   const sorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = q
-      ? clips.filter(
+      ? sourceList.filter(
           (c) =>
             (c.title || '').toLowerCase().includes(q) ||
             (c.uploader || '').toLowerCase().includes(q)
         )
-      : clips;
+      : sourceList;
     const mult = sortDir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '', 'ru') * mult;
       if (sortKey === 'uploader') return (a.uploader || '').localeCompare(b.uploader || '', 'ru') * mult;
       return ((a.duration_sec || 0) - (b.duration_sec || 0)) * mult;
     });
-  }, [clips, searchQuery, sortKey, sortDir]);
+  }, [sourceList, searchQuery, sortKey, sortDir]);
+
+  useEffect(() => {
+    if (restoredScrollRef.current || !wrapRef.current || initialScrollTop <= 0) return;
+    wrapRef.current.scrollTop = initialScrollTop;
+    restoredScrollRef.current = true;
+  }, [initialScrollTop, sorted.length]);
 
   const SortIcon = ({ col }: { col: ClipSortKey }) =>
     sortKey !== col ? <ArrowUpDown size={14} opacity={0.5} /> : sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />;
 
-  if (busy && sorted.length === 0) {
+  if (busy && sorted.length === 0 && !showFavoritesOnly) {
     return <div className="lite-empty">Ищем видеоклипы…</div>;
   }
 
   if (sorted.length === 0) {
     return (
       <div className="lite-empty">
-        <p>{error || 'Введите название клипа сверху или выберите подборку.'}</p>
-        <button type="button" className="lite-btn lite-btn-play lite-btn-lg" onClick={onRefresh}>
-          <RefreshCw size={17} />
-          <span>Загрузить клипы</span>
-        </button>
+        <p>
+          {showFavoritesOnly
+            ? 'В «Избранном» пока нет видеоклипов. Нажимайте звёздочку рядом с понравившимся клипом.'
+            : (error || 'Введите название клипа сверху или выберите подборку.')}
+        </p>
+        {!showFavoritesOnly && (
+          <button type="button" className="lite-btn lite-btn-play lite-btn-lg" onClick={onRefresh}>
+            <RefreshCw size={17} />
+            <span>Загрузить клипы</span>
+          </button>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="lite-table-wrap">
+    <div
+      className="lite-table-wrap"
+      ref={wrapRef}
+      onScroll={(e) => onScrollChange?.(e.currentTarget.scrollTop)}
+    >
       <div className="lite-clips-hint">
         Обычно клип открывается как видео. Нажмите <strong>«Как аудио»</strong>, чтобы слушать только звук в фоне через мини-плеер слева.
       </div>
@@ -127,8 +165,11 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
                   className={`${col.className}${overColId === col.id ? ' is-drag-over' : ''}`}
                   {...getHeaderDragProps(col.id)}
                 >
-                  <div className="lite-th-inner" title="Перетащите заголовок, чтобы поменять порядок колонок">
-                    <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />
+                  <div
+                    className={`lite-th-inner${lockColumns ? ' is-locked' : ''}`}
+                    title={lockColumns ? 'Колонки зафиксированы в настройках' : 'Перетащите заголовок, чтобы поменять порядок колонок'}
+                  >
+                    {!lockColumns && <GripVertical size={13} className="lite-th-grip" aria-hidden="true" />}
                     {sortable ? (
                       <button
                         type="button"
@@ -153,6 +194,7 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
             const isDownloaded = Boolean(task && task.status === 'done' && task.file_path);
             const isAudioCurrent = playingAudioUrl === clip.url;
             const isAudioActive = isAudioCurrent && isAudioPlaying;
+            const isFav = favUrls.has(clip.url);
             return (
               <tr key={`${clip.provider}-${clip.id}`} className={isAudioActive ? 'is-playing' : undefined} onClick={() => onPlayClip(clip, task)}>
                 {visibleCols.map((col) => {
@@ -163,7 +205,21 @@ export const LiteClipsView: React.FC<LiteClipsViewProps> = ({
                           <div className="lite-cell-media">
                             <LitePoster posterUrl={clip.thumbnail} title={clip.title} size="clip" />
                             <div className="lite-cell-text">
-                              <span className="lite-row-title">{clip.title}</span>
+                              <div className="lite-row-title-line is-nowrap">
+                                <button
+                                  type="button"
+                                  className={`lite-fav-btn${isFav ? ' active' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleFavorite(clip);
+                                  }}
+                                  title={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
+                                  aria-label={isFav ? 'Убрать из избранного' : 'Добавить в избранное'}
+                                >
+                                  <Star size={16} fill={isFav ? 'currentColor' : 'none'} />
+                                </button>
+                                <span className="lite-row-title">{clip.title}</span>
+                              </div>
                               {isDownloaded && <span className="lite-badge lite-badge-done">Скачан</span>}
                             </div>
                           </div>

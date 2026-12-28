@@ -114,6 +114,9 @@ import { useHumPlayer } from './hooks/useHumPlayer';
 import { useLibreGetAudioPlayer } from './hooks/useLibreGetAudioPlayer';
 import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
 import { LiteModeShell } from './components/lite/LiteModeShell';
+import { LiteConfirmModal } from './components/lite/LiteConfirmModal';
+import { readLiteProtectExit } from './components/lite/litePrefsStore';
+import { addSearchHistory } from './utils/searchHistoryStore';
 import {
   ARGUS_THEMES,
   DEFAULT_DESIGN,
@@ -296,6 +299,7 @@ export default function App() {
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
   const [liteFullSettingsOpen, setLiteFullSettingsOpen] = useState(false);
+  const [pendingExitLiteProfile, setPendingExitLiteProfile] = useState<DeviceProfileId | null>(null);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
   const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
@@ -528,7 +532,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.15');
+  const [appVersion, setAppVersion] = useState<string>('1.6.16');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -859,7 +863,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.15',
+            version: '1.6.16',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3520,7 +3524,7 @@ export default function App() {
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
-  const handleSelectProfile = useCallback(
+  const applyDeviceProfile = useCallback(
     (profile: DeviceProfileId) => {
       const wasLite = layout.active_device_profile === 'lite';
       updateLayout({ ...layout, active_device_profile: profile });
@@ -3585,9 +3589,21 @@ export default function App() {
     [design, layout, pushToast, updateDesign, updateLayout]
   );
 
+  const handleSelectProfile = useCallback(
+    (profile: DeviceProfileId) => {
+      if (layout.active_device_profile === 'lite' && profile !== 'lite' && readLiteProtectExit()) {
+        setPendingExitLiteProfile(profile);
+        return;
+      }
+      applyDeviceProfile(profile);
+    },
+    [applyDeviceProfile, layout.active_device_profile]
+  );
+
   const runSearchQuery = (rawQuery: string, presetOverride?: SearchPresetId) => {
     const q = rawQuery.trim();
     setSearchTabQuery(q);
+    if (q) addSearchHistory(`tab_${activeTab}`, q);
     const effectivePreset = presetOverride ?? searchPreset;
     if (!q) {
       if (isSearchTab && effectivePreset === 'movies') {
@@ -5515,7 +5531,7 @@ export default function App() {
                   onChangeWidgets={handleChangeTelemetryWidgets}
                 />
               )}
-              {dlnaSession && dlnaRemoteEnabled && (
+              {dlnaSession && dlnaRemoteEnabled && layout.active_device_profile !== 'lite' && (
                 <DlnaRemoteBar
                   session={dlnaSession}
                   onClose={() => {
@@ -5606,52 +5622,72 @@ export default function App() {
 
           if (layout.active_device_profile === 'lite' && !liteFullSettingsOpen) {
             return (
-              <LiteModeShell
-                isTauri={isTauri}
-                telemetry={telemetry}
-                runningSidecars={runningSidecars}
-                mediaRows={mediaRows}
-                searchRows={searchRows}
-                searchBusy={searchBusy}
-                downloadRows={[...rqbitRows, ...aria2Rows]}
-                events={events}
-                dlnaSession={dlnaSession}
-                humPlayer={humPlayer}
-                libreAudioPlayer={libreAudioPlayer}
-                getRowPlayState={getRowPlayState}
-                onPlayRow={handlePlayRow}
-                onRowAction={handleRowAction}
-                onCastToTv={handleCastToTv}
-                onCastUrlToTv={handleCastUrlToTv}
-                onRunSearch={(q) => {
-                  setSearchTabQuery(q);
-                  runSearchQuery(q);
-                }}
-                onFetchTop24={() => void loadTop24Feed('24h', true)}
-                onToggleAwg={handleToggleAwgService}
-                onRestartMatrix={() => {
-                  if (!isTauri) {
-                    pushToast('Предпросмотр: сервис просмотра запущен');
-                    return;
-                  }
-                  void tauriBridge
-                    .startSidecar('matrix')
-                    .then(() => {
-                      void refreshRunningSidecars();
-                      pushToast('Сервис просмотра запущен');
-                    })
-                    .catch((err) =>
-                      pushToast(`Ошибка запуска MatriX: ${err instanceof Error ? err.message : String(err)}`)
-                    );
-                }}
-                onOpenFullSettings={() => {
-                  setLiteFullSettingsOpen(true);
-                  setActiveTab('settings');
-                  logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
-                }}
-                onToast={pushToast}
-                bottomBar={bottomSlotNode}
-              />
+              <>
+                <LiteModeShell
+                  isTauri={isTauri}
+                  telemetry={telemetry}
+                  runningSidecars={runningSidecars}
+                  mediaRows={mediaRows}
+                  searchRows={searchRows}
+                  searchBusy={searchBusy}
+                  downloadRows={[...rqbitRows, ...aria2Rows]}
+                  events={events}
+                  dlnaSession={dlnaSession}
+                  humPlayer={humPlayer}
+                  libreAudioPlayer={libreAudioPlayer}
+                  getRowPlayState={getRowPlayState}
+                  onPlayRow={handlePlayRow}
+                  onRowAction={handleRowAction}
+                  onCastToTv={handleCastToTv}
+                  onCastUrlToTv={handleCastUrlToTv}
+                  onCloseDlna={() => {
+                    setDlnaSession(null);
+                    setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
+                  }}
+                  onRunSearch={(q) => {
+                    setSearchTabQuery(q);
+                    runSearchQuery(q);
+                  }}
+                  onFetchTop24={() => void loadTop24Feed('24h', true)}
+                  onToggleAwg={handleToggleAwgService}
+                  onRestartMatrix={() => {
+                    if (!isTauri) {
+                      pushToast('Предпросмотр: сервис просмотра запущен');
+                      return;
+                    }
+                    void tauriBridge
+                      .startSidecar('matrix')
+                      .then(() => {
+                        void refreshRunningSidecars();
+                        pushToast('Сервис просмотра запущен');
+                      })
+                      .catch((err) =>
+                        pushToast(`Ошибка запуска MatriX: ${err instanceof Error ? err.message : String(err)}`)
+                      );
+                  }}
+                  onOpenFullSettings={() => {
+                    setLiteFullSettingsOpen(true);
+                    setActiveTab('settings');
+                    logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
+                  }}
+                  onToast={pushToast}
+                  bottomBar={bottomSlotNode}
+                />
+                {pendingExitLiteProfile && (
+                  <LiteConfirmModal
+                    title="Выйти из простого режима?"
+                    message="Интерфейс переключится на расширенный (сложный) режим. Вернуться можно в любой момент снизу."
+                    confirmLabel="Выйти"
+                    cancelLabel="Остаться"
+                    onCancel={() => setPendingExitLiteProfile(null)}
+                    onConfirm={() => {
+                      const nextProf = pendingExitLiteProfile;
+                      setPendingExitLiteProfile(null);
+                      applyDeviceProfile(nextProf);
+                    }}
+                  />
+                )}
+              </>
             );
           }
 

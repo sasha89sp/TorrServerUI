@@ -75,6 +75,7 @@ interface FilterLiteVideoArgs {
   movieChip: LiteMovieChip;
   downloadChip: LiteDownloadChip;
   torrentChip: LiteTorrentSearchChip;
+  favoriteMovieIds?: string[];
 }
 
 export function filterLiteVideoRows({
@@ -87,10 +88,14 @@ export function filterLiteVideoRows({
   movieChip,
   downloadChip,
   torrentChip,
+  favoriteMovieIds = [],
 }: FilterLiteVideoArgs): MediaRow[] {
   if (section === 'movies') {
-    const source = isMovieSearchActive ? searchRows : mediaRows;
+    const source = isMovieSearchActive ? searchRows : movieChip === 'fav'
+      ? mediaRows.concat(searchRows.filter((sr) => !mediaRows.some((mr) => mr.id === sr.id)))
+      : mediaRows;
     return source.filter((r) => {
+      if (movieChip === 'fav' && !favoriteMovieIds.includes(r.id)) return false;
       if (movieChip === 'movie' && r.type !== 'Фильм') return false;
       if (movieChip === 'series' && r.type !== 'Сериал') return false;
       if (movieChip === 'animation' && !LITE_ANIMATION_RE.test(`${r.title} ${r.raw_name || ''} ${r.description || ''}`)) {

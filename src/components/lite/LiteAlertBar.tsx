@@ -4,11 +4,13 @@ import {
   ShieldOff,
   Server,
   HardDriveDownload,
+  Gauge,
   AlertTriangle,
   Info,
   Tv,
   Download,
   RefreshCw,
+  HelpCircle,
   X,
 } from 'lucide-react';
 import type { ActivityEvent, LiveTelemetry, MediaRow } from '../../types/argus';
@@ -18,7 +20,7 @@ export type LiteVpnState = 'on' | 'off' | 'connecting';
 interface LiteAlertBarProps {
   vpnState: LiteVpnState;
   vpnLabel: string;
-  matrixOnline: boolean;
+  telemetry: LiveTelemetry;
   runningSidecars: string[];
   isTauri: boolean;
   downloadRows: MediaRow[];
@@ -30,6 +32,7 @@ interface LiteAlertBarProps {
   onRestartMatrix: () => void;
   onOpenDownloads: () => void;
   onOpenTvPicker: () => void;
+  onOpenHelp: () => void;
 }
 
 interface AlertBanner {
@@ -40,10 +43,19 @@ interface AlertBanner {
   onAction?: () => void;
 }
 
+function fmtSpeed(bps: number): string {
+  if (!Number.isFinite(bps) || bps <= 0) return '0 МБ/с';
+  const mb = bps / (1024 * 1024);
+  if (mb >= 10) return `${mb.toFixed(0)} МБ/с`;
+  if (mb >= 0.1) return `${mb.toFixed(1)} МБ/с`;
+  const kb = bps / 1024;
+  return `${Math.max(1, Math.round(kb))} КБ/с`;
+}
+
 export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
   vpnState,
   vpnLabel,
-  matrixOnline,
+  telemetry,
   runningSidecars,
   isTauri,
   downloadRows,
@@ -55,16 +67,23 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
   onRestartMatrix,
   onOpenDownloads,
   onOpenTvPicker,
+  onOpenHelp,
 }) => {
+  const matrixOnline = telemetry.online;
   const hasRqbit = runningSidecars.includes('rqbit');
   const hasAria2 = runningSidecars.includes('aria2c');
-  const torrentLabel = hasRqbit && hasAria2
+  const engineHint = hasRqbit && hasAria2
     ? 'rqbit + aria2c'
     : hasRqbit
       ? 'rqbit'
       : hasAria2
         ? 'aria2c'
-        : 'Готов';
+        : 'готов';
+
+  const dlSpeedBps = telemetry.dl_bps || 0;
+  const ulSpeedBps = telemetry.ul_bps || 0;
+  const freeDiskGb = telemetry.free_disk_gb || 0;
+  const lowDisk = isTauri && freeDiskGb > 0 && freeDiskGb < 10;
 
   const activeDl = downloadRows.find(
     (r) => r.status === 'Загрузка' || (r.progress > 0 && r.progress < 100 && r.speed_dl_mb > 0.01)
@@ -82,9 +101,17 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
     alert = {
       key: 'matrix-offline',
       tone: 'warn',
-      text: 'Сервис просмотра (MatriX) не запущен. Нажмите, чтобы включить.',
+      text: 'Сервис просмотра не запущен. Нажмите, чтобы включить.',
       actionLabel: 'Включить',
       onAction: onRestartMatrix,
+    };
+  } else if (lowDisk) {
+    alert = {
+      key: `low-disk-${Math.floor(freeDiskGb)}`,
+      tone: 'warn',
+      text: `Мало места на диске (${freeDiskGb.toFixed(1)} ГБ). Удалите лишние загрузки.`,
+      actionLabel: 'Освободить место',
+      onAction: onOpenDownloads,
     };
   } else if (vpnState === 'off') {
     alert = {
@@ -114,15 +141,16 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
       key: 'tv-active',
       tone: 'info',
       text: 'Идёт передача видео на телевизор.',
-      actionLabel: 'Выбрать ТВ',
+      actionLabel: 'Сменить ТВ',
       onAction: onOpenTvPicker,
     };
   }
 
   const visibleAlert = alert && alert.key !== dismissedKey ? alert : null;
+  const speedTooltip = `Загрузка: ${fmtSpeed(dlSpeedBps)} · Отдача: ${fmtSpeed(ulSpeedBps)}${freeDiskGb > 0 ? ` · Свободно: ${Math.round(freeDiskGb)} ГБ` : ''}`;
 
   return (
-    <div className="lite-status-bar" role="region" aria-label="Статус VPN, движков и уведомления">
+    <div className="lite-status-bar" role="region" aria-label="Статус VPN, скорости и уведомления">
       <button
         type="button"
         className={`lite-vpn-pill state-${vpnState}`}
@@ -145,20 +173,45 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
         type="button"
         className={`lite-engine-pill${matrixOnline || !isTauri ? ' is-ok' : ' is-warn'}`}
         onClick={onRestartMatrix}
-        title="Нажмите, чтобы перезапустить MatriX"
+        title="Сервис просмотра MatriX — нажмите, чтобы перезапустить"
       >
         <Server size={15} />
-        <span>{matrixOnline || !isTauri ? 'MatriX: В сети' : 'MatriX: Выкл'}</span>
+        <span>{matrixOnline || !isTauri ? 'Просмотр: Готово' : 'Просмотр: Выкл'}</span>
       </button>
 
       <button
         type="button"
         className={`lite-engine-pill${hasRqbit || hasAria2 ? ' is-ok' : ''}`}
         onClick={onOpenDownloads}
-        title="Активный движок загрузок — открыть раздел «Загрузки»"
+        title={`Загрузки (движок: ${engineHint}) — открыть раздел «Загрузки»`}
       >
         <HardDriveDownload size={15} />
-        <span>Торрент: {torrentLabel}</span>
+        <span>{activeDl ? 'Загрузки: Идут' : 'Загрузки: Готово'}</span>
+      </button>
+
+      <button
+        type="button"
+        className={`lite-engine-pill${dlSpeedBps > 1024 ? ' is-ok' : ''}${lowDisk ? ' is-warn' : ''}`}
+        onClick={onOpenDownloads}
+        title={speedTooltip}
+      >
+        <Gauge size={15} />
+        <span>
+          ↓ {fmtSpeed(dlSpeedBps)}
+          {ulSpeedBps > 51200 ? ` · ↑ ${fmtSpeed(ulSpeedBps)}` : ''}
+          {freeDiskGb > 0 && dlSpeedBps <= 1024 ? ` · Свободно ${Math.round(freeDiskGb)} ГБ` : ''}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="lite-engine-pill lite-help-pill"
+        onClick={onOpenHelp}
+        title="Открыть короткую памятку по программе"
+        aria-label="Помощь"
+      >
+        <HelpCircle size={15} />
+        <span>Помощь</span>
       </button>
 
       {visibleAlert ? (
@@ -171,7 +224,7 @@ export const LiteAlertBar: React.FC<LiteAlertBarProps> = ({
             <button type="button" className="lite-alert-btn" onClick={visibleAlert.onAction}>
               {visibleAlert.key === 'matrix-offline' ? <RefreshCw size={14} /> : null}
               {visibleAlert.key === 'tv-active' ? <Tv size={14} /> : null}
-              {visibleAlert.key.startsWith('dl-') ? <Download size={14} /> : null}
+              {visibleAlert.key.startsWith('dl-') || visibleAlert.key.startsWith('low-disk-') ? <Download size={14} /> : null}
               <span>{visibleAlert.actionLabel}</span>
             </button>
           )}
