@@ -30,6 +30,21 @@ import { addSearchHistory } from '../utils/searchHistoryStore';
 import { readTabState, writeTabState } from '../utils/tabStateStore';
 
 export type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search' | 'favorites';
+export type LibreGetVideoPlayerMode = 'embedded_mpv' | 'builtin_browser' | 'external_player';
+
+const LIBREGET_PLAYER_MODE_KEY = 'asrx.libreget.video_player_mode';
+
+function loadLibreGetPlayerMode(): LibreGetVideoPlayerMode {
+  try {
+    const raw = localStorage.getItem(LIBREGET_PLAYER_MODE_KEY);
+    if (raw === 'builtin_browser' || raw === 'external_player' || raw === 'embedded_mpv') {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'embedded_mpv';
+}
 
 function toQueueItem(item: LibreGetSearchResult): LibreGetQueueItem {
   return {
@@ -87,6 +102,27 @@ export function useLibreGetWorkspace(
       return 'audio';
     }
   });
+
+  const [videoPlayerMode, setVideoPlayerModeState] = useState<LibreGetVideoPlayerMode>(
+    () => loadLibreGetPlayerMode()
+  );
+
+  const setVideoPlayerMode = useCallback((mode: LibreGetVideoPlayerMode) => {
+    setVideoPlayerModeState(mode);
+    try {
+      localStorage.setItem(LIBREGET_PLAYER_MODE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+    const label =
+      mode === 'builtin_browser'
+        ? 'Встроенный браузер'
+        : mode === 'external_player'
+          ? 'Внешний плеер'
+          : 'Встроенный MPV';
+    logUiAction('LibreGet', 'ok', 'Выбор плеера видеоклипов', label);
+    onToast(`Плеер видеоклипов: ${label}`);
+  }, [onToast]);
 
   const [urlInput, setUrlInput] = useState(initState.urlInput);
   const [toolChoice, setToolChoice] = useState<LibreGetToolChoice>(initState.toolChoice);
@@ -609,11 +645,25 @@ export function useLibreGetWorkspace(
                 void audioPlayer.playItem(toQueueItem(searchItem), queueItemsFromSearch);
               }
             } else {
-              logUiAction('LibreGet', 'ok', 'Запуск видеоклипа', searchItem.title);
-              void libregetBridge
-                .playFile(searchItem.url)
-                .then((msg) => onToast(msg || `Открыто: ${searchItem.title}`))
-                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+              if (videoPlayerMode === 'builtin_browser' && /^https?:\/\//i.test(searchItem.url)) {
+                logUiAction('LibreGet', 'ok', 'Запуск видеоклипа во встроенном браузере', searchItem.title);
+                void libregetBridge
+                  .openInAppBrowser(searchItem.url, searchItem.title)
+                  .then(() => onToast(`Открыто во встроенном браузере: ${searchItem.title}`))
+                  .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+              } else {
+                const effMode = videoPlayerMode === 'external_player' ? 'external_exe' : 'embedded_mpv';
+                logUiAction(
+                  'LibreGet',
+                  'ok',
+                  `Запуск видеоклипа (${videoPlayerMode === 'external_player' ? 'внешний плеер' : 'встроенный MPV'})`,
+                  searchItem.title
+                );
+                void libregetBridge
+                  .playFile(searchItem.url, undefined, effMode)
+                  .then((msg) => onToast(msg || `Открыто: ${searchItem.title}`))
+                  .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+              }
             }
             break;
           case 'act_download':
@@ -651,11 +701,25 @@ export function useLibreGetWorkspace(
         case 'act_play':
         case 'act_trailer':
           if (playTarget && task.ext !== 'gallery') {
-            logUiAction('LibreGet', 'ok', 'Запуск задачи', task.title);
-            void libregetBridge
-              .playFile(playTarget)
-              .then((msg) => onToast(msg))
-              .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+            if (videoPlayerMode === 'builtin_browser' && /^https?:\/\//i.test(playTarget)) {
+              logUiAction('LibreGet', 'ok', 'Запуск задачи во встроенном браузере', task.title);
+              void libregetBridge
+                .openInAppBrowser(playTarget, task.title)
+                .then(() => onToast(`Открыто во встроенном браузере: ${task.title}`))
+                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+            } else {
+              const effMode = videoPlayerMode === 'external_player' ? 'external_exe' : 'embedded_mpv';
+              logUiAction(
+                'LibreGet',
+                'ok',
+                `Запуск задачи (${videoPlayerMode === 'external_player' ? 'внешний плеер' : 'встроенный MPV'})`,
+                task.title
+              );
+              void libregetBridge
+                .playFile(playTarget, undefined, effMode)
+                .then((msg) => onToast(msg))
+                .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
+            }
           }
           break;
         case 'act_pause':
@@ -788,6 +852,8 @@ export function useLibreGetWorkspace(
     handleCopyUrl,
     getRowPlayState,
     handleRowAction,
+    videoPlayerMode,
+    setVideoPlayerMode,
   };
 }
 

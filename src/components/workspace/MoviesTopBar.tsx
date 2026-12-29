@@ -54,12 +54,12 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
       style={{
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border-soft)',
-        padding: '5px 12px',
-        minHeight: 34,
+        padding: '7px 14px',
+        minHeight: 48,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 8,
+        gap: 10,
         flexShrink: 0,
       }}
     >
@@ -67,7 +67,7 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
+          gap: 7,
           overflowX: 'auto',
           minWidth: 0,
           flex: 1,
@@ -76,7 +76,8 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
       >
         <span
           style={{
-            fontSize: 10.2,
+            fontSize: 11,
+            fontWeight: 600,
             color: 'var(--text-dim)',
             textTransform: 'uppercase',
             letterSpacing: '0.04em',
@@ -90,12 +91,21 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
         <button
           type="button"
           className={`argus-btn xs${isLibrary ? ' accent' : ''}`}
-          style={{ whiteSpace: 'nowrap', flexShrink: 0, height: 25, fontSize: 11.4, padding: '0 9px', fontWeight: isLibrary ? 600 : 400 }}
+          style={{
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+            height: 33,
+            fontSize: 12.8,
+            padding: '0 13px',
+            borderRadius: 7,
+            gap: 6,
+            fontWeight: isLibrary ? 600 : 500,
+          }}
           onClick={onSelectLibrary}
           data-log-action="movies-top:library"
           title="Вернуться к вашей библиотеке и плейлистам MatriX"
         >
-          <ArgusIcon name="layers" size={11} />
+          <ArgusIcon name="layers" size={13} />
           <span>Моя библиотека</span>
         </button>
 
@@ -107,12 +117,21 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
               type="button"
               disabled={busy && active}
               className={`argus-btn xs${active ? ' accent' : ''}`}
-              style={{ whiteSpace: 'nowrap', flexShrink: 0, height: 25, fontSize: 11.4, padding: '0 9px', fontWeight: active ? 600 : 400 }}
+              style={{
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+                height: 33,
+                fontSize: 12.8,
+                padding: '0 13px',
+                borderRadius: 7,
+                gap: 6,
+                fontWeight: active ? 600 : 500,
+              }}
               onClick={() => (active ? onSelectLibrary() : onSelectTop(item.id))}
               title={item.title}
               data-log-action={`movies-top:${item.id}`}
             >
-              <ArgusIcon name={item.icon} size={11} />
+              <ArgusIcon name={item.icon} size={13} />
               <span>{item.label}</span>
             </button>
           );
@@ -122,13 +141,21 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
           <button
             type="button"
             className="argus-btn xs accent"
-            style={{ whiteSpace: 'nowrap', flexShrink: 0, gap: 4 }}
+            style={{
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              height: 33,
+              fontSize: 12.6,
+              padding: '0 12px',
+              borderRadius: 7,
+              gap: 5,
+            }}
             onClick={onSelectLibrary}
             title="Сбросить поиск и вернуться к библиотеке"
           >
             <span>Поиск: «{queryLabel.slice(0, 28)}»</span>
             {typeof resultCount === 'number' && <span className="tnum">({resultCount})</span>}
-            <ArgusIcon name="x" size={10} />
+            <ArgusIcon name="x" size={12} />
           </button>
         )}
       </div>

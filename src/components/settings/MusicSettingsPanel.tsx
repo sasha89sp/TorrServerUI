@@ -122,7 +122,7 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
         <UiSettingsRow
           icon="layout"
           title="Нижний плеер и мини-плеер в сайдбаре"
-          subtitle="Управление видимостью элементов аудиоплеера"
+          subtitle="Полноценный аудиоплеер всегда закреплён снизу над статус-баром"
           statusNode={
             <UiBadge tone={cfg.show_bottom_player || cfg.show_sidebar_player ? 'emerald' : 'default'}>
               {(cfg.show_bottom_player ? 'Низ' : '') + (cfg.show_bottom_player && cfg.show_sidebar_player ? ' + ' : '') + (cfg.show_sidebar_player ? 'Меню' : '') || 'Скрыты'}
@@ -139,30 +139,6 @@ export const MusicSettingsPanel: React.FC<MusicSettingsPanelProps> = ({ onToast 
                 checked={cfg.show_sidebar_player}
                 onChange={(v) => patch('show_sidebar_player', v)}
                 label="Сайдбар"
-              />
-              <UiSelect
-                compact
-                value={(() => {
-                  try {
-                    return localStorage.getItem('asrx.music_player_position') === 'top' ? 'top' : 'bottom';
-                  } catch {
-                    return 'bottom';
-                  }
-                })()}
-                onChange={(v) => {
-                  const pos = v === 'top' ? 'top' : 'bottom';
-                  try {
-                    localStorage.setItem('asrx.music_player_position', pos);
-                  } catch {
-                    // ignore
-                  }
-                  window.dispatchEvent(new CustomEvent('asrx:music-player-position', { detail: pos }));
-                  onToast(pos === 'top' ? 'Аудиоплеер: сверху (над графиками)' : 'Аудиоплеер: снизу (над статус-баром)');
-                }}
-                options={[
-                  { value: 'bottom', label: 'Снизу' },
-                  { value: 'top', label: 'Сверху' },
-                ]}
               />
             </div>
           }

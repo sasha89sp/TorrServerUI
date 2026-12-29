@@ -251,6 +251,7 @@ pub fn libreget_play_file(
     backend: State<'_, Arc<BackendState>>,
     file_path: String,
     custom_player_path: Option<String>,
+    player_mode: Option<String>,
 ) -> Result<String, String> {
     {
         use std::collections::HashMap;
@@ -284,7 +285,15 @@ pub fn libreget_play_file(
             }
         }
     }
-    let use_embedded = crate::backend::player_tracker::load_use_embedded_player(&backend.userdata_dir);
+    let norm_mode = player_mode
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let use_embedded = match norm_mode {
+        Some("embedded_mpv") => true,
+        Some("external_exe") | Some("external_player") | Some("system_default") => false,
+        _ => crate::backend::player_tracker::load_use_embedded_player(&backend.userdata_dir),
+    };
     let saved_custom = std::fs::read_to_string(backend.userdata_dir.join("player_settings.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
@@ -295,10 +304,14 @@ pub fn libreget_play_file(
                 .map(|x| x.trim().to_string())
                 .filter(|x| !x.is_empty())
         });
-    let eff_custom = custom_player_path
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or(saved_custom);
+    let eff_custom = if use_embedded || norm_mode == Some("system_default") {
+        None
+    } else {
+        custom_player_path
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or(saved_custom)
+    };
     let res = crate::backend::sidecars::launch_external_player_opts(
         &backend.userdata_dir,
         &file_path,

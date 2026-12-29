@@ -157,7 +157,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       }}
     >
       <div className="zone-subhead" style={{ height: 44, padding: isRail ? '0 2px' : '0 8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: isRail ? 2 : 8, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isRail ? 2 : 6, minWidth: 0 }}>
+          {!isRail && onHideSidebar && (
+            <button
+              type="button"
+              className="btn-icon"
+              style={{ width: 22, height: 22, color: 'var(--text-muted)' }}
+              onClick={onHideSidebar}
+              title="Скрыть левое меню (центр расширится)"
+              aria-label="Скрыть левое меню"
+              data-log-action="sidebar:hide-left"
+            >
+              <ArgusIcon name="chevron-left" size={13} />
+            </button>
+          )}
           <button
             type="button"
             className="btn-icon"
@@ -231,18 +244,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           >
             <ArgusIcon name="gear" size={12} />
           </button>
-          {!isRail && onHideSidebar && (
-            <button
-              type="button"
-              className="btn-icon"
-              style={{ width: 20, height: 20 }}
-              onClick={onHideSidebar}
-              title="Скрыть левое меню (центр расширится)"
-              aria-label="Скрыть левое меню"
-            >
-              <ArgusIcon name="eye-off" size={11} />
-            </button>
-          )}
         </div>
       </div>
 

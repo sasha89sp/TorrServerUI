@@ -264,8 +264,24 @@ fn parse_generic_mp3(html: &str, origin: &str, prov: &str, prefix: &str, limit: 
             } else {
                 continue;
             };
-            let fallback = raw.rsplit('/').next().unwrap_or("track").split('?').next().unwrap_or("track").replace(['_', '-'], " ").replace(".mp3", "");
-            let title = fallback.trim();
+            let fallback = raw
+                .rsplit('/')
+                .next()
+                .unwrap_or("track")
+                .split('?')
+                .next()
+                .unwrap_or("track")
+                .replace(['_', '-'], " ")
+                .replace(".mp3", "")
+                .replace(".m4a", "")
+                .replace(".ogg", "");
+            let decoded = decode_basic(&fallback);
+            let title_clean = decoded
+                .split_whitespace()
+                .map(|w| if w.eq_ignore_ascii_case("amp") { "&" } else { w })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let title = title_clean.trim();
             if title.is_empty() || out.iter().any(|r: &Value| r.get("stream_url").and_then(Value::as_str) == Some(stream_url.as_str())) {
                 continue;
             }

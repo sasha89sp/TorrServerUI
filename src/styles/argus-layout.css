@@ -938,11 +938,10 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 }
 .panel-edge-restore {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 6px;
   z-index: 45;
-  width: 18px;
-  height: 46px;
+  width: 24px;
+  height: 30px;
   padding: 0;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
@@ -951,12 +950,12 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   transition: background var(--trans), color var(--trans), border-color var(--trans), width var(--trans);
 }
 .panel-edge-restore:hover {
-  width: 22px;
-  background: rgba(var(--accent-rgb), 0.15);
+  width: 28px;
+  background: rgba(var(--accent-rgb), 0.16);
   color: var(--accent);
   border-color: rgba(var(--accent-rgb), 0.55);
 }

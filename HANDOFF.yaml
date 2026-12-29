@@ -1,8 +1,17 @@
 project: AsrX
-version: "1.6.34"
+version: "1.6.35"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.35 (углы скрытия и разворота левого/правого меню перенесены в верхние углы `top: 6px`;
+  раздельная сортировка `releasesFeedSort` для Топ/Поиска vs `releaseSort` для основного плейлиста;
+  все полноценные аудиоплееры MusicDeckBar/HumPlayerBar/LibreGetPlayerBar перенесены в единый нижний
+  док без дублей и без позиции «Сверху»; добавлена выделенная укрупнённая строка подборок LibreGetTopBar
+  с расширенными русскими пресетами, обе панели подборок MoviesTopBar и LibreGetTopBar увеличены до 48px;
+  добавлен 3-режимный выбор плеера видеоклипов в LibreGet: Встроенный MPV / Встроенный браузер / Внешний плеер;
+  фиксы из лога/скриншота: дедупликация hum_resolve_stream на фронте и бэкенде, очистка `amp` в Drivemusic,
+  фильтр avtoradio/disco90/infohash: в Фильмах).
+  Следующий шаг: прогнать CI Windows/macOS/Linux и проверить единый нижний плеер, новые углы и Видеоклипы.
   v1.6.34 (синхронизация режима плеера embedded_mpv/external_exe/system_default между SettingsView,
   MatrixPlayersPanel, LiteModeSettingsPanel и Rust player_tracker; убран ложный откат customPath во
   встроенном mpv; в «Система» добавлен выбор файла внешнего плеера по кнопке «Выбрать…» с автовыбором

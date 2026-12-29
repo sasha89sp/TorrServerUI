@@ -411,15 +411,8 @@ pub async fn hum_resolve_stream(
     if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) { return Ok(cached); }
     let Some(_flight_guard) = crate::backend::hum_stream_cache::begin_hum_inflight(vid).await else {
         if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) { return Ok(cached); }
-        let (clients, _) = resolve_hum_clients(userdata_dir, process_mgr, fallback_http);
-        let plan = crate::backend::youtube_route::order_youtube_clients(userdata_dir, &clients);
-        let mut notes = Vec::new();
-        let (stream_opt, _) = resolve_via_ytdlp_fast(userdata_dir, vid, &plan, &mut notes).await;
-        if let Some(stream) = stream_opt {
-            crate::backend::hum_stream_cache::put_cached_hum_stream(vid, &stream);
-            return Ok(stream);
-        }
-        return Err(format!("Повторный резолв {vid} не удался [{}]", notes.join("; ")));
+        if let Some(outcome) = crate::backend::hum_stream_cache::get_last_hum_outcome(vid) { return outcome; }
+        return Err(format!("Параллельный запрос потока {vid} не вернул результат"));
     };
     if let Some(cached) = crate::backend::hum_stream_cache::get_cached_hum_stream(vid) { return Ok(cached); }
 
@@ -464,6 +457,7 @@ pub async fn hum_resolve_stream(
         crate::backend::youtube_route::maybe_emit_youtube_bot_notice(app_opt.as_ref(), userdata_dir, "Hum", &plan.profile_id, &plan.profile_name, &plan.mode, false);
     }
     if let Some(ios) = ios_fallback {
+        crate::backend::hum_stream_cache::put_last_hum_outcome(vid, Ok(ios.clone()));
         crate::backend::hum_audio_proxy::log_module_event(
             "Hum", "warn", "Fallback на IOS (сбой yt-dlp)",
             &format!("{vid}: выбран {} (возможен обрыв на 1МБ)", ios.client_used),
@@ -472,5 +466,7 @@ pub async fn hum_resolve_stream(
         return Ok(ios);
     }
     let reason = if notes.is_empty() { String::new() } else { format!(" [{}]", notes.join("; ")) };
-    Err(format!("Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){reason}"))
+    let err_msg = format!("Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){reason}");
+    crate::backend::hum_stream_cache::put_last_hum_outcome(vid, Err(err_msg.clone()));
+    Err(err_msg)
 }

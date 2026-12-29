@@ -247,7 +247,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
             "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
             "va -", "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock",
             "russian rock", "the best", "best of", "greatest hits", "pt.", "vol.",
-            "авторадио", "русский хит", "music 100", "new rap", "альбом", "сборник",
+            "авторадио", "avtoradio", "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap", "альбом", "сборник",
             "soundtrack", "320 kbps", "kbps", "vinyl", "дискотека авария", "музыка ",
         ]
         .iter()

@@ -90,7 +90,6 @@ import { MoviesTopBar, type MoviesTopFeedId } from './components/workspace/Movie
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
-import { UnifiedMiniAudioBar } from './components/workspace/UnifiedMiniAudioBar';
 import { notifyModuleVpnRoutesChanged } from './components/workspace/ModuleVpnToggle';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
@@ -463,6 +462,13 @@ export default function App() {
     () => loadPlaylistMetaCache()
   );
   const [releaseSort, setReleaseSort] = useState<string>('new');
+  const [releasesFeedSort, setReleasesFeedSort] = useState<string>(() => {
+    try {
+      return localStorage.getItem('asrx.releases_feed_sort') || 'seeds';
+    } catch {
+      return 'seeds';
+    }
+  });
   const [searchType, setSearchType] = useState<string>(initialSearchState.searchType || 'all');
   const [searchTracker, setSearchTracker] = useState<string>(initialSearchState.searchTracker || 'all');
   const [searchSort, setSearchSort] = useState<string>(initialSearchState.searchSort || 'seeds');
@@ -554,7 +560,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.34');
+  const [appVersion, setAppVersion] = useState<string>('1.6.35');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -886,7 +892,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.34',
+            version: '1.6.35',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3348,7 +3354,8 @@ export default function App() {
         if (!hasVideoExt) {
           const hayMusic = `${row.raw_name || ''} ${row.title || ''}`.toLowerCase();
           if (
-            /\b(flac|mp3|lossless|discography|320\s*kbps|kbps|vinyl|the best|best of|greatest hits|russian rock|classic rock|дискотека авария|сборник|дискография|альбом|хитов\s+\d+|100\s+hits)\b/i.test(
+            /^infohash\s*:/i.test((row.title || '').trim()) ||
+            /\b(flac|mp3|lossless|discography|320\s*kbps|kbps|vinyl|the best|best of|greatest hits|russian rock|classic rock|дискотека авария|авторадио|avtoradio|autoradio|disco90|radio90|сборник|дискография|альбом|хитов\s+\d+|100\s+hits)\b/i.test(
               hayMusic
             ) ||
             /\bpt\.\s*\d+\b/i.test(hayMusic)
@@ -3427,13 +3434,32 @@ export default function App() {
       }
       return true;
     });
-    if (activeTab === 'releases' && releaseSort === 'manual' && activePlOrder.length > 0) {
+    if (activeTab === 'releases' && !releasesInlineFeed && releaseSort === 'manual' && activePlOrder.length > 0) {
       const manualIdx = new Map<string, number>();
       activePlOrder.forEach((h, idx) => manualIdx.set(h.toLowerCase(), idx));
       return [...filtered].sort((a, b) => {
         const ia = manualIdx.get(a.infohash.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
         const ib = manualIdx.get(b.infohash.toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
         return ia - ib;
+      });
+    }
+    if (activeTab === 'releases' && releasesInlineFeed) {
+      const col = releasesFeedSort || 'seeds';
+      const desc = col !== 'name';
+      return [...filtered].sort((a, b) => {
+        let diff = 0;
+        if (col === 'name') {
+          diff = (a.title || '').localeCompare(b.title || '', 'ru');
+        } else if (col === 'size') {
+          diff = (a.size_gb || 0) - (b.size_gb || 0);
+        } else if (col === 'kp') {
+          diff = (a.kp || 0) - (b.kp || 0);
+        } else if (col === 'new' || col === 'date') {
+          diff = (a.date_ts || 0) - (b.date_ts || 0);
+        } else {
+          diff = (a.seeds || 0) - (b.seeds || 0);
+        }
+        return desc ? -diff : diff;
       });
     }
     return filtered;
@@ -3457,6 +3483,7 @@ export default function App() {
     releaseFilter,
     releasePlaylist,
     releaseSort,
+    releasesFeedSort,
     showMissingPlaylistRows,
     searchGenre,
     searchMusicSourceFilter,
@@ -6049,55 +6076,205 @@ export default function App() {
                   onToast={pushToast}
                 />
               )}
-              {!leftAudioVisible &&
-              activeTab !== 'hum' &&
-              humPlayer.currentTrack &&
-              (lastAudioOwner === 'hum' || humPlayer.isPlaying) ? (
-                <UnifiedMiniAudioBar
-                  title={humPlayer.currentTrack.title}
-                  subtitle={humPlayer.currentTrack.artist}
-                  isPlaying={humPlayer.isPlaying}
-                  isResolving={humPlayer.loadingStream}
-                  progressSec={humPlayer.progressSec}
-                  durationSec={humPlayer.durationSec}
-                  onTogglePlay={() => void humPlayer.togglePlay()}
-                  onStop={() => void humPlayer.stop()}
-                  onSeek={(sec) => void humPlayer.seekTo(sec)}
-                  onClose={() => void humPlayer.stop()}
-                />
-              ) : !leftAudioVisible &&
-                activeTab !== 'libreget' &&
-                libreAudioPlayer.currentTrack &&
-                (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying) ? (
-                <UnifiedMiniAudioBar
-                  title={libreAudioPlayer.currentTrack.title}
-                  subtitle={libreAudioPlayer.currentTrack.subtitle}
-                  isPlaying={libreAudioPlayer.isPlaying}
-                  isResolving={libreAudioPlayer.isResolving}
-                  progressSec={libreAudioPlayer.progressSec}
-                  durationSec={libreAudioPlayer.durationSec}
-                  onTogglePlay={() => void libreAudioPlayer.togglePlay()}
-                  onStop={() => libreAudioPlayer.stop()}
-                  onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
-                  onClose={() => libreAudioPlayer.clearQueue()}
-                />
-              ) : !leftAudioVisible &&
-                !isMusic &&
-                deck.currentTrack &&
-                (deck.isPlaying || deck.isResolving) ? (
-                <UnifiedMiniAudioBar
-                  title={deck.currentTrack.title}
-                  subtitle={deck.currentTrack.artist}
-                  isPlaying={deck.isPlaying}
-                  isResolving={deck.isResolving}
-                  progressSec={deck.progressSec}
-                  durationSec={deck.durationSec}
-                  onTogglePlay={deck.togglePlay}
-                  onStop={deck.stop}
-                  onSeek={deck.setProgressSec}
-                  onClose={deck.stop}
-                />
-              ) : null}
+              {(() => {
+                const isLibreAudioTab = activeTab === 'libreget' && libreWs.viewMode === 'audio';
+                const wantHum =
+                  activeTab === 'hum' ||
+                  (!leftAudioVisible &&
+                    !isMusic &&
+                    !isLibreAudioTab &&
+                    Boolean(humPlayer.currentTrack) &&
+                    (lastAudioOwner === 'hum' || humPlayer.isPlaying));
+                const wantLibreAudio =
+                  isLibreAudioTab ||
+                  (!leftAudioVisible &&
+                    !wantHum &&
+                    !isMusic &&
+                    Boolean(libreAudioPlayer.currentTrack) &&
+                    (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying));
+                const wantMusicDeck =
+                  isMusic ||
+                  (!leftAudioVisible &&
+                    !wantHum &&
+                    !wantLibreAudio &&
+                    Boolean(deck.currentTrack) &&
+                    (deck.isPlaying || deck.isResolving || lastAudioOwner === 'music'));
+
+                if (wantMusicDeck) {
+                  return (
+                    <MusicDeckBar
+                      placement="bottom"
+                      onChangePlacement={() =>
+                        pushToast('Полноценный аудиоплеер закреплён снизу над статус-баром')
+                      }
+                      activeTab={activeTab}
+                      currentTrack={deck.currentTrack}
+                      isPlaying={deck.isPlaying}
+                      isResolving={deck.isResolving}
+                      progressSec={deck.progressSec}
+                      durationSec={deck.durationSec}
+                      volume={deck.volume}
+                      muted={deck.muted}
+                      shuffle={deck.shuffle}
+                      repeatMode={deck.repeatMode}
+                      sleepTimerMin={deck.sleepTimerMin}
+                      replayGain={deck.replayGain}
+                      crossfade={deck.crossfade}
+                      tvCast={deck.tvCast}
+                      libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
+                      queueCount={musicRows.length}
+                      waveBusy={waveBusy}
+                      onTogglePlay={deck.togglePlay}
+                      onStop={deck.stop}
+                      onPrev={deck.prevTrack}
+                      onNext={deck.nextTrack}
+                      onSeek={deck.setProgressSec}
+                      onVolumeChange={deck.setVolume}
+                      onToggleMute={deck.toggleMute}
+                      onToggleShuffle={deck.toggleShuffle}
+                      onCycleRepeat={deck.cycleRepeat}
+                      onToggleLike={(r) => handleRowAction('act_like', r)}
+                      onDislike={(r) => {
+                        const prev = musicRows;
+                        recordMusicFeedback(r, 'dislike');
+                        setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
+                        deck.nextTrack(true);
+                        showUndo(`Скрыто из волны: ${r.title}`, () => {
+                          recordMusicFeedback(r, 'undislike');
+                          setMusicRows(prev);
+                          setUndoAction(null);
+                        });
+                      }}
+                      onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
+                      onToggleTvCast={() => {
+                        const track = deck.currentTrack;
+                        if (!track) {
+                          deck.toggleTvCast();
+                          return;
+                        }
+                        if (deck.tvCast) {
+                          deck.toggleTvCast();
+                          pushToast('Трансляция аудио на ТВ остановлена');
+                          return;
+                        }
+                        if (!isTauri) {
+                          deck.toggleTvCast();
+                          pushToast(`Превью: отправка «${track.title}» на Smart TV`);
+                          return;
+                        }
+                        void (async () => {
+                          try {
+                            const rawUrl = deck.resolvedUrl || track.stream_url || '';
+                            if (!rawUrl) {
+                              pushToast(`У трека «${track.title}» нет прямой ссылки для ТВ`);
+                              return;
+                            }
+                            const playable = rawUrl.startsWith('http')
+                              ? rawUrl
+                              : await modulesExtBridge.resolveMusicStreamUrl(rawUrl);
+                            const trackTitle = `${track.artist || ''} — ${track.title}`.trim();
+                            const savedCtrl = getPreferredDlnaTv();
+                            if (savedCtrl) {
+                              try {
+                                await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, {
+                                  posterUrl: track.poster_url,
+                                });
+                                deck.toggleTvCast();
+                                pushToast(`Аудио отправлено на ТВ: ${track.title}`);
+                                return;
+                              } catch {
+                                // fallback to SSDP scan
+                              }
+                            }
+                            const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
+                            if (tvs.length === 0) {
+                              navigator.clipboard?.writeText(playable).catch(() => undefined);
+                              pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
+                              return;
+                            }
+                            await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, {
+                              posterUrl: track.poster_url,
+                            });
+                            deck.toggleTvCast();
+                            pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
+                          } catch (err) {
+                            pushToast(`Ошибка DLNA-аудио: ${err instanceof Error ? err.message : String(err)}`);
+                          }
+                        })();
+                      }}
+                      onCycleSleepTimer={deck.cycleSleepTimer}
+                      onToggleReplayGain={deck.toggleReplayGain}
+                      onToggleCrossfade={deck.toggleCrossfade}
+                      onRebuildWave={handleRebuildMusicWave}
+                      onSeedAll={() => {
+                        setMusicRows((prev) =>
+                          prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
+                        );
+                        pushToast('Запущена раздача всех сохранённых треков');
+                      }}
+                      onClearQueue={() => {
+                        const prev = musicRows;
+                        setMusicRows([]);
+                        showUndo('Очередь музыки очищена', () => {
+                          setMusicRows(prev);
+                          setUndoAction(null);
+                        });
+                      }}
+                      onToast={pushToast}
+                    />
+                  );
+                }
+                if (wantHum) {
+                  return (
+                    <HumPlayerBar
+                      player={humPlayer}
+                      placement="bottom"
+                      showLyrics={inspectorOverlay ? overlayInspOpen : showRightPanel}
+                      onChangePlacement={() =>
+                        pushToast('Полноценный аудиоплеер закреплён снизу над статус-баром')
+                      }
+                      onToggleLyrics={handleToggleInspector}
+                      onToggleLike={(t) => void humWs.handleToggleLike(t)}
+                      onSaveOffline={(t) => void humWs.handleSaveOffline(t)}
+                    />
+                  );
+                }
+                if (wantLibreAudio) {
+                  return (
+                    <LibreGetPlayerBar
+                      player={libreAudioPlayer}
+                      placement="bottom"
+                      queueOpen={(inspectorOverlay ? overlayInspOpen : showRightPanel) && libreWs.rightTab === 'queue'}
+                      onChangePlacement={() =>
+                        pushToast('Полноценный аудиоплеер закреплён снизу над статус-баром')
+                      }
+                      onOpenQueue={() => {
+                        libreWs.setRightTab('queue');
+                        if (inspectorOverlay) {
+                          setOverlayInspOpen(true);
+                        } else if (!layout.zones.inspector.visible) {
+                          updateLayout({
+                            ...layout,
+                            zones: {
+                              ...layout.zones,
+                              inspector: { ...layout.zones.inspector, visible: true },
+                            },
+                          });
+                        }
+                      }}
+                      onDownloadItem={(item) => void libreWs.handleDownloadQueueItem(item)}
+                      onCastItem={(item) => void handleCastUrlToTv(item.url, item.title, item.thumb_url)}
+                      onOpenInMpv={(item) =>
+                        void parityBridge
+                          .mpvLaunchIpc(item.url, item.title)
+                          .catch((err: unknown) => pushToast(err instanceof Error ? err.message : String(err)))
+                      }
+                      onCopyUrl={libreWs.handleCopyUrl}
+                    />
+                  );
+                }
+                return null;
+              })()}
               <BottomStatusBar
                 isTauri={isTauri}
                 appVersion={appVersion}
@@ -6274,174 +6451,7 @@ export default function App() {
                   onToast={pushToast}
                 />
 
-                {/* Slot 2: Плеер активной вкладки строго под верхним статус-баром */}
-                {isMusic && (
-                  <MusicDeckBar
-                    placement="top"
-                    onChangePlacement={() =>
-                      pushToast('Позиция аудиоплеера закреплена под верхним статус-баром')
-                    }
-                    activeTab={activeTab}
-                    currentTrack={deck.currentTrack}
-                    isPlaying={deck.isPlaying}
-                    isResolving={deck.isResolving}
-                    progressSec={deck.progressSec}
-                    durationSec={deck.durationSec}
-                    volume={deck.volume}
-                    muted={deck.muted}
-                    shuffle={deck.shuffle}
-                    repeatMode={deck.repeatMode}
-                    sleepTimerMin={deck.sleepTimerMin}
-                    replayGain={deck.replayGain}
-                    crossfade={deck.crossfade}
-                    tvCast={deck.tvCast}
-                    libraryCount={musicRows.filter((r) => r.liked || r.offline_state === 'offline').length}
-                    queueCount={musicRows.length}
-                    waveBusy={waveBusy}
-                    onTogglePlay={deck.togglePlay}
-                    onStop={deck.stop}
-                    onPrev={deck.prevTrack}
-                    onNext={deck.nextTrack}
-                    onSeek={deck.setProgressSec}
-                    onVolumeChange={deck.setVolume}
-                    onToggleMute={deck.toggleMute}
-                    onToggleShuffle={deck.toggleShuffle}
-                    onCycleRepeat={deck.cycleRepeat}
-                    onToggleLike={(r) => handleRowAction('act_like', r)}
-                    onDislike={(r) => {
-                      const prev = musicRows;
-                      recordMusicFeedback(r, 'dislike');
-                      setMusicRows((cur) => cur.filter((x) => x.id !== r.id));
-                      deck.nextTrack(true);
-                      showUndo(`Скрыто из волны: ${r.title}`, () => {
-                        recordMusicFeedback(r, 'undislike');
-                        setMusicRows(prev);
-                        setUndoAction(null);
-                      });
-                    }}
-                    onToggleSaveOffline={(r) => handleRowAction('act_save_offline', r)}
-                    onToggleTvCast={() => {
-                      const track = deck.currentTrack;
-                      if (!track) {
-                        deck.toggleTvCast();
-                        return;
-                      }
-                      if (deck.tvCast) {
-                        deck.toggleTvCast();
-                        pushToast('Трансляция аудио на ТВ остановлена');
-                        return;
-                      }
-                      if (!isTauri) {
-                        deck.toggleTvCast();
-                        pushToast(`Превью: отправка «${track.title}» на Smart TV`);
-                        return;
-                      }
-                      void (async () => {
-                        try {
-                          const rawUrl = deck.resolvedUrl || track.stream_url || '';
-                          if (!rawUrl) {
-                            pushToast(`У трека «${track.title}» нет прямой ссылки для ТВ`);
-                            return;
-                          }
-                          const playable = rawUrl.startsWith('http')
-                            ? rawUrl
-                            : await modulesExtBridge.resolveMusicStreamUrl(rawUrl);
-                          const trackTitle = `${track.artist || ''} — ${track.title}`.trim();
-                          const savedCtrl = getPreferredDlnaTv();
-                          if (savedCtrl) {
-                            try {
-                              await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, {
-                                posterUrl: track.poster_url,
-                              });
-                              deck.toggleTvCast();
-                              pushToast(`Аудио отправлено на ТВ: ${track.title}`);
-                              return;
-                            } catch {
-                              // fallback to SSDP scan
-                            }
-                          }
-                          const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
-                          if (tvs.length === 0) {
-                            navigator.clipboard?.writeText(playable).catch(() => undefined);
-                            pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
-                            return;
-                          }
-                          await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, {
-                            posterUrl: track.poster_url,
-                          });
-                          deck.toggleTvCast();
-                          pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
-                        } catch (err) {
-                          pushToast(`Ошибка DLNA-аудио: ${err instanceof Error ? err.message : String(err)}`);
-                        }
-                      })();
-                    }}
-                    onCycleSleepTimer={deck.cycleSleepTimer}
-                    onToggleReplayGain={deck.toggleReplayGain}
-                    onToggleCrossfade={deck.toggleCrossfade}
-                    onRebuildWave={handleRebuildMusicWave}
-                    onSeedAll={() => {
-                      setMusicRows((prev) =>
-                        prev.map((r) => (r.offline_state === 'offline' ? { ...r, status: 'Раздача' } : r))
-                      );
-                      pushToast('Запущена раздача всех сохранённых треков');
-                    }}
-                    onClearQueue={() => {
-                      const prev = musicRows;
-                      setMusicRows([]);
-                      showUndo('Очередь музыки очищена', () => {
-                        setMusicRows(prev);
-                        setUndoAction(null);
-                      });
-                    }}
-                    onToast={pushToast}
-                  />
-                )}
-                {activeTab === 'hum' && (
-                  <HumPlayerBar
-                    player={humPlayer}
-                    placement="top"
-                    showLyrics={inspectorOverlay ? overlayInspOpen : showRightPanel}
-                    onChangePlacement={() =>
-                      pushToast('Позиция аудиоплеера закреплена под верхним статус-баром')
-                    }
-                    onToggleLyrics={handleToggleInspector}
-                    onToggleLike={(t) => void humWs.handleToggleLike(t)}
-                    onSaveOffline={(t) => void humWs.handleSaveOffline(t)}
-                  />
-                )}
-                {activeTab === 'libreget' && libreWs.viewMode === 'audio' && (
-                  <LibreGetPlayerBar
-                    player={libreAudioPlayer}
-                    placement="top"
-                    queueOpen={(inspectorOverlay ? overlayInspOpen : showRightPanel) && libreWs.rightTab === 'queue'}
-                    onChangePlacement={() =>
-                      pushToast('Позиция аудиоплеера закреплена под верхним статус-баром')
-                    }
-                    onOpenQueue={() => {
-                      libreWs.setRightTab('queue');
-                      if (inspectorOverlay) {
-                        setOverlayInspOpen(true);
-                      } else if (!layout.zones.inspector.visible) {
-                        updateLayout({
-                          ...layout,
-                          zones: {
-                            ...layout.zones,
-                            inspector: { ...layout.zones.inspector, visible: true },
-                          },
-                        });
-                      }
-                    }}
-                    onDownloadItem={(item) => void libreWs.handleDownloadQueueItem(item)}
-                    onCastItem={(item) => void handleCastUrlToTv(item.url, item.title, item.thumb_url)}
-                    onOpenInMpv={(item) =>
-                      void parityBridge
-                        .mpvLaunchIpc(item.url, item.title)
-                        .catch((err: unknown) => pushToast(err instanceof Error ? err.message : String(err)))
-                    }
-                    onCopyUrl={libreWs.handleCopyUrl}
-                  />
-                )}
+                {/* Полноценные аудиоплееры перенесены в единый нижний док (bottomSlotNode) */}
 
                 {/* Slot 3: Плашка восстановления скрытых слотов текущей вкладки */}
                 {(() => {
@@ -6601,6 +6611,7 @@ export default function App() {
                       editMode={editMode}
                       skeletonMode={skeletonMode}
                       showSearchSlot={getCenterSlotVisible(activeTab, 'search')}
+                      showAlbumsSlot={getCenterSlotVisible(activeTab, 'albums')}
                       showQuick1Slot={getCenterSlotVisible(activeTab, 'quick_1')}
                       showQuick2Slot={getCenterSlotVisible(activeTab, 'quick_2')}
                       searchInputRef={searchRef}
@@ -7317,8 +7328,25 @@ export default function App() {
                         onClearSelection={() => setCheckedIds(new Set())}
                         playlistFilter={releasePlaylist}
                         onPlaylistFilterChange={handleChangeReleasePlaylist}
-                        sortMode={releaseSort === 'manual' ? 'manual' : dropdownValueForSortStack(activeTableConfig, releaseSort)}
+                        sortMode={
+                          inlineTabFeed.releases
+                            ? releasesFeedSort
+                            : releaseSort === 'manual'
+                              ? 'manual'
+                              : dropdownValueForSortStack(activeTableConfig, releaseSort)
+                        }
                         onSortModeChange={(mode) => {
+                          if (inlineTabFeed.releases) {
+                            const nextFeedSort = mode === 'manual' ? 'seeds' : mode;
+                            setReleasesFeedSort(nextFeedSort);
+                            try {
+                              localStorage.setItem('asrx.releases_feed_sort', nextFeedSort);
+                            } catch {
+                              // ignore storage errors
+                            }
+                            logUiAction('Фильмы', 'ok', 'Сортировка Топ/Поиска (отдельно от плейлиста)', nextFeedSort);
+                            return;
+                          }
                           setReleaseSort(mode);
                           if (mode !== 'manual') {
                             applySortFromDropdown(mode);

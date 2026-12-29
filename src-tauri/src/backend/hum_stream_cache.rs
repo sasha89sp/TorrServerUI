@@ -17,10 +17,32 @@ struct CacheEntry<T> {
 }
 
 static HUM_CACHE: OnceLock<Mutex<HashMap<String, CacheEntry<HumStreamResult>>>> = OnceLock::new();
+static HUM_LAST_OUTCOME: OnceLock<Mutex<HashMap<String, CacheEntry<Result<HumStreamResult, String>>>>> = OnceLock::new();
 static HUM_INFLIGHT: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
 
 static MUSIC_CACHE: OnceLock<Mutex<HashMap<String, CacheEntry<String>>>> = OnceLock::new();
 static MUSIC_INFLIGHT: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
+
+pub fn put_last_hum_outcome(video_id: &str, outcome: Result<HumStreamResult, String>) {
+    let map = HUM_LAST_OUTCOME.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut guard) = map.lock() {
+        guard.insert(
+            video_id.to_string(),
+            CacheEntry {
+                value: outcome,
+                expires_at: Instant::now() + Duration::from_secs(12),
+            },
+        );
+    }
+}
+
+pub fn get_last_hum_outcome(video_id: &str) -> Option<Result<HumStreamResult, String>> {
+    let map = HUM_LAST_OUTCOME.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().ok()?;
+    let now = Instant::now();
+    guard.retain(|_, v| v.expires_at > now);
+    guard.get(video_id).map(|e| e.value.clone())
+}
 
 struct InflightGuard {
     map: &'static OnceLock<Mutex<HashMap<String, Arc<Notify>>>>,

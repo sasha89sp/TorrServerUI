@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.34-tauri-preview',
+      version: '1.6.35-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.34 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.35 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.34',
-      latest_version: 'v1.6.34',
+      current_version: '1.6.35',
+      latest_version: 'v1.6.35',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.34',
-      changelog: '## [1.6.34]\n- **Единый режим видеоплееров (`embedded_mpv` / `external_exe` / `system_default`) с синхронизацией `SettingsView` ↔ `MatrixPlayersPanel` ↔ `LiteModeSettingsPanel`, без ложного отката `customPath` во встроенном `mpv`; в «Настройках → Система» добавлен выбор внешнего плеера (пустой путь = автовыбор, диалог по кнопке «Выбрать…»). Фикс потери `description`, `imdb_id` и синтетического года `2025` в `onMetadataResolved` + сохранение в `playlistMetaCache`; усилен фильтр музыки без видеофайлов; параллельность очереди метаданных снижена `3 → 2`. В «Фильмах» панель `MoviesTopBar` («Топ и подборки») поднята сразу под строку поиска (поиск увеличен до `40px`, полоса топа чуть компактнее). Переименованы и визуально выделены 5 основных разделов левого меню (`Фильмы`, `Оффлайн загрузки`, `Музыка`, `Музыка основной`, `Видеоклипы`) с подробными подсказками при наведении.**\n\n## [1.6.33]\n- **Хотфикс сборки Rust CI (`E0061` в `src-tauri/src/backend/search.rs`).**',
+      version: '1.6.35',
+      changelog: '## [1.6.35]\n- **Углы скрытия и разворота боковых панелей закреплены в одних и тех же верхних углах. Раздельная сортировка для «Топ / Поиска» и основного плейлиста в «Фильмах». Все полноценные аудиоплееры (`MusicDeckBar`, `HumPlayerBar`, `LibreGetPlayerBar`) объединены в едином нижнем доке над статус-баром без дублирования. В «Видеоклипах» (`LibreGet`) добавлена выделенная укрупнённая строка подборок `LibreGetTopBar` с русскими пресетами (обе панели `MoviesTopBar` и `LibreGetTopBar` увеличены до `48px` — чуть крупнее поиска) и выбор плеера (`Встроенный MPV` / `Встроенный браузер` / `Внешний плеер`). Дедупликация параллельных `hum_resolve_stream`, очистка `amp` в названиях Drivemusic и расширение фильтра мусора (`avtoradio`, `disco90`, `infohash:`) в «Фильмах».**\n\n## [1.6.34]\n- **Единый режим видеоплееров (`embedded_mpv` / `external_exe` / `system_default`), фикс метаданных, обновлённое левое меню.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

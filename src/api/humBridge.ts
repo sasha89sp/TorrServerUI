@@ -13,6 +13,7 @@ import type {
 
 const PREVIEW_LIKES_KEY = 'asrx.hum_preview_likes.v1';
 const PREVIEW_HISTORY_KEY = 'asrx.hum_preview_history.v1';
+const humResolveInflight = new Map<string, Promise<HumStreamResult>>();
 
 const PREVIEW_TRACKS: HumTrack[] = [
   {
@@ -201,7 +202,14 @@ export const humBridge = {
 
   async resolveStream(videoId: string): Promise<HumStreamResult> {
     if (isTauriRuntime()) {
-      return invokeTauri<HumStreamResult>('hum_resolve_stream', { videoId });
+      const key = videoId.trim();
+      const existing = humResolveInflight.get(key);
+      if (existing) return existing;
+      const promise = invokeTauri<HumStreamResult>('hum_resolve_stream', { videoId: key }).finally(() => {
+        humResolveInflight.delete(key);
+      });
+      humResolveInflight.set(key, promise);
+      return promise;
     }
     return {
       video_id: videoId,

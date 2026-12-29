@@ -333,14 +333,15 @@ export const libregetBridge = {
     return 'D:\\Media\\LibreGet';
   },
 
-  async playFile(filePath: string, customPlayerPath?: string): Promise<string> {
+  async playFile(filePath: string, customPlayerPath?: string, playerMode?: string): Promise<string> {
     if (isTauriRuntime()) {
       return invokeTauri<string>('libreget_play_file', {
         filePath,
         customPlayerPath: customPlayerPath || null,
+        playerMode: playerMode || null,
       });
     }
-    return `Preview воспроизведения: ${filePath}`;
+    return `Preview воспроизведения (${playerMode || 'auto'}): ${filePath}`;
   },
 
   async getLanUrl(filePath: string): Promise<string> {

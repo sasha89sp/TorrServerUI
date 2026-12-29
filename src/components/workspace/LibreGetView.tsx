@@ -8,6 +8,7 @@ import type { TableV2Config } from '../../types/tableV2';
 import { ArgusIcon } from '../ArgusIcon';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
+import { LibreGetTopBar } from './LibreGetTopBar';
 import type { LibreGetRightTab } from './LibreGetRightPanel';
 
 const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
@@ -22,25 +23,6 @@ const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
   { id: 'gallery', label: 'Галерея (gallery-dl)' },
 ];
 
-const AUDIO_PRESETS = [
-  { label: 'Топ русские', query: 'русские хиты 2025 2026', cat: 'music' as const },
-  { label: 'Топ зарубеж.', query: 'top global hits music', cat: 'music' as const },
-  { label: 'Новинки РФ', query: 'новые русские песни', cat: 'music' as const },
-  { label: 'Рок', query: 'русский рок лучшие', cat: 'music' as const },
-  { label: 'Спорт', query: 'workout remix hits', cat: 'music' as const },
-  { label: 'Lo-Fi', query: 'lofi chill beats', cat: 'music' as const },
-  { label: 'Саундтреки', query: 'лучшие саундтреки из фильмов', cat: 'music' as const },
-  { label: 'Подкасты', query: 'русские подкасты интервью', cat: 'all' as const },
-];
-
-const VIDEO_PRESETS = [
-  { label: 'Все', cat: 'all' as const, query: '' },
-  { label: 'Клипы', cat: 'clips' as const, query: 'русские клипы 4k' },
-  { label: 'Фильмы', cat: 'movies' as const, query: 'новые фильмы трейлер' },
-  { label: 'Трейлеры', cat: 'movies' as const, query: 'официальный трейлер 2026' },
-  { label: 'Подкасты', cat: 'all' as const, query: 'русские подкасты интервью видео' },
-];
-
 interface LibreGetViewProps {
   ws: LibreGetWorkspaceController;
   audioPlayer: LibreGetAudioController;
@@ -52,6 +34,7 @@ interface LibreGetViewProps {
   editMode: boolean;
   skeletonMode?: boolean;
   showSearchSlot?: boolean;
+  showAlbumsSlot?: boolean;
   showQuick1Slot?: boolean;
   showQuick2Slot?: boolean;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -78,6 +61,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   editMode,
   skeletonMode = false,
   showSearchSlot = true,
+  showAlbumsSlot = true,
   showQuick1Slot = true,
   showQuick2Slot = true,
   searchInputRef,
@@ -185,6 +169,28 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
         />
       )}
 
+      {/* Выделенная укрупнённая строка подборок (сразу под поиском, как в Фильмах) */}
+      {showAlbumsSlot && (
+        <LibreGetTopBar
+          viewMode={ws.viewMode}
+          lastSearchQuery={ws.lastSearchQuery}
+          mediaCategory={ws.mediaCategory}
+          busy={ws.isSearching}
+          resultCount={ws.searchResults.length}
+          onSelectPreset={(preset) => {
+            ws.setMediaCategory(preset.cat);
+            ws.setInputMode('search');
+            if (preset.query) {
+              ws.setUrlInput(preset.query);
+              void ws.handleSearch(preset.query, preset.cat);
+            } else if (ws.urlInput.trim() && !/^https?:\/\//i.test(ws.urlInput.trim())) {
+              void ws.handleSearch(ws.urlInput, preset.cat);
+            }
+          }}
+          onHideSlot={() => onHideCenterSlot('albums')}
+        />
+      )}
+
       {/* Slot 5: Быстрые команды (верхняя панель 1) */}
       {showQuick1Slot && (
         <div
@@ -239,6 +245,36 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
                 <ArgusIcon name="globe" size={12} />
                 <span>Браузер</span>
               </button>
+
+              {ws.viewMode === 'video' && (
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11.2,
+                    color: 'var(--text-muted)',
+                  }}
+                  title="Чем открывать видеоклипы при нажатии Play"
+                >
+                  <span>Плеер:</span>
+                  <select
+                    className="argus-select"
+                    style={{ height: 26, fontSize: 11.2, padding: '0 24px 0 8px' }}
+                    value={ws.videoPlayerMode}
+                    onChange={(e) =>
+                      ws.setVideoPlayerMode(
+                        e.target.value as 'embedded_mpv' | 'builtin_browser' | 'external_player'
+                      )
+                    }
+                    data-log-action="libreget:video-player-mode"
+                  >
+                    <option value="embedded_mpv">Встроенный MPV</option>
+                    <option value="builtin_browser">Встроенный браузер</option>
+                    <option value="external_player">Внешний плеер</option>
+                  </select>
+                </label>
+              )}
 
               <div ref={moreRef} style={{ position: 'relative' }}>
                 <button
@@ -445,32 +481,6 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
                 onClick={() => ws.setFilter(fid)}
               >
                 {flabel}
-              </button>
-            ))}
-
-            <span style={{ width: 1, height: 14, background: 'var(--border)', margin: '0 2px' }} />
-
-            {(ws.viewMode === 'audio' ? AUDIO_PRESETS : VIDEO_PRESETS).map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                className={`argus-btn xs${
-                  (preset.query && ws.lastSearchQuery === preset.query) || (!preset.query && ws.mediaCategory === preset.cat)
-                    ? ' accent'
-                    : ''
-                }`}
-                onClick={() => {
-                  ws.setMediaCategory(preset.cat);
-                  ws.setInputMode('search');
-                  if (preset.query) {
-                    ws.setUrlInput(preset.query);
-                    void ws.handleSearch(preset.query, preset.cat);
-                  } else if (ws.urlInput.trim() && !/^https?:\/\//i.test(ws.urlInput.trim())) {
-                    void ws.handleSearch(ws.urlInput, preset.cat);
-                  }
-                }}
-              >
-                {preset.label}
               </button>
             ))}
           </div>
