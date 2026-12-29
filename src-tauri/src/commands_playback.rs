@@ -131,7 +131,27 @@ pub fn launch_tracked_player_cmd(
     start_secs: Option<u64>,
     custom_path: Option<String>,
 ) -> Result<TrackedPlayerLaunch, String> {
-    let res = launch_tracked_player(&backend.userdata_dir, &url, &title, start_secs, custom_path.as_deref())?;
+    let t0 = std::time::Instant::now();
+    let res = match launch_tracked_player(&backend.userdata_dir, &url, &title, start_secs, custom_path.as_deref()) {
+        Ok(r) => r,
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Плеер",
+                "error",
+                "Ошибка запуска видеоплеера",
+                &format!(
+                    "{title} | custom={} | {err}",
+                    custom_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("авто")
+                ),
+                "Player",
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            return Err(err);
+        }
+    };
     let status = if res.tracked { "ok" } else { "warn" };
     emit_activity(
         &app,
@@ -145,7 +165,7 @@ pub fn launch_tracked_player_cmd(
             if res.start_secs >= 5 { format!(" · старт {}с", res.start_secs) } else { String::new() }
         ),
         if res.mode == "mpv_ipc" { "mpv IPC" } else if res.mode == "vlc_http" { "VLC HTTP" } else { "External" },
-        0,
+        t0.elapsed().as_millis() as u64,
         None,
     );
     Ok(res)

@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.29"
+version: "1.6.30"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.30 (настройка двойного клика по строке в «Настройки → Таблицы» без перегрузки Лайт-режима, по умолчанию
+  play_pause; единая пиксельная иконка AsrX ClassicBlue 18x18 во всех форматах Windows/macOS/Linux/Android и SVG,
+  старый гладкий X полностью заменён; macOS CI пересборка icon.icns из AsrX_1024.png, обязательная проверка
+  rqbit/tor/lyrebird и строгие smoke-тесты без || true; динамический UA в dlna_cast.rs; расширенное логирование
+  dlna_discover_tvs с подсказкой Local Network на macOS, источника mpv и ошибок запуска в commands_playback.rs).
+  Следующий шаг: прогнать CI Windows/macOS и убедиться, что новая иконка отображается в /Applications,
+  а rqbit/tor/lyrebird/ffmpeg проходят проверки.
   v1.6.29 (фикс запуска фильмов в Lampa на :8091: разрешены get/stat/preload, строгий allowlist доменов Lampa для
   мутаций, динамический Arc<RwLock<String>> matrix_url в lan_bridge, реальные HTTP-статусы и логи 403/502 в Монитор;
   подписка на asrx://engines-booted в App.tsx для синхронизации статуса Lampa и сайдкаров; предупреждение в boot.rs

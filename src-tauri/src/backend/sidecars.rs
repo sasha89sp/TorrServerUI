@@ -233,7 +233,7 @@ pub fn launch_external_player_opts(
     let mut mpv_crash_note: Option<String> = None;
     if !skip_bundled_mpv {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
-        if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+        if let Some((mpv_path, mpv_source)) = find_binary_on_disk(userdata_dir, mpv_names) {
             let logs_dir = userdata_dir.join("Logs");
             let _ = fs::create_dir_all(&logs_dir);
             let err_file = logs_dir.join("mpv-stderr.log");
@@ -243,14 +243,14 @@ pub fn launch_external_player_opts(
                     std::thread::sleep(Duration::from_millis(260));
                     if let Ok(Some(st)) = child.try_wait() {
                         let tail = fs::read_to_string(&err_file).ok().map(|s| s.lines().rev().filter(|l| !l.trim().is_empty()).take(3).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ")).unwrap_or_default();
-                        mpv_crash_note = Some(format!("mpv завершился ({st}){}", if tail.is_empty() { String::new() } else { format!(": {tail}") }));
+                        mpv_crash_note = Some(format!("mpv [{mpv_source}] завершился ({st}){}", if tail.is_empty() { String::new() } else { format!(": {tail}") }));
                     } else {
                         crate::platform::process_guard::assign_child(&child, true);
                         crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "mpv_player", child.id());
-                        return Ok(format!("Запущен встроенный mpv: {}", mpv_path.display()));
+                        return Ok(format!("Запущен встроенный mpv [{mpv_source}]: {}", mpv_path.display()));
                     }
                 }
-                Err(e) => { mpv_crash_note = Some(format!("не удалось запустить mpv: {e}")); }
+                Err(e) => { mpv_crash_note = Some(format!("не удалось запустить mpv [{mpv_source}]: {e}")); }
             }
         }
     }

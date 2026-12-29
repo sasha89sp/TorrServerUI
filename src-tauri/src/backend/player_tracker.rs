@@ -363,7 +363,7 @@ pub fn launch_tracked_player(
     let mut mpv_err_note: Option<String> = None;
     if use_embedded {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
-        if let Some((mpv_path, _)) = find_binary_on_disk(userdata_dir, mpv_names) {
+        if let Some((mpv_path, mpv_source)) = find_binary_on_disk(userdata_dir, mpv_names) {
             match launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args) {
                 Ok(pid) => {
                     set_active_backend(ActiveTrackedBackend::Mpv);
@@ -374,16 +374,18 @@ pub fn launch_tracked_player(
                         pid,
                         start_secs: effective_start,
                         message: if effective_start >= 5 {
-                            format!("{prefix}встроенный mpv (IPC, с {effective_start}с, pid={pid})")
+                            format!("{prefix}встроенный mpv [{mpv_source}] (IPC, с {effective_start}с, pid={pid}): {}", mpv_path.display())
                         } else {
-                            format!("{prefix}встроенный mpv (IPC, pid={pid}): {}", mpv_path.display())
+                            format!("{prefix}встроенный mpv [{mpv_source}] (IPC, pid={pid}): {}", mpv_path.display())
                         },
                     });
                 }
                 Err(err) => {
-                    mpv_err_note = Some(format!("встроенный mpv упал ({err})"));
+                    mpv_err_note = Some(format!("встроенный mpv [{mpv_source}] ({}) упал ({err})", mpv_path.display()));
                 }
             }
+        } else {
+            mpv_err_note = Some("встроенный mpv не найден на диске".to_string());
         }
     }
 

@@ -742,7 +742,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SRC_PNG="src-tauri/icons/icon.png"
+          SRC_PNG="assets/icons/AsrX_1024.png"
+          [ -f "${SRC_PNG}" ] || SRC_PNG="src-tauri/icons/icon.png"
           if [ -f "${SRC_PNG}" ]; then
             ICONSET="/tmp/AsrX.iconset"
             rm -rf "${ICONSET}"
@@ -750,7 +751,9 @@ jobs:
             python3 - <<'PY'
           from pathlib import Path
           import subprocess, sys
-          src = Path("src-tauri/icons/icon.png")
+          src = Path("assets/icons/AsrX_1024.png")
+          if not src.is_file():
+              src = Path("src-tauri/icons/icon.png")
           base = Path("/tmp/asrx-icon-1024.png")
           try:
               from PIL import Image
@@ -832,25 +835,22 @@ jobs:
             done
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-          for req in amnezia-box TorrServer-darwin-arm64 yt-dlp gallery-dl ffmpeg; do
+          for req in amnezia-box TorrServer-darwin-arm64 rqbit tor lyrebird yt-dlp gallery-dl ffmpeg; do
             [ -f "${APP_DIR}/Contents/Resources/sidecars/${req}" ] || { echo "::error::Missing required macOS resource sidecar: ${req}"; exit 1; }
           done
           for req in aria2c mpv; do
             [ -f "${APP_DIR}/Contents/MacOS/${req}" ] || { echo "::error::Missing required macOS executable sidecar: ${req}"; exit 1; }
           done
+          if [ ! -f "${APP_DIR}/Contents/Resources/sidecars/asrx-p2p" ]; then
+            echo "::warning::Optional macOS sidecar missing: asrx-p2p"
+          fi
 
           echo "=== macOS Sidecar Smoke Tests ==="
           "${APP_DIR}/Contents/MacOS/mpv" --version | head -n 3
           "${APP_DIR}/Contents/MacOS/aria2c" --version | head -n 3
-          if [ -f "${APP_DIR}/Contents/Resources/sidecars/tor" ]; then
-            "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
-          fi
-          if [ -f "${APP_DIR}/Contents/Resources/sidecars/rqbit" ]; then
-            "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2 || true
-          fi
-          if [ -f "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" ]; then
-            "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" -version | head -n 2 || true
-          fi
+          "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
+          "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2
+          "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" -version | head -n 2
           echo "=== Checking for leftover /opt/homebrew links ==="
           for bin in "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/MacOS/aria2c" "${APP_DIR}/Contents/Resources/sidecars/tor"; do
             [ -f "${bin}" ] || continue

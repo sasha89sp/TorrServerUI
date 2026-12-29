@@ -67,10 +67,74 @@ pub async fn lan_bridge_stop(app: AppHandle, backend: State<'_, Arc<BackendState
 
 #[tauri::command]
 pub async fn dlna_discover_tvs(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     timeout_ms: Option<u64>,
 ) -> Result<Vec<DlnaTvDevice>, String> {
-    discover_tvs(&backend.http, timeout_ms.unwrap_or(2400)).await
+    let t0 = std::time::Instant::now();
+    let eff_timeout = timeout_ms.unwrap_or(2400);
+    let ifaces = crate::backend::net_lan::detect_all_lan_ipv4s();
+    let ifaces_str = if ifaces.is_empty() {
+        "none".to_string()
+    } else {
+        ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
+    };
+    match discover_tvs(&backend.http, eff_timeout).await {
+        Ok(devs) => {
+            let ms = t0.elapsed().as_millis() as u64;
+            if devs.is_empty() {
+                let mac_hint = if cfg!(target_os = "macos") {
+                    " | Проверьте macOS: Системные настройки → Конфиденциальность и безопасность → Локальная сеть → AsrX"
+                } else {
+                    ""
+                };
+                emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "DLNA",
+                    "warn",
+                    "DLNA-поиск: ТВ не найдены",
+                    &format!("timeout={eff_timeout}ms | LAN={ifaces_str}{mac_hint}"),
+                    "SSDP",
+                    ms,
+                    None,
+                );
+            } else {
+                let names = devs
+                    .iter()
+                    .take(5)
+                    .map(|d| format!("{} ({})", d.name, d.host_ip))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "DLNA",
+                    "ok",
+                    &format!("DLNA-поиск: найдено {}", devs.len()),
+                    &format!("LAN={ifaces_str} | {names}"),
+                    "SSDP",
+                    ms,
+                    None,
+                );
+            }
+            Ok(devs)
+        }
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "DLNA",
+                "error",
+                "Ошибка DLNA-поиска",
+                &format!("LAN={ifaces_str} | {err}"),
+                "SSDP",
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            Err(err)
+        }
+    }
 }
 
 #[tauri::command]

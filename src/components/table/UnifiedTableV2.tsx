@@ -4,6 +4,7 @@ import { computeAutoVisibleColumns } from '../../data/tablePresets';
 import type { DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { ColumnPin, ColumnRuntimeState, TableV2Config } from '../../types/tableV2';
 import { clampExpandedHeaderScalePct, clampExpandedPosterPx } from '../../utils/mediaText';
+import { logUiAction } from '../../utils/activityLogger';
 import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
 import { getEpisodeFiles, cleanEpisodeLabel } from '../../utils/mediaEpisodes';
@@ -35,6 +36,7 @@ interface UnifiedTableV2Props {
   onToggleCheck: (id: string) => void;
   onToggleCheckAll: () => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
+  onInspectRow?: (row: MediaRow) => void;
   onPlayFile?: (row: MediaRow, fileIndex: number) => void;
   onUpdateConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: (initialTab?: 'columns' | 'view' | 'summary') => void;
@@ -94,6 +96,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   onToggleCheck,
   onToggleCheckAll,
   onRowAction,
+  onInspectRow,
   onPlayFile,
   onUpdateConfig,
   onOpenTableConfig,
@@ -793,6 +796,38 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     [config, onUpdateConfig]
   );
 
+  const runPrimaryRowAction = useCallback(
+    (row: MediaRow, trigger: 'dblclick' | 'enter') => {
+      const action = config.doubleClickAction ?? 'play_pause';
+      if (action === 'none') {
+        onSelect(row);
+        logUiAction('Таблицы', 'ok', trigger === 'dblclick' ? 'Двойной клик: нет действия' : 'Enter: нет действия', row.title);
+        return;
+      }
+      if (action === 'open_inspector') {
+        onSelect(row);
+        if (onInspectRow) onInspectRow(row);
+        logUiAction('Таблицы', 'ok', 'Двойной клик → инспектор', row.title);
+        return;
+      }
+      if (action === 'cast_tv') {
+        logUiAction('Таблицы', 'ok', 'Двойной клик → DLNA ТВ', row.title);
+        onRowAction('act_tv', row);
+        return;
+      }
+      if (action === 'toggle_series') {
+        const files = isExpandedView ? getEpisodeFiles(row) : [];
+        if (files.length > 0) {
+          setExpandedSeriesId((prev) => (prev === row.id ? null : row.id));
+          logUiAction('Таблицы', 'ok', 'Двойной клик → серии', `${row.title} (${files.length})`);
+          return;
+        }
+      }
+      onRowAction('act_play', row);
+    },
+    [config.doubleClickAction, isExpandedView, onInspectRow, onRowAction, onSelect]
+  );
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const rowEntryIndexes: number[] = [];
     for (let i = 0; i < entries.length; i++) {
@@ -836,7 +871,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       const cur = entries[rowEntryIndexes[curPos]];
       if (cur && cur.kind === 'row') {
         e.preventDefault();
-        onRowAction('act_play', cur.row);
+        runPrimaryRowAction(cur.row, 'enter');
       }
     } else if (e.key === ' ' && curPos >= 0) {
       const cur = entries[rowEntryIndexes[curPos]];
@@ -1166,7 +1201,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                           : undefined
                       }
                       onClick={() => onSelect(row)}
-                      onDoubleClick={() => onRowAction('act_play', row)}
+                      onDoubleClick={() => runPrimaryRowAction(row, 'dblclick')}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         onSelect(row);
