@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.26-tauri-preview',
+      version: '1.6.28-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.26 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.28 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.26',
-      latest_version: 'v1.6.26',
+      current_version: '1.6.28',
+      latest_version: 'v1.6.28',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.26',
-      changelog: '## [1.6.26]\n- **Кнопка отмены скачивания обновления, защита от обрыва на медленной скорости (per-chunk timeout 60с), фикс сборки PathBuf и _want_app.**\n\n## [1.6.25]\n- **Починка воспроизведения на macOS, запуск и HTTP-трекинг VLC, быстрый выбор внешних плееров в 1 клик.**',
+      version: '1.6.28',
+      changelog: '## [1.6.28]\n- **Лайт-режим переведён на конструктор поверх основного режима (`buildDefaultLiteLayout` + вкладка «Настройки → Лайт»). Удалены 20 дублирующих файлов `src/components/lite/`.**\n\n## [1.6.27]\n- **Фикс сборки macOS CI (`bundle_macos_mpv.py`): compatibility-заглушка `@loader_path/libhvf.dylib` для FreeType 2.15+ вместо несуществующего пути в FontServices.**\n\n## [1.6.26]\n- **Кнопка отмены скачивания обновления, защита от обрыва на медленной скорости (per-chunk timeout 60с), фикс сборки PathBuf и _want_app.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

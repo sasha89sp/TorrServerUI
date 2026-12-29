@@ -32,6 +32,7 @@ const AboutUpdatesPanel = lazy(() => import('./settings/AboutUpdatesPanel').then
 const DiagnosticsPanel = lazy(() => import('./settings/DiagnosticsPanel').then((m) => ({ default: m.DiagnosticsPanel })));
 const DownloadsLampaPanel = lazy(() => import('./settings/DownloadsLampaPanel').then((m) => ({ default: m.DownloadsLampaPanel })));
 const LayoutConstructorPanel = lazy(() => import('./settings/LayoutConstructorPanel').then((m) => ({ default: m.LayoutConstructorPanel })));
+const LiteModeSettingsPanel = lazy(() => import('./settings/LiteModeSettingsPanel').then((m) => ({ default: m.LiteModeSettingsPanel })));
 const MatrixPlayersPanel = lazy(() => import('./settings/MatrixPlayersPanel').then((m) => ({ default: m.MatrixPlayersPanel })));
 const MetadataSettingsPanel = lazy(() => import('./settings/MetadataSettingsPanel').then((m) => ({ default: m.MetadataSettingsPanel })));
 const MusicSettingsPanel = lazy(() => import('./settings/MusicSettingsPanel').then((m) => ({ default: m.MusicSettingsPanel })));
@@ -65,6 +66,7 @@ interface SettingsViewProps {
   onUpdateLayout: (next: LayoutConfig) => void;
   onUpdateSettings: (next: AppSettingsSplit) => void;
   onSelectProfile?: (profile: DeviceProfileId) => void;
+  onResetLiteLayout?: () => void;
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
   snapshotsMeta?: ProfileSnapshotMeta[];
@@ -120,6 +122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateLayout,
   onUpdateSettings,
   onSelectProfile,
+  onResetLiteLayout,
   onReplaySplash,
   onToast,
   snapshotsMeta = [],
@@ -1047,6 +1050,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow icon="bolt" title="Режим Эко" subtitle="Снижение фоновой активности CPU и сети" statusNode={<UiBadge tone={settings.portable.eco_mode ? 'amber' : 'default'}>{settings.portable.eco_mode ? 'Эко' : 'Стандарт'}</UiBadge>} controlNode={<UiSwitch checked={settings.portable.eco_mode} onChange={(v) => patchPortable('eco_mode', v)} label="Эко" />} />
             </section>
           </>
+        )}
+
+        {activeSubTab === 'lite' && (
+          <LiteModeSettingsPanel
+            layout={layout}
+            tableStore={tableStore}
+            onUpdateLayout={onUpdateLayout}
+            onSelectProfile={onSelectProfile}
+            onResetLiteLayout={onResetLiteLayout}
+            onUpdateTableConfig={onUpdateTableConfig}
+            onOpenSettingsSubTab={onSelectSubTab}
+            onToast={onToast}
+          />
         )}
 
         {activeSubTab === 'layout' && (

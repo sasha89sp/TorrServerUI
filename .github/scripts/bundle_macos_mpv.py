@@ -11,9 +11,11 @@ import argparse
 import collections
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import urllib.request
 
 SYSTEM_PREFIXES = ("/System/Library/", "/usr/lib/")
@@ -62,18 +64,113 @@ def get_macho_deps(path):
     return deps
 
 
+def get_macho_dep_versions(path, dep_basename):
+    out = run(["otool", "-L", path])
+    for line in out.splitlines()[1:]:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        dep = stripped.split(" (", 1)[0].strip()
+        if os.path.basename(dep) == dep_basename:
+            compat_m = re.search(r"compatibility version\s+([0-9.]+)", stripped)
+            curr_m = re.search(r"current version\s+([0-9.]+)", stripped)
+            return (
+                compat_m.group(1) if compat_m else "1.0.0",
+                curr_m.group(1) if curr_m else "1.0.0",
+            )
+    return ("1.0.0", "1.0.0")
+
+
+def get_macho_archs(path):
+    try:
+        out = run(["lipo", "-archs", path]).split()
+        if out:
+            return out
+    except Exception:
+        pass
+    return ["arm64"]
+
+
+def get_hvf_undefined_symbols(paths):
+    syms = set()
+    for p in paths:
+        try:
+            out = run(["nm", "-u", p])
+        except Exception:
+            continue
+        for line in out.splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            sym = parts[-1]
+            if sym.startswith("_HVF_"):
+                syms.add(sym[1:])
+            elif sym.startswith("HVF_"):
+                syms.add(sym)
+    if not syms:
+        syms.update([
+            "HVF_clear_part_cache",
+            "HVF_close_part_renderer",
+            "HVF_open_part_renderer",
+            "HVF_part_renderer_storage_size",
+            "HVF_render_current_part",
+            "HVF_render_part_axis_count",
+            "HVF_set_axis_value",
+            "HVF_set_render_part",
+        ])
+    return sorted(syms)
+
+
+def build_hvf_stub_dylib(dst_path, referencing_paths):
+    syms = get_hvf_undefined_symbols(referencing_paths)
+    archs = get_macho_archs(referencing_paths[0])
+    compat_ver, curr_ver = get_macho_dep_versions(referencing_paths[0], "libhvf.dylib")
+    c_lines = [
+        "/* Compatibility stub for Apple libhvf.dylib (FreeType 2.15+ on macOS < 15.4). */",
+        "#include <stdint.h>",
+        "",
+    ]
+    for sym in syms:
+        ret = "-1" if any(k in sym for k in ("open", "render_current", "set_")) else "0"
+        c_lines.append(f"intptr_t {sym}(void) {{ return {ret}; }}")
+    c_src = "\n".join(c_lines) + "\n"
+
+    os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", suffix=".c", delete=False, encoding="utf-8") as tf:
+        tf.write(c_src)
+        c_path = tf.name
+    try:
+        cmd = [
+            "clang",
+            "-dynamiclib",
+            "-O2",
+            "-mmacosx-version-min=11.0",
+            f"-Wl,-compatibility_version,{compat_ver}",
+            f"-Wl,-current_version,{curr_ver}",
+            "-install_name",
+            "@loader_path/libhvf.dylib",
+            "-o",
+            dst_path,
+            c_path,
+        ]
+        for arch in archs:
+            cmd.extend(["-arch", arch])
+        run_quiet(cmd)
+    finally:
+        if os.path.exists(c_path):
+            os.remove(c_path)
+    os.chmod(dst_path, 0o755)
+    run_quiet(["codesign", "--force", "--sign", "-", dst_path])
+    print(
+        f"Built compatibility stub libhvf.dylib ({','.join(archs)}, {len(syms)} symbols, "
+        f"compat={compat_ver}, current={curr_ver}) -> {dst_path}"
+    )
+
+
 def resolve_dep_file(dep, dylib_index, origin_dir):
     base = os.path.basename(dep)
     if base in NON_UNIVERSAL_SYSTEM_DYLIBS:
-        candidates = [
-            dep,
-            f"/usr/lib/{base}",
-            f"/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Libraries/{base}",
-            f"/System/Library/PrivateFrameworks/FontServices.framework/Libraries/{base}",
-        ]
-        for c in candidates:
-            if os.path.isfile(c):
-                return os.path.realpath(c)
+        return None
     if dep.startswith("@loader_path/"):
         cand = os.path.join(origin_dir, dep[len("@loader_path/"):])
         if os.path.isfile(cand):
@@ -132,7 +229,6 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
             resolved = resolve_dep_file(dep, dylib_index, orig_dir)
             if not resolved:
                 if dep_base in NON_UNIVERSAL_SYSTEM_DYLIBS:
-                    print(f"Warning: {dep} not resolved on host, skipping copy")
                     continue
                 raise RuntimeError(f"Missing dylib '{dep}' required by {macho_path}")
             target = os.path.join(fw_dir, dep_base)
@@ -162,16 +258,49 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
     for dylib_path in copied.values():
         run_quiet(["codesign", "--force", "--sign", "-", dylib_path])
 
-    hvf_bundled = "libhvf.dylib" in copied or "libhvf.dylib" in existing
-    for dylib_path in list(copied.values()) + [os.path.join(fw_dir, f) for f in os.listdir(fw_dir) if f.endswith(".dylib")]:
-        if not os.path.isfile(dylib_path):
-            continue
-        for dep in get_macho_deps(dylib_path):
-            if "libhvf.dylib" in dep and dep != "@loader_path/libhvf.dylib":
-                target_ref = "@loader_path/libhvf.dylib" if hvf_bundled else "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Libraries/libhvf.dylib"
-                run_quiet(["install_name_tool", "-change", dep, target_ref, dylib_path])
+    all_fw_dylibs = {}
+    for p in copied.values():
+        if os.path.isfile(p):
+            all_fw_dylibs[os.path.realpath(p)] = p
+    for fname in os.listdir(fw_dir):
+        if fname.endswith(".dylib") or ".dylib." in fname:
+            fp = os.path.join(fw_dir, fname)
+            if os.path.isfile(fp):
+                all_fw_dylibs.setdefault(os.path.realpath(fp), fp)
+
+    hvf_refs = []
+    hvf_fw_targets = []
+    for dylib_path in all_fw_dylibs.values():
+        deps = get_macho_deps(dylib_path)
+        matched = [d for d in deps if os.path.basename(d) == "libhvf.dylib"]
+        if matched:
+            hvf_refs.append(dylib_path)
+            hvf_fw_targets.append((dylib_path, matched))
+    if mpv_bin_dst and os.path.isfile(mpv_bin_dst):
+        if any(os.path.basename(d) == "libhvf.dylib" for d in get_macho_deps(mpv_bin_dst)):
+            hvf_refs.append(mpv_bin_dst)
+
+    if hvf_refs:
+        hvf_dst = os.path.join(fw_dir, "libhvf.dylib")
+        if not os.path.isfile(hvf_dst):
+            build_hvf_stub_dylib(hvf_dst, hvf_refs)
+        copied["libhvf.dylib"] = hvf_dst
+        known.add("libhvf.dylib")
+        for dylib_path, matched_deps in hvf_fw_targets:
+            changed = False
+            for dep in matched_deps:
+                if dep != "@loader_path/libhvf.dylib":
+                    run_quiet([
+                        "install_name_tool",
+                        "-change",
+                        dep,
+                        "@loader_path/libhvf.dylib",
+                        dylib_path,
+                    ])
+                    print(f"Relocated {dep} -> @loader_path/libhvf.dylib in {os.path.basename(dylib_path)}")
+                    changed = True
+            if changed:
                 run_quiet(["codesign", "--force", "--sign", "-", dylib_path])
-                print(f"Relocated {dep} -> {target_ref} in {os.path.basename(dylib_path)}")
 
     if mpv_bin_dst:
         for dep in get_macho_deps(mpv_bin_dst):

@@ -19,6 +19,47 @@ export interface SettingsSearchHit extends SettingsSearchItem {
 const TAB_META = new Map(SETTINGS_TABS.map((t) => [t.id, t]));
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
+  // 0. Лайт-режим (lite)
+  {
+    id: 'lite-toggle',
+    tabId: 'lite',
+    group: 'Лайт-режим',
+    title: 'Включить / выключить Лайт-режим',
+    subtitle: 'Упрощённый вид поверх основного конструктора (5 разделов и расширенные таблицы)',
+    keywords: 'lite лайт простой режим конструктор меню',
+  },
+  {
+    id: 'lite-reset',
+    tabId: 'lite',
+    group: 'Лайт-режим',
+    title: 'Сбросить Лайт к стандарту',
+    subtitle: 'Вернуть стандартный набор разделов, панелей и расширенного вида строк',
+    keywords: 'lite сброс reset стандарт пресет',
+  },
+  {
+    id: 'lite-protect-exit',
+    tabId: 'lite',
+    group: 'Лайт-режим',
+    title: 'Подтверждение выхода из Лайт-режима',
+    subtitle: 'Защита от случайного переключения обратно в основной режим',
+    keywords: 'lite подтверждение выход защита protect exit',
+  },
+  {
+    id: 'lite-player',
+    tabId: 'lite',
+    group: 'Лайт-режим',
+    title: 'Быстрый выбор плеера (встроенный / VLC / IINA)',
+    subtitle: 'Чем открывать фильмы: встроенный плеер, Авто (VLC/IINA) или свой файл .app/.exe',
+    keywords: 'lite плеер vlc iina mpv app exe внешний встроенный',
+  },
+  {
+    id: 'lite-constructor',
+    tabId: 'lite',
+    group: 'Лайт-режим',
+    title: 'Быстрый конструктор разделов и панелей',
+    subtitle: 'Показ разделов меню, мини-плеера, правого меню и панелей вкладок',
+    keywords: 'lite конструктор разделы панели слоты поиск альбомы загрузки',
+  },
   // 1. Язык и вид (appearance)
   {
     id: 'app-language',

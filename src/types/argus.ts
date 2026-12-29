@@ -156,6 +156,7 @@ export type CenterSlotKey =
   | 'albums';
 
 export type SettingsTabId =
+  | 'lite'
   | 'appearance'
   | 'layout'
   | 'tables_panels'

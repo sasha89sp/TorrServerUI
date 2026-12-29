@@ -10,7 +10,7 @@ interface SettingsNavGroup {
 }
 
 const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
-  { title: 'Интерфейс', ids: ['appearance', 'layout', 'tables_panels', 'animations'] },
+  { title: 'Интерфейс', ids: ['lite', 'appearance', 'layout', 'tables_panels', 'animations'] },
   { title: 'Система и сеть', ids: ['system', 'vpn', 'matrix', 'downloads', 'webdav'] },
   { title: 'Контент', ids: ['search_cfg', 'metadata', 'music', 'p2p', 'storage'] },
   { title: 'Сервис', ids: ['notifications', 'diagnostics', 'about'] },

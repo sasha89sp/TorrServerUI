@@ -28,7 +28,7 @@ const RESTORABLE_TABS: readonly TabId[] = [
   'hum', 'my_wave_sub', 'my_wave_all_playlists', 'libreget', 'community', 'settings',
 ];
 const RESTORABLE_SETTINGS_TABS: readonly SettingsTabId[] = [
-  'appearance', 'layout', 'tables_panels', 'system', 'animations', 'matrix', 'search_cfg',
+  'lite', 'appearance', 'layout', 'tables_panels', 'system', 'animations', 'matrix', 'search_cfg',
   'metadata', 'downloads', 'vpn', 'webdav', 'storage', 'music', 'p2p',
   'notifications', 'diagnostics', 'about',
 ];
@@ -119,9 +119,16 @@ import { useLibreGetAudioPlayer } from './hooks/useLibreGetAudioPlayer';
 import { useLibreGetWorkspace } from './hooks/useLibreGetWorkspace';
 import { useSettingsSearch } from './hooks/useSettingsSearch';
 import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
-import { LiteModeShell } from './components/lite/LiteModeShell';
-import { LiteConfirmModal } from './components/lite/LiteConfirmModal';
-import { readLiteProtectExit } from './components/lite/litePrefsStore';
+import {
+  applyRowViewSnapshotToStore,
+  buildDefaultLiteLayout,
+  isTabVisibleInNavOrder,
+  loadLayoutSnapshot,
+  loadRowViewSnapshot,
+  readLiteProtectExit,
+  saveLayoutSnapshot,
+  saveRowViewSnapshot,
+} from './utils/liteModePreset';
 import { addSearchHistory } from './utils/searchHistoryStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from './utils/audioMiniProps';
 import {
@@ -293,7 +300,6 @@ export default function App() {
   const [searchMusicSourceFilter, setSearchMusicSourceFilter] = useState<SearchMusicSourceFilter>('all');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
-  const [liteFullSettingsOpen, setLiteFullSettingsOpen] = useState(false);
   const [pendingExitLiteProfile, setPendingExitLiteProfile] = useState<DeviceProfileId | null>(null);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
@@ -381,7 +387,6 @@ export default function App() {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [tableModalOpen, setTableModalOpen] = useState(false);
-  const [liteTableScope, setLiteTableScope] = useState<'lite::movies' | 'lite::downloads' | null>(null);
   const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view' | 'summary'>('columns');
   const [addTorrentOpen, setAddTorrentOpen] = useState(false);
   const [playlistsModalOpen, setPlaylistsModalOpen] = useState(false);
@@ -525,22 +530,11 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.26');
+  const [appVersion, setAppVersion] = useState<string>('1.6.28');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
-  const [liteMetaCtx, setLiteMetaCtx] = useState<{ section: string; isSearch: boolean }>({
-    section: 'movies',
-    isSearch: false,
-  });
-  const [liteVisibleHeadSig, setLiteVisibleHeadSig] = useState<string>('');
-  const litePriorityRowsRef = useRef<MediaRow[]>([]);
   const metaQueueLogSigRef = useRef<string>('');
-  const handleLiteVisibleRowsChange = useCallback((rows: MediaRow[]) => {
-    litePriorityRowsRef.current = rows;
-    const sig = rows.slice(0, 6).map((r) => r.id).join('|');
-    setLiteVisibleHeadSig((prev) => (prev === sig ? prev : sig));
-  }, []);
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
   const eventsRef = useRef(events);
@@ -868,7 +862,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.26',
+            version: '1.6.28',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1795,17 +1789,15 @@ export default function App() {
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch) return;
     const isLite = layout.active_device_profile === 'lite';
-    const isRel = isLite ? liteMetaCtx.section === 'movies' && !liteMetaCtx.isSearch : activeTab === 'releases';
-    const isSrch = isLite
-      ? (liteMetaCtx.section === 'movies' || liteMetaCtx.section === 'downloads') && liteMetaCtx.isSearch
-      : activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
-    const isDl = isLite ? liteMetaCtx.section === 'downloads' && !liteMetaCtx.isSearch : activeTab === 'offline_downloads';
-    const isHist = !isLite && activeTab === 'history';
-    const isFav = !isLite && activeTab === 'favorites';
+    const isRel = activeTab === 'releases';
+    const isSrch = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
+    const isDl = activeTab === 'offline_downloads';
+    const isHist = activeTab === 'history';
+    const isFav = activeTab === 'favorites';
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
-    if (!isLite && isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
+    if (isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
     const list = isRel
-      ? !isLite && showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
+      ? showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
         ? missingPlaylistRowsRef.current
         : mediaRows
       : isSrch
@@ -1843,7 +1835,7 @@ export default function App() {
     const seenKeys = new Set<string>();
     const pending: MediaRow[] = [];
     let skippedCacheCount = 0;
-    const priorityRows = isLite ? litePriorityRowsRef.current : visibleRowsRef.current;
+    const priorityRows = visibleRowsRef.current;
     const pushIfNeeded = (r: MediaRow) => {
       const k = attemptKey(r);
       if (seenKeys.has(k)) return;
@@ -1862,7 +1854,7 @@ export default function App() {
     }
     const screenSample = priorityRows.length > 0 ? priorityRows.slice(0, 12) : list.slice(0, 12);
     const missingDescOnScreen = screenSample.filter((r) => isRawSourceDesc(r.description)).length;
-    const qSig = `${isLite ? 'lite' : 'desk'}|${isLite ? liteMetaCtx.section : activeTab}|${liteVisibleHeadSig}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
+    const qSig = `${isLite ? 'lite' : 'desk'}|${activeTab}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
     if ((pending.length > 0 || missingDescOnScreen > 0) && metaQueueLogSigRef.current !== qSig) {
       metaQueueLogSigRef.current = qSig;
       logUiAction(
@@ -2020,9 +2012,6 @@ export default function App() {
     showMissingPlaylistRows,
     releasePlaylist,
     layout.active_device_profile,
-    liteMetaCtx.section,
-    liteMetaCtx.isSearch,
-    liteVisibleHeadSig,
   ]);
 
   useEffect(() => {
@@ -2646,6 +2635,7 @@ export default function App() {
 
   const updateLayout = useCallback((next: LayoutConfig) => {
     setLayout(next);
+    saveLayoutSnapshot(next.active_device_profile === 'lite' ? 'lite' : 'main', next);
     void tauriBridge.saveLayout(next);
   }, []);
 
@@ -2954,33 +2944,6 @@ export default function App() {
       });
     },
     [layout, updateLayout]
-  );
-
-  const liteMoviesTableConfig = useMemo(
-    () => tableStore.perTab['lite::movies'] || defaultTableV2ForTab('lite::movies'),
-    [tableStore]
-  );
-  const liteDownloadsTableConfig = useMemo(
-    () => tableStore.perTab['lite::downloads'] || defaultTableV2ForTab('lite::downloads'),
-    [tableStore]
-  );
-  const handleUpdateLiteTableConfig = useCallback(
-    (scopeKey: 'lite::movies' | 'lite::downloads', next: TableV2Config) => {
-      const prevStore = tableStoreRef.current;
-      persistTableStore({
-        ...prevStore,
-        perTab: { ...prevStore.perTab, [scopeKey]: next },
-      });
-    },
-    [persistTableStore]
-  );
-  const handleOpenLiteTableModal = useCallback(
-    (scopeKey: 'lite::movies' | 'lite::downloads', initialTab: 'columns' | 'view' | 'summary' = 'columns') => {
-      setLiteTableScope(scopeKey);
-      setTableModalInitialTab(initialTab);
-      setTableModalOpen(true);
-    },
-    []
   );
 
   const dropdownValueForSortStack = useCallback((cfg: TableV2Config, fallback: string): string => {
@@ -3656,6 +3619,9 @@ export default function App() {
       return;
     }
     setActiveTab(tab);
+    if (tab === 'settings' && layout.active_device_profile === 'lite') {
+      setSettingsSubTab('lite');
+    }
     setQualityFilter('Все');
     const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
     if (tab === 'top' && searchRows.length === 0 && !searchBusy && !top24InFlightRef.current) {
@@ -3693,10 +3659,61 @@ export default function App() {
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
+  const handleResetLiteLayout = useCallback(() => {
+    const nextLite = buildDefaultLiteLayout(layout);
+    updateLayout(nextLite);
+    const nextStore = applyRowViewSnapshotToStore(tableStoreRef.current, null, 'expanded_poster');
+    saveRowViewSnapshot('lite', nextStore);
+    persistTableStore(nextStore);
+    setSimWidth('100%');
+    setLeftCollapsed(false);
+    if (!isTabVisibleInNavOrder(nextLite, activeTab)) {
+      setActiveTab('releases');
+    }
+    logUiAction('Лайт-режим', 'ok', 'Сброс Лайт к стандарту', '5 разделов + мини-плеер + расширенные таблицы');
+    pushToast('Лайт-режим сброшен к стандартному виду');
+  }, [activeTab, layout, persistTableStore, pushToast, updateLayout]);
+
   const applyDeviceProfile = useCallback(
     (profile: DeviceProfileId) => {
       const wasLite = layout.active_device_profile === 'lite';
-      updateLayout({ ...layout, active_device_profile: profile });
+      const toLite = profile === 'lite';
+
+      if (wasLite !== toLite) {
+        const curMode = wasLite ? 'lite' : 'main';
+        const targetMode = toLite ? 'lite' : 'main';
+        saveLayoutSnapshot(curMode, layout);
+        saveRowViewSnapshot(curMode, tableStoreRef.current);
+
+        const savedTargetLayout = loadLayoutSnapshot(targetMode);
+        const nextLayout: LayoutConfig = toLite
+          ? savedTargetLayout
+            ? { ...savedTargetLayout, active_device_profile: 'lite' }
+            : buildDefaultLiteLayout(layout)
+          : savedTargetLayout
+            ? { ...savedTargetLayout, active_device_profile: profile }
+            : { ...DEFAULT_LAYOUT, active_device_profile: profile };
+
+        updateLayout(nextLayout);
+
+        const savedTargetRows = loadRowViewSnapshot(targetMode);
+        const nextStore = applyRowViewSnapshotToStore(
+          tableStoreRef.current,
+          savedTargetRows,
+          toLite ? 'expanded_poster' : 'compact'
+        );
+        persistTableStore(nextStore);
+
+        if (toLite && !isTabVisibleInNavOrder(nextLayout, activeTab)) {
+          setActiveTab('releases');
+        }
+        if (toLite && activeTab === 'settings') {
+          setSettingsSubTab('lite');
+        }
+      } else {
+        updateLayout({ ...layout, active_device_profile: profile });
+      }
+
       if (profile === 'desktop') {
         setSimWidth('100%');
         setLeftCollapsed(false);
@@ -3712,10 +3729,6 @@ export default function App() {
       } else if (profile === 'lite') {
         setSimWidth('100%');
         setLeftCollapsed(false);
-        setLiteFullSettingsOpen(false);
-      }
-      if (profile !== 'lite') {
-        setLiteFullSettingsOpen(false);
       }
 
       if (profile === 'lite') {
@@ -3750,12 +3763,12 @@ export default function App() {
         tablet: 'Планшет (960px)',
         android: 'Android (480px)',
         tv: 'ТВ (1280px)',
-        lite: 'Лайт (минимум эффектов)',
+        lite: 'Лайт (конструктор)',
       };
       logUiAction('Лайт-режим', 'ok', 'Смена профиля интерфейса', `${layout.active_device_profile} → ${profile}`);
       pushToast(`Режим отображения: ${labels[profile]}`);
     },
-    [design, layout, pushToast, updateDesign, updateLayout]
+    [activeTab, design, layout, persistTableStore, pushToast, updateDesign, updateLayout]
   );
 
   const handleSelectProfile = useCallback(
@@ -5326,8 +5339,11 @@ export default function App() {
             layout.nav_position !== 'top' &&
             layout.active_device_profile !== 'android';
           const showLeftSplitter = showLeftPanel && !isLeftRail;
+          const inspectorZoneVisible =
+            layout.tab_overrides[activeTab]?.zone_overrides?.inspector?.visible ??
+            layout.zones.inspector.visible;
           const showRightPanel =
-            layout.zones.inspector.visible && !(isSearchTabScreen && !showSearchInspector);
+            inspectorZoneVisible && !(isSearchTabScreen && !showSearchInspector);
           const showRightSplitter = showRightPanel && !inspectorOverlay;
           const rightVisible = inspectorOverlay
             ? overlayInspOpen && !(isSearchTabScreen && !showSearchInspector)
@@ -5919,164 +5935,8 @@ export default function App() {
             </div>
           );
 
-          if (layout.active_device_profile === 'lite' && !liteFullSettingsOpen) {
-            return (
-              <>
-                <LiteModeShell
-                  isTauri={isTauri}
-                  telemetry={telemetry}
-                  runningSidecars={runningSidecars}
-                  mediaRows={mediaRows}
-                  favoritesPool={favoritesPool}
-                  searchRows={searchRows}
-                  searchBusy={searchBusy}
-                  downloadRows={[...rqbitRows, ...aria2Rows]}
-                  events={events}
-                  dlnaSession={dlnaSession}
-                  humPlayer={humPlayer}
-                  libreAudioPlayer={libreAudioPlayer}
-                  getRowPlayState={getRowPlayState}
-                  onPlayRow={handlePlayRow}
-                  onRowAction={handleRowAction}
-                  onCastToTv={handleCastToTv}
-                  onCastUrlToTv={handleCastUrlToTv}
-                  onCloseDlna={() => {
-                    setDlnaSession(null);
-                    setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
-                  }}
-                  onRunSearch={(q) => {
-                    setSearchTabQuery(q);
-                    runSearchQuery(q);
-                  }}
-                  onFetchTop24={() => void loadTop24Feed('24h', true)}
-                  onToggleAwg={handleToggleAwgService}
-                  onRestartMatrix={() => {
-                    if (!isTauri) {
-                      pushToast('Предпросмотр: сервис просмотра запущен');
-                      return;
-                    }
-                    void tauriBridge
-                      .startSidecar('matrix')
-                      .then(() => {
-                        void refreshRunningSidecars();
-                        pushToast('Сервис просмотра запущен');
-                      })
-                      .catch((err) =>
-                        pushToast(`Ошибка запуска MatriX: ${err instanceof Error ? err.message : String(err)}`)
-                      );
-                  }}
-                  onOpenFullSettings={() => {
-                    setLiteFullSettingsOpen(true);
-                    setActiveTab('settings');
-                    logUiAction('Лайт-режим', 'ok', 'Открыты полные настройки', 'Переход из простого режима');
-                  }}
-                  onToast={pushToast}
-                  onMetaContextChange={setLiteMetaCtx}
-                  onVisibleRowsChange={handleLiteVisibleRowsChange}
-                  design={design}
-                  layout={layout}
-                  lanBaseUrl={
-                    lanInfo.lanIp && lanInfo.lanIp !== '127.0.0.1' && lanInfo.lanIp !== 'localhost'
-                      ? `http://${lanInfo.lanIp}:${lanInfo.port}`
-                      : ''
-                  }
-                  playlistMemberHashes={playlistMemberHashes}
-                  moviesTableConfig={liteMoviesTableConfig}
-                  downloadsTableConfig={liteDownloadsTableConfig}
-                  onUpdateTableConfig={handleUpdateLiteTableConfig}
-                  onOpenTableConfig={handleOpenLiteTableModal}
-                  hasRunningTask={hasRunningTask}
-                  isLightTheme={Boolean(ARGUS_THEMES[design.theme]?.light)}
-                  onToggleTheme={() => {
-                    const isLightNow = Boolean(ARGUS_THEMES[design.theme]?.light);
-                    if (!isLightNow) {
-                      try { window.localStorage.setItem('asrx.last_dark_theme', design.theme); } catch { /* ignore */ }
-                      updateDesign({ ...design, theme: 'light_mica' });
-                      logUiAction('Лайт-режим', 'ok', 'Включена светлая тема', 'light_mica (синхронно с основным режимом)');
-                      pushToast('Светлая тема включена (общая для обоих режимов)');
-                    } else {
-                      let nextDark: keyof typeof ARGUS_THEMES = 'argus_graphite';
-                      try {
-                        const saved = window.localStorage.getItem('asrx.last_dark_theme');
-                        if (saved && saved in ARGUS_THEMES) {
-                          const candidate = saved as keyof typeof ARGUS_THEMES;
-                          if (!ARGUS_THEMES[candidate].light) nextDark = candidate;
-                        }
-                      } catch { /* ignore */ }
-                      updateDesign({ ...design, theme: nextDark });
-                      logUiAction('Лайт-режим', 'ok', 'Включена тёмная тема', `${nextDark} (синхронно с основным режимом)`);
-                      pushToast('Тёмная тема включена (общая для обоих режимов)');
-                    }
-                  }}
-                  bottomBar={bottomSlotNode}
-                />
-                {tableModalOpen && liteTableScope && (
-                  <Suspense fallback={null}>
-                    <TableV2Modal
-                      tabId={liteTableScope}
-                      tabLabel={liteTableScope === 'lite::downloads' ? 'Лайт · Загрузки' : 'Лайт · Фильмы'}
-                      isPerTabScope={true}
-                      config={liteTableScope === 'lite::downloads' ? liteDownloadsTableConfig : liteMoviesTableConfig}
-                      defaultRowHeightPx={design.sizes.table_row_px || 38}
-                      initialTab={tableModalInitialTab}
-                      onUpdateConfig={(next) => handleUpdateLiteTableConfig(liteTableScope, next)}
-                      onToggleScope={(perTab) => {
-                        if (!perTab) {
-                          handleUpdateLiteTableConfig(liteTableScope, defaultTableV2ForTab(liteTableScope));
-                          pushToast('Вид таблицы сброшен к стандартному (Лайт)');
-                        }
-                      }}
-                      onApplyToTabs={(targets) => {
-                        const srcCfg = liteTableScope === 'lite::downloads' ? liteDownloadsTableConfig : liteMoviesTableConfig;
-                        const nextPerTab = { ...tableStore.perTab };
-                        for (const tid of targets) {
-                          nextPerTab[tid] = structuredClone(srcCfg);
-                        }
-                        persistTableStore({ ...tableStore, perTab: nextPerTab });
-                        pushToast(`Вид таблицы применён к вкладкам: ${targets.length}`);
-                      }}
-                      onClose={() => {
-                        setTableModalOpen(false);
-                        setLiteTableScope(null);
-                      }}
-                    />
-                  </Suspense>
-                )}
-                {pendingExitLiteProfile && (
-                  <LiteConfirmModal
-                    title="Выйти из простого режима?"
-                    message="Интерфейс переключится на расширенный (сложный) режим. Вернуться можно в любой момент снизу."
-                    confirmLabel="Выйти"
-                    cancelLabel="Остаться"
-                    onCancel={() => setPendingExitLiteProfile(null)}
-                    onConfirm={() => {
-                      const nextProf = pendingExitLiteProfile;
-                      setPendingExitLiteProfile(null);
-                      applyDeviceProfile(nextProf);
-                    }}
-                  />
-                )}
-              </>
-            );
-          }
-
           return (
             <>
-            {layout.active_device_profile === 'lite' && liteFullSettingsOpen && (
-              <div className="lite-back-bar">
-                <strong style={{ fontSize: 15, color: '#e6f9fc' }}>Расширенные настройки</strong>
-                <button
-                  type="button"
-                  className="lite-btn lite-btn-play"
-                  onClick={() => {
-                    setLiteFullSettingsOpen(false);
-                    logUiAction('Лайт-режим', 'ok', 'Возврат в простой режим', 'Из полных настроек');
-                  }}
-                >
-                  ← Назад в простой режим
-                </button>
-              </div>
-            )}
             <div className="app-middle">
               {!showLeftPanel &&
                 layout.nav_position !== 'top' &&
@@ -6391,6 +6251,7 @@ export default function App() {
                     { key: 'playlists', label: 'Плейлисты' },
                     { key: 'albums', label: 'Альбомы' },
                   ];
+                  if (layout.active_device_profile === 'lite' && !editMode) return null;
                   const hiddenSlots = slotDefs.filter((s) => !getCenterSlotVisible(activeTab, s.key));
                   if (hiddenSlots.length === 0) return null;
                   return (
@@ -6449,6 +6310,7 @@ export default function App() {
                       onUpdateLayout={updateLayout}
                       onUpdateSettings={updateSettings}
                       onSelectProfile={handleSelectProfile}
+                      onResetLiteLayout={handleResetLiteLayout}
                       onReplaySplash={() => {
                         setSplashReplay(true);
                         setShowSplash(true);
@@ -7875,6 +7737,66 @@ export default function App() {
           </div>
         ))}
       </div>
+      {pendingExitLiteProfile && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-lite-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 12000,
+            background: 'rgba(0, 0, 0, 0.58)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setPendingExitLiteProfile(null)}
+        >
+          <div
+            style={{
+              width: 'min(420px, 100%)',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-modal)',
+              borderRadius: 10,
+              padding: 20,
+              boxShadow: '0 18px 48px rgba(0, 0, 0, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="exit-lite-title" style={{ margin: 0, fontSize: 16 }}>
+              Выйти из Лайт-режима?
+            </h3>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+              Интерфейс вернётся к сохранённой раскладке основного режима. Вернуться в Лайт-режим можно в любой момент.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="argus-btn"
+                onClick={() => setPendingExitLiteProfile(null)}
+              >
+                Остаться
+              </button>
+              <button
+                type="button"
+                className="argus-btn accent"
+                onClick={() => {
+                  const nextProf = pendingExitLiteProfile;
+                  setPendingExitLiteProfile(null);
+                  applyDeviceProfile(nextProf);
+                }}
+              >
+                Выйти
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

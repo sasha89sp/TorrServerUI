@@ -286,6 +286,7 @@ export function resolveOrderedNavItems(navOrder?: NavModuleItemConfig[]) {
 }
 
 export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[] = [
+  { id: 'lite', label: 'Лайт', icon: 'sparkles' },
   { id: 'appearance', label: 'Язык и вид', icon: 'globe' },
   { id: 'layout', label: 'Раскладка', icon: 'layout' },
   { id: 'tables_panels', label: 'Таблицы и панели', icon: 'table' },

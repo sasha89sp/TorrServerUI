@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { NAV_GROUP_OF, resolveOrderedNavItems } from '../data/argusCatalog';
 import { NAV_ITEM_META, NAV_TREE_GROUPS } from '../data/navTreeMeta';
 import type { LayoutConfig, TabId } from '../types/argus';
+import { getNavDisplayLabel } from '../utils/liteModePreset';
 import { ArgusIcon } from './ArgusIcon';
 
 interface SidebarNavListProps {
@@ -32,6 +33,7 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
     left: number;
   } | null>(null);
 
+  const isLite = layout.active_device_profile === 'lite';
   const navList = resolveOrderedNavItems(layout.nav_order);
   const navMap = new Map(navList.map((it) => [it.id, it]));
 
@@ -64,18 +66,19 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
   const renderBtn = (item: { id: TabId; label: string; icon: string; badge?: string }, inTree: boolean) => {
     const active = isItemActive(item.id);
     const badgeVal = resolveBadge(item.id, item.badge);
+    const displayLabel = getNavDisplayLabel(item.id, item.label, isLite);
     return (
       <button
         key={item.id}
         type="button"
         className={`z1-row z-row-item${inTree ? ' z1-tree-item' : ''}${active ? ' active' : ''}`}
         onClick={() => onSelectTab(item.id)}
-        onMouseEnter={(e) => showTip(e, item.id, item.label)}
+        onMouseEnter={(e) => showTip(e, item.id, displayLabel)}
         onMouseLeave={() => setHoverInfo(null)}
-        title={item.label}
+        title={displayLabel}
       >
         <ArgusIcon name={item.icon} size={15} />
-        <span className="z1-label">{item.label}</span>
+        <span className="z1-label">{displayLabel}</span>
         {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
       </button>
     );

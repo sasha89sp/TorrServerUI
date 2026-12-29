@@ -1,8 +1,18 @@
 project: AsrX
-version: "1.6.26"
+version: "1.6.28"
 current_stage: 8
-last_updated: "2026-12-28"
+last_updated: "2026-12-29"
 next_action: >
+  v1.6.28 (Лайт-режим переведён на конструктор поверх основного режима: удалены 20 дублирующих файлов
+  src/components/lite/, добавлены src/utils/mediaEpisodes.ts, src/utils/liteModePreset.ts и вкладка
+  «Настройки → Лайт» с переключателем режима, сбросом к стандарту, защитой выхода, быстрым выбором плеера
+  и переключателями разделов/панелей; независимые снапшоты раскладки и rowViewMode для main/lite; поддержка
+  tab_overrides.zone_overrides.inspector.visible в App.tsx; переименование 5 разделов меню в Лайт-режиме).
+  Следующий шаг: проверить в приложении переключение Основной ↔ Лайт и сохранность независимых настроек.
+  v1.6.27 (фикс сборки macOS CI в bundle_macos_mpv.py: вместо переписывания /usr/lib/libhvf.dylib на несуществующий
+  путь FontServices.framework генерируется совместимая заглушка @loader_path/libhvf.dylib с реальными _HVF_*
+  символами из nm -u, архитектурой из lipo -archs и версиями из otool -L; убран двойной проход по dylib).
+  Следующий шаг: запустить macOS workflow и убедиться, что smoke-test mpv --version и запуск на macOS проходят.
   v1.6.26 (кнопка отмены скачивания обновления, защита от обрыва на медленной скорости,
   per-chunk таймаут неактивности 60с вместо жесткого 300с тайм-аута, очистка .part при отмене,
   исправление ошибки компиляции Rust E0425 PathBuf в player_tracker.rs и unused _want_app в commands_system_ops.rs).

@@ -6,8 +6,7 @@ import type { ColumnPin, ColumnRuntimeState, TableV2Config } from '../../types/t
 import { clampExpandedHeaderScalePct, clampExpandedPosterPx } from '../../utils/mediaText';
 import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
-import { getEpisodeFiles } from '../lite/liteMediaHelpers';
-import { cleanEpisodeLabel } from '../lite/litePresets';
+import { getEpisodeFiles, cleanEpisodeLabel } from '../../utils/mediaEpisodes';
 import { UiSurface } from '../primitives/UiSurface';
 import { ExpandedMediaCard } from './ExpandedMediaCard';
 import { TableCellRenderer } from './TableCellRenderer';
