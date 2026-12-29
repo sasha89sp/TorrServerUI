@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.32-tauri-preview',
+      version: '1.6.33-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.32 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.33 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.32',
-      latest_version: 'v1.6.32',
+      current_version: '1.6.33',
+      latest_version: 'v1.6.33',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.32',
-      changelog: '## [1.6.32]\n- **Центрированная двойная панель поиска (`DualSearchBar`) на всех вкладках: широкая выделенная строка глобального поиска по центру и компактный локальный фильтр таблицы справа с независимой историей запросов (настройка лимита в «Настройках → Поиск», по умолчанию `20`). Отдельный раздел «Поиск» убран из меню — поиск выполняется прямо внутри вкладок «Фильмы», «Загрузки» и «Музыка». В «Фильмы» добавлена панель «Альбомы / Топ» (`MoviesTopBar`) с открытыми бесключевыми подборками RuTor/JacRed (`Топ 24ч`, `Топ месяц`, `Топ год`, `Топ за всё время`, `За 5 лет`, `Сериалы · Топ`, `4K HDR`, `Российские`).**\n\n## [1.6.31]\n- **Открытый каскад метаданных (без API-ключей): per-client cooldown на Wikidata `429` и IMDb `waf_202`, RuWikipedia OpenSearch для уточнений, извлечение описаний с RuTor HTML, фикс склеенных режиссёров, proxy-first для TMDB/IMDb постеров, дедупликация запросов и итог метаданных в Мониторе. Фильтр музыки из «Фильмов», фикс сортировки по дате добавления (`playlist_torrents.added_at`), единый стиль виджета «Сеть» справа на всех вкладках и 250мс таймаут `asrx-p2p`.**\n\n## [1.6.30]\n- **Настройка двойного клика по строке таблицы (только в «Настройках → Таблицы», по умолчанию Play/Pause), единая пиксельная иконка AsrX (Windows/macOS/Linux/Android, удалена гладкая версия), строгие CI-проверки macOS (`rqbit`/`tor`/`lyrebird`/`ffmpeg`), динамический UA DLNA и расширенное логирование `mpv`/DLNA в Монитор.**',
+      version: '1.6.33',
+      changelog: '## [1.6.33]\n- **Хотфикс сборки Rust CI (`E0061` в `src-tauri/src/backend/search.rs`):** убран ошибочный вызов `emit_activity` с 4 аргументами внутри `fetch_top24_full`; причина отката подборки передаётся через `sources`/`errors` и логируется штатно в `commands_media.rs` с уровнем `warn` и указанием `period`.**\n\n## [1.6.32]\n- **Центрированная двойная панель поиска (`DualSearchBar`) на всех вкладках: широкая выделенная строка глобального поиска по центру и компактный локальный фильтр таблицы справа с независимой историей запросов (настройка лимита в «Настройках → Поиск», по умолчанию `20`). Отдельный раздел «Поиск» убран из меню — поиск выполняется прямо внутри вкладок «Фильмы», «Загрузки» и «Музыка». В «Фильмы» добавлена панель «Альбомы / Топ» (`MoviesTopBar`) с открытыми бесключевыми подборками RuTor/JacRed (`Топ 24ч`, `Топ месяц`, `Топ год`, `Топ за всё время`, `За 5 лет`, `Сериалы · Топ`, `4K HDR`, `Российские`).**\n\n## [1.6.31]\n- **Открытый каскад метаданных (без API-ключей): per-client cooldown на Wikidata `429` и IMDb `waf_202`, RuWikipedia OpenSearch для уточнений, извлечение описаний с RuTor HTML, фикс склеенных режиссёров, proxy-first для TMDB/IMDb постеров, дедупликация запросов и итог метаданных в Мониторе.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

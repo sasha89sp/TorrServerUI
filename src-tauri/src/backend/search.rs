@@ -338,40 +338,40 @@ pub async fn fetch_top24_full(
         None => default_http.clone(),
     };
 
+    let mut errors = Vec::new();
+    let mut fallback_note: Option<String> = None;
+
     let is_extended_collection = matches!(
         norm_period,
         "month" | "year" | "top_all" | "top_5y" | "top_series" | "top_4k" | "top_ru"
     );
 
-    if is_extended_collection {
-        if cfg.enable_rutor {
-            match crate::backend::search_tops::fetch_rutor_top_collection(
-                &client,
-                &cfg.rutor_url,
-                cfg.tor_proxy.as_deref(),
-                norm_period,
-            )
-            .await
-            {
-                Ok((items, mirror)) if !items.is_empty() => {
-                    let mut rows = deduplicate_and_sort_rows(items);
-                    rows.truncate(150);
-                    let label = format!("RuTor {norm_period} ({})", extract_host_label(&mirror));
-                    let result = (rows, label);
-                    if let Ok(mut guard) = cache.lock() {
-                        guard.insert(norm_period.to_string(), (Instant::now(), result.clone()));
-                    }
-                    return Ok(result);
+    if is_extended_collection && cfg.enable_rutor {
+        match crate::backend::search_tops::fetch_rutor_top_collection(
+            &client,
+            &cfg.rutor_url,
+            cfg.tor_proxy.as_deref(),
+            norm_period,
+        )
+        .await
+        {
+            Ok((items, mirror)) if !items.is_empty() => {
+                let mut rows = deduplicate_and_sort_rows(items);
+                rows.truncate(150);
+                let label = format!("RuTor {norm_period} ({})", extract_host_label(&mirror));
+                let result = (rows, label);
+                if let Ok(mut guard) = cache.lock() {
+                    guard.insert(norm_period.to_string(), (Instant::now(), result.clone()));
                 }
-                Ok(_) => {}
-                Err(err) => {
-                    crate::backend::activity::emit_activity(
-                        "search",
-                        "warn",
-                        "top_collection_fallback",
-                        &format!("Подборка {norm_period}: откат на общий Топ ({err})"),
-                    );
-                }
+                return Ok(result);
+            }
+            Ok(_) => {
+                fallback_note = Some(format!("fallback:{norm_period}:empty"));
+                errors.push(format!("Подборка {norm_period}: пустой ответ, откат на общий Топ"));
+            }
+            Err(err) => {
+                fallback_note = Some(format!("fallback:{norm_period}"));
+                errors.push(format!("Подборка {norm_period}: откат на общий Топ ({err})"));
             }
         }
     }
@@ -394,7 +394,9 @@ pub async fn fetch_top24_full(
     let (rutor_res, jacred_res) = tokio::join!(rutor_fut, jacred_fut);
     let mut combined = Vec::new();
     let mut sources = Vec::new();
-    let mut errors = Vec::new();
+    if let Some(note) = fallback_note {
+        sources.push(note);
+    }
 
     if let Some(res) = rutor_res {
         match res {

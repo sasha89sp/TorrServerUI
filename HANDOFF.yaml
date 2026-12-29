@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.6.32"
+version: "1.6.33"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.33 (хотфикс ошибки компиляции E0061 в src-tauri/src/backend/search.rs: убран некорректный 4-аргументный
+  вызов emit_activity в fetch_top24_full; пометка fallback:{period} передаётся через sources/errors и штатно
+  логируется в commands_media.rs::fetch_top24 с уровнем warn и периодом).
+  Следующий шаг: прогнать CI Windows/macOS/Linux и проверить новые подборки Топ и двойную панель поиска.
   v1.6.32 (центрированная двойная панель поиска DualSearchBar во всех вкладках: глобальный поиск по центру
   + локальный фильтр таблицы справа с независимой историей; настройка лимита истории в SearchSettingsPanel,
   по умолчанию 20; отдельный раздел «Поиск» удалён из навигации — поиск работает inline внутри «Фильмы»,

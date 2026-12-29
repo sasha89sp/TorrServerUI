@@ -320,12 +320,13 @@ pub async fn fetch_top24(
     let res = crate::backend::search::fetch_top24_full(&backend.http, &period_val, &cfg).await;
     match res {
         Ok((rows, source)) => {
+            let status = if source.contains("fallback:") { "warn" } else { "ok" };
             emit_activity(
                 &app,
                 &backend.userdata_dir,
                 "Топ",
-                "ok",
-                "RuTor Top24 + JacRed",
+                status,
+                &format!("RuTor Топ ({period_val})"),
                 &format!("Загружено записей: {}", rows.len()),
                 &source,
                 t0.elapsed().as_millis() as u64,
@@ -339,7 +340,7 @@ pub async fn fetch_top24(
                 &backend.userdata_dir,
                 "Топ",
                 "warn",
-                "RuTor Top24",
+                &format!("RuTor Топ ({period_val})"),
                 &err,
                 "RuTor / JacRed",
                 t0.elapsed().as_millis() as u64,
