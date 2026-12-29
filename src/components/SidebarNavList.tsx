@@ -69,11 +69,12 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
     });
   };
 
-  const renderBtn = (item: { id: TabId; label: string; icon: string; badge?: string }, inTree: boolean) => {
+  const renderBtn = (item: { id: TabId; label: string; subLabel?: string; icon: string; badge?: string }, inTree: boolean) => {
     const active = isItemActive(item.id);
     const isPrimary = PRIMARY_NAV_IDS.has(item.id);
     const badgeVal = resolveBadge(item.id, item.badge);
     const displayLabel = item.label;
+    const tipTitle = item.subLabel ? `${displayLabel} (${item.subLabel})` : displayLabel;
     const metaSummary = NAV_ITEM_META[item.id]?.summary;
     return (
       <button
@@ -81,12 +82,19 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
         type="button"
         className={`z1-row z-row-item${isPrimary ? ' z1-row-primary' : ''}${inTree ? ' z1-tree-item' : ''}${active ? ' active' : ''}`}
         onClick={() => onSelectTab(item.id)}
-        onMouseEnter={(e) => showTip(e, item.id, displayLabel)}
+        onMouseEnter={(e) => showTip(e, item.id, tipTitle)}
         onMouseLeave={() => setHoverInfo(null)}
-        title={metaSummary ? `${displayLabel} — ${metaSummary}` : displayLabel}
+        title={metaSummary ? `${tipTitle} — ${metaSummary}` : tipTitle}
       >
         <ArgusIcon name={item.icon} size={isPrimary ? 17 : 15} />
-        <span className="z1-label">{displayLabel}</span>
+        <span className="z1-label">
+          {displayLabel}
+          {item.subLabel && (
+            <span className="z1-sublabel" aria-hidden="true">
+              {item.subLabel}
+            </span>
+          )}
+        </span>
         {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
       </button>
     );

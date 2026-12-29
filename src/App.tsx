@@ -67,9 +67,41 @@ function sortColToReleaseMode(colId?: string): string {
   if (colId === 'seeds' || colId === 'size' || colId === 'kp') return colId;
   return 'new';
 }
+type LampaSortMode = 'new' | 'name' | 'seeds' | 'size' | 'kp' | 'manual';
+function mapTableColToLampaSort(
+  colId: string | undefined,
+  desc: boolean,
+  isManual: boolean
+): { mode: LampaSortMode; desc: boolean; fallback: boolean } {
+  if (isManual || colId === 'position') {
+    return { mode: 'manual', desc: false, fallback: false };
+  }
+  if (colId === 'title' || colId === 'name') {
+    return { mode: 'name', desc, fallback: false };
+  }
+  if (colId === 'seeds') {
+    return { mode: 'seeds', desc, fallback: false };
+  }
+  if (colId === 'size') {
+    return { mode: 'size', desc, fallback: false };
+  }
+  if (colId === 'kp') {
+    return { mode: 'kp', desc, fallback: false };
+  }
+  if (
+    colId === 'added_at' ||
+    colId === 'date' ||
+    colId === 'new' ||
+    colId === 'published_at' ||
+    colId === 'updated_at'
+  ) {
+    return { mode: 'new', desc, fallback: false };
+  }
+  return { mode: 'new', desc: true, fallback: true };
+}
 import { ActivityTracePopover } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
-import { BottomStatusBar } from './components/BottomStatusBar';
+import { BottomStatusBar, type LampaSortStatusBadge } from './components/BottomStatusBar';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PanelSplitter } from './components/PanelSplitter';
@@ -579,7 +611,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.41');
+  const [appVersion, setAppVersion] = useState<string>('1.6.42');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -911,7 +943,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.41',
+            version: '1.6.42',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -970,7 +1002,27 @@ export default function App() {
           }
         }
         setDesign(d);
-        setLayout(l);
+        let nextLayout = l;
+        try {
+          if (
+            l.bottom_status_widgets &&
+            l.bottom_status_widgets.length > 0 &&
+            !l.bottom_status_widgets.includes('lampa_tv') &&
+            window.localStorage.getItem('asrx.lampa_tv_sb_v1') !== '1'
+          ) {
+            window.localStorage.setItem('asrx.lampa_tv_sb_v1', '1');
+            const arr = [...l.bottom_status_widgets];
+            const webdavIdx = arr.indexOf('webdav');
+            const actIdx = arr.indexOf('activity');
+            const insertAt = webdavIdx >= 0 ? webdavIdx + 1 : actIdx >= 0 ? actIdx : arr.length;
+            arr.splice(insertAt, 0, 'lampa_tv');
+            nextLayout = { ...l, bottom_status_widgets: arr };
+            void tauriBridge.saveLayout(nextLayout);
+          }
+        } catch {
+          // ignore storage errors
+        }
+        setLayout(nextLayout);
         setSettings(s);
         if (l.active_device_profile === 'tablet') {
           setSimWidth('960px');
@@ -2177,6 +2229,21 @@ export default function App() {
     });
   }, [mediaRows, searchRows]);
 
+  const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
+    setLampaTvPrefs((prev) => {
+      const next: LampaTvPrefs = {
+        ...prev,
+        ...patch,
+        playlist_sort_dirs: patch.playlist_sort_dirs
+          ? { ...prev.playlist_sort_dirs, ...patch.playlist_sort_dirs }
+          : prev.playlist_sort_dirs,
+      };
+      void parityBridge.saveLampaTvPrefs(next);
+      window.dispatchEvent(new CustomEvent('asrx:lampa-prefs-changed', { detail: next }));
+      return next;
+    });
+  }, []);
+
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {
       setReleasePlaylist(name);
@@ -2187,7 +2254,12 @@ export default function App() {
       }
       if (name === 'Все') {
         const libTop = tableStoreRef.current.perTab.releases?.sortStack?.[0];
-        setReleaseSort(libTop ? sortColToReleaseMode(libTop.colId) : 'new');
+        const mapped = mapTableColToLampaSort(libTop?.colId, libTop?.desc ?? true, false);
+        setReleaseSort(mapped.fallback ? '' : mapped.mode);
+        patchLampaTvPrefs({
+          lampa_sort_col: mapped.mode,
+          lampa_sort_desc: mapped.desc,
+        });
         setTableStore((prev) => {
           if (prev.activeReleasePlaylist === 'Все') return prev;
           const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: 'Все' };
@@ -2243,7 +2315,7 @@ export default function App() {
         });
       }
     },
-    [playlistsState.playlists, lampaTvPrefs.playlist_sort_dirs]
+    [playlistsState.playlists, lampaTvPrefs.playlist_sort_dirs, patchLampaTvPrefs]
   );
 
   const handleToggleTorrentPlaylist = useCallback(
@@ -2390,21 +2462,6 @@ export default function App() {
     await refreshPlaylists();
     pushToast(`Перемещено в корзину ${removed} отсутствующих записей из «${activePl.name}»`);
   }, [mediaRows, playlistMetaCache, playlistsState.link_dates, playlistsState.links, playlistsState.playlists, pushToast, refreshPlaylists, releasePlaylist, sendRowsToTrash]);
-
-  const patchLampaTvPrefs = useCallback((patch: Partial<LampaTvPrefs>) => {
-    setLampaTvPrefs((prev) => {
-      const next: LampaTvPrefs = {
-        ...prev,
-        ...patch,
-        playlist_sort_dirs: patch.playlist_sort_dirs
-          ? { ...prev.playlist_sort_dirs, ...patch.playlist_sort_dirs }
-          : prev.playlist_sort_dirs,
-      };
-      void parityBridge.saveLampaTvPrefs(next);
-      window.dispatchEvent(new CustomEvent('asrx:lampa-prefs-changed', { detail: next }));
-      return next;
-    });
-  }, []);
 
   const handleToggleLampaPlaylist = useCallback(
     (playlistId: string) => {
@@ -2905,46 +2962,37 @@ export default function App() {
         nextTop &&
         (wasManual || sortChanged)
       ) {
-        const mappedMode =
-          nextTop.colId === 'title' || nextTop.colId === 'name'
-            ? 'name'
-            : nextTop.colId === 'seeds'
-              ? 'seeds'
-              : nextTop.colId === 'size'
-                ? 'size'
-                : nextTop.colId === 'kp'
-                  ? 'kp'
-                  : nextTop.colId === 'added_at' ||
-                      nextTop.colId === 'date' ||
-                      nextTop.colId === 'new' ||
-                      nextTop.colId === 'published_at' ||
-                      nextTop.colId === 'updated_at'
-                    ? 'new'
-                    : null;
+        const lampaMapped = mapTableColToLampaSort(nextTop.colId, nextTop.desc, false);
         if (wasManual) {
-          setReleaseSort(mappedMode || '');
+          setReleaseSort(lampaMapped.fallback ? '' : lampaMapped.mode);
         }
-        if (mappedMode) {
-          if (activeReleasePlaylist) {
-            void tauriBridge
-              .setPlaylistSortMode(activeReleasePlaylist.id, mappedMode)
-              .then(() => refreshPlaylists())
-              .catch((err) =>
-                pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`)
-              );
-            patchLampaTvPrefs({
-              playlist_sort_dirs: {
-                ...lampaTvPrefs.playlist_sort_dirs,
-                [activeReleasePlaylist.id]: nextTop.desc,
-              },
-            });
-          } else {
-            patchLampaTvPrefs({
-              lampa_sort_col: mappedMode,
-              lampa_sort_desc: nextTop.desc,
-            });
-          }
+        if (activeReleasePlaylist) {
+          void tauriBridge
+            .setPlaylistSortMode(activeReleasePlaylist.id, lampaMapped.mode)
+            .then(() => refreshPlaylists())
+            .catch((err) =>
+              pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`)
+            );
+          patchLampaTvPrefs({
+            playlist_sort_dirs: {
+              ...lampaTvPrefs.playlist_sort_dirs,
+              [activeReleasePlaylist.id]: lampaMapped.desc,
+            },
+          });
+        } else {
+          patchLampaTvPrefs({
+            lampa_sort_col: lampaMapped.mode,
+            lampa_sort_desc: lampaMapped.desc,
+          });
         }
+        logUiAction(
+          'Smart TV',
+          'ok',
+          'Сортировка Lampa TV',
+          lampaMapped.fallback
+            ? `Колонка ${nextTop.colId} не поддерживается в Lampa → откат на По дате (новые → старые)`
+            : `${lampaMapped.mode} (${lampaMapped.desc ? 'desc' : 'asc'}) по колонке ${nextTop.colId}`
+        );
       }
 
       if (undoLabel) {
@@ -3608,6 +3656,84 @@ export default function App() {
     trashRows,
   ]);
   visibleRowsRef.current = visibleRows;
+
+  const lampaSortStatus = useMemo<LampaSortStatusBadge>(() => {
+    const rawPlId = (lampaTvPrefs.lampa_playlist_id || '').trim();
+    const targetPl = rawPlId
+      ? playlistsState.playlists.find((p) => p.id === rawPlId)
+      : undefined;
+    const rawMode = targetPl ? targetPl.sort_mode : lampaTvPrefs.lampa_sort_col || 'new';
+    const mode: LampaSortMode =
+      rawMode === 'manual' || rawMode === 'custom'
+        ? 'manual'
+        : rawMode === 'name' || rawMode === 'title'
+          ? 'name'
+          : rawMode === 'seeds' || rawMode === 'seed' || rawMode === 'peers'
+            ? 'seeds'
+            : rawMode === 'size'
+              ? 'size'
+              : rawMode === 'kp'
+                ? 'kp'
+                : 'new';
+    const defaultDesc = mode !== 'name' && mode !== 'manual';
+    const desc = targetPl
+      ? lampaTvPrefs.playlist_sort_dirs[targetPl.id] ?? defaultDesc
+      : lampaTvPrefs.lampa_sort_desc ?? defaultDesc;
+
+    const modeLabel =
+      mode === 'manual'
+        ? 'Ручная'
+        : mode === 'name'
+          ? 'Название'
+          : mode === 'seeds'
+            ? 'Сиды'
+            : mode === 'size'
+              ? 'Размер'
+              : mode === 'kp'
+                ? 'КП'
+                : 'Новые';
+    const fullLabel =
+      mode === 'manual'
+        ? 'Ручной порядок плейлиста'
+        : mode === 'name'
+          ? `По названию (${desc ? 'Я → А' : 'А → Я'})`
+          : mode === 'seeds'
+            ? `По сидам (${desc ? 'больше → меньше' : 'меньше → больше'})`
+            : mode === 'size'
+              ? `По размеру (${desc ? 'больше → меньше' : 'меньше → больше'})`
+              : mode === 'kp'
+                ? `По рейтингу КП (${desc ? 'выше → ниже' : 'ниже → выше'})`
+                : `По дате (${desc ? 'новые → старые' : 'старые → новые'})`;
+    const arrow = mode === 'manual' ? '' : desc ? ' ↓' : ' ↑';
+
+    const scopeCfg =
+      (targetPl ? tableStore.perTab[`releases::pl:${targetPl.id}`] : tableStore.perTab.releases) ||
+      tableStore.perTab.releases;
+    const libTop = scopeCfg?.sortStack?.[0];
+    const libMapped = libTop ? mapTableColToLampaSort(libTop.colId, libTop.desc, false) : null;
+    const isFallback = Boolean(libMapped?.fallback && mode === 'new' && desc);
+
+    const sourceName = targetPl ? `Плейлист «${targetPl.name}»` : 'Все раздачи';
+    const fbNote = isFallback
+      ? `\nВ таблице выбрана колонка «${libTop?.colId}» → автооткат на новые (сверху).`
+      : '';
+    return {
+      mode,
+      desc,
+      playlistName: targetPl?.name || '',
+      shortValue: `${targetPl ? `${targetPl.name} · ` : ''}${modeLabel}${arrow}`,
+      isFallback,
+      tableColId: libTop?.colId || '',
+      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${fbNote}\nНажмите, чтобы открыть настройки Lampa TV`,
+    };
+  }, [
+    lampaTvPrefs.lampa_playlist_id,
+    lampaTvPrefs.lampa_sort_col,
+    lampaTvPrefs.lampa_sort_desc,
+    lampaTvPrefs.playlist_sort_dirs,
+    playlistsState.playlists,
+    tableStore.perTab,
+  ]);
 
   const activeRowsPoolTotal =
     activeTab === 'music_playlists'
@@ -5658,7 +5784,14 @@ export default function App() {
                     onClick={() => handleSelectTab(item.id)}
                   >
                     <ArgusIcon name={item.icon} size={13} />
-                    <span>{item.label}</span>
+                    <span>
+                      {item.label}
+                      {item.subLabel && (
+                        <span className="z1-sublabel" aria-hidden="true">
+                          {item.subLabel}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 </React.Fragment>
               );
@@ -6440,10 +6573,12 @@ export default function App() {
                 design={design}
                 layout={layout}
                 events={events}
+                lampaSortStatus={lampaSortStatus}
                 onToggleTracePopover={() => setTracePopOpen((v) => !v)}
                 onToast={pushToast}
                 onApplyPreset={handleApplyWorkspacePreset}
                 onOpenLayoutPresets={() => openSettingsAt('layout')}
+                onOpenLampaSettings={() => openSettingsAt('downloads')}
                 onToggleAwg={() => {
                   if (isTauri) {
                     const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
@@ -8052,8 +8187,20 @@ export default function App() {
           onSetSortMode={async (id, sortMode) => {
             try {
               await tauriBridge.setPlaylistSortMode(id, sortMode);
+              const desc = sortMode !== 'name' && sortMode !== 'manual';
+              patchLampaTvPrefs({
+                playlist_sort_dirs: {
+                  ...lampaTvPrefs.playlist_sort_dirs,
+                  [id]: desc,
+                },
+              });
               const target = playlistsState.playlists.find((p) => p.id === id);
-              if (target && releasePlaylist === target.name) setReleaseSort(sortMode);
+              if (target && releasePlaylist === target.name) {
+                setReleaseSort(sortMode);
+                if (sortMode !== 'manual') {
+                  applySortFromDropdown(sortMode);
+                }
+              }
               await refreshPlaylists();
             } catch (err) {
               pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`);

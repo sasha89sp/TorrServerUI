@@ -71,6 +71,15 @@
   font-weight: 600;
 }
 .z1-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; text-align: left; }
+.z1-sublabel {
+  margin-left: 5px;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  opacity: 0.62;
+  vertical-align: baseline;
+}
 .z1-tree-group { margin: 2px 0 5px; }
 .z1-tree-head {
   display: flex;

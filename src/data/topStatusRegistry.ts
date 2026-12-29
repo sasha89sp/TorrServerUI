@@ -35,7 +35,7 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
   search: 'Поиск',
   history: 'История',
   trash: 'Корзина',
-  hum: 'Hum',
+  hum: 'Музыка (hum)',
   libreget: 'LibreGet',
   settings: 'Настройки',
 };

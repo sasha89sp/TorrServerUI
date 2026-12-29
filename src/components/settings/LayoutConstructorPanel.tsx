@@ -707,7 +707,10 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <UiSelect
               value={slotTargetTab}
-              options={NAV_ITEMS.map((item) => ({ value: item.id, label: item.label }))}
+              options={NAV_ITEMS.map((item) => ({
+                value: item.id,
+                label: item.subLabel ? `${item.label} (${item.subLabel})` : item.label,
+              }))}
               onChange={(v) => setSlotTargetTab(v as TabId)}
             />
             <UiButton

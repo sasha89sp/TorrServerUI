@@ -42,6 +42,7 @@ const BOTTOM_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
   { id: 'awg', label: 'amnezia-box (VPN)' },
   { id: 'tor', label: 'Tor' },
   { id: 'webdav', label: 'WebDAV ревизия' },
+  { id: 'lampa_tv', label: 'Lampa TV (статус сортировки)' },
   { id: 'speed_spark', label: 'Скорость и пинг (компакт)' },
   { id: 'activity', label: 'Лента активности' },
   { id: 'cpu_ram', label: 'CPU / RAM / Ping' },

@@ -395,6 +395,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               <option value="name">По названию</option>
               <option value="seeds">По сидам</option>
               <option value="size">По размеру</option>
+              <option value="kp">По КП</option>
             </select>
 
             <div ref={addRef} style={{ position: 'relative' }}>

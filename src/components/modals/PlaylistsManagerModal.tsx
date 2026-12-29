@@ -280,6 +280,7 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                   <option value="name">Название</option>
                   <option value="seeds">Сиды</option>
                   <option value="size">Размер</option>
+                  <option value="kp">КП</option>
                 </select>
 
                 <button

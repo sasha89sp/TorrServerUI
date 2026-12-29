@@ -181,6 +181,7 @@ export type BottomStatusWidgetId =
   | 'awg'
   | 'tor'
   | 'webdav'
+  | 'lampa_tv'
   | 'speed_spark'
   | 'activity'
   | 'cpu_ram'

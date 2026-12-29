@@ -27,6 +27,7 @@ pub struct LampaSortContext {
     pub pos_map: HashMap<String, i64>,
     pub added_map: HashMap<String, i64>,
     pub seeds_map: HashMap<String, u64>,
+    pub kp_map: HashMap<String, f64>,
 }
 
 pub fn normalize_sort_mode(raw: &str) -> String {
@@ -107,6 +108,7 @@ pub fn load_lampa_sort_context(userdata_dir: &Path) -> LampaSortContext {
         pos_map: HashMap::new(),
         added_map: HashMap::new(),
         seeds_map: HashMap::new(),
+        kp_map: HashMap::new(),
     };
 
     let db_path = userdata_dir.join("app_data.db");
@@ -121,6 +123,18 @@ pub fn load_lampa_sort_context(userdata_dir: &Path) -> LampaSortContext {
         if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
             for (h, s) in rows.flatten() {
                 ctx.seeds_map.insert(h.trim().to_lowercase(), s.max(0) as u64);
+            }
+        }
+    }
+
+    if let Ok(mut stmt) =
+        conn.prepare("SELECT infohash, kp FROM asrx_playlist_meta WHERE kp IS NOT NULL AND kp > 0")
+    {
+        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))) {
+            for (h, kp) in rows.flatten() {
+                if kp.is_finite() && kp > 0.0 {
+                    ctx.kp_map.insert(h.trim().to_lowercase(), kp);
+                }
             }
         }
     }
@@ -230,6 +244,28 @@ pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortConte
     items.sort_by(|a, b| {
         let ha = item_hash(a);
         let hb = item_hash(b);
+        if mode == "kp" {
+            let ka = ctx.kp_map.get(&ha).copied().filter(|v| v.is_finite() && *v > 0.0);
+            let kb = ctx.kp_map.get(&hb).copied().filter(|v| v.is_finite() && *v > 0.0);
+            let ord = match (ka, kb) {
+                (Some(a_kp), Some(b_kp)) => {
+                    let c = a_kp.total_cmp(&b_kp);
+                    if desc { c.reverse() } else { c }
+                }
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => Ordering::Equal,
+            };
+            return if ord == Ordering::Equal {
+                let ta = item_timestamp(a, &ctx.added_map, &ha);
+                let tb = item_timestamp(b, &ctx.added_map, &hb);
+                tb.cmp(&ta)
+                    .then_with(|| item_title_lower(a).cmp(&item_title_lower(b)))
+            } else {
+                ord
+            };
+        }
+
         let cmp = match mode {
             "manual" => {
                 let pa = ctx.pos_map.get(&ha).copied().unwrap_or(i64::MAX);

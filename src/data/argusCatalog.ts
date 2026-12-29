@@ -197,11 +197,11 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
   },
 };
 
-export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string }[] = [
+export const NAV_ITEMS: { id: TabId; label: string; subLabel?: string; icon: string; badge?: string }[] = [
   { id: 'releases', label: 'Фильмы', icon: 'bolt', badge: '6' },
   { id: 'offline_downloads', label: 'Оффлайн загрузки', icon: 'download', badge: '3' },
   { id: 'my_wave', label: 'Музыка', icon: 'music' },
-  { id: 'hum', label: 'Музыка основной', icon: 'radio' },
+  { id: 'hum', label: 'Музыка', subLabel: 'hum', icon: 'radio' },
   { id: 'libreget', label: 'Видеоклипы', icon: 'libreget' },
   { id: 'community', label: 'Сообщество (iroh P2P)', icon: 'users' },
   { id: 'history', label: 'История и Избранное', icon: 'clock' },
@@ -273,6 +273,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       'awg',
       'tor',
       'webdav',
+      'lampa_tv',
       'activity',
       'cpu_ram',
       'profile',
@@ -324,7 +325,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
     ],
     telemetry_bar_position: 'hidden',
     telemetry_bar_widgets: ['spark', 'dl', 'ul', 'cache', 'ping'],
-    bottom_status_widgets: ['online', 'awg', 'activity', 'profile', 'version'],
+    bottom_status_widgets: ['online', 'awg', 'lampa_tv', 'activity', 'profile', 'version'],
     show_slot_restore_bar: false,
     zones: {
       left_nav: true,

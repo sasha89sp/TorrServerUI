@@ -19,11 +19,22 @@ export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
   'awg',
   'tor',
   'webdav',
+  'lampa_tv',
   'activity',
   'cpu_ram',
   'profile',
   'version',
 ];
+
+export interface LampaSortStatusBadge {
+  mode: 'new' | 'name' | 'seeds' | 'size' | 'kp' | 'manual';
+  desc: boolean;
+  playlistName: string;
+  shortValue: string;
+  isFallback: boolean;
+  tableColId: string;
+  detailText: string;
+}
 
 interface BottomStatusBarProps {
   isTauri: boolean;
@@ -33,9 +44,11 @@ interface BottomStatusBarProps {
   design: DesignConfig;
   layout: LayoutConfig;
   events: ActivityEvent[];
+  lampaSortStatus?: LampaSortStatusBadge;
   onToggleTracePopover: () => void;
   onApplyPreset: (preset: WorkspacePreset) => void;
   onOpenLayoutPresets?: () => void;
+  onOpenLampaSettings?: () => void;
   onToggleAwg: () => void;
   onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
@@ -52,15 +65,17 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.41',
+  appVersion = '1.6.42',
   telemetry,
   speedHistory,
   design,
   layout,
   events,
+  lampaSortStatus,
   onToggleTracePopover,
   onApplyPreset,
   onOpenLayoutPresets,
+  onOpenLampaSettings,
   onToggleAwg,
   onOpenSettings,
   onToast,
@@ -205,6 +220,33 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
             className="sb-hide-xs"
           />
         );
+      case 'lampa_tv': {
+        const val = lampaSortStatus?.shortValue ?? 'Новые ↓';
+        const isFb = Boolean(lampaSortStatus?.isFallback);
+        const toneColor = isFb ? 'var(--amber)' : 'var(--accent)';
+        const tip =
+          lampaSortStatus?.detailText ||
+          'Сортировка Lampa TV (:8091): По дате (новые → старые). Нажмите, чтобы открыть настройки Lampa TV.';
+        return (
+          <button
+            key={id}
+            type="button"
+            className="sb-chip clickable"
+            onClick={onOpenLampaSettings ?? onOpenSettings}
+            title={tip}
+            data-log-action="Статус сортировки Lampa TV"
+            style={{ gap: 5 }}
+          >
+            <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
+              <ArgusIcon name="tv" size={12} />
+            </span>
+            <span className="sb-hide-xs">Lampa:</span>
+            <strong className="tnum" style={{ color: toneColor }}>
+              {val}
+            </strong>
+          </button>
+        );
+      }
       case 'speed_spark': {
         const bars = speedHistory.slice(-8);
         const maxVal = Math.max(1, ...bars);

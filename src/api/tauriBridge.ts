@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.41-tauri-preview',
+      version: '1.6.42-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.41 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.42 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.41',
-      latest_version: 'v1.6.41',
+      current_version: '1.6.42',
+      latest_version: 'v1.6.42',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.41',
-      changelog: '## [1.6.41]\n- **Быстрая параллельная загрузка постеров/описаний/оценок (до 4 потоков, параллельный каскад и префетч RuTor, обход старого no-topic кэша).**\n- **Независимая фиксация сортировки на каждой вкладке, плейлисте, Топе и пресете раскладки.**\n- **Клик в «Фильмы → Топ» сразу открывает строку в правом инспекторе; повторный клик «Фильмы» в левом меню возвращает Мою библиотеку; убраны 3-секундные таймауты сидов на Топах и ускорен опрос MatriX / sidecars.**\n\n## [1.6.40]\n- **Исправлена ошибка сборки Rust в `save_metadata_settings`.**',
+      version: '1.6.42',
+      changelog: '## [1.6.42]\n- **Сортировка Lampa TV (:8091): добавлен 6-й режим по рейтингу КП (`asrx_playlist_meta`), автооткат на «По дате (новые → старые)» при сортировке таблицы по другим колонкам и значок реального статуса Lampa TV в статус-баре.**\n- **Переименован пункт меню «Музыка основной» → «Музыка» с тихой пометкой `hum`.**\n\n## [1.6.41]\n- **Быстрая параллельная загрузка постеров/описаний/оценок и изоляция сортировки по вкладкам/Топам.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
