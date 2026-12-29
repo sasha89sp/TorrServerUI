@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.6.30 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.6.31 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -17,6 +17,7 @@ pub struct RutorTopicMeta {
     pub kp_rating: Option<f64>,
     pub imdb_rating: Option<f64>,
     pub poster_url: Option<String>,
+    pub description: Option<String>,
     pub diag: Option<String>,
 }
 
@@ -375,6 +376,56 @@ fn parse_kp_img_alt_rating(html_low: &str) -> Option<f64> {
     None
 }
 
+fn extract_rutor_description(text: &str) -> Option<String> {
+    let low = text.to_lowercase();
+    const START_MARKERS: &[&str] = &[
+        "описание:",
+        "о фильме:",
+        "о сериале:",
+        "сюжет:",
+        "аннотация:",
+    ];
+    const STOP_MARKERS: &[&str] = &[
+        "качество:", "формат:", "видео:", "аудио:", "субтитры:", "перевод:",
+        "продолжительность:", "размер:", "файл:", "скриншоты:", "рейтинг ",
+        "рейтинг:", "imdb", "кинопоиск", "трейлер", "релиз от", "релиз-группа",
+        "сэмпл", "комментарии", "в ролях:", "актеры:", "актёры:", "дополнительно:",
+        "озвучивание:", "звук:", "параметры:", "технические данные", "информация о файле",
+    ];
+    for marker in START_MARKERS {
+        let Some(pos) = low.find(marker) else { continue; };
+        let after_idx = pos + marker.len();
+        let skip_chars = low.get(..after_idx).map(|s| s.chars().count()).unwrap_or(0);
+        let tail_chars: String = text.chars().skip(skip_chars).take(720).collect();
+        let tail_low = tail_chars.to_lowercase();
+        let mut cut = tail_chars.len();
+        for stop in STOP_MARKERS {
+            if let Some(spos) = tail_low.find(stop) {
+                let stop_chars = tail_low.get(..spos).map(|s| s.chars().count()).unwrap_or(0);
+                if stop_chars >= 24 {
+                    if let Some((byte_idx, _)) = tail_chars.char_indices().nth(stop_chars) {
+                        if byte_idx < cut {
+                            cut = byte_idx;
+                        }
+                    }
+                }
+            }
+        }
+        let raw_slice = &tail_chars[..cut];
+        let cleaned = raw_slice
+            .trim_matches(|c: char| c.is_whitespace() || ":|-•—–".contains(c))
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let char_len = cleaned.chars().count();
+        if char_len >= 35 {
+            let truncated: String = cleaned.chars().take(360).collect();
+            return Some(truncated);
+        }
+    }
+    None
+}
+
 fn parse_rutor_html_meta(html: &str) -> RutorTopicMeta {
     let mut out = RutorTopicMeta::default();
     let low = html.to_lowercase();
@@ -421,6 +472,8 @@ fn parse_rutor_html_meta(html: &str) -> RutorTopicMeta {
         &clean_text,
         &["рейтинг imdb", "оценка imdb", "imdb:", "imdb ", "imdb"],
     );
+
+    out.description = extract_rutor_description(&clean_text);
 
     if let Some(kp_id) = out.kp_id {
         out.poster_url = Some(format!("https://st.kp.yandex.net/images/film_big/{kp_id}.jpg"));
@@ -481,10 +534,16 @@ pub async fn fetch_rutor_topic_ratings(
             let tt_s = parsed.imdb_id.clone().unwrap_or_else(|| "-".into());
             let kpr_s = parsed.kp_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
             let imr_s = parsed.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+            let desc_len = parsed.description.as_deref().map(|s| s.chars().count()).unwrap_or(0);
             parsed.diag = Some(format!(
-                "rutor({label}/{host},{code},{len_kb}KB,kp={kp_s},tt={tt_s},r={kpr_s}/{imr_s})"
+                "rutor({label}/{host},{code},{len_kb}KB,kp={kp_s},tt={tt_s},r={kpr_s}/{imr_s},d={desc_len})"
             ));
-            if parsed.kp_id.is_some() || parsed.imdb_id.is_some() || parsed.kp_rating.is_some() || parsed.imdb_rating.is_some() {
+            if parsed.kp_id.is_some()
+                || parsed.imdb_id.is_some()
+                || parsed.kp_rating.is_some()
+                || parsed.imdb_rating.is_some()
+                || parsed.description.is_some()
+            {
                 return parsed;
             }
             notes.push(format!("{label}/{host}:{code},{len_kb}KB,no_ids"));

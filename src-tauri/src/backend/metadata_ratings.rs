@@ -284,6 +284,7 @@ async fn fetch_ratings_fresh(
         if out.kp_rating.is_none() { out.kp_rating = rt.kp_rating; }
         if out.imdb_rating.is_none() { out.imdb_rating = rt.imdb_rating; }
         if out.poster_url.is_none() { out.poster_url = rt.poster_url; }
+        if out.description.is_none() { out.description = rt.description; }
     } else {
         diag.push("rutor=no_topic_url".into());
     }
@@ -306,19 +307,21 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    // 1b. If Cyrillic-only release still lacks EN title, ask RuWikipedia langlinks.
-    let has_lat = en_query.is_some() || variants.iter().any(|v| has_latin_word(v));
-    if cfg.enable_ruwiki && !has_lat && (out.kp_id.is_none() || out.imdb_id.is_none()) {
+    // 1b. Always try RuWikipedia EN langlinks for Cyrillic titles when en_query is missing
+    // (covers Wikidata 429 cooldowns and noisy mixed-title variants).
+    if cfg.enable_ruwiki && en_query.is_none() && (out.kp_id.is_none() || out.imdb_id.is_none()) {
         if let Some(ru_v) = variants.iter().find(|v| has_cyrillic(v)) {
             if let Some(en_title) = lookup_ruwiki_en_title(&clients, ru_v).await {
                 diag.push(format!("rw_en:{en_title}"));
                 en_query = Some(en_title.clone());
-                let (hit_opt, wd_diag) =
-                    lookup_wikidata(&clients, &en_title, y_hint, strict_year, "en").await;
-                diag.push(wd_diag);
-                if let Some(hit) = hit_opt {
-                    if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
-                    if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+                if !crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
+                    let (hit_opt, wd_diag) =
+                        lookup_wikidata(&clients, &en_title, y_hint, strict_year, "en").await;
+                    diag.push(wd_diag);
+                    if let Some(hit) = hit_opt {
+                        if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
+                        if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+                    }
                 }
             }
         }

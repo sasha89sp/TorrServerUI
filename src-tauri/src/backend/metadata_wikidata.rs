@@ -1,6 +1,7 @@
 //! Proxy-aware Wikidata (P2603 / P345) and RuWikipedia EN-langlink lookup for keyless ratings.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use chrono::Utc;
@@ -10,17 +11,63 @@ use torrserver_core::percent_encode_basic;
 
 use crate::backend::metadata_match::{title_match_score, year_matches, WIKIDATA_UA};
 
-static WIKIDATA_429_UNTIL_TS: AtomicU64 = AtomicU64::new(0);
+const WD_COOLDOWN_MS: u64 = 45_000;
+const WD_MIN_PACE_MS: u64 = 320;
 
-pub fn is_wikidata_cooling_down() -> bool {
-    let now = Utc::now().timestamp_millis() as u64;
-    let until = WIKIDATA_429_UNTIL_TS.load(Ordering::Relaxed);
-    now < until
+static WIKIDATA_429_BY_CLIENT: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+static WIKIDATA_NEXT_SLOT_MS: OnceLock<tokio::sync::Mutex<u64>> = OnceLock::new();
+
+fn wd_429_map() -> &'static Mutex<HashMap<String, u64>> {
+    WIKIDATA_429_BY_CLIENT.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn record_wikidata_429() {
-    let until = (Utc::now().timestamp_millis() as u64).saturating_add(60_000);
-    WIKIDATA_429_UNTIL_TS.store(until, Ordering::Relaxed);
+fn now_ms() -> u64 {
+    Utc::now().timestamp_millis().max(0) as u64
+}
+
+pub fn is_wikidata_route_cooling_down(client_label: &str) -> bool {
+    let now = now_ms();
+    wd_429_map()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(client_label).copied())
+        .map(|until| now < until)
+        .unwrap_or(false)
+}
+
+pub fn is_wikidata_cooling_down() -> bool {
+    let now = now_ms();
+    let Ok(m) = wd_429_map().lock() else { return false; };
+    if m.is_empty() {
+        return false;
+    }
+    m.values().all(|&until| now < until)
+}
+
+pub fn record_wikidata_429_for(client_label: &str) {
+    let until = now_ms().saturating_add(WD_COOLDOWN_MS);
+    if let Ok(mut m) = wd_429_map().lock() {
+        m.insert(client_label.to_string(), until);
+    }
+}
+
+async fn pace_wikidata_request() {
+    let slot = WIKIDATA_NEXT_SLOT_MS.get_or_init(|| tokio::sync::Mutex::new(0));
+    let wait_ms = {
+        let mut next = slot.lock().await;
+        let now = now_ms();
+        if now < *next {
+            let wait = *next - now;
+            *next = next.saturating_add(WD_MIN_PACE_MS);
+            wait
+        } else {
+            *next = now.saturating_add(WD_MIN_PACE_MS);
+            0
+        }
+    };
+    if wait_ms > 0 {
+        tokio::time::sleep(Duration::from_millis(wait_ms.min(1200))).await;
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -70,19 +117,23 @@ pub async fn lookup_wikidata(
     strict_year: bool,
     lang: &str,
 ) -> (Option<WikidataHit>, String) {
-    if is_wikidata_cooling_down() {
-        return (None, format!("wd({lang}):cooldown_429"));
-    }
     let search_url = format!(
         "https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&limit=8&format=json",
         percent_encode_basic(term)
     );
     let mut notes: Vec<String> = Vec::new();
+    let mut tried_any = false;
     for (client_label, http) in clients {
+        if is_wikidata_route_cooling_down(client_label) {
+            notes.push(format!("{client_label}:cooldown_429"));
+            continue;
+        }
+        tried_any = true;
+        pace_wikidata_request().await;
         let resp = match http
             .get(&search_url)
             .header("User-Agent", WIKIDATA_UA)
-            .timeout(Duration::from_secs(6))
+            .timeout(Duration::from_secs(5))
             .send()
             .await
         {
@@ -94,9 +145,9 @@ pub async fn lookup_wikidata(
         };
         let code = resp.status().as_u16();
         if code == 429 {
-            record_wikidata_429();
+            record_wikidata_429_for(client_label);
             notes.push(format!("{client_label}:HTTP 429(cooldown)"));
-            break;
+            continue;
         }
         if !resp.status().is_success() {
             notes.push(format!("{client_label}:HTTP {code}"));
@@ -206,18 +257,75 @@ pub async fn lookup_wikidata(
             None => (None, format!("wd({lang}):no_ids")),
         };
     }
+    if !tried_any {
+        return (None, format!("wd({lang}):cooldown_429({})", notes.join("|")));
+    }
     (None, format!("wd({lang}):fail({})", notes.join("|")))
 }
 
-/// Resolves the English Wikipedia title for a Russian-only release (e.g. "Разделение" -> "Severance")
-/// so IMDb Suggest, local IMDb TSV, and Cinemeta can match Cyrillic-only titles.
-pub async fn lookup_ruwiki_en_title(
+/// Finds the best matching Russian Wikipedia film/series page title via OpenSearch API
+/// (handles disambiguations such as `"Фильм (фильм)"` or `"Название (сериал)"`).
+pub async fn search_ruwiki_media_title(
     clients: &[(String, Client)],
-    ru_title: &str,
+    term: &str,
+) -> Option<String> {
+    let url = format!(
+        "https://ru.wikipedia.org/w/api.php?action=opensearch&search={}&limit=6&namespace=0&format=json",
+        percent_encode_basic(term)
+    );
+    for (_, http) in clients {
+        let Ok(resp) = http
+            .get(&url)
+            .header("User-Agent", WIKIDATA_UA)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(val) = resp.json::<Value>().await else { continue; };
+        let Some(titles) = val.get(1).and_then(Value::as_array) else { return None; };
+        let descs = val.get(2).and_then(Value::as_array);
+        let mut best: Option<(i32, String)> = None;
+        for (idx, t_val) in titles.iter().enumerate() {
+            let Some(cand) = t_val.as_str().map(str::trim).filter(|s| s.len() >= 2) else {
+                continue;
+            };
+            let desc = descs
+                .and_then(|d| d.get(idx))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let base_cand = cand.split(" (").next().unwrap_or(cand);
+            let sim = title_match_score(term, base_cand);
+            let low_cand = cand.to_lowercase();
+            let low_desc = desc.to_lowercase();
+            let media_title = ["(фильм", "(сериал", "(телесериал", "(мультфильм", "(мини-сериал", "(аниме", "(документальн"]
+                .iter()
+                .any(|k| low_cand.contains(k));
+            let media_desc = is_media_description(&low_desc);
+            if sim < 45 && !media_title {
+                continue;
+            }
+            let score = sim + if media_title { 45 } else { 0 } + if media_desc { 25 } else { 0 };
+            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, cand.to_string()));
+            }
+        }
+        return best.map(|(_, t)| t);
+    }
+    None
+}
+
+async fn fetch_ruwiki_langlink_en(
+    clients: &[(String, Client)],
+    page_title: &str,
 ) -> Option<String> {
     let url = format!(
         "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=en&redirects=1&titles={}&format=json",
-        percent_encode_basic(ru_title)
+        percent_encode_basic(page_title)
     );
     for (_, http) in clients {
         let Ok(resp) = http
@@ -251,6 +359,23 @@ pub async fn lookup_ruwiki_en_title(
             }
         }
         return None;
+    }
+    None
+}
+
+/// Resolves the English Wikipedia title for a Russian-only release (e.g. "Разделение" -> "Severance")
+/// so IMDb Suggest, local IMDb TSV, and Cinemeta can match Cyrillic-only titles.
+pub async fn lookup_ruwiki_en_title(
+    clients: &[(String, Client)],
+    ru_title: &str,
+) -> Option<String> {
+    if let Some(en) = fetch_ruwiki_langlink_en(clients, ru_title).await {
+        return Some(en);
+    }
+    if let Some(cand) = search_ruwiki_media_title(clients, ru_title).await {
+        if !cand.eq_ignore_ascii_case(ru_title) {
+            return fetch_ruwiki_langlink_en(clients, &cand).await;
+        }
     }
     None
 }

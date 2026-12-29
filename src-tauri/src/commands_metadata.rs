@@ -294,8 +294,8 @@ pub async fn resolve_media_metadata(
         .unwrap_or(false);
     let should_log = force
         || (should_log_meta_once(&title, has_rating)
-            && ((!has_rating && META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40)
-                || (has_rating && META_HIT_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 15)));
+            && ((!has_rating && META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 80)
+                || (has_rating && META_HIT_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 30)));
     if should_log {
         let short_t: String = title.chars().take(52).collect();
         let topic_info = topic_url

@@ -184,7 +184,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         .map(|s| s.to_string());
     let raw_ts = item.get("timestamp").and_then(|v| v.as_i64()).unwrap_or(0);
     let date_ts_ms = if raw_ts <= 0 {
-        chrono::Utc::now().timestamp_millis()
+        0
     } else if raw_ts > 10_000_000_000 {
         raw_ts
     } else {
@@ -215,16 +215,62 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     } else {
         "SDR"
     };
-    let files: Vec<String> = item
+    let all_files: Vec<String> = item
         .get("file_stats")
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
                 .filter_map(|f| f.get("path").and_then(|p| p.as_str()).map(String::from))
-                .take(24)
                 .collect()
         })
         .unwrap_or_default();
+    let has_video_file = all_files.iter().any(|p| {
+        let pl = p.to_ascii_lowercase();
+        [
+            ".mkv", ".mp4", ".avi", ".mov", ".m2ts", ".ts", ".wmv", ".webm", ".flv", ".iso",
+            ".vob", ".mpg", ".mpeg", ".m4v",
+        ]
+        .iter()
+        .any(|ext| pl.ends_with(ext))
+    });
+    let has_audio_file = all_files.iter().any(|p| {
+        let pl = p.to_ascii_lowercase();
+        [
+            ".mp3", ".flac", ".wav", ".m4a", ".ogg", ".ape", ".wv", ".alac", ".cue", ".aac",
+            ".opus", ".wma",
+        ]
+        .iter()
+        .any(|ext| pl.ends_with(ext))
+    });
+    let is_music_title = torrserver_core::genres::is_likely_non_video_release(raw_title)
+        || [
+            "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
+            "va -", "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock",
+            "авторадио", "русский хит", "music 100", "new rap", "альбом", "сборник",
+        ]
+        .iter()
+        .any(|k| lower.contains(k));
+    let row_type = if !has_video_file && has_audio_file {
+        if all_files.len() > 1 { "Альбом" } else { "Трек" }
+    } else if all_files.is_empty() && is_music_title {
+        if lower.contains("альбом")
+            || lower.contains("discography")
+            || lower.contains("дискография")
+            || lower.contains("hits")
+            || lower.contains("сборник")
+            || lower.contains("va ")
+            || lower.contains("va -")
+        {
+            "Альбом"
+        } else {
+            "Трек"
+        }
+    } else if lower.contains("s0") || lower.contains("сезон") {
+        "Сериал"
+    } else {
+        "Фильм"
+    };
+    let files: Vec<String> = all_files.into_iter().take(24).collect();
     let poster_code: String = clean
         .chars()
         .filter(|c| c.is_alphanumeric())
@@ -235,8 +281,8 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     json!({
         "id": format!("mtx-{hash}"),
         "title": if clean.is_empty() { raw_title } else { clean.as_str() },
-        "year": year_opt.unwrap_or(2025),
-        "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
+        "year": year_opt.unwrap_or(0),
+        "type": row_type,
         "raw_name": raw_title,
         "studio": "MatriX",
         "tracker": "TorrServer",

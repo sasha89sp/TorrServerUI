@@ -61,10 +61,21 @@ pub async fn list_matrix_torrents(
     let mut rows = list_torrents(&backend.http, &url).await?;
     let states = backend.db.get_media_states_map().unwrap_or_else(|_| json!({}));
     let seeds_cache = backend.db.get_seeds_cache_map().unwrap_or_default();
+    let link_dates = backend.db.list_playlist_link_dates();
     let states_map = states.as_object();
     for row in &mut rows {
         if let Some(hash) = row.get("infohash").and_then(|v| v.as_str()).map(|s| s.to_lowercase()) {
             if let Some(obj) = row.as_object_mut() {
+                if let Some(&added_ts) = link_dates.get(&hash) {
+                    if added_ts > 0 {
+                        let added_ms = if added_ts > 10_000_000_000 {
+                            added_ts
+                        } else {
+                            added_ts.saturating_mul(1000)
+                        };
+                        obj.insert("date_ts".to_string(), json!(added_ms));
+                    }
+                }
                 if let Some(st) = states_map.and_then(|m| m.get(&hash)).and_then(|v| v.as_object()) {
                     for k in ["in_lib", "watched", "liked", "opens", "note"] {
                         if let Some(val) = st.get(k) {

@@ -6,15 +6,37 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::Client;
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 static IMDB_SG_DIRECT_COOLDOWN: AtomicI64 = AtomicI64::new(0);
 static CINEMETA_DIRECT_COOLDOWN: AtomicI64 = AtomicI64::new(0);
+static IMDB_PG_WAF_COOLDOWN: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
 const DIRECT_COOLDOWN_SECS: i64 = 120;
+const IMDB_WAF_COOLDOWN_SECS: i64 = 180;
 
 fn now_unix_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+fn is_imdb_pg_cooling_down(label: &str) -> bool {
+    let now = now_unix_secs();
+    IMDB_PG_WAF_COOLDOWN
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|m| m.get(label).copied())
+        .map(|until| now < until)
+        .unwrap_or(false)
+}
+
+fn mark_imdb_pg_waf(label: &str) {
+    if let Ok(mut m) = IMDB_PG_WAF_COOLDOWN.get_or_init(|| Mutex::new(HashMap::new())).lock() {
+        m.insert(label.to_string(), now_unix_secs() + IMDB_WAF_COOLDOWN_SECS);
+    }
 }
 
 fn is_on_cooldown(slot: &AtomicI64, label: &str) -> bool {
@@ -166,12 +188,16 @@ pub async fn fetch_imdb_page_rating(
     let url = format!("https://www.imdb.com/title/{imdb_id}/");
     let mut notes: Vec<String> = Vec::new();
     for (label, client) in clients {
+        if is_imdb_pg_cooling_down(label) {
+            notes.push(format!("{label}:waf_cooldown"));
+            continue;
+        }
         let resp = match client
             .get(&url)
             .header("User-Agent", BROWSER_UA)
             .header("Accept", "text/html,application/xhtml+xml")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .timeout(Duration::from_secs(7))
+            .timeout(Duration::from_secs(6))
             .send()
             .await
         {
@@ -183,6 +209,7 @@ pub async fn fetch_imdb_page_rating(
         };
         let code = resp.status().as_u16();
         if code == 202 {
+            mark_imdb_pg_waf(label);
             notes.push(format!("{label}:waf_202"));
             continue;
         }

@@ -282,7 +282,7 @@ async fn try_tvmaze(clients: &[(String, Client)], term: &str) -> Option<Resolved
     None
 }
 
-async fn try_ruwiki(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
+async fn fetch_ruwiki_summary(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
     let encoded = torrserver_core::percent_encode_basic(term);
     let url_str = format!("https://ru.wikipedia.org/api/rest_v1/page/summary/{encoded}");
     for (_, http) in clients {
@@ -338,6 +338,18 @@ async fn try_ruwiki(clients: &[(String, Client)], term: &str) -> Option<Resolved
             imdb_id: None,
             diag: None,
         });
+    }
+    None
+}
+
+async fn try_ruwiki(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
+    if let Some(hit) = fetch_ruwiki_summary(clients, term).await {
+        return Some(hit);
+    }
+    if let Some(cand) = crate::backend::metadata_wikidata::search_ruwiki_media_title(clients, term).await {
+        if !cand.eq_ignore_ascii_case(term) {
+            return fetch_ruwiki_summary(clients, &cand).await;
+        }
     }
     None
 }

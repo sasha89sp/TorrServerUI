@@ -6,7 +6,6 @@ import {
   type ModuleVpnStatus,
 } from '../../api/parityBridge';
 import { logUiAction } from '../../utils/activityLogger';
-import { ArgusIcon } from '../ArgusIcon';
 
 const MODULE_LABELS: Record<ModuleVpnKey, string> = {
   hum: 'Hum',
@@ -82,6 +81,7 @@ export function resolveModuleVpnKeyFromTab(tab: string): ModuleVpnKey | null {
 
 interface ModuleVpnToggleProps {
   module: ModuleVpnKey;
+  variant?: 'chip' | 'card';
   compact?: boolean;
   onToast?: (msg: string) => void;
 }
@@ -99,6 +99,7 @@ export function notifyModuleVpnRoutesChanged(updated?: ModuleVpnStatus): void {
 
 export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
   module,
+  variant = 'chip',
   compact = false,
   onToast,
 }) => {
@@ -140,36 +141,28 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
   const eff = status?.effective_route || (mode === 'direct' ? 'direct' : 'direct');
   const hasWarn = Boolean(status?.warning);
 
-  const toneColor = hasWarn
+  const dotTone = hasWarn
+    ? 'amber'
+    : eff === 'vpn'
+      ? 'accent'
+      : eff === 'tor'
+        ? 'accent'
+        : mode === 'direct'
+          ? 'muted'
+          : 'emerald';
+
+  const colorVar = hasWarn
     ? 'var(--amber)'
     : eff === 'vpn'
       ? 'var(--accent)'
       : eff === 'tor'
         ? 'var(--purple)'
         : mode === 'direct'
-          ? 'var(--text-dim)'
+          ? 'var(--text-muted)'
           : 'var(--emerald)';
 
-  const borderColor = hasWarn
-    ? 'rgba(245,158,11,0.45)'
-    : eff === 'vpn'
-      ? 'rgba(34,211,238,0.42)'
-      : eff === 'tor'
-        ? 'rgba(167,139,250,0.45)'
-        : 'var(--border)';
-
-  const bgColor = hasWarn
-    ? 'rgba(245,158,11,0.12)'
-    : eff === 'vpn'
-      ? 'rgba(34,211,238,0.10)'
-      : eff === 'tor'
-        ? 'rgba(167,139,250,0.12)'
-        : 'var(--bg-input)';
-
   const effText = eff === 'vpn' ? 'AWG' : eff === 'tor' ? 'Tor' : 'Прямое';
-  const label = compact
-    ? `${MODE_LABEL[mode]}${mode === 'direct' ? '' : ` · ${effText}`}`
-    : `${MODE_LABEL[mode]} · ${effText}`;
+  const label = mode === 'direct' && eff === 'direct' ? 'Прямое' : `${MODE_LABEL[mode]} · ${effText}`;
 
   const tooltip = [
     `${MODULE_LABELS[module]} — маршрут VPN: ${MODE_LABEL[mode]} (активно: ${effText})`,
@@ -206,43 +199,74 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
       .finally(() => setBusy(false));
   };
 
+  if (variant === 'card') {
+    return (
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={busy}
+        title={tooltip}
+        aria-label={`VPN для ${MODULE_LABELS[module]}: ${MODE_LABEL[mode]}`}
+        data-log-action={`module-vpn:${module}`}
+        style={{
+          background: 'var(--card-subtle-bg)',
+          border: '1px solid var(--border-soft)',
+          borderRadius: 6,
+          padding: '5px 9px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          height: 52,
+          minWidth: 108,
+          flexShrink: 0,
+          boxSizing: 'border-box',
+          cursor: busy ? 'wait' : 'pointer',
+          textAlign: 'left',
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            fontSize: 10,
+            color: 'var(--text-dim)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span className={`status-dot ${dotTone}${busy ? ' pulse' : ''}`} />
+          <span>Сеть · {MODULE_LABELS[module]}</span>
+        </span>
+        <span
+          className="mono tnum"
+          style={{ fontSize: 12, fontWeight: 600, color: colorVar, whiteSpace: 'nowrap' }}
+        >
+          {label}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
+      className="sb-chip clickable"
       onClick={handleClick}
       disabled={busy}
       title={tooltip}
       aria-label={`VPN для ${MODULE_LABELS[module]}: ${MODE_LABEL[mode]}`}
       data-log-action={`module-vpn:${module}`}
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 5,
-        height: compact ? 22 : 24,
-        padding: compact ? '0 7px' : '0 8px',
-        borderRadius: 999,
-        border: `1px solid ${borderColor}`,
-        background: bgColor,
-        color: toneColor,
-        fontSize: compact ? 10.6 : 11,
-        fontWeight: 600,
-        lineHeight: 1,
         cursor: busy ? 'wait' : 'pointer',
-        whiteSpace: 'nowrap',
-        flexShrink: 0,
+        fontSize: compact ? 11 : undefined,
       }}
     >
-      <span
-        style={{
-          width: 6,
-          height: 6,
-          borderRadius: '50%',
-          background: toneColor,
-          flexShrink: 0,
-        }}
-      />
-      <ArgusIcon name={eff === 'direct' && mode === 'direct' ? 'globe' : 'shield'} size={11} />
-      <span>{label}</span>
+      <span className={`status-dot ${dotTone}${busy ? ' pulse' : ''}`} />
+      <span>Сеть:</span>
+      <strong className="tnum" style={{ color: colorVar }}>
+        {label}
+      </strong>
     </button>
   );
 };

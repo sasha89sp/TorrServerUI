@@ -46,7 +46,7 @@ impl P2pDaemonStatus {
 pub async fn probe_p2p_daemon(http: &Client, port: u16) -> P2pDaemonStatus {
     let base = format!("http://127.0.0.1:{port}");
     let url = format!("{base}/api/status");
-    let Ok(resp) = http.get(&url).timeout(Duration::from_secs(2)).send().await else {
+    let Ok(resp) = http.get(&url).timeout(Duration::from_millis(250)).send().await else {
         return P2pDaemonStatus::offline(base);
     };
     if !resp.status().is_success() {

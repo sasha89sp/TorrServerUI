@@ -50,6 +50,9 @@ pub fn split_mixed_ru_en(input: &str) -> Vec<String> {
     let mut saw_lat = false;
     let mut mode: u8 = 0; // 0 = unset, 1 = ru, 2 = en
 
+    let mut ru_closed = false;
+    let mut en_closed = false;
+
     for raw in input.split_whitespace() {
         let tok = raw.trim_matches(|c: char| "—–-|:;,()[]".contains(c));
         if tok.is_empty() {
@@ -58,19 +61,36 @@ pub fn split_mixed_ru_en(input: &str) -> Vec<String> {
         let cyr = has_cyr(tok);
         let lat = has_lat(tok);
         if cyr && !lat {
-            saw_ru = true;
-            mode = 1;
-            ru_tokens.push(raw);
+            if mode == 2 {
+                en_closed = true;
+                if saw_ru {
+                    // Transition back to Cyrillic after an English block usually starts director/cast names.
+                    ru_closed = true;
+                }
+            }
+            if !ru_closed {
+                saw_ru = true;
+                mode = 1;
+                ru_tokens.push(raw);
+            }
         } else if lat && !cyr {
             if is_season_or_noise_token(tok) {
                 continue;
             }
-            saw_lat = true;
-            mode = 2;
-            en_tokens.push(raw);
-        } else if mode == 1 {
+            if mode == 1 {
+                ru_closed = true;
+                if !en_tokens.is_empty() {
+                    en_closed = true;
+                }
+            }
+            if !en_closed {
+                saw_lat = true;
+                mode = 2;
+                en_tokens.push(raw);
+            }
+        } else if mode == 1 && !ru_closed {
             ru_tokens.push(raw);
-        } else if mode == 2 {
+        } else if mode == 2 && !en_closed {
             en_tokens.push(raw);
         }
     }

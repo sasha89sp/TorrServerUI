@@ -530,7 +530,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.30');
+  const [appVersion, setAppVersion] = useState<string>('1.6.31');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -862,7 +862,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.30',
+            version: '1.6.31',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1965,6 +1965,7 @@ export default function App() {
       }
     };
 
+    const batchStats = { total: 0, withKp: 0, withImdb: 0, withPoster: 0, withDesc: 0, empty: 0 };
     const workers = Array.from({ length: concurrency }, async () => {
       while (!unmountedRef.current) {
         const item = queue.shift();
@@ -1984,11 +1985,22 @@ export default function App() {
             item.infohash,
             topicUrl
           );
+          batchStats.total += 1;
+          if (!res) {
+            batchStats.empty += 1;
+          } else {
+            if (res.kp_rating != null || item.kp != null) batchStats.withKp += 1;
+            if (res.imdb_rating != null || item.imdb != null) batchStats.withImdb += 1;
+            if (res.poster_url || item.poster_url) batchStats.withPoster += 1;
+            if ((res.description || '').trim().length > 0) batchStats.withDesc += 1;
+          }
           forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
           markMetaChecked(k);
           applySingleResult(item, res);
         } catch {
+          batchStats.total += 1;
+          batchStats.empty += 1;
           forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
           markMetaChecked(k);
@@ -2000,6 +2012,15 @@ export default function App() {
 
     void Promise.all(workers).then(() => {
       if (unmountedRef.current) return;
+      if (batchStats.total > 0) {
+        logUiAction(
+          'Рейтинги',
+          batchStats.empty === batchStats.total ? 'warn' : 'ok',
+          'Итог метаданных',
+          `Обработано ${batchStats.total}: КП ${batchStats.withKp}, IMDb ${batchStats.withImdb}, постеры ${batchStats.withPoster}, описания ${batchStats.withDesc}, пусто ${batchStats.empty}`,
+          { source: 'MetaQueue' }
+        );
+      }
       const hasMore = posterAttemptedRef.current.size < 800 && list.some(needsMeta);
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
@@ -3185,13 +3206,27 @@ export default function App() {
       }
     }
 
+    const activePlDates = activePl ? playlistsState.link_dates?.[activePl.id] : undefined;
     const enrichedMatrixRows =
       activeTab === 'releases'
         ? mediaRows.map((row) => {
-            const names = plNamesByHash.get(row.infohash.toLowerCase());
-            if (!names || names.length === 0) return row;
-            const joined = activePl && names.includes(activePl.name) ? activePl.name : names.join(', ');
-            return row.playlist === joined ? row : { ...row, playlist: joined };
+            const hashLow = row.infohash.toLowerCase();
+            const names = plNamesByHash.get(hashLow);
+            const joined =
+              names && names.length > 0
+                ? activePl && names.includes(activePl.name)
+                  ? activePl.name
+                  : names.join(', ')
+                : row.playlist;
+            const rawLinkTs = activePlDates?.[hashLow] ?? 0;
+            const linkTsMs =
+              rawLinkTs > 0
+                ? rawLinkTs < 10_000_000_000
+                  ? rawLinkTs * 1000
+                  : rawLinkTs
+                : row.date_ts;
+            if (joined === row.playlist && linkTsMs === row.date_ts) return row;
+            return { ...row, playlist: joined, date_ts: linkTsMs };
           })
         : mediaRows;
 
@@ -3249,6 +3284,14 @@ export default function App() {
         if (dlFilter === 'watched' && !row.watched) return false;
       }
       if (activeTab === 'releases') {
+        if (
+          row.type === 'Трек' ||
+          row.type === 'Альбом' ||
+          row.type === 'Игра' ||
+          row.type === 'Софт'
+        ) {
+          return false;
+        }
         if (releaseFilter === 'fav' && !row.in_lib) return false;
         if (releaseFilter === '4k' && row.quality !== '2160p' && (row.hdr === '—' || row.hdr === 'SDR')) return false;
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;

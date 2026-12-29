@@ -77,7 +77,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onToast,
 }) => {
   const section = resolveTopStatusSection(activeTab) ?? 'settings';
-  const vpnModule = resolveModuleVpnKeyFromTab(activeTab);
+  const vpnModule = resolveModuleVpnKeyFromTab(activeTab) ?? 'movies';
 
   const stats = useMemo(() => {
     let flacCnt = 0;
@@ -324,7 +324,11 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
       })}
 
       <div style={{ flex: 1, minWidth: 10 }} />
-      {vpnModule && <ModuleVpnToggle module={vpnModule} compact onToast={onToast} />}
+      <ModuleVpnToggle
+        module={vpnModule}
+        variant={isCards ? 'card' : 'chip'}
+        onToast={onToast}
+      />
       <UiStatusWidget
         dot
         tone={telemetry.online ? 'emerald' : 'amber'}

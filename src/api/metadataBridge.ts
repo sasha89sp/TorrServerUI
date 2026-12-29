@@ -12,6 +12,7 @@ import { invokeTauri, isTauriRuntime } from './tauriBridge';
 const META_SETTINGS_KEY = 'asrx.metadata_settings.v1';
 const META_KEYS_FLAG_KEY = 'asrx.metadata_keys_status.v1';
 const META_CACHE_MOCK_KEY = 'asrx.metadata_cache_mock.v1';
+const inflightMetaRequests = new Map<string, Promise<ResolvedMetadata | null>>();
 
 function readMockSettings(): MetadataSettingsConfig {
   try {
@@ -199,18 +200,33 @@ export const metadataBridge = {
     topicUrl?: string | null
   ): Promise<ResolvedMetadata | null> {
     if (!isTauriRuntime()) return null;
-    try {
-      return await invokeTauri<ResolvedMetadata | null>('resolve_media_metadata', {
-        title,
-        yearHint: yearHint ?? null,
-        isSeries,
-        forceRefresh,
-        infohash: infohash ?? null,
-        topicUrl: topicUrl ?? null,
-      });
-    } catch {
-      return null;
+    const dedupKey = `${title.toLowerCase().trim()}|${yearHint ?? 0}|${isSeries ? 1 : 0}|${(infohash ?? '').toLowerCase().trim()}|${(topicUrl ?? '').trim()}`;
+    if (!forceRefresh) {
+      const existing = inflightMetaRequests.get(dedupKey);
+      if (existing) return existing;
     }
+    const req = (async () => {
+      try {
+        return await invokeTauri<ResolvedMetadata | null>('resolve_media_metadata', {
+          title,
+          yearHint: yearHint ?? null,
+          isSeries,
+          forceRefresh,
+          infohash: infohash ?? null,
+          topicUrl: topicUrl ?? null,
+        });
+      } catch {
+        return null;
+      } finally {
+        if (!forceRefresh) {
+          inflightMetaRequests.delete(dedupKey);
+        }
+      }
+    })();
+    if (!forceRefresh) {
+      inflightMetaRequests.set(dedupKey, req);
+    }
+    return req;
   },
 
   async pruneCacheFrames(): Promise<MetadataCacheStats> {

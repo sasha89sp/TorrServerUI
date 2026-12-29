@@ -27,6 +27,27 @@ export function buildPosterCandidates(
   const tt = (imdbId || '').trim();
   const validTt = /^tt\d{6,}$/i.test(tt) ? tt : '';
 
+  const base = (localProxyBase || '').trim().replace(/\/+$/, '');
+  const lowPrimary = primary.toLowerCase();
+  const proxyFirst = Boolean(
+    base &&
+      (lowPrimary.includes('image.tmdb.org') ||
+        lowPrimary.includes('m.media-amazon.com') ||
+        lowPrimary.includes('media-imdb.com'))
+  );
+  const proxyUrl =
+    base && (primary || validTt)
+      ? (() => {
+          const qp = new URLSearchParams();
+          if (primary) qp.set('url', primary);
+          if (validTt) qp.set('imdb', validTt);
+          return `${base}/api/poster-proxy?${qp.toString()}`;
+        })()
+      : '';
+
+  if (proxyFirst && proxyUrl) {
+    push(proxyUrl);
+  }
   push(primary);
   if (primary.includes('st.kp.yandex.net/images/film_iphone/iphone360_')) {
     push(primary.replace('/film_iphone/iphone360_', '/film_big/'));
@@ -36,13 +57,8 @@ export function buildPosterCandidates(
   if (validTt) {
     push(`https://images.metahub.space/poster/medium/${validTt}/img`);
   }
-
-  const base = (localProxyBase || '').trim().replace(/\/+$/, '');
-  if (base && (primary || validTt)) {
-    const qp = new URLSearchParams();
-    if (primary) qp.set('url', primary);
-    if (validTt) qp.set('imdb', validTt);
-    push(`${base}/api/poster-proxy?${qp.toString()}`);
+  if (!proxyFirst && proxyUrl) {
+    push(proxyUrl);
   }
 
   return out;
