@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.35-tauri-preview',
+      version: '1.6.36-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.35 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.36 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.35',
-      latest_version: 'v1.6.35',
+      current_version: '1.6.36',
+      latest_version: 'v1.6.36',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.35',
-      changelog: '## [1.6.35]\n- **Углы скрытия и разворота боковых панелей закреплены в одних и тех же верхних углах. Раздельная сортировка для «Топ / Поиска» и основного плейлиста в «Фильмах». Все полноценные аудиоплееры (`MusicDeckBar`, `HumPlayerBar`, `LibreGetPlayerBar`) объединены в едином нижнем доке над статус-баром без дублирования. В «Видеоклипах» (`LibreGet`) добавлена выделенная укрупнённая строка подборок `LibreGetTopBar` с русскими пресетами (обе панели `MoviesTopBar` и `LibreGetTopBar` увеличены до `48px` — чуть крупнее поиска) и выбор плеера (`Встроенный MPV` / `Встроенный браузер` / `Внешний плеер`). Дедупликация параллельных `hum_resolve_stream`, очистка `amp` в названиях Drivemusic и расширение фильтра мусора (`avtoradio`, `disco90`, `infohash:`) в «Фильмах».**\n\n## [1.6.34]\n- **Единый режим видеоплееров (`embedded_mpv` / `external_exe` / `system_default`), фикс метаданных, обновлённое левое меню.**',
+      version: '1.6.36',
+      changelog: '## [1.6.36]\n- **Полная фоновая подгрузка метаданных (постеры, описания, оценки) для всего запроса в Топах и inline-поиске «Фильмов» строго сверху вниз по текущей сортировке таблицы (`sortStack` / `releasesFeedSort`), с мгновенным приоритетом выбранной строки. В библиотеке уже загруженные записи берутся из кэша без лишних запросов в сеть. Кнопка «Обновить недостающие» теперь учитывает и пустые описания; рядом закреплена кнопка «↻ Обновить всё» (постеры, описания, оценки, сиды). Новые гибкие опции в «Настройки → Метаданные»: порядок очереди по сортировке (`follow_table_sort`), политика при клике (`selected_fetch_policy`: из кэша / всегда обновлять) и параллельность (`meta_concurrency`).**\n\n## [1.6.35]\n- **Углы скрытия/разворота панелей, единый нижний аудиоплеер, LibreGetTopBar и выбор плеера видеоклипов.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

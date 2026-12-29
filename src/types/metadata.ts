@@ -1,4 +1,5 @@
 export type SearchPreviewScope = 'all_matching' | 'selected_only' | 'entire_query';
+export type SelectedFetchPolicy = 'cache_first' | 'always_refresh';
 
 export interface MetadataSettingsConfig {
   auto_fetch: boolean;
@@ -6,6 +7,9 @@ export interface MetadataSettingsConfig {
   sync_posters_to_matrix: boolean;
   prefer_ru_for_cyrillic: boolean;
   search_preview_scope: SearchPreviewScope;
+  follow_table_sort: boolean;
+  selected_fetch_policy: SelectedFetchPolicy;
+  meta_concurrency: number;
 
   enable_tracker_html: boolean;
   enable_kp_api: boolean;
@@ -30,6 +34,9 @@ export const DEFAULT_METADATA_SETTINGS: MetadataSettingsConfig = {
   sync_posters_to_matrix: true,
   prefer_ru_for_cyrillic: true,
   search_preview_scope: 'entire_query',
+  follow_table_sort: true,
+  selected_fetch_policy: 'cache_first',
+  meta_concurrency: 2,
 
   enable_tracker_html: true,
   enable_kp_api: true,

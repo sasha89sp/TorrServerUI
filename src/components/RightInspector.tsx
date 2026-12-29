@@ -172,6 +172,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     setSelectedFiles(new Set(row.files.slice(0, 1)));
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
     if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch) return;
+    const descTrim = (row.description || '').trim();
+    const hasRealDesc =
+      Boolean(descTrim) &&
+      !/^источник:/i.test(descTrim) &&
+      !/^загружено напрямую из/i.test(descTrim);
+    const hasCompleteMeta =
+      Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
+    const policy = metaCfg.selected_fetch_policy || 'cache_first';
+    if (policy === 'cache_first' && hasCompleteMeta) return;
     let alive = true;
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
@@ -180,7 +189,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         row.raw_name || row.title,
         row.year > 1900 ? row.year : null,
         row.type === 'Сериал',
-        false,
+        policy === 'always_refresh',
         row.infohash,
         topicUrl
       )
@@ -193,7 +202,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     return () => {
       alive = false;
     };
-  }, [row?.id, row?.title, metaCfg.auto_fetch]);
+  }, [row?.id, row?.title, metaCfg.auto_fetch, metaCfg.selected_fetch_policy]);
 
   if (!embedded && (forceHidden || !layout.zones.inspector.visible)) return null;
   if (!embedded && overlayMode && !overlayOpen) return null;

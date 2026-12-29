@@ -306,7 +306,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               className="argus-btn xs"
               onClick={onRefreshSeeds}
               disabled={seedsBusy}
-              title="Обновить сиды и дозапросить только недостающие постеры и оценки"
+              title="Обновить сиды и дозапросить только недостающие постеры, описания и оценки"
             >
               <ArgusIcon name="refresh" size={11} />
               <span>{seedsBusy ? 'Обновл…' : compact ? 'Обновить' : 'Обновить недостающие'}</span>
@@ -318,9 +318,10 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               className="argus-btn xs"
               onClick={onForceRefreshAllMeta}
               disabled={seedsBusy}
-              title="Принудительно перепроверить оценки, постеры и сиды для ВСЕХ фильмов (force refresh)"
+              title="Принудительно обновить все постеры, описания, оценки и сиды текущего списка (force refresh)"
+              data-log-action="releases:force-refresh-all-meta"
             >
-              <span>↻ Всё</span>
+              <span>{compact ? '↻ Всё' : '↻ Обновить всё'}</span>
             </button>
           )}
           {!compact && missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (

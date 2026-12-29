@@ -6,6 +6,7 @@ import {
   type MetadataProbeResult,
   type MetadataSettingsConfig,
   type SearchPreviewScope,
+  type SelectedFetchPolicy,
 } from '../../types/metadata';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -166,14 +167,64 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         />
         <UiSettingsRow
           icon="search"
-          title="Подгрузка постеров и инфо в Поиске"
-          subtitle="Область автоматической загрузки результатов"
-          statusNode={<UiBadge tone="accent">Поиск</UiBadge>}
+          title="Подгрузка постеров и инфо в Топах и Поиске"
+          subtitle="По умолчанию загружает весь запрос (постеры, описания и оценки)"
+          statusNode={<UiBadge tone="accent">Топ/Поиск</UiBadge>}
           controlNode={
             <UiSelect
               value={cfg.search_preview_scope}
               options={SCOPE_OPTIONS}
               onChange={(v) => patch('search_preview_scope', v as SearchPreviewScope)}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Порядок очереди метаданных по сортировке таблицы"
+          subtitle="Подгружать постеры и описания сверху вниз в точном порядке текущей сортировки"
+          statusNode={<UiBadge tone={(cfg.follow_table_sort ?? true) ? 'emerald' : 'default'}>{(cfg.follow_table_sort ?? true) ? 'Сверху вниз' : 'Сырой'}</UiBadge>}
+          controlNode={
+            <UiSwitch
+              checked={cfg.follow_table_sort ?? true}
+              onChange={(v) => patch('follow_table_sort', v)}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="database"
+          title="Поведение при клике по уже загруженной строке"
+          subtitle="Брать готовые данные мгновенно из кэша или всегда перепроверять сеть"
+          statusNode={
+            <UiBadge tone={(cfg.selected_fetch_policy || 'cache_first') === 'cache_first' ? 'emerald' : 'amber'}>
+              {(cfg.selected_fetch_policy || 'cache_first') === 'cache_first' ? 'Из кэша' : 'Всегда'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={cfg.selected_fetch_policy || 'cache_first'}
+              options={[
+                { value: 'cache_first', label: 'Брать из кэша (если всё есть)' },
+                { value: 'always_refresh', label: 'Всегда обновлять при выборе' },
+              ]}
+              onChange={(v) => patch('selected_fetch_policy', v as SelectedFetchPolicy)}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="bolt"
+          title="Параллельность фоновой очереди метаданных"
+          subtitle="Больше — быстрее для больших запросов, но выше риск HTTP 429 от источников"
+          statusNode={<UiBadge tone="accent">{cfg.meta_concurrency || 2} потока</UiBadge>}
+          controlNode={
+            <UiSelect
+              value={String(cfg.meta_concurrency || 2)}
+              options={[
+                { value: '1', label: '1 поток (бережно)' },
+                { value: '2', label: '2 потока (по умолчанию)' },
+                { value: '3', label: '3 потока (быстро)' },
+              ]}
+              onChange={(v) => patch('meta_concurrency', Number(v) || 2)}
             />
           }
         />

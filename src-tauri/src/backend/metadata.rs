@@ -64,10 +64,24 @@ pub struct TauriMetadataSettings {
     pub base: MetadataSettings,
     #[serde(default = "default_true")]
     pub auto_restore_playlist_hashes: bool,
+    #[serde(default = "default_true")]
+    pub follow_table_sort: bool,
+    #[serde(default = "default_selected_fetch_policy")]
+    pub selected_fetch_policy: String,
+    #[serde(default = "default_meta_concurrency")]
+    pub meta_concurrency: u8,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_selected_fetch_policy() -> String {
+    "cache_first".to_string()
+}
+
+fn default_meta_concurrency() -> u8 {
+    2
 }
 
 impl Default for TauriMetadataSettings {
@@ -75,6 +89,9 @@ impl Default for TauriMetadataSettings {
         Self {
             base: MetadataSettings::default(),
             auto_restore_playlist_hashes: true,
+            follow_table_sort: true,
+            selected_fetch_policy: default_selected_fetch_policy(),
+            meta_concurrency: default_meta_concurrency(),
         }
     }
 }

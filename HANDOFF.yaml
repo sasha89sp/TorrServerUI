@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.35"
+version: "1.6.36"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.36 (очередь метаданных теперь покрывает весь запрос в Топах и inline-поиске «Фильмов» сверху вниз
+  строго по сортировке таблицы sortStack/releasesFeedSort с приоритетом выбранной строки; RightInspector
+  и клик-эффект работают cache-first и обновляют inlineTabFeed.releases.rows; «Обновить недостающие»
+  учитывает и пустые описания; рядом закреплена кнопка «↻ Обновить всё»; добавлены настраиваемые опции
+  follow_table_sort, selected_fetch_policy, meta_concurrency в MetadataSettingsPanel и TauriMetadataSettings).
+  Следующий шаг: прогнать CI Windows/macOS/Linux и проверить подгрузку постеров/описаний в Топах и библиотеке.
   v1.6.35 (углы скрытия и разворота левого/правого меню перенесены в верхние углы `top: 6px`;
   раздельная сортировка `releasesFeedSort` для Топ/Поиска vs `releaseSort` для основного плейлиста;
   все полноценные аудиоплееры MusicDeckBar/HumPlayerBar/LibreGetPlayerBar перенесены в единый нижний
