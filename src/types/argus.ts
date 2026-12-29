@@ -1,3 +1,5 @@
+import type { HeaderConfig, PerTabTableStore } from './tableV2';
+
 export type ThemeId =
   | 'argus_graphite'
   | 'midnight_slate'
@@ -189,21 +191,62 @@ export type TelemetryWidgetId = 'spark' | 'dl' | 'ul' | 'cache' | 'ping';
 
 export type TelemetryBarPosition = 'above_table' | 'above_bottom' | 'hidden';
 
+export type TopStatusSection =
+  | 'my_wave'
+  | 'offline_downloads'
+  | 'releases'
+  | 'search'
+  | 'history'
+  | 'trash'
+  | 'hum'
+  | 'libreget'
+  | 'settings';
+export type TopStatusMode = 'cards' | 'slim';
+
+export interface TopStatusConfig {
+  mode: TopStatusMode;
+  perSection: Record<TopStatusSection, string[]>;
+  showHeaderBtn: boolean;
+  showTableBtn: boolean;
+}
+
+export interface WorkspaceDesignSnapshot {
+  hide_gear_buttons?: boolean;
+  grid?: { mode: GridMode; opacity_pct: number };
+  capsules?: {
+    enabled: boolean;
+    style: CapsuleStyle;
+    width_px: number;
+    height_px: number;
+  };
+  sizes?: Partial<DesignSliders>;
+  decorators?: Partial<DesignConfig['decorators']>;
+}
+
 export interface WorkspacePreset {
   id: string;
   label: string;
   zones: Record<ZoneId, boolean>;
+  zone_styles?: Partial<
+    Record<ZoneId, { grid?: ZoneConfig['grid']; capsules?: ZoneConfig['capsules'] }>
+  >;
   header_rows?: 1 | 2 | 3;
   nav_collapsed?: boolean;
   nav_position?: NavPosition;
+  panels_swapped?: boolean;
   left_blocks?: Partial<Record<LeftBlockKey, boolean>>;
   nav_order?: NavModuleItemConfig[];
   tab_center_slots?: Record<string, Partial<Record<CenterSlotKey, boolean>>>;
   tab_zone_overrides?: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>>;
   tab_row_view_modes?: Record<string, 'compact' | 'expanded_poster'>;
+  table_store?: PerTabTableStore;
+  header_config?: HeaderConfig;
+  top_status_config?: TopStatusConfig;
   telemetry_bar_position?: TelemetryBarPosition;
+  telemetry_bar_widgets?: TelemetryWidgetId[];
   bottom_status_widgets?: BottomStatusWidgetId[];
   show_slot_restore_bar?: boolean;
+  design_snapshot?: WorkspaceDesignSnapshot;
 }
 
 export interface NavModuleItemConfig {

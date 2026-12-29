@@ -554,7 +554,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.38');
+  const [appVersion, setAppVersion] = useState<string>('1.6.40');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -886,7 +886,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.38',
+            version: '1.6.40',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3904,15 +3904,41 @@ export default function App() {
   };
 
   const handleApplyWorkspacePreset = useCallback(
-    (preset: WorkspacePreset) => {
-      const { nextLayout, nextTableStore } = applyWorkspacePresetToState(
-        preset,
-        layout,
-        tableStoreRef.current
+    (
+      preset: WorkspacePreset,
+      extra?: { workspace_presets?: WorkspacePreset[] }
+    ) => {
+      const baseLayout = extra?.workspace_presets
+        ? { ...layout, workspace_presets: extra.workspace_presets }
+        : layout;
+      const {
+        nextLayout,
+        nextTableStore,
+        nextDesign,
+        nextHeaderConfig,
+        nextTopStatusConfig,
+      } = applyWorkspacePresetToState(preset, baseLayout, tableStoreRef.current, {
+        design,
+        headerConfig,
+        topStatusConfig,
+      });
+      updateLayout(
+        extra?.workspace_presets
+          ? { ...nextLayout, workspace_presets: extra.workspace_presets }
+          : nextLayout
       );
-      updateLayout(nextLayout);
       if (nextTableStore) {
         persistTableStore(nextTableStore);
+      }
+      if (nextDesign) {
+        updateDesign(nextDesign);
+      }
+      if (nextHeaderConfig) {
+        updateHeaderConfig(nextHeaderConfig);
+      }
+      if (nextTopStatusConfig) {
+        setTopStatusConfig(nextTopStatusConfig);
+        saveTopStatusConfig(nextTopStatusConfig);
       }
       if (typeof preset.nav_collapsed === 'boolean') {
         setLeftCollapsed(preset.nav_collapsed);
@@ -3920,15 +3946,31 @@ export default function App() {
       if (!isTabVisibleInNavOrder(nextLayout, activeTab)) {
         setActiveTab('releases');
       }
+      const appliedParts: string[] = ['зоны'];
+      if (nextTableStore) appliedParts.push('таблицы');
+      if (nextHeaderConfig) appliedParts.push('шапка');
+      if (nextTopStatusConfig) appliedParts.push('виджеты');
+      if (nextDesign) appliedParts.push('геометрия/сетка');
       logUiAction(
         'Раскладка',
         'ok',
         'Применён пресет раскладки',
-        `${preset.label} (${preset.id})`
+        `${preset.label} (${preset.id}) · ${appliedParts.join(', ')}`
       );
       pushToast(`Применён пресет «${preset.label}»`);
     },
-    [activeTab, layout, persistTableStore, pushToast, updateLayout]
+    [
+      activeTab,
+      design,
+      headerConfig,
+      layout,
+      persistTableStore,
+      pushToast,
+      topStatusConfig,
+      updateDesign,
+      updateHeaderConfig,
+      updateLayout,
+    ]
   );
 
   const handleSelectProfile = useCallback(

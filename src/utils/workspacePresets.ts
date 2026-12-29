@@ -1,13 +1,20 @@
-import { NAV_ITEMS } from '../data/argusCatalog';
+import { DEFAULT_DESIGN, NAV_ITEMS } from '../data/argusCatalog';
+import { normalizeHeaderConfig } from '../data/headerRegistry';
+import { normalizePerTabTableStore } from '../data/tablePresets';
+import { normalizeTopStatusConfig } from '../data/topStatusRegistry';
 import type {
   CenterSlotKey,
+  DesignConfig,
   LayoutConfig,
   NavModuleItemConfig,
   TabId,
+  TopStatusConfig,
+  WorkspaceDesignSnapshot,
   WorkspacePreset,
+  ZoneConfig,
   ZoneId,
 } from '../types/argus';
-import type { PerTabTableStore, RowViewMode, TableV2Config } from '../types/tableV2';
+import type { HeaderConfig, PerTabTableStore, RowViewMode, TableV2Config } from '../types/tableV2';
 
 const PRESET_ROW_VIEW_TABS: readonly string[] = [
   'releases',
@@ -30,6 +37,10 @@ const ALL_ZONE_IDS: readonly ZoneId[] = [
   'inspector',
   'bottom_status',
 ];
+
+function cloneJsonSafe<T>(val: T): T {
+  return JSON.parse(JSON.stringify(val)) as T;
+}
 
 export function normalizeNavOrder(navOrder?: NavModuleItemConfig[]): NavModuleItemConfig[] {
   const validIds = new Set<TabId>(NAV_ITEMS.map((i) => i.id));
@@ -55,16 +66,164 @@ export function isTabVisibleInNavOrder(layout: LayoutConfig, tab: TabId): boolea
   return entry ? entry.visible : true;
 }
 
+export function sanitizeDesignSnapshot(
+  raw: unknown
+): WorkspaceDesignSnapshot | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: WorkspaceDesignSnapshot = {};
+
+  if (typeof r.hide_gear_buttons === 'boolean') {
+    out.hide_gear_buttons = r.hide_gear_buttons;
+  }
+
+  if (r.grid && typeof r.grid === 'object') {
+    const g = r.grid as Record<string, unknown>;
+    const mode =
+      g.mode === 'none' || g.mode === 'rows_only' || g.mode === 'full'
+        ? g.mode
+        : DEFAULT_DESIGN.grid.mode;
+    const opacity_pct =
+      typeof g.opacity_pct === 'number' && Number.isFinite(g.opacity_pct)
+        ? Math.max(0, Math.min(40, g.opacity_pct))
+        : DEFAULT_DESIGN.grid.opacity_pct;
+    out.grid = { mode, opacity_pct };
+  }
+
+  if (r.capsules && typeof r.capsules === 'object') {
+    const c = r.capsules as Record<string, unknown>;
+    const style =
+      c.style === 'outline' || c.style === 'soft' || c.style === 'pill'
+        ? c.style
+        : DEFAULT_DESIGN.capsules.style;
+    out.capsules = {
+      enabled:
+        typeof c.enabled === 'boolean' ? c.enabled : DEFAULT_DESIGN.capsules.enabled,
+      style,
+      width_px:
+        typeof c.width_px === 'number' && Number.isFinite(c.width_px)
+          ? Math.max(140, Math.min(320, c.width_px))
+          : DEFAULT_DESIGN.capsules.width_px,
+      height_px:
+        typeof c.height_px === 'number' && Number.isFinite(c.height_px)
+          ? Math.max(22, Math.min(44, c.height_px))
+          : DEFAULT_DESIGN.capsules.height_px,
+    };
+  }
+
+  if (r.sizes && typeof r.sizes === 'object') {
+    const s = r.sizes as Record<string, unknown>;
+    const nextSizes: Partial<DesignConfig['sizes']> = {};
+    const numKeys: (keyof DesignConfig['sizes'])[] = [
+      'font_px',
+      'table_row_px',
+      'settings_row_px',
+      'poster_px',
+      'radius_px',
+      'left_nav_px',
+      'inspector_px',
+      'search_px',
+      'header_r1_px',
+      'header_r2_px',
+      'header_sb_px',
+      'bottom_sb_px',
+      'settings_col2_px',
+      'settings_col3_px',
+    ];
+    for (const k of numKeys) {
+      const val = s[k];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        nextSizes[k] = val;
+      }
+    }
+    if (Object.keys(nextSizes).length > 0) {
+      out.sizes = nextSizes;
+    }
+  }
+
+  if (r.decorators && typeof r.decorators === 'object') {
+    const d = r.decorators as Record<string, unknown>;
+    const nextDec: Partial<DesignConfig['decorators']> = {};
+    if (typeof d.mica_glow_pct === 'number' && Number.isFinite(d.mica_glow_pct)) {
+      nextDec.mica_glow_pct = Math.max(0, Math.min(100, d.mica_glow_pct));
+    }
+    if (typeof d.heatmaps === 'boolean') nextDec.heatmaps = d.heatmaps;
+    if (typeof d.progress_underline === 'boolean') {
+      nextDec.progress_underline = d.progress_underline;
+    }
+    if (d.row_style === 'flat' || d.row_style === 'zebra') {
+      nextDec.row_style = d.row_style;
+    }
+    if (
+      d.selection_style === 'left_bar' ||
+      d.selection_style === 'soft_fill' ||
+      d.selection_style === 'outline'
+    ) {
+      nextDec.selection_style = d.selection_style;
+    }
+    if (
+      d.badge_style === 'outline' ||
+      d.badge_style === 'soft' ||
+      d.badge_style === 'plain'
+    ) {
+      nextDec.badge_style = d.badge_style;
+    }
+    if (typeof d.ambient_poster_tint === 'boolean') {
+      nextDec.ambient_poster_tint = d.ambient_poster_tint;
+    }
+    if (typeof d.active_row_pulse === 'boolean') {
+      nextDec.active_row_pulse = d.active_row_pulse;
+    }
+    if (typeof d.cell_sparklines === 'boolean') {
+      nextDec.cell_sparklines = d.cell_sparklines;
+    }
+    if (
+      d.motion_level === 'off' ||
+      d.motion_level === 'subtle' ||
+      d.motion_level === 'fluent'
+    ) {
+      nextDec.motion_level = d.motion_level;
+    }
+    if (Object.keys(nextDec).length > 0) {
+      out.decorators = nextDec;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function captureTableStoreForPreset(
+  tableStore?: PerTabTableStore
+): PerTabTableStore | undefined {
+  if (!tableStore) return undefined;
+  const normalized = normalizePerTabTableStore(cloneJsonSafe(tableStore));
+  // Omit activeReleasePlaylist so switching visual layout does not jump the selected user playlist
+  delete normalized.activeReleasePlaylist;
+  return normalized;
+}
+
+export interface CaptureWorkspacePresetOptions {
+  design?: DesignConfig;
+  headerConfig?: HeaderConfig;
+  topStatusConfig?: TopStatusConfig;
+}
+
 export function captureWorkspacePresetSnapshot(
   id: string,
   label: string,
   layout: LayoutConfig,
   tableStore?: PerTabTableStore,
-  navCollapsed = false
+  navCollapsed = false,
+  opts?: CaptureWorkspacePresetOptions
 ): WorkspacePreset {
   const zones = {} as Record<ZoneId, boolean>;
+  const zone_styles: NonNullable<WorkspacePreset['zone_styles']> = {};
   for (const zid of ALL_ZONE_IDS) {
     zones[zid] = layout.zones[zid]?.visible ?? true;
+    zone_styles[zid] = {
+      grid: layout.zones[zid]?.grid ?? 'inherit',
+      capsules: layout.zones[zid]?.capsules ?? 'inherit',
+    };
   }
 
   const tab_center_slots: Record<string, Partial<Record<CenterSlotKey, boolean>>> = {};
@@ -96,13 +255,32 @@ export function captureWorkspacePresetSnapshot(
     }
   }
 
+  const table_store = captureTableStoreForPreset(tableStore);
+  const header_config = opts?.headerConfig
+    ? normalizeHeaderConfig(cloneJsonSafe(opts.headerConfig))
+    : undefined;
+  const top_status_config = opts?.topStatusConfig
+    ? normalizeTopStatusConfig(cloneJsonSafe(opts.topStatusConfig))
+    : undefined;
+  const design_snapshot = opts?.design
+    ? sanitizeDesignSnapshot({
+        hide_gear_buttons: opts.design.hide_gear_buttons,
+        grid: opts.design.grid,
+        capsules: opts.design.capsules,
+        sizes: opts.design.sizes,
+        decorators: opts.design.decorators,
+      })
+    : undefined;
+
   return {
     id,
     label,
     zones,
+    zone_styles,
     header_rows: layout.header_rows,
     nav_collapsed: navCollapsed,
     nav_position: layout.nav_position,
+    panels_swapped: Boolean(layout.panels_swapped),
     left_blocks: {
       nav: layout.left_blocks?.nav !== false,
       audio: layout.left_blocks?.audio !== false,
@@ -112,24 +290,59 @@ export function captureWorkspacePresetSnapshot(
     ...(Object.keys(tab_center_slots).length > 0 ? { tab_center_slots } : {}),
     ...(Object.keys(tab_zone_overrides).length > 0 ? { tab_zone_overrides } : {}),
     ...(Object.keys(tab_row_view_modes).length > 0 ? { tab_row_view_modes } : {}),
+    ...(table_store ? { table_store } : {}),
+    ...(header_config ? { header_config } : {}),
+    ...(top_status_config ? { top_status_config } : {}),
     ...(layout.telemetry_bar_position ? { telemetry_bar_position: layout.telemetry_bar_position } : {}),
+    ...(layout.telemetry_bar_widgets && layout.telemetry_bar_widgets.length > 0
+      ? { telemetry_bar_widgets: [...layout.telemetry_bar_widgets] }
+      : {}),
     ...(layout.bottom_status_widgets && layout.bottom_status_widgets.length > 0
       ? { bottom_status_widgets: [...layout.bottom_status_widgets] }
       : {}),
     show_slot_restore_bar: layout.show_slot_restore_bar !== false,
+    ...(design_snapshot ? { design_snapshot } : {}),
   };
+}
+
+export interface ApplyWorkspacePresetOptions {
+  design?: DesignConfig;
+  headerConfig?: HeaderConfig;
+  topStatusConfig?: TopStatusConfig;
+}
+
+export interface ApplyWorkspacePresetResult {
+  nextLayout: LayoutConfig;
+  nextTableStore: PerTabTableStore | null;
+  nextDesign: DesignConfig | null;
+  nextHeaderConfig: HeaderConfig | null;
+  nextTopStatusConfig: TopStatusConfig | null;
 }
 
 export function applyWorkspacePresetToState(
   preset: WorkspacePreset,
   layout: LayoutConfig,
-  tableStore?: PerTabTableStore
-): { nextLayout: LayoutConfig; nextTableStore: PerTabTableStore | null } {
+  tableStore?: PerTabTableStore,
+  opts?: ApplyWorkspacePresetOptions
+): ApplyWorkspacePresetResult {
   const nextZones = { ...layout.zones };
   for (const zid of ALL_ZONE_IDS) {
-    if (typeof preset.zones?.[zid] === 'boolean') {
-      nextZones[zid] = { ...nextZones[zid], visible: preset.zones[zid] };
-    }
+    const prevZ = nextZones[zid];
+    const nextVisible =
+      typeof preset.zones?.[zid] === 'boolean' ? preset.zones[zid] : prevZ.visible;
+    const styleOv = preset.zone_styles?.[zid];
+    const nextGrid: ZoneConfig['grid'] = preset.zone_styles
+      ? styleOv?.grid ?? 'inherit'
+      : prevZ.grid;
+    const nextCapsules: ZoneConfig['capsules'] = preset.zone_styles
+      ? styleOv?.capsules ?? 'inherit'
+      : prevZ.capsules;
+    nextZones[zid] = {
+      ...prevZ,
+      visible: nextVisible,
+      grid: nextGrid,
+      capsules: nextCapsules,
+    };
   }
 
   // Build updated tab_overrides cleanly: preserve sort_col/sort_dir, apply preset slots & zone_overrides
@@ -179,11 +392,27 @@ export function applyWorkspacePresetToState(
     }
   }
 
+  const nextHeaderConfig = preset.header_config
+    ? normalizeHeaderConfig(cloneJsonSafe(preset.header_config))
+    : null;
+
+  const nextTopStatusConfig = preset.top_status_config
+    ? normalizeTopStatusConfig(cloneJsonSafe(preset.top_status_config))
+    : null;
+
   const nextLayout: LayoutConfig = {
     ...layout,
     zones: nextZones,
     header_rows: preset.header_rows ?? layout.header_rows,
     nav_position: preset.nav_position ?? layout.nav_position,
+    panels_swapped:
+      typeof preset.panels_swapped === 'boolean'
+        ? preset.panels_swapped
+        : layout.panels_swapped,
+    sync_search_position:
+      typeof nextHeaderConfig?.syncSearchPosition === 'boolean'
+        ? nextHeaderConfig.syncSearchPosition
+        : layout.sync_search_position,
     left_blocks: preset.left_blocks
       ? {
           nav: preset.left_blocks.nav !== false,
@@ -194,6 +423,9 @@ export function applyWorkspacePresetToState(
     nav_order: preset.nav_order ? normalizeNavOrder(preset.nav_order) : undefined,
     tab_overrides: nextTabOverrides,
     telemetry_bar_position: preset.telemetry_bar_position ?? layout.telemetry_bar_position,
+    telemetry_bar_widgets: preset.telemetry_bar_widgets
+      ? [...preset.telemetry_bar_widgets]
+      : layout.telemetry_bar_widgets,
     bottom_status_widgets: preset.bottom_status_widgets
       ? [...preset.bottom_status_widgets]
       : layout.bottom_status_widgets,
@@ -205,7 +437,33 @@ export function applyWorkspacePresetToState(
   };
 
   let nextTableStore: PerTabTableStore | null = null;
-  if (tableStore && preset.tab_row_view_modes) {
+  if (preset.table_store) {
+    const normalizedStore = normalizePerTabTableStore(cloneJsonSafe(preset.table_store));
+    // Preserve custom user playlist overrides if not explicitly replaced in the preset
+    const mergedPerTab: Record<string, TableV2Config> = { ...normalizedStore.perTab };
+    if (tableStore?.perTab) {
+      for (const [k, cfg] of Object.entries(tableStore.perTab)) {
+        if (k.startsWith('releases::pl:') && !mergedPerTab[k]) {
+          mergedPerTab[k] = cfg;
+        }
+      }
+    }
+    if (preset.tab_row_view_modes) {
+      for (const [tabKey, mode] of Object.entries(preset.tab_row_view_modes)) {
+        const baseCfg = mergedPerTab[tabKey];
+        if (baseCfg && (mode === 'compact' || mode === 'expanded_poster')) {
+          mergedPerTab[tabKey] = { ...baseCfg, rowViewMode: mode };
+        }
+      }
+    }
+    nextTableStore = {
+      ...normalizedStore,
+      perTab: mergedPerTab,
+      ...(tableStore?.activeReleasePlaylist
+        ? { activeReleasePlaylist: tableStore.activeReleasePlaylist }
+        : {}),
+    };
+  } else if (tableStore && preset.tab_row_view_modes) {
     const nextPerTab: Record<string, TableV2Config> = { ...tableStore.perTab };
     let changed = false;
     for (const [tabKey, mode] of Object.entries(preset.tab_row_view_modes)) {
@@ -221,7 +479,38 @@ export function applyWorkspacePresetToState(
     }
   }
 
-  return { nextLayout, nextTableStore };
+  let nextDesign: DesignConfig | null = null;
+  if (opts?.design && preset.design_snapshot) {
+    const snap = sanitizeDesignSnapshot(preset.design_snapshot);
+    if (snap) {
+      // Explicitly preserve theme, accent, use_system_accent and icon_system
+      nextDesign = {
+        ...opts.design,
+        hide_gear_buttons:
+          typeof snap.hide_gear_buttons === 'boolean'
+            ? snap.hide_gear_buttons
+            : opts.design.hide_gear_buttons,
+        grid: snap.grid ? { ...snap.grid } : opts.design.grid,
+        capsules: snap.capsules ? { ...snap.capsules } : opts.design.capsules,
+        sizes: {
+          ...opts.design.sizes,
+          ...(snap.sizes || {}),
+        },
+        decorators: {
+          ...opts.design.decorators,
+          ...(snap.decorators || {}),
+        },
+      };
+    }
+  }
+
+  return {
+    nextLayout,
+    nextTableStore,
+    nextDesign,
+    nextHeaderConfig,
+    nextTopStatusConfig,
+  };
 }
 
 export function parseWorkspacePresetJson(raw: string): WorkspacePreset {
@@ -245,11 +534,27 @@ export function parseWorkspacePresetJson(raw: string): WorkspacePreset {
     typeof parsed.id === 'string' && parsed.id.trim()
       ? parsed.id.trim()
       : `preset_${Date.now()}`;
+
+  const design_snapshot = sanitizeDesignSnapshot(parsed.design_snapshot);
+  const table_store = parsed.table_store
+    ? normalizePerTabTableStore(parsed.table_store)
+    : undefined;
+  const header_config = parsed.header_config
+    ? normalizeHeaderConfig(parsed.header_config)
+    : undefined;
+  const top_status_config = parsed.top_status_config
+    ? normalizeTopStatusConfig(parsed.top_status_config)
+    : undefined;
+
   return {
     ...parsed,
     id,
     label,
     zones,
     ...(Array.isArray(parsed.nav_order) ? { nav_order: normalizeNavOrder(parsed.nav_order) } : {}),
+    ...(table_store ? { table_store } : {}),
+    ...(header_config ? { header_config } : {}),
+    ...(top_status_config ? { top_status_config } : {}),
+    ...(design_snapshot ? { design_snapshot } : {}),
   };
 }

@@ -69,7 +69,10 @@ interface SettingsViewProps {
   onUpdateLayout: (next: LayoutConfig) => void;
   onUpdateSettings: (next: AppSettingsSplit) => void;
   onSelectProfile?: (profile: DeviceProfileId) => void;
-  onApplyPreset?: (preset: WorkspacePreset) => void;
+  onApplyPreset?: (
+    preset: WorkspacePreset,
+    extra?: { workspace_presets?: WorkspacePreset[] }
+  ) => void;
   navCollapsed?: boolean;
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
@@ -1266,6 +1269,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             design={design}
             layout={layout}
             tableStore={tableStore}
+            headerConfig={headerConfig}
+            topStatusConfig={topStatusConfig}
             navCollapsed={navCollapsed}
             activeWorkspaceTab={activeWorkspaceTab}
             focusZone={focusZone}

@@ -138,7 +138,7 @@ pub fn save_metadata_settings(userdata_dir: &Path, cfg: &MetadataSettings) -> Re
     let cur = load_tauri_metadata_settings(userdata_dir);
     let wrapped = TauriMetadataSettings {
         base: cfg.clone(),
-        auto_restore_playlist_hashes: cur.auto_restore_playlist_hashes,
+        ..cur
     };
     save_tauri_metadata_settings(userdata_dir, &wrapped)
 }

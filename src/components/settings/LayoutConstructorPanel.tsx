@@ -14,11 +14,12 @@ import type {
   LeftBlockKey,
   SettingsTabId,
   TabId,
+  TopStatusConfig,
   WorkspacePreset,
   ZoneId,
 } from '../../types/argus';
 import type { ProfileSnapshotMeta } from '../../types/stage3';
-import type { PerTabTableStore } from '../../types/tableV2';
+import type { HeaderConfig, PerTabTableStore } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
 import { copyTextToClipboard } from '../../utils/activityFormat';
 import {
@@ -36,12 +37,17 @@ interface LayoutConstructorPanelProps {
   design: DesignConfig;
   layout: LayoutConfig;
   tableStore?: PerTabTableStore;
+  headerConfig?: HeaderConfig;
+  topStatusConfig?: TopStatusConfig;
   navCollapsed?: boolean;
   activeWorkspaceTab?: TabId;
   focusZone?: ZoneId | null;
   snapshotsMeta: ProfileSnapshotMeta[];
   onUpdateLayout: (next: LayoutConfig) => void;
-  onApplyPreset?: (preset: WorkspacePreset) => void;
+  onApplyPreset?: (
+    preset: WorkspacePreset,
+    extra?: { workspace_presets?: WorkspacePreset[] }
+  ) => void;
   onOpenSettingsSubTab: (tab: SettingsTabId) => void;
   onSaveSnapshot: () => Promise<void> | void;
   onRestoreSnapshotById: (id: string, label: string) => Promise<void> | void;
@@ -114,6 +120,8 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   design,
   layout,
   tableStore,
+  headerConfig,
+  topStatusConfig,
   navCollapsed = false,
   activeWorkspaceTab = 'releases',
   focusZone = null,
@@ -186,7 +194,11 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
       onApplyPreset(preset);
       return;
     }
-    const { nextLayout } = applyWorkspacePresetToState(preset, layout, tableStore);
+    const { nextLayout } = applyWorkspacePresetToState(preset, layout, tableStore, {
+      design,
+      headerConfig,
+      topStatusConfig,
+    });
     onUpdateLayout(nextLayout);
     if (typeof preset.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
       onSetSidebarCollapsed(preset.nav_collapsed);
@@ -202,7 +214,8 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
       label,
       layout,
       tableStore,
-      navCollapsed
+      navCollapsed,
+      { design, headerConfig, topStatusConfig }
     );
     onUpdateLayout({
       ...layout,
@@ -220,7 +233,8 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
       target.label,
       layout,
       tableStore,
-      navCollapsed
+      navCollapsed,
+      { design, headerConfig, topStatusConfig }
     );
     const nextPresets = presets.map((p) => (p.id === target.id ? updatedSnap : p));
     onUpdateLayout({
@@ -254,18 +268,24 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         existingIdx >= 0
           ? presets.map((p, i) => (i === existingIdx ? parsed : p))
           : [...presets, parsed];
-      const nextLayoutBase = { ...layout, workspace_presets: nextPresets };
-      const { nextLayout } = applyWorkspacePresetToState(parsed, nextLayoutBase, tableStore);
-      onUpdateLayout({ ...nextLayout, workspace_presets: nextPresets });
       if (onApplyPreset) {
-        onApplyPreset(parsed);
-      } else if (typeof parsed.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
-        onSetSidebarCollapsed(parsed.nav_collapsed);
+        onApplyPreset(parsed, { workspace_presets: nextPresets });
+      } else {
+        const nextLayoutBase = { ...layout, workspace_presets: nextPresets };
+        const { nextLayout } = applyWorkspacePresetToState(parsed, nextLayoutBase, tableStore, {
+          design,
+          headerConfig,
+          topStatusConfig,
+        });
+        onUpdateLayout({ ...nextLayout, workspace_presets: nextPresets });
+        if (typeof parsed.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
+          onSetSidebarCollapsed(parsed.nav_collapsed);
+        }
+        onToast(`Пресет «${parsed.label}» загружен и применён`);
       }
       setImportJsonText('');
       setImportOpen(false);
       logUiAction('Раскладка', 'ok', 'Импортирован JSON пресета', `${parsed.label} (${parsed.id})`);
-      onToast(`Пресет «${parsed.label}» загружен и применён`);
     } catch (err) {
       onToast(`Ошибка JSON пресета: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -453,7 +473,7 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         <UiSettingsRow
           icon="layout"
           title="Пресеты раскладки (layout.json)"
-          subtitle="Сохраняют всё: зоны, блоки слева, порядок и видимость меню, слоты вкладок, вид строк таблиц (компакт/постеры) и статус-бар"
+          subtitle="Сохраняют полный визуал: зоны, панели и полушапку (высоты/ширины, сетка, капсулы, «⚙»), порядок и ширины столбцов таблиц, шапку и статус-бар (без смены цветов и стартовой вкладки)"
           statusNode={<UiBadge tone="accent">{pluralPresets(presets.length)}</UiBadge>}
           wide
           controlNode={

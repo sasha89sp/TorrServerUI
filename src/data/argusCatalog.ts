@@ -11,6 +11,9 @@ import type {
   ThemeId,
   WorkspacePreset,
 } from '../types/argus';
+import { buildHeaderPreset } from './headerRegistry';
+import { createDefaultPerTabStore } from './tablePresets';
+import { buildDefaultTopStatusConfig } from './topStatusRegistry';
 
 export interface ThemeSpec {
   id: ThemeId;
@@ -219,6 +222,41 @@ export const NAV_GROUP_OF: Record<string, string> = {
   settings: 'util',
 };
 
+function buildMainPresetTableStore() {
+  return createDefaultPerTabStore();
+}
+
+function buildLitePresetTableStore() {
+  const store = createDefaultPerTabStore();
+  for (const tabKey of ['releases', 'offline_downloads', 'hum', 'libreget'] as const) {
+    if (store.perTab[tabKey]) {
+      store.perTab[tabKey] = {
+        ...store.perTab[tabKey],
+        rowViewMode: 'expanded_poster',
+      };
+    }
+  }
+  return store;
+}
+
+const DEFAULT_ZONE_STYLES: NonNullable<WorkspacePreset['zone_styles']> = {
+  left_nav: { grid: 'inherit', capsules: 'inherit' },
+  quick_settings: { grid: 'inherit', capsules: 'inherit' },
+  header: { grid: 'inherit', capsules: 'inherit' },
+  header_status: { grid: 'inherit', capsules: 'inherit' },
+  table: { grid: 'inherit', capsules: 'inherit' },
+  inspector: { grid: 'inherit', capsules: 'inherit' },
+  bottom_status: { grid: 'inherit', capsules: 'inherit' },
+};
+
+const BASE_DESIGN_SNAPSHOT: NonNullable<WorkspacePreset['design_snapshot']> = {
+  hide_gear_buttons: DEFAULT_DESIGN.hide_gear_buttons,
+  grid: { ...DEFAULT_DESIGN.grid },
+  capsules: { ...DEFAULT_DESIGN.capsules },
+  sizes: { ...DEFAULT_DESIGN.sizes },
+  decorators: { ...DEFAULT_DESIGN.decorators },
+};
+
 export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
   {
     id: 'main',
@@ -226,8 +264,20 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
     header_rows: 1,
     nav_collapsed: false,
     nav_position: 'left',
+    panels_swapped: false,
     left_blocks: { nav: true, audio: true, quick_panel: true },
     telemetry_bar_position: 'above_table',
+    telemetry_bar_widgets: ['spark', 'dl', 'ul', 'cache', 'ping'],
+    bottom_status_widgets: [
+      'online',
+      'awg',
+      'tor',
+      'webdav',
+      'activity',
+      'cpu_ram',
+      'profile',
+      'version',
+    ],
     show_slot_restore_bar: true,
     zones: {
       left_nav: true,
@@ -238,6 +288,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       inspector: true,
       bottom_status: true,
     },
+    zone_styles: { ...DEFAULT_ZONE_STYLES },
     tab_center_slots: {},
     tab_zone_overrides: {},
     tab_row_view_modes: {
@@ -247,6 +298,10 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       libreget: 'compact',
       my_wave: 'compact',
     },
+    table_store: buildMainPresetTableStore(),
+    header_config: buildHeaderPreset('compact'),
+    top_status_config: buildDefaultTopStatusConfig(),
+    design_snapshot: BASE_DESIGN_SNAPSHOT,
   },
   {
     id: 'lite',
@@ -254,6 +309,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
     header_rows: 1,
     nav_collapsed: false,
     nav_position: 'left',
+    panels_swapped: false,
     left_blocks: { nav: true, audio: true, quick_panel: false },
     nav_order: [
       { id: 'releases', visible: true },
@@ -267,6 +323,8 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       { id: 'trash', visible: false },
     ],
     telemetry_bar_position: 'hidden',
+    telemetry_bar_widgets: ['spark', 'dl', 'ul', 'cache', 'ping'],
+    bottom_status_widgets: ['online', 'awg', 'activity', 'profile', 'version'],
     show_slot_restore_bar: false,
     zones: {
       left_nav: true,
@@ -277,6 +335,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       inspector: false,
       bottom_status: true,
     },
+    zone_styles: { ...DEFAULT_ZONE_STYLES },
     tab_center_slots: {
       releases: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
       hum: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
@@ -291,6 +350,13 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
       offline_downloads: 'expanded_poster',
       hum: 'expanded_poster',
       libreget: 'expanded_poster',
+    },
+    table_store: buildLitePresetTableStore(),
+    header_config: buildHeaderPreset('compact'),
+    top_status_config: buildDefaultTopStatusConfig(),
+    design_snapshot: {
+      ...BASE_DESIGN_SNAPSHOT,
+      hide_gear_buttons: true,
     },
   },
 ];

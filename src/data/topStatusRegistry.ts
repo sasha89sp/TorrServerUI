@@ -1,17 +1,12 @@
-import type { TabId } from '../types/argus';
+import type {
+  TabId,
+  TopStatusConfig,
+  TopStatusMode,
+  TopStatusSection,
+} from '../types/argus';
 import { SUMMARY_METRICS } from './summaryRegistry';
 
-export type TopStatusSection =
-  | 'my_wave'
-  | 'offline_downloads'
-  | 'releases'
-  | 'search'
-  | 'history'
-  | 'trash'
-  | 'hum'
-  | 'libreget'
-  | 'settings';
-export type TopStatusMode = 'cards' | 'slim';
+export type { TopStatusConfig, TopStatusMode, TopStatusSection };
 
 export interface TopStatusWidgetMeta {
   id: string;
@@ -44,13 +39,6 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
   libreget: 'LibreGet',
   settings: 'Настройки',
 };
-
-export interface TopStatusConfig {
-  mode: TopStatusMode;
-  perSection: Record<TopStatusSection, string[]>;
-  showHeaderBtn: boolean;
-  showTableBtn: boolean;
-}
 
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
   my_wave: ['format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy'],
@@ -109,34 +97,40 @@ export function resolveTopStatusSection(tab: TabId): TopStatusSection | null {
   return null;
 }
 
+export function normalizeTopStatusConfig(raw: unknown): TopStatusConfig {
+  const def = buildDefaultTopStatusConfig();
+  if (!raw || typeof raw !== 'object') return def;
+  const parsed = raw as Partial<TopStatusConfig>;
+  const validIds = new Set(TOP_STATUS_CATALOG.map((w) => w.id));
+  const cleanList = (list: unknown, fb: string[]) => {
+    if (!Array.isArray(list)) return [...fb];
+    const out = list.filter((x): x is string => typeof x === 'string' && validIds.has(x));
+    return out.length > 0 ? out : [...fb];
+  };
+  return {
+    mode: parsed.mode === 'slim' ? 'slim' : 'cards',
+    showHeaderBtn: Boolean(parsed.showHeaderBtn),
+    showTableBtn: Boolean(parsed.showTableBtn),
+    perSection: {
+      my_wave: cleanList(parsed.perSection?.my_wave, def.perSection.my_wave),
+      offline_downloads: cleanList(parsed.perSection?.offline_downloads, def.perSection.offline_downloads),
+      releases: cleanList(parsed.perSection?.releases, def.perSection.releases),
+      search: cleanList(parsed.perSection?.search, def.perSection.search),
+      history: cleanList(parsed.perSection?.history, def.perSection.history),
+      trash: cleanList(parsed.perSection?.trash, def.perSection.trash),
+      hum: cleanList(parsed.perSection?.hum, def.perSection.hum),
+      libreget: cleanList(parsed.perSection?.libreget, def.perSection.libreget),
+      settings: cleanList(parsed.perSection?.settings, def.perSection.settings),
+    },
+  };
+}
+
 export function loadTopStatusConfig(): TopStatusConfig {
   const def = buildDefaultTopStatusConfig();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return def;
-    const parsed = JSON.parse(raw) as Partial<TopStatusConfig>;
-    const validIds = new Set(TOP_STATUS_CATALOG.map((w) => w.id));
-    const cleanList = (list: unknown, fb: string[]) => {
-      if (!Array.isArray(list)) return [...fb];
-      const out = list.filter((x): x is string => typeof x === 'string' && validIds.has(x));
-      return out.length > 0 ? out : [...fb];
-    };
-    return {
-      mode: parsed.mode === 'slim' ? 'slim' : 'cards',
-      showHeaderBtn: Boolean(parsed.showHeaderBtn),
-      showTableBtn: Boolean(parsed.showTableBtn),
-      perSection: {
-        my_wave: cleanList(parsed.perSection?.my_wave, def.perSection.my_wave),
-        offline_downloads: cleanList(parsed.perSection?.offline_downloads, def.perSection.offline_downloads),
-        releases: cleanList(parsed.perSection?.releases, def.perSection.releases),
-        search: cleanList(parsed.perSection?.search, def.perSection.search),
-        history: cleanList(parsed.perSection?.history, def.perSection.history),
-        trash: cleanList(parsed.perSection?.trash, def.perSection.trash),
-        hum: cleanList(parsed.perSection?.hum, def.perSection.hum),
-        libreget: cleanList(parsed.perSection?.libreget, def.perSection.libreget),
-        settings: cleanList(parsed.perSection?.settings, def.perSection.settings),
-      },
-    };
+    return normalizeTopStatusConfig(JSON.parse(raw));
   } catch {
     return def;
   }

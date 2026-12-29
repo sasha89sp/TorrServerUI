@@ -1,8 +1,21 @@
 project: AsrX
-version: "1.6.38"
+version: "1.6.40"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.40 (исправлена ошибка компиляции Rust E0063 в `src-tauri/src/backend/metadata.rs`
+  в `save_metadata_settings` через `..cur` для сохранения полей `follow_table_sort`,
+  `selected_fetch_policy` и `meta_concurrency`).
+  Следующий шаг: перезапустить CI сборку Windows/macOS/Linux и настроить финальный пресет «Лайт».
+  v1.6.39 (пресеты раскладки WorkspacePreset расширены до полного визуального снимка: сохраняют
+  и применяют полный `table_store` по всем вкладкам включая порядок/ширины/pin столбцов и настройки
+  расширенного постера, `header_config`, `top_status_config`, `telemetry_bar_widgets`, `panels_swapped`,
+  `zone_styles` и `design_snapshot` — все 14 геометрий панелей/полушапки/поиска, сетку, капсулы,
+  декораторы и `hide_gear_buttons`, при этом не трогают цветовую тему/акцент/иконки и стартовую
+  вкладку; встроенные пресеты «Основной» и «Лайт» в DEFAULT_WORKSPACE_PRESETS дополнены полными
+  снимками, импорт JSON в LayoutConstructorPanel стал атомарным без гонки состояния).
+  Следующий шаг: настроить финальный пресет «Лайт» в UI, выгрузить его JSON и зафиксировать в
+  сборке по умолчанию.
   v1.6.38 (выделен самостоятельный столбец «Постер» `poster` в каталоге 139 столбцов, пресетах
   и TableCellRenderer вместо встраивания в `title`; в UnifiedTableV2 расширенный режим
   переделан на двухуровневую верстку `tbody.vt-exp-tbody` с `rowSpan=2` на ведущих колонках
