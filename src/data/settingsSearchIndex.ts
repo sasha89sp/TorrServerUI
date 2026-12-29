@@ -19,47 +19,6 @@ export interface SettingsSearchHit extends SettingsSearchItem {
 const TAB_META = new Map(SETTINGS_TABS.map((t) => [t.id, t]));
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
-  // 0. Лайт-режим (lite)
-  {
-    id: 'lite-toggle',
-    tabId: 'lite',
-    group: 'Лайт-режим',
-    title: 'Включить / выключить Лайт-режим',
-    subtitle: 'Упрощённый вид поверх основного конструктора (5 разделов и расширенные таблицы)',
-    keywords: 'lite лайт простой режим конструктор меню',
-  },
-  {
-    id: 'lite-reset',
-    tabId: 'lite',
-    group: 'Лайт-режим',
-    title: 'Сбросить Лайт к стандарту',
-    subtitle: 'Вернуть стандартный набор разделов, панелей и расширенного вида строк',
-    keywords: 'lite сброс reset стандарт пресет',
-  },
-  {
-    id: 'lite-protect-exit',
-    tabId: 'lite',
-    group: 'Лайт-режим',
-    title: 'Подтверждение выхода из Лайт-режима',
-    subtitle: 'Защита от случайного переключения обратно в основной режим',
-    keywords: 'lite подтверждение выход защита protect exit',
-  },
-  {
-    id: 'lite-player',
-    tabId: 'lite',
-    group: 'Лайт-режим',
-    title: 'Быстрый выбор плеера (встроенный / VLC / IINA)',
-    subtitle: 'Чем открывать фильмы: встроенный плеер, Авто (VLC/IINA) или свой файл .app/.exe',
-    keywords: 'lite плеер vlc iina mpv app exe внешний встроенный',
-  },
-  {
-    id: 'lite-constructor',
-    tabId: 'lite',
-    group: 'Лайт-режим',
-    title: 'Быстрый конструктор разделов и панелей',
-    subtitle: 'Показ разделов меню, мини-плеера, правого меню и панелей вкладок',
-    keywords: 'lite конструктор разделы панели слоты поиск альбомы загрузки',
-  },
   // 1. Язык и вид (appearance)
   {
     id: 'app-language',
@@ -78,12 +37,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'theme dark light color palette цвет темная светлая палитра',
   },
   {
-    id: 'app-lite',
-    tabId: 'appearance',
-    group: 'Язык и внешний вид',
-    title: 'Режим Лайт (минимум ОЗУ и эффектов)',
-    subtitle: 'Отключает тяжелые фоны, свечения и анимации для слабых ПК/ТВ',
-    keywords: 'lite low ram озу память слабый тормоза производительность',
+    id: 'layout-presets',
+    tabId: 'layout',
+    group: 'Раскладка и зоны Argus',
+    title: 'Пресеты раскладки (Основной / Лайт / свои + JSON)',
+    subtitle: 'Полные пресеты (зоны, блоки, меню, слоты, вид таблиц) с переключением в статус-баре и копированием JSON',
+    keywords: 'preset пресет лайт lite основной раскладка json импорт экспорт',
   },
   {
     id: 'app-nav-pos',
@@ -197,7 +156,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'tp-tables',
     tabId: 'tables_panels',
     group: 'Таблицы и панели',
-    title: 'Настройка таблиц: компактный и расширенный вид с постером, 138 столбцов, сводка',
+    title: 'Настройка таблиц: компактный и расширенный вид с постером, 139 столбцов, сводка',
     subtitle: 'Управление столбцами, размерами строк и постеров, пресетами и итогами для всех вкладок включая Hum и LibreGet',
     keywords: 'table columns expanded poster compact row height hum libreget таблица столбцы постер расширенный компактный',
   },

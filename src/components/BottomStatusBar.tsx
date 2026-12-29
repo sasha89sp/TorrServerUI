@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DEVICE_PROFILES } from '../data/argusCatalog';
+import { DEFAULT_WORKSPACE_PRESETS } from '../data/argusCatalog';
 import type {
   ActivityEvent,
   BottomStatusWidgetId,
   DesignConfig,
-  DeviceProfileId,
   LayoutConfig,
   LiveTelemetry,
+  WorkspacePreset,
 } from '../types/argus';
 import { buildFullSessionLogText, copyTextToClipboard, hasActiveRunningTask } from '../utils/activityFormat';
 import { ArgusIcon } from './ArgusIcon';
@@ -34,7 +34,8 @@ interface BottomStatusBarProps {
   layout: LayoutConfig;
   events: ActivityEvent[];
   onToggleTracePopover: () => void;
-  onSelectProfile: (profile: DeviceProfileId) => void;
+  onApplyPreset: (preset: WorkspacePreset) => void;
+  onOpenLayoutPresets?: () => void;
   onToggleAwg: () => void;
   onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
@@ -51,14 +52,15 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.36',
+  appVersion = '1.6.38',
   telemetry,
   speedHistory,
   design,
   layout,
   events,
   onToggleTracePopover,
-  onSelectProfile,
+  onApplyPreset,
+  onOpenLayoutPresets,
   onToggleAwg,
   onOpenSettings,
   onToast,
@@ -67,13 +69,60 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   editMode,
 }) => {
   const [copiedSession, setCopiedSession] = useState(false);
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [presetMenuPos, setPresetMenuPos] = useState<{ bottom: number; right: number }>({
+    bottom: 34,
+    right: 12,
+  });
   const copyTimerRef = useRef<number | null>(null);
+  const presetBtnRef = useRef<HTMLButtonElement | null>(null);
+  const presetMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!presetMenuOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        presetMenuRef.current?.contains(target) ||
+        presetBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setPresetMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPresetMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [presetMenuOpen]);
+
+  const presets: WorkspacePreset[] =
+    layout.workspace_presets && layout.workspace_presets.length > 0
+      ? layout.workspace_presets
+      : DEFAULT_WORKSPACE_PRESETS;
+  const activePresetId = layout.active_workspace_preset_id || presets[0]?.id || 'main';
+  const activePreset = presets.find((p) => p.id === activePresetId) || presets[0];
+
+  const handleTogglePresetMenu = () => {
+    if (!presetMenuOpen && presetBtnRef.current) {
+      const rect = presetBtnRef.current.getBoundingClientRect();
+      const bottom = Math.max(28, window.innerHeight - rect.top + 6);
+      const right = Math.max(8, Math.min(window.innerWidth - 228, window.innerWidth - rect.right));
+      setPresetMenuPos({ bottom, right });
+    }
+    setPresetMenuOpen((v) => !v);
+  };
 
   const handleCopySession = () => {
     void buildFullSessionLogText(events).then(async ({ text, count }) => {
@@ -260,21 +309,28 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         );
       case 'profile':
         return (
-          <div key={id} className="sb-chip" style={{ padding: '0 6px' }}>
-            <div className="prof-seg">
-              {DEVICE_PROFILES.filter(
-                (p) => p.id !== 'lite' || layout.show_lite_in_statusbar !== false
-              ).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`prof-btn${layout.active_device_profile === p.id ? ' active' : ''}`}
-                  onClick={() => onSelectProfile(p.id)}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+          <div key={id} className="sb-chip" style={{ padding: '0 4px' }}>
+            <button
+              ref={presetBtnRef}
+              type="button"
+              data-log-action="Меню пресетов раскладки"
+              className={`prof-btn${presetMenuOpen ? ' active' : ''}`}
+              onClick={handleTogglePresetMenu}
+              title={`Пресет раскладки: ${activePreset?.label ?? 'Основной'} (нажмите, чтобы переключить)`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                height: 21,
+                padding: '0 8px',
+                borderRadius: 4,
+                border: `1px solid ${presetMenuOpen ? 'var(--accent)' : 'var(--border)'}`,
+              }}
+            >
+              <ArgusIcon name="layout" size={11} />
+              <span>{activePreset?.label ?? 'Основной'}</span>
+              <ArgusIcon name={presetMenuOpen ? 'chevron-down' : 'chevron-up'} size={10} />
+            </button>
           </div>
         );
       case 'version':
@@ -293,6 +349,82 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
 
   return (
     <div style={{ position: 'relative', flexShrink: 0 }}>
+      {presetMenuOpen && (
+        <div
+          ref={presetMenuRef}
+          className="vt-ctx-menu"
+          style={{
+            position: 'fixed',
+            bottom: presetMenuPos.bottom,
+            right: presetMenuPos.right,
+            width: 'min(230px, calc(100vw - 16px))',
+            maxHeight: 'min(320px, 60vh)',
+            overflowY: 'auto',
+            zIndex: 420,
+            padding: 4,
+          }}
+        >
+          <div
+            style={{
+              padding: '4px 8px 5px',
+              fontSize: 10.5,
+              color: 'var(--text-dim)',
+              borderBottom: '1px solid var(--border-soft)',
+              marginBottom: 3,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <span>Пресет раскладки</span>
+            <span className="mono tnum">{presets.length}</span>
+          </div>
+          {presets.map((p) => {
+            const isActive = p.id === activePresetId;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className="vt-ctx-item"
+                data-log-action={`Пресет раскладки: ${p.label}`}
+                style={{
+                  justifyContent: 'space-between',
+                  color: isActive ? 'var(--accent)' : undefined,
+                  background: isActive ? 'rgba(var(--accent-rgb), 0.1)' : undefined,
+                  fontWeight: isActive ? 600 : 400,
+                }}
+                onClick={() => {
+                  setPresetMenuOpen(false);
+                  onApplyPreset(p);
+                }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {p.label}
+                </span>
+                {isActive && <ArgusIcon name="check" size={12} />}
+              </button>
+            );
+          })}
+          {onOpenLayoutPresets && (
+            <>
+              <div style={{ height: 1, background: 'var(--border-soft)', margin: '4px 0' }} />
+              <button
+                type="button"
+                className="vt-ctx-item"
+                style={{ color: 'var(--text-muted)', fontSize: 11 }}
+                onClick={() => {
+                  setPresetMenuOpen(false);
+                  onOpenLayoutPresets();
+                }}
+              >
+                <ArgusIcon name="sliders" size={12} />
+                <span>Настроить пресеты…</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       <UiSurface as="footer" className="z7-bar" gridMode={gridMode} editable={editMode}>
         {activeWidgets.map((id, idx) => (
           <React.Fragment key={id}>

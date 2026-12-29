@@ -36,7 +36,7 @@ function asStr(v: unknown, fallback: string): string {
 const VALID_GRID = new Set<GridMode>(['none', 'rows_only', 'full']);
 const VALID_CAPSULE = new Set<CapsuleStyle>(['outline', 'soft', 'pill']);
 const VALID_MOTION = new Set<MotionLevel>(['off', 'subtle', 'fluent']);
-const VALID_PROFILES = new Set<DeviceProfileId>(['desktop', 'tablet', 'android', 'tv', 'lite']);
+const VALID_PROFILES = new Set<DeviceProfileId>(['desktop', 'tablet', 'android', 'tv']);
 const VALID_NAV = new Set<NavPosition>(['left', 'top']);
 const ALL_ZONES: ZoneId[] = [
   'left_nav',
@@ -280,7 +280,9 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
     };
   }
 
-  const profCand = r.active_device_profile as DeviceProfileId;
+  const rawProf = String(r.active_device_profile || '');
+  const wasLegacyLite = rawProf === 'lite';
+  const profCand = rawProf as DeviceProfileId;
   const active_device_profile: DeviceProfileId = VALID_PROFILES.has(profCand)
     ? profCand
     : DEFAULT_LAYOUT.active_device_profile;
@@ -307,6 +309,25 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
     quick_panel: asBool(rawLeftBlocks.quick_panel, true),
   };
 
+  const LEGACY_STOCK_IDS = new Set(['focus', 'split', 'studio']);
+  const rawPresets = Array.isArray(r.workspace_presets)
+    ? (r.workspace_presets as LayoutConfig['workspace_presets'])
+    : undefined;
+  const onlyLegacyStock =
+    Boolean(rawPresets && rawPresets.length > 0) &&
+    rawPresets!.every((p) => p && typeof p.id === 'string' && LEGACY_STOCK_IDS.has(p.id));
+  const workspace_presets = onlyLegacyStock ? undefined : rawPresets;
+
+  const rawActivePresetId =
+    typeof r.active_workspace_preset_id === 'string' && r.active_workspace_preset_id.trim()
+      ? r.active_workspace_preset_id.trim()
+      : undefined;
+  const active_workspace_preset_id = onlyLegacyStock
+    ? wasLegacyLite
+      ? 'lite'
+      : 'main'
+    : rawActivePresetId || (wasLegacyLite ? 'lite' : DEFAULT_LAYOUT.active_workspace_preset_id);
+
   return {
     schema_version: 2,
     active_device_profile,
@@ -321,8 +342,8 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
     hover_freeze: asBool(r.hover_freeze, DEFAULT_LAYOUT.hover_freeze),
     panels_swapped: asBool(r.panels_swapped, false),
     show_dev_toolbar: typeof r.show_dev_toolbar === 'boolean' ? r.show_dev_toolbar : undefined,
-    show_lite_in_statusbar:
-      typeof r.show_lite_in_statusbar === 'boolean' ? r.show_lite_in_statusbar : undefined,
+    show_slot_restore_bar:
+      typeof r.show_slot_restore_bar === 'boolean' ? r.show_slot_restore_bar : undefined,
     bottom_status_widgets: Array.isArray(r.bottom_status_widgets)
       ? (r.bottom_status_widgets as LayoutConfig['bottom_status_widgets'])
       : undefined,
@@ -333,13 +354,8 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
     nav_order: Array.isArray(r.nav_order)
       ? (r.nav_order as LayoutConfig['nav_order'])
       : undefined,
-    workspace_presets: Array.isArray(r.workspace_presets)
-      ? (r.workspace_presets as LayoutConfig['workspace_presets'])
-      : undefined,
-    active_workspace_preset_id:
-      typeof r.active_workspace_preset_id === 'string' && r.active_workspace_preset_id.trim()
-        ? r.active_workspace_preset_id.trim()
-        : undefined,
+    workspace_presets,
+    active_workspace_preset_id,
     left_blocks,
     zones,
     tab_overrides: asObj(r.tab_overrides) as LayoutConfig['tab_overrides'],

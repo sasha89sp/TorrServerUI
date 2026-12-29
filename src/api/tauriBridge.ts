@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.36-tauri-preview',
+      version: '1.6.38-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.36 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.38 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.36',
-      latest_version: 'v1.6.36',
+      current_version: '1.6.38',
+      latest_version: 'v1.6.38',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.36',
-      changelog: '## [1.6.36]\n- **Полная фоновая подгрузка метаданных (постеры, описания, оценки) для всего запроса в Топах и inline-поиске «Фильмов» строго сверху вниз по текущей сортировке таблицы (`sortStack` / `releasesFeedSort`), с мгновенным приоритетом выбранной строки. В библиотеке уже загруженные записи берутся из кэша без лишних запросов в сеть. Кнопка «Обновить недостающие» теперь учитывает и пустые описания; рядом закреплена кнопка «↻ Обновить всё» (постеры, описания, оценки, сиды). Новые гибкие опции в «Настройки → Метаданные»: порядок очереди по сортировке (`follow_table_sort`), политика при клике (`selected_fetch_policy`: из кэша / всегда обновлять) и параллельность (`meta_concurrency`).**\n\n## [1.6.35]\n- **Углы скрытия/разворота панелей, единый нижний аудиоплеер, LibreGetTopBar и выбор плеера видеоклипов.**',
+      version: '1.6.38',
+      changelog: '## [1.6.38]\n- **Отдельный столбец «Постер» и двухуровневый расширенный режим таблицы: колонка постеров вынесена отдельно (#2 перед «Название»), в расширенном режиме постер занимает полную высоту слева, верхняя 1/3 отображает точные столбцы и значки строго под заголовками таблицы как в компактном виде, а нижние 2/3 — описание во всю ширину.**\n\n## [1.6.37]\n- **Единые полные пресеты раскладки вместо отдельного Лайт-режима.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

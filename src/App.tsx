@@ -28,7 +28,7 @@ const RESTORABLE_TABS: readonly TabId[] = [
   'hum', 'my_wave_sub', 'my_wave_all_playlists', 'libreget', 'community', 'settings',
 ];
 const RESTORABLE_SETTINGS_TABS: readonly SettingsTabId[] = [
-  'lite', 'appearance', 'layout', 'tables_panels', 'system', 'animations', 'matrix', 'search_cfg',
+  'appearance', 'layout', 'tables_panels', 'system', 'animations', 'matrix', 'search_cfg',
   'metadata', 'downloads', 'vpn', 'webdav', 'storage', 'music', 'p2p',
   'notifications', 'diagnostics', 'about',
 ];
@@ -120,15 +120,9 @@ import { useLibreGetWorkspace } from './hooks/useLibreGetWorkspace';
 import { useSettingsSearch } from './hooks/useSettingsSearch';
 import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
 import {
-  applyRowViewSnapshotToStore,
-  buildDefaultLiteLayout,
+  applyWorkspacePresetToState,
   isTabVisibleInNavOrder,
-  loadLayoutSnapshot,
-  loadRowViewSnapshot,
-  readLiteProtectExit,
-  saveLayoutSnapshot,
-  saveRowViewSnapshot,
-} from './utils/liteModePreset';
+} from './utils/workspacePresets';
 import { addSearchHistory } from './utils/searchHistoryStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from './utils/audioMiniProps';
 import {
@@ -170,6 +164,7 @@ import type {
   SettingsTabId,
   TabId,
   TelemetryBarPosition,
+  WorkspacePreset,
   ZoneId,
 } from './types/argus';
 import type {
@@ -303,7 +298,6 @@ export default function App() {
   const [searchMusicSourceFilter, setSearchMusicSourceFilter] = useState<SearchMusicSourceFilter>('all');
   const [lanBridgeRunning, setLanBridgeRunning] = useState(false);
   const [showSearchInspector, setShowSearchInspector] = useState(true);
-  const [pendingExitLiteProfile, setPendingExitLiteProfile] = useState<DeviceProfileId | null>(null);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
   const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
@@ -560,7 +554,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.36');
+  const [appVersion, setAppVersion] = useState<string>('1.6.38');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -892,7 +886,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.36',
+            version: '1.6.38',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1832,7 +1826,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch) return;
-    const isLite = layout.active_device_profile === 'lite';
+    const devProf = layout.active_device_profile;
     const isRel = activeTab === 'releases';
     const isRelFeed = isRel && Boolean(inlineTabFeed.releases);
     const isSrch = activeTab === 'search_and_top' || activeTab === 'search' || activeTab === 'top';
@@ -1930,14 +1924,14 @@ export default function App() {
         : currentSortStack[0]
           ? `${currentSortStack[0].colId}:${currentSortStack[0].desc ? 'desc' : 'asc'}`
           : 'raw';
-    const qSig = `${isLite ? 'lite' : 'desk'}|${activeTab}|${isRelFeed ? inlineTabFeed.releases?.mode : 'lib'}|${sortTag}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
+    const qSig = `${devProf}|${activeTab}|${isRelFeed ? inlineTabFeed.releases?.mode : 'lib'}|${sortTag}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
     if ((pending.length > 0 || missingDescOnScreen > 0) && metaQueueLogSigRef.current !== qSig) {
       metaQueueLogSigRef.current = qSig;
       logUiAction(
         'Рейтинги',
         'ok',
         'Очередь метаданных',
-        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · режим=${isLite ? 'лайт' : 'основной'} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount}`
+        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · профиль=${devProf} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount}`
       );
     }
     if (pending.length === 0) return;
@@ -2766,7 +2760,6 @@ export default function App() {
 
   const updateLayout = useCallback((next: LayoutConfig) => {
     setLayout(next);
-    saveLayoutSnapshot(next.active_device_profile === 'lite' ? 'lite' : 'main', next);
     void tauriBridge.saveLayout(next);
   }, []);
 
@@ -3887,9 +3880,6 @@ export default function App() {
       return;
     }
     setActiveTab(tab);
-    if (tab === 'settings' && layout.active_device_profile === 'lite') {
-      setSettingsSubTab('lite');
-    }
     setQualityFilter('Все');
     if (tab === 'history' && isTauri) {
       void tauriBridge.listHistoryRows(150).then((rows) => {
@@ -3913,61 +3903,37 @@ export default function App() {
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
-  const handleResetLiteLayout = useCallback(() => {
-    const nextLite = buildDefaultLiteLayout(layout);
-    updateLayout(nextLite);
-    const nextStore = applyRowViewSnapshotToStore(tableStoreRef.current, null, 'expanded_poster');
-    saveRowViewSnapshot('lite', nextStore);
-    persistTableStore(nextStore);
-    setSimWidth('100%');
-    setLeftCollapsed(false);
-    if (!isTabVisibleInNavOrder(nextLite, activeTab)) {
-      setActiveTab('releases');
-    }
-    logUiAction('Лайт-режим', 'ok', 'Сброс Лайт к стандарту', '5 разделов + мини-плеер + расширенные таблицы');
-    pushToast('Лайт-режим сброшен к стандартному виду');
-  }, [activeTab, layout, persistTableStore, pushToast, updateLayout]);
-
-  const applyDeviceProfile = useCallback(
-    (profile: DeviceProfileId) => {
-      const wasLite = layout.active_device_profile === 'lite';
-      const toLite = profile === 'lite';
-
-      if (wasLite !== toLite) {
-        const curMode = wasLite ? 'lite' : 'main';
-        const targetMode = toLite ? 'lite' : 'main';
-        saveLayoutSnapshot(curMode, layout);
-        saveRowViewSnapshot(curMode, tableStoreRef.current);
-
-        const savedTargetLayout = loadLayoutSnapshot(targetMode);
-        const nextLayout: LayoutConfig = toLite
-          ? savedTargetLayout
-            ? { ...savedTargetLayout, active_device_profile: 'lite' }
-            : buildDefaultLiteLayout(layout)
-          : savedTargetLayout
-            ? { ...savedTargetLayout, active_device_profile: profile }
-            : { ...DEFAULT_LAYOUT, active_device_profile: profile };
-
-        updateLayout(nextLayout);
-
-        const savedTargetRows = loadRowViewSnapshot(targetMode);
-        const nextStore = applyRowViewSnapshotToStore(
-          tableStoreRef.current,
-          savedTargetRows,
-          toLite ? 'expanded_poster' : 'compact'
-        );
-        persistTableStore(nextStore);
-
-        if (toLite && !isTabVisibleInNavOrder(nextLayout, activeTab)) {
-          setActiveTab('releases');
-        }
-        if (toLite && activeTab === 'settings') {
-          setSettingsSubTab('lite');
-        }
-      } else {
-        updateLayout({ ...layout, active_device_profile: profile });
+  const handleApplyWorkspacePreset = useCallback(
+    (preset: WorkspacePreset) => {
+      const { nextLayout, nextTableStore } = applyWorkspacePresetToState(
+        preset,
+        layout,
+        tableStoreRef.current
+      );
+      updateLayout(nextLayout);
+      if (nextTableStore) {
+        persistTableStore(nextTableStore);
       }
+      if (typeof preset.nav_collapsed === 'boolean') {
+        setLeftCollapsed(preset.nav_collapsed);
+      }
+      if (!isTabVisibleInNavOrder(nextLayout, activeTab)) {
+        setActiveTab('releases');
+      }
+      logUiAction(
+        'Раскладка',
+        'ok',
+        'Применён пресет раскладки',
+        `${preset.label} (${preset.id})`
+      );
+      pushToast(`Применён пресет «${preset.label}»`);
+    },
+    [activeTab, layout, persistTableStore, pushToast, updateLayout]
+  );
 
+  const handleSelectProfile = useCallback(
+    (profile: DeviceProfileId) => {
+      updateLayout({ ...layout, active_device_profile: profile });
       if (profile === 'desktop') {
         setSimWidth('100%');
         setLeftCollapsed(false);
@@ -3980,9 +3946,6 @@ export default function App() {
       } else if (profile === 'tv') {
         setSimWidth('1280px');
         setLeftCollapsed(false);
-      } else if (profile === 'lite') {
-        setSimWidth('100%');
-        setLeftCollapsed(false);
       }
 
       const labels: Record<DeviceProfileId, string> = {
@@ -3990,23 +3953,11 @@ export default function App() {
         tablet: 'Планшет (960px)',
         android: 'Android (480px)',
         tv: 'ТВ (1280px)',
-        lite: 'Лайт (конструктор)',
       };
-      logUiAction('Лайт-режим', 'ok', 'Смена профиля интерфейса', `${layout.active_device_profile} → ${profile}`);
-      pushToast(`Режим отображения: ${labels[profile]}`);
+      logUiAction('Раскладка', 'ok', 'Смена профиля экрана', `${layout.active_device_profile} → ${profile}`);
+      pushToast(`Профиль экрана: ${labels[profile]}`);
     },
-    [activeTab, layout, persistTableStore, pushToast, updateLayout]
-  );
-
-  const handleSelectProfile = useCallback(
-    (profile: DeviceProfileId) => {
-      if (layout.active_device_profile === 'lite' && profile !== 'lite' && readLiteProtectExit()) {
-        setPendingExitLiteProfile(profile);
-        return;
-      }
-      applyDeviceProfile(profile);
-    },
-    [applyDeviceProfile, layout.active_device_profile]
+    [layout, pushToast, updateLayout]
   );
 
   const runSearchQuery = (
@@ -5467,7 +5418,6 @@ export default function App() {
   const rootClasses = [
     'argus-root',
     ARGUS_THEMES[design.theme]?.light ? 'is-light' : '',
-    layout.active_device_profile === 'lite' ? 'is-lite' : '',
     `profile-${layout.active_device_profile}`,
     design.hide_gear_buttons ? 'clean-mode' : '',
     editMode ? 'edit-mode' : '',
@@ -6370,7 +6320,8 @@ export default function App() {
                 events={events}
                 onToggleTracePopover={() => setTracePopOpen((v) => !v)}
                 onToast={pushToast}
-                onSelectProfile={handleSelectProfile}
+                onApplyPreset={handleApplyWorkspacePreset}
+                onOpenLayoutPresets={() => openSettingsAt('layout')}
                 onToggleAwg={() => {
                   if (isTauri) {
                     const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
@@ -6548,7 +6499,7 @@ export default function App() {
                     { key: 'playlists', label: 'Плейлисты' },
                     { key: 'albums', label: 'Альбомы' },
                   ];
-                  if (layout.active_device_profile === 'lite' && !editMode) return null;
+                  if (layout.show_slot_restore_bar === false && !editMode) return null;
                   const hiddenSlots = slotDefs.filter((s) => !getCenterSlotVisible(activeTab, s.key));
                   if (hiddenSlots.length === 0) return null;
                   return (
@@ -6607,7 +6558,8 @@ export default function App() {
                       onUpdateLayout={updateLayout}
                       onUpdateSettings={updateSettings}
                       onSelectProfile={handleSelectProfile}
-                      onResetLiteLayout={handleResetLiteLayout}
+                      onApplyPreset={handleApplyWorkspacePreset}
+                      navCollapsed={leftCollapsed}
                       onReplaySplash={() => {
                         setSplashReplay(true);
                         setShowSplash(true);
@@ -8179,66 +8131,6 @@ export default function App() {
           </div>
         ))}
       </div>
-      {pendingExitLiteProfile && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exit-lite-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 12000,
-            background: 'rgba(0, 0, 0, 0.58)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-          onClick={() => setPendingExitLiteProfile(null)}
-        >
-          <div
-            style={{
-              width: 'min(420px, 100%)',
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-modal)',
-              borderRadius: 10,
-              padding: 20,
-              boxShadow: '0 18px 48px rgba(0, 0, 0, 0.55)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="exit-lite-title" style={{ margin: 0, fontSize: 16 }}>
-              Выйти из Лайт-режима?
-            </h3>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              Интерфейс вернётся к сохранённой раскладке основного режима. Вернуться в Лайт-режим можно в любой момент.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-              <button
-                type="button"
-                className="argus-btn"
-                onClick={() => setPendingExitLiteProfile(null)}
-              >
-                Остаться
-              </button>
-              <button
-                type="button"
-                className="argus-btn accent"
-                onClick={() => {
-                  const nextProf = pendingExitLiteProfile;
-                  setPendingExitLiteProfile(null);
-                  applyDeviceProfile(nextProf);
-                }}
-              >
-                Выйти
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

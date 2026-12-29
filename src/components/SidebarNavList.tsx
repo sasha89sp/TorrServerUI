@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { NAV_GROUP_OF, resolveOrderedNavItems } from '../data/argusCatalog';
 import { NAV_ITEM_META, NAV_TREE_GROUPS } from '../data/navTreeMeta';
 import type { LayoutConfig, TabId } from '../types/argus';
-import { getNavDisplayLabel } from '../utils/liteModePreset';
 import { ArgusIcon } from './ArgusIcon';
 
 const PRIMARY_NAV_IDS = new Set<TabId>([
@@ -41,7 +40,6 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
     left: number;
   } | null>(null);
 
-  const isLite = layout.active_device_profile === 'lite';
   const navList = resolveOrderedNavItems(layout.nav_order);
   const navMap = new Map(navList.map((it) => [it.id, it]));
 
@@ -75,7 +73,7 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
     const active = isItemActive(item.id);
     const isPrimary = PRIMARY_NAV_IDS.has(item.id);
     const badgeVal = resolveBadge(item.id, item.badge);
-    const displayLabel = getNavDisplayLabel(item.id, item.label, isLite);
+    const displayLabel = item.label;
     const metaSummary = NAV_ITEM_META[item.id]?.summary;
     return (
       <button

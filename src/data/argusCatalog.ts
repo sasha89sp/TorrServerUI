@@ -155,6 +155,8 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   date_format: 'dd.mm.yy',
   hover_freeze: true,
   left_blocks: { nav: true, audio: true, quick_panel: true },
+  show_slot_restore_bar: true,
+  active_workspace_preset_id: 'main',
   zones: {
     left_nav: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
     quick_settings: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
@@ -219,48 +221,76 @@ export const NAV_GROUP_OF: Record<string, string> = {
 
 export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
   {
-    id: 'focus',
-    label: '1/3 Focus',
+    id: 'main',
+    label: 'Основной',
     header_rows: 1,
-    nav_collapsed: true,
+    nav_collapsed: false,
+    nav_position: 'left',
+    left_blocks: { nav: true, audio: true, quick_panel: true },
+    telemetry_bar_position: 'above_table',
+    show_slot_restore_bar: true,
+    zones: {
+      left_nav: true,
+      quick_settings: true,
+      header: true,
+      header_status: true,
+      table: true,
+      inspector: true,
+      bottom_status: true,
+    },
+    tab_center_slots: {},
+    tab_zone_overrides: {},
+    tab_row_view_modes: {
+      releases: 'compact',
+      offline_downloads: 'compact',
+      hum: 'compact',
+      libreget: 'compact',
+      my_wave: 'compact',
+    },
+  },
+  {
+    id: 'lite',
+    label: 'Лайт',
+    header_rows: 1,
+    nav_collapsed: false,
+    nav_position: 'left',
+    left_blocks: { nav: true, audio: true, quick_panel: false },
+    nav_order: [
+      { id: 'releases', visible: true },
+      { id: 'hum', visible: true },
+      { id: 'libreget', visible: true },
+      { id: 'offline_downloads', visible: true },
+      { id: 'settings', visible: true },
+      { id: 'my_wave', visible: false },
+      { id: 'community', visible: false },
+      { id: 'history', visible: false },
+      { id: 'trash', visible: false },
+    ],
+    telemetry_bar_position: 'hidden',
+    show_slot_restore_bar: false,
     zones: {
       left_nav: true,
       quick_settings: false,
       header: true,
-      header_status: false,
+      header_status: true,
       table: true,
       inspector: false,
       bottom_status: true,
     },
-  },
-  {
-    id: 'split',
-    label: '2/3 Split',
-    header_rows: 2,
-    nav_collapsed: false,
-    zones: {
-      left_nav: true,
-      quick_settings: true,
-      header: true,
-      header_status: true,
-      table: true,
-      inspector: true,
-      bottom_status: true,
+    tab_center_slots: {
+      releases: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
+      hum: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
+      libreget: { widgets: false, search: true, quick_1: false, quick_2: true, playlists: false, albums: true },
+      offline_downloads: { widgets: false, search: true, quick_1: false, quick_2: true, playlists: false, albums: false },
     },
-  },
-  {
-    id: 'studio',
-    label: '3/3 Full Studio',
-    header_rows: 3,
-    nav_collapsed: false,
-    zones: {
-      left_nav: true,
-      quick_settings: true,
-      header: true,
-      header_status: true,
-      table: true,
-      inspector: true,
-      bottom_status: true,
+    tab_zone_overrides: {
+      settings: { inspector: { visible: true } },
+    },
+    tab_row_view_modes: {
+      releases: 'expanded_poster',
+      offline_downloads: 'expanded_poster',
+      hum: 'expanded_poster',
+      libreget: 'expanded_poster',
     },
   },
 ];
@@ -285,7 +315,6 @@ export function resolveOrderedNavItems(navOrder?: NavModuleItemConfig[]) {
 }
 
 export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[] = [
-  { id: 'lite', label: 'Лайт', icon: 'sparkles' },
   { id: 'appearance', label: 'Язык и вид', icon: 'globe' },
   { id: 'layout', label: 'Раскладка', icon: 'layout' },
   { id: 'tables_panels', label: 'Таблицы и панели', icon: 'table' },
@@ -310,7 +339,6 @@ export const DEVICE_PROFILES: { id: DeviceProfileId; label: string }[] = [
   { id: 'tablet', label: 'Планш.' },
   { id: 'android', label: 'Android' },
   { id: 'tv', label: 'ТВ' },
-  { id: 'lite', label: 'Лайт' },
 ];
 
 export const ZONE_LABELS: Record<keyof LayoutConfig['zones'], string> = {

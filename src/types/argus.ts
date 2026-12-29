@@ -12,7 +12,7 @@ export type RowStyle = 'flat' | 'zebra';
 export type SelectionStyle = 'left_bar' | 'soft_fill' | 'outline';
 export type BadgeStyle = 'outline' | 'soft' | 'plain';
 export type MotionLevel = 'off' | 'subtle' | 'fluent';
-export type DeviceProfileId = 'desktop' | 'tablet' | 'android' | 'tv' | 'lite';
+export type DeviceProfileId = 'desktop' | 'tablet' | 'android' | 'tv';
 export type NavPosition = 'left' | 'top';
 export type WidthMode = 'auto' | 'full';
 export type DateFormatKind = 'dd.mm.yy' | 'dd_mon_yy' | 'relative';
@@ -156,7 +156,6 @@ export type CenterSlotKey =
   | 'albums';
 
 export type SettingsTabId =
-  | 'lite'
   | 'appearance'
   | 'layout'
   | 'tables_panels'
@@ -196,6 +195,15 @@ export interface WorkspacePreset {
   zones: Record<ZoneId, boolean>;
   header_rows?: 1 | 2 | 3;
   nav_collapsed?: boolean;
+  nav_position?: NavPosition;
+  left_blocks?: Partial<Record<LeftBlockKey, boolean>>;
+  nav_order?: NavModuleItemConfig[];
+  tab_center_slots?: Record<string, Partial<Record<CenterSlotKey, boolean>>>;
+  tab_zone_overrides?: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>>;
+  tab_row_view_modes?: Record<string, 'compact' | 'expanded_poster'>;
+  telemetry_bar_position?: TelemetryBarPosition;
+  bottom_status_widgets?: BottomStatusWidgetId[];
+  show_slot_restore_bar?: boolean;
 }
 
 export interface NavModuleItemConfig {
@@ -215,8 +223,8 @@ export interface LayoutConfig {
   hover_freeze: boolean;
   panels_swapped?: boolean;
   show_dev_toolbar?: boolean;
+  show_slot_restore_bar?: boolean;
   bottom_status_widgets?: BottomStatusWidgetId[];
-  show_lite_in_statusbar?: boolean;
   telemetry_bar_position?: TelemetryBarPosition;
   telemetry_bar_widgets?: TelemetryWidgetId[];
   nav_order?: NavModuleItemConfig[];

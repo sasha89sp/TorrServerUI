@@ -200,7 +200,7 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
                 }}
               >
                 <span style={{ fontSize: 11.6, color: 'var(--text-muted)', flex: '1 1 160px', maxWidth: 210 }}>
-                  Размер верхнего блока (цифры):
+                  Масштаб верхней строки (название и значки):
                 </span>
                 <div style={{ flex: '2 1 150px', minWidth: 130 }}>
                   <UiSlider
@@ -238,7 +238,7 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
               </label>
 
               <div style={{ fontSize: 10.4, color: 'var(--text-dim)' }}>
-                Размер постера определяет высоту всей строки. Верхний блок данных и описание подстраиваются.
+                Постер занимает всю высоту строки слева; верхняя 1/3 — колонки и значки строго по таблице, нижние 2/3 — описание.
               </div>
             </div>
           )}

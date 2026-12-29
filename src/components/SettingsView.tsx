@@ -18,6 +18,7 @@ import type {
   SettingsTabId,
   TabId,
   ThemeId,
+  WorkspacePreset,
   ZoneId,
 } from '../types/argus';
 import type { ProfileSnapshotMeta } from '../types/stage3';
@@ -35,7 +36,6 @@ const AboutUpdatesPanel = lazy(() => import('./settings/AboutUpdatesPanel').then
 const DiagnosticsPanel = lazy(() => import('./settings/DiagnosticsPanel').then((m) => ({ default: m.DiagnosticsPanel })));
 const DownloadsLampaPanel = lazy(() => import('./settings/DownloadsLampaPanel').then((m) => ({ default: m.DownloadsLampaPanel })));
 const LayoutConstructorPanel = lazy(() => import('./settings/LayoutConstructorPanel').then((m) => ({ default: m.LayoutConstructorPanel })));
-const LiteModeSettingsPanel = lazy(() => import('./settings/LiteModeSettingsPanel').then((m) => ({ default: m.LiteModeSettingsPanel })));
 const MatrixPlayersPanel = lazy(() => import('./settings/MatrixPlayersPanel').then((m) => ({ default: m.MatrixPlayersPanel })));
 const MetadataSettingsPanel = lazy(() => import('./settings/MetadataSettingsPanel').then((m) => ({ default: m.MetadataSettingsPanel })));
 const MusicSettingsPanel = lazy(() => import('./settings/MusicSettingsPanel').then((m) => ({ default: m.MusicSettingsPanel })));
@@ -69,7 +69,8 @@ interface SettingsViewProps {
   onUpdateLayout: (next: LayoutConfig) => void;
   onUpdateSettings: (next: AppSettingsSplit) => void;
   onSelectProfile?: (profile: DeviceProfileId) => void;
-  onResetLiteLayout?: () => void;
+  onApplyPreset?: (preset: WorkspacePreset) => void;
+  navCollapsed?: boolean;
   onReplaySplash: () => void;
   onToast: (msg: string) => void;
   snapshotsMeta?: ProfileSnapshotMeta[];
@@ -125,7 +126,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateLayout,
   onUpdateSettings,
   onSelectProfile,
-  onResetLiteLayout,
+  onApplyPreset,
+  navCollapsed = false,
   onReplaySplash,
   onToast,
   snapshotsMeta = [],
@@ -287,7 +289,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const sbActivity = bottomWidgets.includes('activity');
   const sbTelemetry = bottomWidgets.includes('cpu_ram');
   const sbModes = bottomWidgets.includes('profile');
-  const sbLite = layout.show_lite_in_statusbar !== false;
   const toggleBottomWidget = (id: BottomStatusWidgetId, enabled: boolean) => {
     const next = enabled
       ? bottomWidgets.includes(id)
@@ -299,7 +300,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const setSbActivity = (v: boolean) => toggleBottomWidget('activity', v);
   const setSbTelemetry = (v: boolean) => toggleBottomWidget('cpu_ram', v);
   const setSbModes = (v: boolean) => toggleBottomWidget('profile', v);
-  const setSbLite = (v: boolean) => onUpdateLayout({ ...layout, show_lite_in_statusbar: v });
 
   const capClass = design.capsules.enabled ? `set-cap-${design.capsules.style}` : 'set-cap-off';
   const patchPortable = <K extends keyof AppSettingsSplit['portable']>(key: K, val: AppSettingsSplit['portable'][K]) => {
@@ -652,21 +652,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }
               />
               <UiSettingsRow
-                icon="bolt"
-                title="Режим Лайт (минимум ОЗУ и эффектов)"
-                subtitle="Отключает тяжёлые фоны, свечения и анимации для слабых ПК/ТВ"
-                statusNode={<UiBadge tone={layout.active_device_profile === 'lite' ? 'amber' : 'default'}>{layout.active_device_profile === 'lite' ? 'Лайт' : 'Стандарт'}</UiBadge>}
+                icon="layout"
+                title="Профиль экрана"
+                subtitle="Адаптивная плотность интерфейса под устройство (ПК / Планшет / Android / ТВ)"
+                statusNode={
+                  <UiBadge>
+                    {layout.active_device_profile === 'tablet'
+                      ? 'Планшет'
+                      : layout.active_device_profile === 'android'
+                        ? 'Android'
+                        : layout.active_device_profile === 'tv'
+                          ? 'ТВ'
+                          : 'ПК'}
+                  </UiBadge>
+                }
                 controlNode={
-                  <UiSwitch
-                    checked={layout.active_device_profile === 'lite'}
+                  <UiSelect
+                    value={layout.active_device_profile}
+                    options={[
+                      { value: 'desktop', label: 'ПК (100%)' },
+                      { value: 'tablet', label: 'Планшет (960px)' },
+                      { value: 'android', label: 'Android (480px)' },
+                      { value: 'tv', label: 'ТВ (1280px)' },
+                    ]}
                     onChange={(v) => {
-                      if (onSelectProfile) {
-                        onSelectProfile(v ? 'lite' : 'desktop');
-                      } else {
-                        onUpdateLayout({ ...layout, active_device_profile: v ? 'lite' : 'desktop' });
-                      }
+                      const nextProf = v as DeviceProfileId;
+                      if (onSelectProfile) onSelectProfile(nextProf);
+                      else onUpdateLayout({ ...layout, active_device_profile: nextProf });
                     }}
-                    label="Лайт"
                   />
                 }
               />
@@ -960,8 +973,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="set-group-head"><span>Видимость элементов статус-бара</span></div>
               <UiSettingsRow icon="activity" title="Индикатор действий" subtitle="Активные фоновые задачи в нижней полосе" statusNode={<UiBadge tone={sbActivity ? 'emerald' : 'default'}>{sbActivity ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbActivity} onChange={setSbActivity} label="Вкл" />} />
               <UiSettingsRow icon="monitor" title="Телеметрия CPU / RAM / Ping" subtitle="Живые метрики процесса и движка MatriX" statusNode={<UiBadge tone={sbTelemetry ? 'emerald' : 'default'}>{sbTelemetry ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbTelemetry} onChange={setSbTelemetry} label="Вкл" />} />
-              <UiSettingsRow icon="layout" title="Переключатель режимов (ПК / Планш. / ТВ)" subtitle="Быстрая смена профиля раскладки" statusNode={<UiBadge tone={sbModes ? 'emerald' : 'default'}>{sbModes ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbModes} onChange={setSbModes} label="Вкл" />} />
-              <UiSettingsRow icon="bolt" title="Кнопка «Простой (Лайт) режим»" subtitle="Переключение облегчённого режима в статус-баре" statusNode={<UiBadge tone={sbLite ? 'emerald' : 'default'}>{sbLite ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbLite} onChange={setSbLite} label="Вкл" />} />
+              <UiSettingsRow icon="layout" title="Меню пресетов раскладки" subtitle="Быстрое переключение пресетов (Основной / Лайт / свои) в статус-баре" statusNode={<UiBadge tone={sbModes ? 'emerald' : 'default'}>{sbModes ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={sbModes} onChange={setSbModes} label="Вкл" />} />
             </section>
           </>
         )}
@@ -1249,27 +1261,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </>
         )}
 
-        {activeSubTab === 'lite' && (
-          <LiteModeSettingsPanel
-            layout={layout}
-            tableStore={tableStore}
-            onUpdateLayout={onUpdateLayout}
-            onSelectProfile={onSelectProfile}
-            onResetLiteLayout={onResetLiteLayout}
-            onUpdateTableConfig={onUpdateTableConfig}
-            onOpenSettingsSubTab={onSelectSubTab}
-            onToast={onToast}
-          />
-        )}
-
         {activeSubTab === 'layout' && (
           <LayoutConstructorPanel
             design={design}
             layout={layout}
+            tableStore={tableStore}
+            navCollapsed={navCollapsed}
             activeWorkspaceTab={activeWorkspaceTab}
             focusZone={focusZone}
             snapshotsMeta={snapshotsMeta}
             onUpdateLayout={onUpdateLayout}
+            onApplyPreset={onApplyPreset}
             onOpenSettingsSubTab={onSelectSubTab}
             onSaveSnapshot={onSaveSnapshot ?? (() => undefined)}
             onRestoreSnapshotById={onRestoreSnapshotById ?? (() => undefined)}

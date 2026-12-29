@@ -24,8 +24,6 @@ export const MANAGED_TABS: { id: string; label: string }[] = [
   { id: 'music_playlists', label: 'Плейлисты музыки' },
   { id: 'hum', label: 'Hum · Музыка' },
   { id: 'libreget', label: 'LibreGet · Загрузки' },
-  { id: 'lite::movies', label: 'Лайт · Фильмы' },
-  { id: 'lite::downloads', label: 'Лайт · Загрузки' },
 ];
 
 export const BUILTIN_PRESETS: { id: string; label: string }[] = [
@@ -41,22 +39,16 @@ export const BUILTIN_PRESETS: { id: string; label: string }[] = [
   { id: 'music_queue', label: 'Очередь' },
   { id: 'hum_tracks', label: 'Hum · Треки' },
   { id: 'libreget_media', label: 'LibreGet · Клипы и аудио' },
-  { id: 'lite_movies', label: 'Лайт · Фильмы' },
-  { id: 'lite_downloads', label: 'Лайт · Загрузки' },
   { id: 'minimal', label: 'Минимализм' },
   { id: 'extended', label: 'Расширенный' },
 ];
 
-export function defaultRowViewModeForTab(tabId: string): RowViewMode {
-  return tabId.startsWith('lite::') ? 'expanded_poster' : 'compact';
+export function defaultRowViewModeForTab(_tabId: string): RowViewMode {
+  return 'compact';
 }
 
 export function presetIdForTab(tabId: string): string {
   switch (tabId) {
-    case 'lite::movies':
-      return 'lite_movies';
-    case 'lite::downloads':
-      return 'lite_downloads';
     case 'search_and_top':
     case 'search':
     case 'top':
@@ -103,7 +95,7 @@ interface PresetSpec {
 const PRESET_SPECS: Record<string, PresetSpec> = {
   basic_search_top: {
     cols: [
-      'title', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
+      'poster', 'title', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
       'kp', 'imdb', 'quality', 'size', 'leechers',
       'act_play', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions', 'act_share', 'act_watched',
     ],
@@ -113,7 +105,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'title', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
+      'poster', 'title', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
       'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
       'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
@@ -125,7 +117,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   offline_downloads: {
     cols: [
-      'select_cb', 'position', 'title', 'status', 'pause_reason', 'file_state',
+      'select_cb', 'position', 'poster', 'title', 'status', 'pause_reason', 'file_state',
       'engine', 'hdr_profile', 'dl_of_size', 'progress', 'speed_dl', 'speed_ul',
       'uploaded_total', 'ratio', 'eta', 'watched',
       'act_play', 'act_pause', 'act_seed', 'act_tv', 'act_copy_magnet', 'act_lan',
@@ -137,7 +129,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   history_favorites: {
     cols: [
-      'title', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
+      'poster', 'title', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
       'kp', 'imdb', 'resume_pos', 'launch_count', 'watched', 'date', 'size',
       'act_play', 'act_readd', 'act_tv', 'act_favorite', 'act_open_web', 'act_remove_list',
     ],
@@ -147,7 +139,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   trash: {
     cols: [
-      'select_cb', 'title', 'media_type', 'playlist', 'tracker', 'quality', 'size', 'date',
+      'select_cb', 'poster', 'title', 'media_type', 'playlist', 'tracker', 'quality', 'size', 'date',
       'act_readd', 'act_delete_disk',
     ],
     sortCol: 'date',
@@ -156,7 +148,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   music_wave_chart: {
     cols: [
-      'position', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
       'audio_codec', 'audio_bitrate', 'audio_cache',
       'act_play', 'act_like', 'act_dislike', 'act_queue_add', 'act_play_next',
       'act_add_playlist', 'act_download', 'act_lyrics',
@@ -167,7 +159,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   music_top_trackers: {
     cols: [
-      'title', 'release', 'audio_codec', 'audio_bitrate', 'seeds', 'leechers',
+      'poster', 'title', 'release', 'audio_codec', 'audio_bitrate', 'seeds', 'leechers',
       'tracker', 'date', 'size',
       'act_play', 'act_download', 'act_favorite', 'act_copy_magnet', 'act_open_web',
     ],
@@ -177,7 +169,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   my_tracks: {
     cols: [
-      'select_cb', 'title', 'artist', 'album', 'edition', 'audio_codec',
+      'select_cb', 'poster', 'title', 'artist', 'album', 'edition', 'audio_codec',
       'audio_bitrate', 'size', 'status', 'audio_cache', 'raw_filename',
       'act_play', 'act_seed', 'act_reveal', 'act_copy_magnet', 'act_open_web',
       'act_share', 'act_like', 'act_edit_tags', 'act_remove_list', 'act_delete_disk',
@@ -188,7 +180,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   music_queue: {
     cols: [
-      'queue_pos', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'queue_pos', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
       'audio_codec', 'audio_bitrate', 'audio_cache',
       'act_play', 'act_move_queue', 'act_like', 'act_add_playlist', 'act_remove_list',
     ],
@@ -198,7 +190,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   all_playlists: {
     cols: [
-      'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
+      'poster', 'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
       'updated_at', 'description',
       'act_play', 'act_queue_add', 'act_download', 'act_favorite', 'act_share', 'act_delete_disk',
     ],
@@ -206,27 +198,9 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     sortDesc: true,
     summaries: ['records', 'volume', 'total_duration'],
   },
-  lite_movies: {
-    cols: [
-      'title', 'kp', 'imdb', 'quality', 'size', 'seeds', 'date',
-      'act_play', 'act_tv', 'act_trailer', 'act_download', 'act_favorite',
-    ],
-    sortCol: 'date',
-    sortDesc: true,
-    summaries: ['records', 'volume', 'max_seeds', 'in_library'],
-  },
-  lite_downloads: {
-    cols: [
-      'title', 'status', 'progress', 'quality', 'size', 'seeds', 'date',
-      'act_play', 'act_pause', 'act_tv', 'act_reveal', 'act_delete_disk',
-    ],
-    sortCol: 'date',
-    sortDesc: true,
-    summaries: ['records', 'volume', 'free_disk', 'active_tasks'],
-  },
   hum_tracks: {
     cols: [
-      'position', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
       'audio_codec', 'audio_cache',
       'act_play', 'act_like', 'act_queue_add', 'act_play_next',
       'act_add_playlist', 'act_download', 'act_lyrics',
@@ -237,7 +211,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   libreget_media: {
     cols: [
-      'select_cb', 'position', 'title', 'artist', 'duration', 'quality',
+      'select_cb', 'position', 'poster', 'title', 'artist', 'duration', 'quality',
       'audio_source', 'status', 'progress', 'size', 'date',
       'act_play', 'act_download', 'act_queue_add', 'act_tv', 'act_reveal', 'act_delete_disk',
     ],
@@ -246,14 +220,14 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     summaries: ['records', 'volume', 'total_duration', 'active_tasks'],
   },
   minimal: {
-    cols: ['select_cb', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
+    cols: ['select_cb', 'poster', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
     sortCol: 'seeds',
     sortDesc: true,
     summaries: ['records', 'volume'],
   },
   extended: {
     cols: [
-      'select_cb', 'position', 'title', 'media_type', 'release', 'tracker',
+      'select_cb', 'position', 'poster', 'title', 'media_type', 'release', 'tracker',
       'quality', 'hdr_profile', 'kp', 'imdb', 'seeds', 'leechers', 'peers',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress', 'status', 'date',
       'act_play', 'act_pause', 'act_tv', 'act_download', 'act_favorite',
@@ -292,8 +266,7 @@ export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode):
     }
   }
 
-  const resolvedViewMode: RowViewMode =
-    rowViewMode ?? (presetId.startsWith('lite_') ? 'expanded_poster' : 'compact');
+  const resolvedViewMode: RowViewMode = rowViewMode ?? 'compact';
 
   return {
     schemaVersion: 3,
@@ -348,6 +321,24 @@ export function normalizeTableConfig(
       const pin = c.id === 'title' ? 'left' : c.pin === 'left' || c.pin === 'right' ? c.pin : 'none';
       const visible = c.id === 'title' ? true : Boolean(c.visible);
       columns.push({ id: c.id, visible, widthPx, pin });
+    }
+  }
+  if (columns.length > 0 && !seen.has('poster')) {
+    const posterSpec = MASTER_COLUMN_CATALOG.find((s) => s.id === 'poster');
+    if (posterSpec) {
+      const posterCol: ColumnRuntimeState = {
+        id: 'poster',
+        visible: true,
+        widthPx: posterSpec.defaultWidth,
+        pin: 'left',
+      };
+      const titleIdx = columns.findIndex((c) => c.id === 'title');
+      if (titleIdx >= 0) {
+        columns.splice(titleIdx, 0, posterCol);
+      } else {
+        columns.unshift(posterCol);
+      }
+      seen.add('poster');
     }
   }
   for (const spec of MASTER_COLUMN_CATALOG) {
@@ -426,12 +417,11 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
   const perTab: Record<string, TableV2Config> = {};
   if (src.perTab && typeof src.perTab === 'object') {
     for (const [key, cfg] of Object.entries(src.perTab)) {
+      if (key.startsWith('lite::')) continue;
       const baseTab = key.startsWith('releases::pl:') ? 'releases' : key;
       perTab[key] = normalizeTableConfig(cfg, baseTab, migrateAutoToFull);
     }
   }
-  if (!perTab['lite::movies']) perTab['lite::movies'] = defaultTableV2ForTab('lite::movies');
-  if (!perTab['lite::downloads']) perTab['lite::downloads'] = defaultTableV2ForTab('lite::downloads');
   return {
     schemaVersion: 3,
     shared: normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull),
@@ -463,8 +453,6 @@ export function createDefaultPerTabStore(): PerTabTableStore {
       music_playlists: buildTableV2Preset('all_playlists'),
       hum: buildTableV2Preset('hum_tracks'),
       libreget: buildTableV2Preset('libreget_media'),
-      'lite::movies': buildTableV2Preset('lite_movies', 'expanded_poster'),
-      'lite::downloads': buildTableV2Preset('lite_downloads', 'expanded_poster'),
     },
   };
 }
@@ -544,7 +532,7 @@ export function computeAutoVisibleColumns(
       const colState = active[i];
       const spec = MASTER_COLUMN_CATALOG.find((s) => s.id === colState.id);
       if (!spec || spec.priority !== prio) continue;
-      if (spec.id === 'title' || spec.id === 'select_cb' || spec.id === 'act_play') continue;
+      if (spec.id === 'title' || spec.id === 'poster' || spec.id === 'select_cb' || spec.id === 'act_play') continue;
       hiddenIds.add(colState.id);
       total -= colState.widthPx;
     }
@@ -554,9 +542,11 @@ export function computeAutoVisibleColumns(
   // On narrow mobile screens (< 600px), keep core columns fitting inside viewport without clipping
   if (containerWidthPx < 600) {
     let otherWidth = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);
-    // Drop non-essential prio-1 columns (except title, select_cb, act_play, status) if still overflowing
+    // Drop non-essential prio-1 columns (except title, poster, select_cb, act_play, status) if still overflowing
     if (otherWidth + 160 > budget) {
-      result = result.filter((c) => c.id === 'title' || c.id === 'select_cb' || c.id === 'status' || c.id === 'act_play');
+      result = result.filter(
+        (c) => c.id === 'title' || c.id === 'poster' || c.id === 'select_cb' || c.id === 'status' || c.id === 'act_play'
+      );
       otherWidth = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);
     }
     const maxTitleW = Math.max(145, budget - otherWidth);

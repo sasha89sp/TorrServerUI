@@ -45,7 +45,7 @@ const BOTTOM_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
   { id: 'speed_spark', label: 'Скорость и пинг (компакт)' },
   { id: 'activity', label: 'Лента активности' },
   { id: 'cpu_ram', label: 'CPU / RAM / Ping' },
-  { id: 'profile', label: 'Переключатель ПК / Android / Лайт' },
+  { id: 'profile', label: 'Пресет раскладки (Основной / Лайт / …)' },
   { id: 'version', label: 'Версия приложения' },
 ];
 
@@ -562,15 +562,6 @@ export const BottomAndTelemetrySubPanel: React.FC<BottomAndTelemetrySubPanelProp
             <span>Нижний статус-бар ({activeBottom.length} / {BOTTOM_WIDGET_META.length})</span>
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.4, color: 'var(--text-muted)' }}>
-              <input
-                type="checkbox"
-                checked={layout.show_lite_in_statusbar !== false}
-                onChange={(e) => onUpdateLayout({ ...layout, show_lite_in_statusbar: e.target.checked })}
-                style={{ accentColor: 'var(--accent)' }}
-              />
-              <span>Кнопка «Лайт»</span>
-            </label>
             <select
               className="argus-select compact"
               value={layout.date_format}

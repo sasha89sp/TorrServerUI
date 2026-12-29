@@ -2,6 +2,7 @@ export type ColumnGroup = 'general' | 'video' | 'audio' | 'torrent_p2p' | 'actio
 
 export type ColumnDataType =
   | 'checkbox'
+  | 'poster'
   | 'integer'
   | 'float'
   | 'text'

@@ -140,27 +140,7 @@ html:not(.splash-win) body {
   display: none !important;
 }
 
-/* Device profiles & Lite mode */
-.is-lite {
-  --mica-alpha: 0 !important;
-  --trans: 0s !important;
-}
-.is-lite *,
-.is-lite *::before,
-.is-lite *::after {
-  transition: none !important;
-  animation: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-}
-.is-lite .app-window {
-  background: var(--bg-base) !important;
-  box-shadow: none !important;
-}
-.is-lite .vt-spark,
-.is-lite .status-dot.pulse {
-  display: none !important;
-}
+/* Device profiles */
 .profile-tablet {
   --row-h: 42px;
   --left-row-h: 36px;

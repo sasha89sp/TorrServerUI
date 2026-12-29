@@ -12,13 +12,21 @@ import type {
   GridMode,
   LayoutConfig,
   LeftBlockKey,
-  NavModuleItemConfig,
   SettingsTabId,
   TabId,
   WorkspacePreset,
   ZoneId,
 } from '../../types/argus';
 import type { ProfileSnapshotMeta } from '../../types/stage3';
+import type { PerTabTableStore } from '../../types/tableV2';
+import { logUiAction } from '../../utils/activityLogger';
+import { copyTextToClipboard } from '../../utils/activityFormat';
+import {
+  applyWorkspacePresetToState,
+  captureWorkspacePresetSnapshot,
+  normalizeNavOrder,
+  parseWorkspacePresetJson,
+} from '../../utils/workspacePresets';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
@@ -27,10 +35,13 @@ import { UiSettingsRow } from '../primitives/UiSettingsRow';
 interface LayoutConstructorPanelProps {
   design: DesignConfig;
   layout: LayoutConfig;
+  tableStore?: PerTabTableStore;
+  navCollapsed?: boolean;
   activeWorkspaceTab?: TabId;
   focusZone?: ZoneId | null;
   snapshotsMeta: ProfileSnapshotMeta[];
   onUpdateLayout: (next: LayoutConfig) => void;
+  onApplyPreset?: (preset: WorkspacePreset) => void;
   onOpenSettingsSubTab: (tab: SettingsTabId) => void;
   onSaveSnapshot: () => Promise<void> | void;
   onRestoreSnapshotById: (id: string, label: string) => Promise<void> | void;
@@ -99,30 +110,16 @@ function fmtBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
 }
 
-function normalizeNavOrder(navOrder?: NavModuleItemConfig[]): NavModuleItemConfig[] {
-  const validIds = new Set<TabId>(NAV_ITEMS.map((i) => i.id));
-  const seen = new Set<TabId>();
-  const out: NavModuleItemConfig[] = [];
-  if (navOrder) {
-    for (const item of navOrder) {
-      if (!validIds.has(item.id) || seen.has(item.id)) continue;
-      seen.add(item.id);
-      out.push({ id: item.id, visible: item.id === 'settings' ? true : item.visible });
-    }
-  }
-  for (const item of NAV_ITEMS) {
-    if (!seen.has(item.id)) out.push({ id: item.id, visible: true });
-  }
-  return out;
-}
-
 export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   design,
   layout,
+  tableStore,
+  navCollapsed = false,
   activeWorkspaceTab = 'releases',
   focusZone = null,
   snapshotsMeta,
   onUpdateLayout,
+  onApplyPreset,
   onOpenSettingsSubTab,
   onSaveSnapshot,
   onRestoreSnapshotById,
@@ -135,6 +132,8 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   onToast,
 }) => {
   const [newPresetName, setNewPresetName] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsRef = useRef<HTMLDivElement | null>(null);
 
@@ -174,7 +173,7 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
     layout.workspace_presets && layout.workspace_presets.length > 0
       ? layout.workspace_presets
       : DEFAULT_WORKSPACE_PRESETS;
-  const activePresetId = layout.active_workspace_preset_id || 'split';
+  const activePresetId = layout.active_workspace_preset_id || presets[0]?.id || 'main';
   const navOrder = useMemo(() => normalizeNavOrder(layout.nav_order), [layout.nav_order]);
   const navLabelById = useMemo(
     () => new Map(NAV_ITEMS.map((item) => [item.id, item])),
@@ -183,18 +182,12 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   const zoneKeys = Object.keys(ZONE_LABELS) as ZoneId[];
 
   const applyPreset = (preset: WorkspacePreset) => {
-    const nextZones = { ...layout.zones };
-    for (const id of zoneKeys) {
-      if (typeof preset.zones[id] === 'boolean') {
-        nextZones[id] = { ...nextZones[id], visible: preset.zones[id] };
-      }
+    if (onApplyPreset) {
+      onApplyPreset(preset);
+      return;
     }
-    onUpdateLayout({
-      ...layout,
-      zones: nextZones,
-      header_rows: preset.header_rows ?? layout.header_rows,
-      active_workspace_preset_id: preset.id,
-    });
+    const { nextLayout } = applyWorkspacePresetToState(preset, layout, tableStore);
+    onUpdateLayout(nextLayout);
     if (typeof preset.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
       onSetSidebarCollapsed(preset.nav_collapsed);
     }
@@ -204,21 +197,78 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
   const handleSaveNewPreset = () => {
     const label = newPresetName.trim();
     if (!label) return;
-    const zonesSnap = {} as Record<ZoneId, boolean>;
-    for (const id of zoneKeys) zonesSnap[id] = layout.zones[id].visible;
-    const created: WorkspacePreset = {
-      id: `preset_${Date.now()}`,
+    const created = captureWorkspacePresetSnapshot(
+      `preset_${Date.now()}`,
       label,
-      zones: zonesSnap,
-      header_rows: layout.header_rows,
-    };
+      layout,
+      tableStore,
+      navCollapsed
+    );
     onUpdateLayout({
       ...layout,
       workspace_presets: [...presets, created],
       active_workspace_preset_id: created.id,
     });
     setNewPresetName('');
+    logUiAction('Раскладка', 'ok', 'Создан пресет раскладки', `${created.label} (${created.id})`);
     onToast(`Пресет «${label}» сохранён в layout.json`);
+  };
+
+  const handleOverwritePreset = (target: WorkspacePreset) => {
+    const updatedSnap = captureWorkspacePresetSnapshot(
+      target.id,
+      target.label,
+      layout,
+      tableStore,
+      navCollapsed
+    );
+    const nextPresets = presets.map((p) => (p.id === target.id ? updatedSnap : p));
+    onUpdateLayout({
+      ...layout,
+      workspace_presets: nextPresets,
+      active_workspace_preset_id: target.id,
+    });
+    logUiAction('Раскладка', 'ok', 'Обновлён пресет раскладки', `${target.label} (${target.id})`);
+    onToast(`Пресет «${target.label}» обновлён по текущей раскладке`);
+  };
+
+  const handleCopyPresetJson = (preset: WorkspacePreset) => {
+    const raw = JSON.stringify(preset, null, 2);
+    void copyTextToClipboard(raw).then((res) => {
+      if (res.ok) {
+        logUiAction('Раскладка', 'ok', 'Скопирован JSON пресета', `${preset.label} (${raw.length} симв.)`);
+        onToast(`JSON пресета «${preset.label}» скопирован в буфер`);
+      } else {
+        onToast(`Не удалось скопировать JSON: ${res.error ?? 'ошибка буфера'}`);
+      }
+    });
+  };
+
+  const handleImportPresetJson = () => {
+    const raw = importJsonText.trim();
+    if (!raw) return;
+    try {
+      const parsed = parseWorkspacePresetJson(raw);
+      const existingIdx = presets.findIndex((p) => p.id === parsed.id);
+      const nextPresets =
+        existingIdx >= 0
+          ? presets.map((p, i) => (i === existingIdx ? parsed : p))
+          : [...presets, parsed];
+      const nextLayoutBase = { ...layout, workspace_presets: nextPresets };
+      const { nextLayout } = applyWorkspacePresetToState(parsed, nextLayoutBase, tableStore);
+      onUpdateLayout({ ...nextLayout, workspace_presets: nextPresets });
+      if (onApplyPreset) {
+        onApplyPreset(parsed);
+      } else if (typeof parsed.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
+        onSetSidebarCollapsed(parsed.nav_collapsed);
+      }
+      setImportJsonText('');
+      setImportOpen(false);
+      logUiAction('Раскладка', 'ok', 'Импортирован JSON пресета', `${parsed.label} (${parsed.id})`);
+      onToast(`Пресет «${parsed.label}» загружен и применён`);
+    } catch (err) {
+      onToast(`Ошибка JSON пресета: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleDeletePreset = (id: string, label: string) => {
@@ -229,6 +279,7 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
       workspace_presets: next,
       active_workspace_preset_id: activePresetId === id ? next[0]?.id : activePresetId,
     });
+    logUiAction('Раскладка', 'ok', 'Удалён пресет раскладки', `${label} (${id})`);
     onToast(`Пресет «${label}» удалён`);
   };
 
@@ -401,8 +452,8 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         </div>
         <UiSettingsRow
           icon="layout"
-          title="Пресеты компоновки (layout.json)"
-          subtitle="Мгновенно переключают видимость зон, рядов шапки и свёрнутость меню"
+          title="Пресеты раскладки (layout.json)"
+          subtitle="Сохраняют всё: зоны, блоки слева, порядок и видимость меню, слоты вкладок, вид строк таблиц (компакт/постеры) и статус-бар"
           statusNode={<UiBadge tone="accent">{pluralPresets(presets.length)}</UiBadge>}
           wide
           controlNode={
@@ -427,9 +478,42 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
                         size="xs"
                         variant={isActive ? 'primary' : 'default'}
                         onClick={() => applyPreset(p)}
+                        title={`Применить пресет «${p.label}»`}
                       >
                         {isActive ? `✓ ${p.label}` : p.label}
                       </UiButton>
+                      <button
+                        type="button"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          padding: '0 4px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
+                        onClick={() => handleOverwritePreset(p)}
+                        title={`Перезаписать пресет «${p.label}» текущей раскладкой`}
+                      >
+                        <ArgusIcon name="refresh" size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          padding: '0 4px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
+                        onClick={() => handleCopyPresetJson(p)}
+                        title={`Копировать JSON пресета «${p.label}» в буфер обмена`}
+                      >
+                        <ArgusIcon name="copy" size={11} />
+                      </button>
                       {presets.length > 1 && (
                         <button
                           type="button"
@@ -451,7 +535,7 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
                   );
                 })}
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <input
                   type="text"
                   className="argus-inp"
@@ -464,7 +548,7 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
                     }
                   }}
                   placeholder="Название нового пресета…"
-                  style={{ flex: 1, maxWidth: 260, height: 26 }}
+                  style={{ flex: 1, minWidth: 160, maxWidth: 260, height: 26 }}
                 />
                 <UiButton
                   size="xs"
@@ -474,8 +558,58 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
                 >
                   Сохранить пресет
                 </UiButton>
+                <UiButton
+                  size="xs"
+                  variant={importOpen ? 'accent' : 'default'}
+                  onClick={() => setImportOpen((v) => !v)}
+                  title="Вставить готовый JSON пресета"
+                >
+                  {importOpen ? 'Скрыть импорт' : 'Вставить JSON'}
+                </UiButton>
               </div>
+              {importOpen && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
+                  <textarea
+                    className="argus-inp mono"
+                    rows={5}
+                    value={importJsonText}
+                    onChange={(e) => setImportJsonText(e.target.value)}
+                    placeholder='Вставьте JSON пресета ({"id": "...", "label": "...", "zones": {...}})'
+                    style={{ width: '100%', height: 'auto', padding: 8, fontSize: 11, resize: 'vertical' }}
+                  />
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <UiButton size="xs" onClick={() => setImportOpen(false)}>
+                      Отмена
+                    </UiButton>
+                    <UiButton
+                      size="xs"
+                      variant="primary"
+                      disabled={!importJsonText.trim()}
+                      onClick={handleImportPresetJson}
+                    >
+                      Импортировать и применить
+                    </UiButton>
+                  </div>
+                </div>
+              )}
             </div>
+          }
+        />
+        <UiSettingsRow
+          icon="eye"
+          title="Плашка «Скрытые панели» под шапкой"
+          subtitle="Показывает кнопки возврата, если в текущей вкладке скрыты верхние панели или поиск"
+          statusNode={
+            <UiBadge tone={layout.show_slot_restore_bar !== false ? 'emerald' : 'default'}>
+              {layout.show_slot_restore_bar !== false ? 'Показывать' : 'Скрыта'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={layout.show_slot_restore_bar !== false}
+              onChange={(v) => onUpdateLayout({ ...layout, show_slot_restore_bar: v })}
+              label={layout.show_slot_restore_bar !== false ? 'Показывать' : 'Скрыта'}
+            />
           }
         />
       </section>

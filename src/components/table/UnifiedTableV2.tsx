@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { findColumnSpec } from '../../data/tableCatalog';
+import { MASTER_COLUMN_CATALOG, findColumnSpec } from '../../data/tableCatalog';
 import { computeAutoVisibleColumns } from '../../data/tablePresets';
 import type { DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { ColumnPin, ColumnRuntimeState, TableV2Config } from '../../types/tableV2';
@@ -9,7 +9,7 @@ import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tab
 import { ArgusIcon } from '../ArgusIcon';
 import { getEpisodeFiles, cleanEpisodeLabel } from '../../utils/mediaEpisodes';
 import { UiSurface } from '../primitives/UiSurface';
-import { ExpandedMediaCard } from './ExpandedMediaCard';
+import { ExpandedDescPanel, ExpandedPosterCell } from './ExpandedMediaCard';
 import { TableCellRenderer } from './TableCellRenderer';
 import { TableContextMenu, type ContextMenuState } from './TableContextMenu';
 
@@ -116,7 +116,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const tableRef = useRef<HTMLTableElement | null>(null);
   const colRefs = useRef<Map<string, HTMLTableColElement>>(new Map());
   const headerRefs = useRef<Map<string, HTMLTableCellElement>>(new Map());
-  const rowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
   const justDraggedRef = useRef(false);
   const dragStateRef = useRef<ColDragState | null>(null);
   const rowDragRef = useRef<{
@@ -199,8 +199,57 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const expandedPosterPx = clampExpandedPosterPx(config.expandedPosterPx);
   const expandedHeaderScalePct = clampExpandedHeaderScalePct(config.expandedHeaderScalePct);
   const expandedShowDesc = config.expandedShowDesc ?? true;
+  const expandedMediaKind = useMemo<'poster' | 'square' | 'clip'>(() => {
+    if (
+      config.activePreset === 'music_wave_chart' ||
+      config.activePreset === 'my_tracks' ||
+      config.activePreset === 'music_queue' ||
+      config.activePreset === 'hum_tracks' ||
+      config.activePreset === 'all_playlists'
+    ) {
+      return 'square';
+    }
+    if (config.activePreset === 'libreget_media') {
+      return 'clip';
+    }
+    const first = rows[0];
+    if (first) {
+      if (
+        first.type === 'Трек' ||
+        first.type === 'Альбом' ||
+        first.source === 'hum' ||
+        first.source === 'libreget_audio' ||
+        first.id.startsWith('hum-') ||
+        first.id.startsWith('lga-')
+      ) {
+        return 'square';
+      }
+      if (
+        first.source === 'libreget_video' ||
+        first.id.startsWith('lgv-') ||
+        first.id.startsWith('lg-clip-')
+      ) {
+        return 'clip';
+      }
+    }
+    return 'poster';
+  }, [config.activePreset, rows]);
+  const expandedPosterW =
+    expandedMediaKind === 'square'
+      ? expandedPosterPx
+      : expandedMediaKind === 'clip'
+        ? Math.min(240, Math.round(expandedPosterPx * 1.42))
+        : Math.round((expandedPosterPx * 2) / 3);
   const rowHeight = config.rowHeightPx ?? design.sizes.table_row_px ?? 38;
-  const effectiveRowHeight = isExpandedView ? expandedPosterPx + 24 : rowHeight;
+  const effectiveRowHeight = isExpandedView ? expandedPosterPx + 12 : rowHeight;
+  const expandedTopRowH = isExpandedView
+    ? expandedShowDesc
+      ? Math.max(36, Math.round(effectiveRowHeight / 3))
+      : effectiveRowHeight
+    : rowHeight;
+  const expandedDescRowH =
+    isExpandedView && expandedShowDesc ? Math.max(32, effectiveRowHeight - expandedTopRowH) : 0;
+  const expandedSpanCount = expandedShowDesc ? 2 : 1;
   const widthScale = Math.max(0.6, Math.min(1.8, (config.widthScalePct ?? 100) / 100));
   const clampedPosterPx = Math.max(16, Math.min(design.sizes.poster_px || 28, Math.max(16, rowHeight - 8)));
 
@@ -230,13 +279,42 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       if (c.pin === 'left') pinned.push(c);
       else rest.push(c);
     }
-    return pinned.length > 0 && rest.length > 0 ? [...pinned, ...rest] : base;
-  }, [config, viewportW, widthScale]);
+    const ordered = pinned.length > 0 && rest.length > 0 ? [...pinned, ...rest] : base;
+    return ordered.map((c) => {
+      if (c.id === 'poster') {
+        const minPosterColW = isExpandedView
+          ? expandedPosterW + 14
+          : clampedPosterPx > 30
+            ? clampedPosterPx + 14
+            : c.widthPx;
+        return minPosterColW > c.widthPx ? { ...c, widthPx: minPosterColW } : c;
+      }
+      return c;
+    });
+  }, [config, viewportW, widthScale, isExpandedView, expandedPosterW, clampedPosterPx]);
 
   const totalTableMinWidth = useMemo(
-    () => (isExpandedView ? 0 : visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34),
-    [isExpandedView, visibleCols]
+    () => visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34,
+    [visibleCols]
   );
+
+  const { leadingSpanCols, topCols, leadingStickyW } = useMemo(() => {
+    const posterIdx = visibleCols.findIndex((c) => c.id === 'poster');
+    const titleIdx = visibleCols.findIndex((c) => c.id === 'title');
+    const splitIdx =
+      posterIdx >= 0 && (titleIdx < 0 || posterIdx < titleIdx)
+        ? posterIdx + 1
+        : titleIdx > 0
+          ? titleIdx
+          : 0;
+    const leading = visibleCols.slice(0, splitIdx);
+    const top = visibleCols.slice(splitIdx);
+    let stickyW = 0;
+    for (const c of leading) {
+      if (c.pin === 'left') stickyW += c.widthPx;
+    }
+    return { leadingSpanCols: leading, topCols: top, leadingStickyW: stickyW };
+  }, [visibleCols]);
 
   // Sticky left offsets for pinned-left columns (partitioned first so sticky columns never overlap unpinned ones)
   const stickyOffsets = useMemo(() => {
@@ -743,14 +821,22 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     (colId: string) => {
       const spec = findColumnSpec(colId);
       if (!spec) return;
+      if (colId === 'poster') {
+        const nextW = Math.max(spec.minWidth, (isExpandedView ? expandedPosterW : clampedPosterPx) + 14);
+        onUpdateConfig({
+          ...config,
+          columns: config.columns.map((c) => (c.id === colId ? { ...c, widthPx: nextW } : c)),
+        });
+        return;
+      }
       let maxLen = spec.label.length;
       for (let i = 0; i < Math.min(rows.length, 40); i++) {
         const val = String(getCellRawValue(rows[i], i, colId, config.dateFormat, lanBaseUrl));
         if (val.length > maxLen) maxLen = val.length;
       }
       const extraPx =
-        colId === 'title'
-          ? (design.sizes.poster_px || 28) + 12 + (manualSortActive && onReorderRows ? 18 : 0)
+        colId === 'title' && manualSortActive && onReorderRows
+          ? 18
           : 0;
       const nextW = Math.max(spec.minWidth, Math.min(520, Math.round(maxLen * 7.6 + 26 + extraPx)));
       onUpdateConfig({
@@ -758,7 +844,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         columns: config.columns.map((c) => (c.id === colId ? { ...c, widthPx: nextW } : c)),
       });
     },
-    [config, design.sizes.poster_px, lanBaseUrl, manualSortActive, onReorderRows, onUpdateConfig, rows]
+    [clampedPosterPx, config, expandedPosterW, isExpandedView, lanBaseUrl, manualSortActive, onReorderRows, onUpdateConfig, rows]
   );
 
   const handlePinCol = useCallback(
@@ -1033,13 +1119,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                   );
                 })}
                 <th className="vt-spacer-th" aria-hidden />
-                <th className="vt-gear-th" title="Настройка таблицы (138 столбцов)">
+                <th className="vt-gear-th" title={`Настройка таблицы (${MASTER_COLUMN_CATALOG.length} столбцов)`}>
                   <button
                     type="button"
                     className="btn-icon"
                     style={{ width: 32, height: 29, margin: '0 auto' }}
                     onClick={() => onOpenTableConfig('columns')}
-                    title="Настройка таблицы (138 столбцов)"
+                    title={`Настройка таблицы (${MASTER_COLUMN_CATALOG.length} столбцов)`}
                     aria-label="Настройка таблицы"
                   >
                     <ArgusIcon name="gear" size={13} />
@@ -1047,6 +1133,276 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                 </th>
               </tr>
             </thead>
+            {isExpandedView && !skeletonMode && windowEntries.length > 0 ? (
+              <>
+                {topPad > 0 && (
+                  <tbody>
+                    <tr style={{ height: topPad }}>
+                      <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none' }} />
+                    </tr>
+                  </tbody>
+                )}
+                {windowEntries.map((entry) => {
+                  if (entry.kind === 'group') {
+                    const isCollapsed = collapsedGroups.has(entry.label);
+                    return (
+                      <tbody key={entry.key}>
+                        <tr
+                          className="vt-group-row"
+                          onClick={() =>
+                            setCollapsedGroups((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(entry.label)) next.delete(entry.label);
+                              else next.add(entry.label);
+                              return next;
+                            })
+                          }
+                        >
+                          <td colSpan={visibleCols.length + 2}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                              <ArgusIcon name={isCollapsed ? 'chevron-right' : 'chevron-down'} size={13} />
+                              <span>{entry.label}</span>
+                              <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>({entry.count})</span>
+                            </span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    );
+                  }
+                  if (entry.kind === 'episodes') {
+                    const epRow = entry.row;
+                    const resumeText = (epRow.resume || '').trim();
+                    return (
+                      <tbody key={entry.key}>
+                        <tr className="vt-ep-drawer-tr">
+                          <td colSpan={visibleCols.length + 2} style={{ padding: 0 }}>
+                            <div className="vt-ep-drawer">
+                              <div className="vt-ep-drawer-head">
+                                <strong>Серии: {epRow.title}</strong>
+                                {resumeText && resumeText !== '—' && (
+                                  <span className="vt-exp-tag accent">Вы остановились: {resumeText}</span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="argus-btn xs primary"
+                                  onClick={() => (onPlayFile ? onPlayFile(epRow, 1) : onRowAction('act_play', epRow))}
+                                >
+                                  <ArgusIcon name="play" size={11} />
+                                  <span>Смотреть с 1 серии</span>
+                                </button>
+                              </div>
+                              <div className="vt-ep-grid">
+                                {entry.files.slice(0, 60).map((f, fIdx) => (
+                                  <button
+                                    key={`${f}-${fIdx}`}
+                                    type="button"
+                                    className="argus-btn xs"
+                                    style={{ justifyContent: 'space-between', padding: '5px 9px', height: 'auto' }}
+                                    onClick={() => (onPlayFile ? onPlayFile(epRow, fIdx + 1) : onRowAction('act_play', epRow))}
+                                  >
+                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {cleanEpisodeLabel(f, fIdx)}
+                                    </span>
+                                    <span style={{ color: 'var(--accent)', flexShrink: 0 }}>▶</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    );
+                  }
+                  const { row, idx } = entry;
+                  const isSel = row.id === selectedId;
+                  const isChk = checkedIds.has(row.id);
+                  const showProg = config.showProgressBar && design.decorators.progress_underline && row.progress > 0 && row.progress < 100;
+                  const isActiveRow =
+                    design.decorators.active_row_pulse &&
+                    (row.status === 'Загрузка' ||
+                      row.status === 'Раздача' ||
+                      row.status === 'Раздаётся' ||
+                      row.speed_dl_mb > 0.1);
+                  const isDraggingRow = rowDragVisual?.rowId === row.id;
+                  const isOverRow = rowDragVisual && rowDragVisual.overRowId === row.id && rowDragVisual.rowId !== row.id;
+                  const inPlaylist = Boolean(
+                    playlistMemberHashes && row.infohash && playlistMemberHashes.has(row.infohash.trim().toLowerCase())
+                  );
+                  const epFiles = getEpisodeFiles(row);
+                  const rowPlayState = getRowPlayState ? getRowPlayState(row) : 'idle';
+                  return (
+                    <tbody
+                      key={entry.key}
+                      ref={(el) => {
+                        if (el) rowRefs.current.set(row.id, el);
+                        else rowRefs.current.delete(row.id);
+                      }}
+                      className={[
+                        'vt-exp-tbody',
+                        idx % 2 === 1 ? 'is-even' : '',
+                        isSel ? 'selected' : '',
+                        isChk ? 'checked' : '',
+                        isDraggingRow ? 'dragging-row' : '',
+                        isOverRow ? (rowDragVisual.insertAfter ? 'drag-over-bottom' : 'drag-over-top') : '',
+                      ].filter(Boolean).join(' ')}
+                      style={
+                        {
+                          '--exp-scale': String(expandedHeaderScalePct / 100),
+                          '--exp-top-h': `${expandedTopRowH}px`,
+                          '--exp-desc-h': `${expandedDescRowH}px`,
+                          ...(isActiveRow ? { boxShadow: 'inset 2px 0 0 var(--accent)' } : undefined),
+                        } as React.CSSProperties
+                      }
+                      onClick={() => onSelect(row)}
+                      onDoubleClick={() => runPrimaryRowAction(row, 'dblclick')}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        onSelect(row);
+                        setCtxMenu({ kind: 'row', x: e.clientX, y: e.clientY, row });
+                      }}
+                    >
+                      <tr className="vt-exp-top-tr">
+                        {leadingSpanCols.map((colState) => {
+                          const spec = findColumnSpec(colState.id);
+                          if (!spec) return null;
+                          const stickyLeft = stickyOffsets.offsets.get(spec.id);
+                          const isStickyEdge = stickyOffsets.lastStickyId === spec.id;
+                          const isPosterCol = spec.id === 'poster';
+                          return (
+                            <td
+                              key={spec.id}
+                              rowSpan={expandedSpanCount}
+                              data-col-id={spec.id}
+                              className={[
+                                'vt-exp-lead-td',
+                                isPosterCol ? 'vt-exp-poster-td' : '',
+                                spec.dataType === 'action_btn' ? 'act-td' : '',
+                                stickyLeft !== undefined ? 'sticky-left' : '',
+                                isStickyEdge ? 'sticky-edge' : '',
+                              ].filter(Boolean).join(' ')}
+                              style={{
+                                ...(stickyLeft !== undefined ? { left: stickyLeft } : undefined),
+                                textAlign: isPosterCol || spec.id === 'select_cb' || spec.dataType === 'action_btn' || spec.dataType === 'bool_icon'
+                                  ? 'center'
+                                  : spec.rightAlign
+                                    ? 'right'
+                                    : 'left',
+                              }}
+                            >
+                              {isPosterCol ? (
+                                <ExpandedPosterCell
+                                  row={row}
+                                  posterPx={expandedPosterPx}
+                                  posterW={expandedPosterW}
+                                  lanBaseUrl={lanBaseUrl}
+                                  rowPlayState={rowPlayState}
+                                  onRowAction={handleCellRowAction}
+                                />
+                              ) : (
+                                <TableCellRenderer
+                                  row={row}
+                                  rowIdx={idx}
+                                  spec={spec}
+                                  dateFormat={config.dateFormat}
+                                  checkboxMode={config.checkboxMode}
+                                  checked={isChk}
+                                  hasAnyChecked={checkedIds.size > 0}
+                                  showSparklines={config.showSparklines || design.decorators.cell_sparklines}
+                                  inPlaylist={inPlaylist}
+                                  showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
+                                  lanBaseUrl={lanBaseUrl}
+                                  onStartRowDrag={startRowDrag}
+                                  onToggleCheck={onToggleCheck}
+                                  onRowAction={handleCellRowAction}
+                                  rowPlayState={rowPlayState}
+                                />
+                              )}
+                            </td>
+                          );
+                        })}
+                        {topCols.map((colState) => {
+                          const spec = findColumnSpec(colState.id);
+                          if (!spec) return null;
+                          const stickyLeft = stickyOffsets.offsets.get(spec.id);
+                          const isStickyEdge = stickyOffsets.lastStickyId === spec.id;
+                          const heat = getHeatmapClass(spec.id, row, config.heatTints && design.decorators.heatmaps);
+                          const isAct = spec.dataType === 'action_btn';
+                          return (
+                            <td
+                              key={spec.id}
+                              data-col-id={spec.id}
+                              className={[
+                                isAct ? 'act-td' : '',
+                                heat,
+                                stickyLeft !== undefined ? 'sticky-left' : '',
+                                isStickyEdge ? 'sticky-edge' : '',
+                              ].filter(Boolean).join(' ')}
+                              style={{
+                                ...(stickyLeft !== undefined ? { left: stickyLeft } : undefined),
+                                textAlign: spec.rightAlign ? 'right' : isAct || spec.id === 'select_cb' || spec.id === 'poster' || spec.dataType === 'bool_icon' ? 'center' : 'left',
+                              }}
+                            >
+                              <TableCellRenderer
+                                row={row}
+                                rowIdx={idx}
+                                spec={spec}
+                                dateFormat={config.dateFormat}
+                                checkboxMode={config.checkboxMode}
+                                checked={isChk}
+                                hasAnyChecked={checkedIds.size > 0}
+                                showSparklines={config.showSparklines || design.decorators.cell_sparklines}
+                                inPlaylist={inPlaylist}
+                                showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
+                                lanBaseUrl={lanBaseUrl}
+                                onStartRowDrag={startRowDrag}
+                                onToggleCheck={onToggleCheck}
+                                onRowAction={handleCellRowAction}
+                                rowPlayState={rowPlayState}
+                              />
+                              {showProg && !expandedShowDesc && spec.id === 'title' && (
+                                <div className="vt-prog-line">
+                                  <div className={`vt-prog-fill${row.status === 'Пауза' ? ' amber' : ''}`} style={{ width: `${row.progress}%` }} />
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="vt-spacer-td" />
+                        <td className="vt-gear-td" rowSpan={expandedSpanCount} />
+                      </tr>
+                      {expandedShowDesc && (
+                        <tr className="vt-exp-desc-tr">
+                          <td colSpan={topCols.length + 1} className="vt-exp-desc-td">
+                            <ExpandedDescPanel
+                              row={row}
+                              descHeightPx={expandedDescRowH}
+                              headerScalePct={expandedHeaderScalePct}
+                              seriesCount={epFiles.length}
+                              seriesExpanded={expandedSeriesId === row.id}
+                              onToggleSeries={(r) => setExpandedSeriesId((prev) => (prev === r.id ? null : r.id))}
+                              stickyLeftPx={leadingStickyW}
+                              maxWidthPx={Math.max(220, viewportW - leadingStickyW - 44)}
+                            />
+                            {showProg && (
+                              <div className="vt-prog-line">
+                                <div className={`vt-prog-fill${row.status === 'Пауза' ? ' amber' : ''}`} style={{ width: `${row.progress}%` }} />
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  );
+                })}
+                {bottomPad > 0 && (
+                  <tbody>
+                    <tr style={{ height: bottomPad }}>
+                      <td colSpan={visibleCols.length + 2} style={{ padding: 0, border: 'none' }} />
+                    </tr>
+                  </tbody>
+                )}
+              </>
+            ) : (
             <tbody>
               {topPad > 0 && (
                 <tr style={{ height: topPad }}>
@@ -1125,46 +1481,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                     );
                   }
                   if (entry.kind === 'episodes') {
-                    const epRow = entry.row;
-                    const resumeText = (epRow.resume || '').trim();
-                    return (
-                      <tr key={entry.key} className="vt-ep-drawer-tr">
-                        <td colSpan={visibleCols.length + 2} style={{ padding: 0 }}>
-                          <div className="vt-ep-drawer">
-                            <div className="vt-ep-drawer-head">
-                              <strong>Серии: {epRow.title}</strong>
-                              {resumeText && resumeText !== '—' && (
-                                <span className="vt-exp-tag accent">Вы остановились: {resumeText}</span>
-                              )}
-                              <button
-                                type="button"
-                                className="argus-btn xs primary"
-                                onClick={() => (onPlayFile ? onPlayFile(epRow, 1) : onRowAction('act_play', epRow))}
-                              >
-                                <ArgusIcon name="play" size={11} />
-                                <span>Смотреть с 1 серии</span>
-                              </button>
-                            </div>
-                            <div className="vt-ep-grid">
-                              {entry.files.slice(0, 60).map((f, fIdx) => (
-                                <button
-                                  key={`${f}-${fIdx}`}
-                                  type="button"
-                                  className="argus-btn xs"
-                                  style={{ justifyContent: 'space-between', padding: '5px 9px', height: 'auto' }}
-                                  onClick={() => (onPlayFile ? onPlayFile(epRow, fIdx + 1) : onRowAction('act_play', epRow))}
-                                >
-                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {cleanEpisodeLabel(f, fIdx)}
-                                  </span>
-                                  <span style={{ color: 'var(--accent)', flexShrink: 0 }}>▶</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    );
+                    return null;
                   }
                   const { row, idx } = entry;
                   const isSel = row.id === selectedId;
@@ -1181,7 +1498,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                   const inPlaylist = Boolean(
                     playlistMemberHashes && row.infohash && playlistMemberHashes.has(row.infohash.trim().toLowerCase())
                   );
-                  const epFiles = isExpandedView ? getEpisodeFiles(row) : [];
                   return (
                     <tr
                       key={entry.key}
@@ -1208,86 +1524,55 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                         setCtxMenu({ kind: 'row', x: e.clientX, y: e.clientY, row });
                       }}
                     >
-                      {isExpandedView ? (
-                        <td colSpan={visibleCols.length + 2} className="vt-exp-td">
-                          <ExpandedMediaCard
-                            row={row}
-                            posterPx={expandedPosterPx}
-                            headerScalePct={expandedHeaderScalePct}
-                            showDesc={expandedShowDesc}
-                            dateFormat={config.dateFormat}
-                            checkboxMode={config.checkboxMode}
-                            checked={isChk}
-                            hasAnyChecked={checkedIds.size > 0}
-                            inPlaylist={inPlaylist}
-                            isTrashTab={isTrashTab}
-                            lanBaseUrl={lanBaseUrl}
-                            rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
-                            seriesCount={epFiles.length}
-                            seriesExpanded={expandedSeriesId === row.id}
-                            onToggleSeries={(r) => setExpandedSeriesId((prev) => (prev === r.id ? null : r.id))}
-                            onToggleCheck={onToggleCheck}
-                            onRowAction={handleCellRowAction}
-                          />
-                          {showProg && (
-                            <div className="vt-prog-line" style={{ marginTop: 2 }}>
-                              <div className={`vt-prog-fill${row.status === 'Пауза' ? ' amber' : ''}`} style={{ width: `${row.progress}%` }} />
-                            </div>
-                          )}
-                        </td>
-                      ) : (
-                        <>
-                          {visibleCols.map((colState) => {
-                            const spec = findColumnSpec(colState.id);
-                            if (!spec) return null;
-                            const stickyLeft = stickyOffsets.offsets.get(spec.id);
-                            const isStickyEdge = stickyOffsets.lastStickyId === spec.id;
-                            const heat = getHeatmapClass(spec.id, row, config.heatTints && design.decorators.heatmaps);
-                            const isAct = spec.dataType === 'action_btn';
-                            return (
-                              <td
-                                key={spec.id}
-                                data-col-id={spec.id}
-                                className={[
-                                  isAct ? 'act-td' : '',
-                                  heat,
-                                  stickyLeft !== undefined ? 'sticky-left' : '',
-                                  isStickyEdge ? 'sticky-edge' : '',
-                                ].filter(Boolean).join(' ')}
-                                style={{
-                                  ...(stickyLeft !== undefined ? { left: stickyLeft } : undefined),
-                                  textAlign: spec.rightAlign ? 'right' : isAct || spec.id === 'select_cb' || spec.dataType === 'bool_icon' ? 'center' : 'left',
-                                }}
-                              >
-                                <TableCellRenderer
-                                  row={row}
-                                  rowIdx={idx}
-                                  spec={spec}
-                                  dateFormat={config.dateFormat}
-                                  checkboxMode={config.checkboxMode}
-                                  checked={isChk}
-                                  hasAnyChecked={checkedIds.size > 0}
-                                  showSparklines={config.showSparklines || design.decorators.cell_sparklines}
-                                  inPlaylist={inPlaylist}
-                                  showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
-                                  lanBaseUrl={lanBaseUrl}
-                                  onStartRowDrag={startRowDrag}
-                                  onToggleCheck={onToggleCheck}
-                                  onRowAction={handleCellRowAction}
-                                  rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
-                                />
-                                {showProg && spec.id === 'title' && (
-                                  <div className="vt-prog-line">
-                                    <div className={`vt-prog-fill${row.status === 'Пауза' ? ' amber' : ''}`} style={{ width: `${row.progress}%` }} />
-                                  </div>
-                                )}
-                              </td>
-                            );
-                          })}
-                          <td className="vt-spacer-td" />
-                          <td className="vt-gear-td" />
-                        </>
-                      )}
+                      {visibleCols.map((colState) => {
+                        const spec = findColumnSpec(colState.id);
+                        if (!spec) return null;
+                        const stickyLeft = stickyOffsets.offsets.get(spec.id);
+                        const isStickyEdge = stickyOffsets.lastStickyId === spec.id;
+                        const heat = getHeatmapClass(spec.id, row, config.heatTints && design.decorators.heatmaps);
+                        const isAct = spec.dataType === 'action_btn';
+                        return (
+                          <td
+                            key={spec.id}
+                            data-col-id={spec.id}
+                            className={[
+                              isAct ? 'act-td' : '',
+                              heat,
+                              stickyLeft !== undefined ? 'sticky-left' : '',
+                              isStickyEdge ? 'sticky-edge' : '',
+                            ].filter(Boolean).join(' ')}
+                            style={{
+                              ...(stickyLeft !== undefined ? { left: stickyLeft } : undefined),
+                              textAlign: spec.rightAlign ? 'right' : isAct || spec.id === 'select_cb' || spec.id === 'poster' || spec.dataType === 'bool_icon' ? 'center' : 'left',
+                            }}
+                          >
+                            <TableCellRenderer
+                              row={row}
+                              rowIdx={idx}
+                              spec={spec}
+                              dateFormat={config.dateFormat}
+                              checkboxMode={config.checkboxMode}
+                              checked={isChk}
+                              hasAnyChecked={checkedIds.size > 0}
+                              showSparklines={config.showSparklines || design.decorators.cell_sparklines}
+                              inPlaylist={inPlaylist}
+                              showRowDragGrip={manualSortActive && Boolean(onReorderRows) && !config.groupBy}
+                              lanBaseUrl={lanBaseUrl}
+                              onStartRowDrag={startRowDrag}
+                              onToggleCheck={onToggleCheck}
+                              onRowAction={handleCellRowAction}
+                              rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
+                            />
+                            {showProg && spec.id === 'title' && (
+                              <div className="vt-prog-line">
+                                <div className={`vt-prog-fill${row.status === 'Пауза' ? ' amber' : ''}`} style={{ width: `${row.progress}%` }} />
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="vt-spacer-td" />
+                      <td className="vt-gear-td" />
                     </tr>
                   );
                 })
@@ -1298,6 +1583,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                 </tr>
               )}
             </tbody>
+            )}
           </table>
         </div>
       </div>

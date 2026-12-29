@@ -43,6 +43,7 @@ export function getCellRawValue(
   switch (colId) {
     case 'position':
     case 'queue_pos': return rowIdx + 1;
+    case 'poster': return Boolean(row.poster_url);
     case 'title': return row.title;
     case 'media_type': return row.type;
     case 'status': return row.status;
@@ -236,6 +237,7 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
     case 'audio_bitrate': return row.bitrate || 0;
     case 'library': return row.in_lib ? 1 : 0;
     case 'watched': return row.watched ? 1 : 0;
+    case 'poster':
     case 'has_cover': return row.poster_url ? 1 : 0;
     case 'has_lyrics': return 0;
     case 'ram': return 0;

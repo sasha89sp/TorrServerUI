@@ -30,7 +30,7 @@ interface TableCellRendererProps {
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
 
-const PosterThumb: React.FC<{
+export const PosterThumb: React.FC<{
   url?: string;
   imdbId?: string;
   title?: string;
@@ -146,6 +146,23 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     );
   }
 
+  if (spec.id === 'poster') {
+    const coverMeta = resolveCoverClickAction(row, rowPlayState);
+    return (
+      <PosterThumb
+        url={row.poster_url}
+        imdbId={row.imdb_id}
+        title={row.title}
+        lanBaseUrl={lanBaseUrl}
+        code={row.poster_code}
+        tint={row.poster_tint}
+        iconKind={coverMeta.iconKind}
+        tooltip={coverMeta.tooltip}
+        onPosterClick={(e) => onRowAction(coverMeta.actionId, row, e)}
+      />
+    );
+  }
+
   if (spec.dataType === 'action_btn') {
     const isFav = spec.id === 'act_favorite' && row.in_lib;
     const isLiked = spec.id === 'act_like' && row.liked;
@@ -183,9 +200,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   }
 
   if (spec.id === 'title') {
-    const coverMeta = resolveCoverClickAction(row, rowPlayState);
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <div className="vt-title-cell" style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
         {showRowDragGrip && (
           <span
             className="vt-row-grip"
@@ -197,19 +213,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
             <ArgusIcon name="grip" size={12} />
           </span>
         )}
-        <PosterThumb
-          url={row.poster_url}
-          imdbId={row.imdb_id}
-          title={row.title}
-          lanBaseUrl={lanBaseUrl}
-          code={row.poster_code}
-          tint={row.poster_tint}
-          iconKind={coverMeta.iconKind}
-          tooltip={coverMeta.tooltip}
-          onPosterClick={(e) => onRowAction(coverMeta.actionId, row, e)}
-        />
-        <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-          <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', lineHeight: 1.22 }}>
+          <span className="vt-title-main" style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.title}</span>
             {row.type === 'Трек' &&
               row.stream_url &&
@@ -230,7 +235,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
                 </span>
               )}
           </span>
-          <span style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span className="vt-title-sub" style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {row.not_in_matrix
               ? 'Нет в MatriX · SQLite'
               : row.type === 'Трек'

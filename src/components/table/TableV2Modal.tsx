@@ -230,7 +230,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="table" size={15} />
             <strong style={{ fontSize: 13 }}>Настройка таблицы · {tabLabel}</strong>
-            <span className="argus-badge accent">{visibleCount} / 138</span>
+            <span className="argus-badge accent">{visibleCount} / {MASTER_COLUMN_CATALOG.length}</span>
           </div>
           <button type="button" className="btn-icon" onClick={onClose}>
             <ArgusIcon name="x" size={14} />
@@ -264,7 +264,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                   style={{ width: 210 }}
                   value={colSearch}
                   onChange={(e) => setColSearch(e.target.value)}
-                  placeholder="Поиск из 138 столбцов…"
+                  placeholder={`Поиск из ${MASTER_COLUMN_CATALOG.length} столбцов…`}
                 />
                 {(['all', 'general', 'video', 'audio', 'torrent_p2p', 'action'] as const).map((g) => (
                   <button
