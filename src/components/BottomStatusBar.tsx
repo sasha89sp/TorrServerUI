@@ -65,7 +65,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.42',
+  appVersion = '1.6.43',
   telemetry,
   speedHistory,
   design,
@@ -226,7 +226,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         const toneColor = isFb ? 'var(--amber)' : 'var(--accent)';
         const tip =
           lampaSortStatus?.detailText ||
-          'Сортировка Lampa TV (:8091): По дате (новые → старые). Нажмите, чтобы открыть настройки Lampa TV.';
+          'Сортировка Lampa TV (:8091): По дате (новые → старые).\n6 колонок (Дата, Название, Сиды, Размер, КП, #) зеркалятся 1-в-1; прочие колонки → дата (сначала новые). Нажмите для настроек.';
         return (
           <button
             key={id}

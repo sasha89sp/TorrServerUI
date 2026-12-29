@@ -187,6 +187,7 @@ import {
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
   DEFAULT_SETTINGS,
+  DEFAULT_WORKSPACE_PRESETS,
   NAV_GROUP_OF,
   isMusicTab,
   resolveOrderedNavItems,
@@ -611,7 +612,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.42');
+  const [appVersion, setAppVersion] = useState<string>('1.6.43');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -943,7 +944,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.42',
+            version: '1.6.43',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1003,20 +1004,36 @@ export default function App() {
         }
         setDesign(d);
         let nextLayout = l;
+        let layoutMigrated = false;
         try {
           if (
-            l.bottom_status_widgets &&
-            l.bottom_status_widgets.length > 0 &&
-            !l.bottom_status_widgets.includes('lampa_tv') &&
+            nextLayout.bottom_status_widgets &&
+            nextLayout.bottom_status_widgets.length > 0 &&
+            !nextLayout.bottom_status_widgets.includes('lampa_tv') &&
             window.localStorage.getItem('asrx.lampa_tv_sb_v1') !== '1'
           ) {
             window.localStorage.setItem('asrx.lampa_tv_sb_v1', '1');
-            const arr = [...l.bottom_status_widgets];
+            const arr = [...nextLayout.bottom_status_widgets];
             const webdavIdx = arr.indexOf('webdav');
             const actIdx = arr.indexOf('activity');
             const insertAt = webdavIdx >= 0 ? webdavIdx + 1 : actIdx >= 0 ? actIdx : arr.length;
             arr.splice(insertAt, 0, 'lampa_tv');
-            nextLayout = { ...l, bottom_status_widgets: arr };
+            nextLayout = { ...nextLayout, bottom_status_widgets: arr };
+            layoutMigrated = true;
+          }
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v2') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v2', '1');
+            const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
+            if (builtinLite && nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0) {
+              const hasLite = nextLayout.workspace_presets.some((p) => p.id === 'lite');
+              const updatedPresets = hasLite
+                ? nextLayout.workspace_presets.map((p) => (p.id === 'lite' ? builtinLite : p))
+                : [...nextLayout.workspace_presets, builtinLite];
+              nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
+              layoutMigrated = true;
+            }
+          }
+          if (layoutMigrated) {
             void tauriBridge.saveLayout(nextLayout);
           }
         } catch {
@@ -3715,8 +3732,10 @@ export default function App() {
 
     const sourceName = targetPl ? `Плейлист «${targetPl.name}»` : 'Все раздачи';
     const fbNote = isFallback
-      ? `\nВ таблице выбрана колонка «${libTop?.colId}» → автооткат на новые (сверху).`
+      ? `\nАвтооткат: в таблице выбрана колонка «${libTop?.colId}» (в Lampa нет такой сортировки) → на ТВ отдаётся «По дате (новые → старые)».`
       : '';
+    const howItWorks =
+      'Как работает зеркало в Lampa TV: 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) синхронизируются 1-в-1; при выборе любой другой колонки (IMDb, Год, Качество и др.) Lampa автоматически получает список по дате (сначала новые).';
     return {
       mode,
       desc,
@@ -3724,7 +3743,7 @@ export default function App() {
       shortValue: `${targetPl ? `${targetPl.name} · ` : ''}${modeLabel}${arrow}`,
       isFallback,
       tableColId: libTop?.colId || '',
-      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${fbNote}\nНажмите, чтобы открыть настройки Lampa TV`,
+      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
     };
   }, [
     lampaTvPrefs.lampa_playlist_id,
@@ -6675,6 +6694,7 @@ export default function App() {
                   onOpenTracePopover={() => setTracePopOpen(true)}
                   onHideSlot={() => setCenterSlotVisible(activeTab, 'widgets', false)}
                   forceHidden={!getCenterSlotVisible(activeTab, 'widgets')}
+                  onUpdateDesign={updateDesign}
                   humExtras={
                     activeTab === 'hum' ? (
                       <>

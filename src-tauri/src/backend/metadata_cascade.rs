@@ -423,7 +423,7 @@ pub async fn resolve_media_metadata(
     let ru_prio = ru_term.is_some() && cfg.prefer_ru_for_cyrillic;
     let it_term = if ru_prio { best_ru } else { best_en };
 
-    let (it_res, rw_res, tvm_res, imdb_res) = tokio::join!(
+    let (it_res, rw_res, mut tvm_res, imdb_res) = tokio::join!(
         async {
             if cfg.enable_itunes { try_itunes_ru(&clients, it_term).await } else { None }
         },
@@ -445,14 +445,14 @@ pub async fn resolve_media_metadata(
     if ru_prio {
         merge_cascade_meta(&mut result, it_res);
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
-        if !cascade_complete(&result) && is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) && is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
-        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
     } else {
-        if is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, it_res); }
-        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
     }
 

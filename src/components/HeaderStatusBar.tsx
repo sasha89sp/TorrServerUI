@@ -18,6 +18,7 @@ import {
   SpeedSparkTile,
 } from './workspace/TopStatusWidgets';
 import { ModuleVpnToggle, resolveModuleVpnKeyFromTab } from './workspace/ModuleVpnToggle';
+import { ThemeQuickToggle } from './workspace/ThemeQuickToggle';
 
 interface HeaderStatusBarProps {
   activeTab: TabId;
@@ -41,6 +42,7 @@ interface HeaderStatusBarProps {
   editMode: boolean;
   searchFeedMode?: 'top24' | 'query';
   searchQuery?: string;
+  onUpdateDesign?: (next: DesignConfig) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -74,6 +76,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   editMode,
   searchFeedMode,
   searchQuery,
+  onUpdateDesign,
   onToast,
 }) => {
   const section = resolveTopStatusSection(activeTab) ?? 'settings';
@@ -329,6 +332,14 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         variant={isCards ? 'card' : 'chip'}
         onToast={onToast}
       />
+      {onUpdateDesign && (
+        <ThemeQuickToggle
+          design={design}
+          variant={isCards ? 'card' : 'chip'}
+          onUpdateDesign={onUpdateDesign}
+          onToast={onToast}
+        />
+      )}
       <UiStatusWidget
         dot
         tone={telemetry.online ? 'emerald' : 'amber'}

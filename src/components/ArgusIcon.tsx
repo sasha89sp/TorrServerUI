@@ -43,8 +43,10 @@ import {
   Mic,
   Minus,
   Monitor,
+  Moon,
   MoreVertical,
   Music,
+  Palette,
   Pause,
   Pencil,
   Pin,
@@ -66,6 +68,7 @@ import {
   Sparkles,
   Square,
   Star,
+  Sun,
   Table2,
   ThumbsDown,
   ThumbsUp,
@@ -167,6 +170,9 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'timer': return <Timer {...props} />;
     case 'bell': return <Bell {...props} />;
     case 'camera': return <Camera {...props} />;
+    case 'sun': return <Sun {...props} />;
+    case 'moon': return <Moon {...props} />;
+    case 'palette': return <Palette {...props} />;
     case 'libreget': return <ArrowDownToLine {...props} />;
     default: return <Info {...props} />;
   }

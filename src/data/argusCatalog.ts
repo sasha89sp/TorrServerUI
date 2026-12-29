@@ -11,9 +11,10 @@ import type {
   ThemeId,
   WorkspacePreset,
 } from '../types/argus';
-import { buildHeaderPreset } from './headerRegistry';
-import { createDefaultPerTabStore } from './tablePresets';
-import { buildDefaultTopStatusConfig } from './topStatusRegistry';
+import { buildHeaderPreset, normalizeHeaderConfig } from './headerRegistry';
+import { LITE_PRESET_RAW_JSON } from './litePresetSnapshot';
+import { createDefaultPerTabStore, normalizePerTabTableStore } from './tablePresets';
+import { buildDefaultTopStatusConfig, normalizeTopStatusConfig } from './topStatusRegistry';
 
 export interface ThemeSpec {
   id: ThemeId;
@@ -226,17 +227,27 @@ function buildMainPresetTableStore() {
   return createDefaultPerTabStore();
 }
 
-function buildLitePresetTableStore() {
-  const store = createDefaultPerTabStore();
-  for (const tabKey of ['releases', 'offline_downloads', 'hum', 'libreget'] as const) {
-    if (store.perTab[tabKey]) {
-      store.perTab[tabKey] = {
-        ...store.perTab[tabKey],
-        rowViewMode: 'expanded_poster',
-      };
-    }
-  }
-  return store;
+function buildBuiltinLitePreset(): WorkspacePreset {
+  const parsed = JSON.parse(LITE_PRESET_RAW_JSON) as WorkspacePreset;
+  return {
+    ...parsed,
+    id: 'lite',
+    label: 'Лайт',
+    zone_styles: parsed.zone_styles ?? { ...DEFAULT_ZONE_STYLES },
+    bottom_status_widgets:
+      parsed.bottom_status_widgets && parsed.bottom_status_widgets.length > 0
+        ? parsed.bottom_status_widgets
+        : ['online', 'awg', 'tor', 'webdav', 'lampa_tv', 'activity', 'cpu_ram', 'profile', 'version'],
+    table_store: parsed.table_store
+      ? normalizePerTabTableStore(parsed.table_store)
+      : createDefaultPerTabStore(),
+    header_config: parsed.header_config
+      ? normalizeHeaderConfig(parsed.header_config)
+      : buildHeaderPreset('compact'),
+    top_status_config: parsed.top_status_config
+      ? normalizeTopStatusConfig(parsed.top_status_config)
+      : buildDefaultTopStatusConfig(),
+  };
 }
 
 const DEFAULT_ZONE_STYLES: NonNullable<WorkspacePreset['zone_styles']> = {
@@ -304,62 +315,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
     top_status_config: buildDefaultTopStatusConfig(),
     design_snapshot: BASE_DESIGN_SNAPSHOT,
   },
-  {
-    id: 'lite',
-    label: 'Лайт',
-    header_rows: 1,
-    nav_collapsed: false,
-    nav_position: 'left',
-    panels_swapped: false,
-    left_blocks: { nav: true, audio: true, quick_panel: false },
-    nav_order: [
-      { id: 'releases', visible: true },
-      { id: 'hum', visible: true },
-      { id: 'libreget', visible: true },
-      { id: 'offline_downloads', visible: true },
-      { id: 'settings', visible: true },
-      { id: 'my_wave', visible: false },
-      { id: 'community', visible: false },
-      { id: 'history', visible: false },
-      { id: 'trash', visible: false },
-    ],
-    telemetry_bar_position: 'hidden',
-    telemetry_bar_widgets: ['spark', 'dl', 'ul', 'cache', 'ping'],
-    bottom_status_widgets: ['online', 'awg', 'lampa_tv', 'activity', 'profile', 'version'],
-    show_slot_restore_bar: false,
-    zones: {
-      left_nav: true,
-      quick_settings: false,
-      header: true,
-      header_status: true,
-      table: true,
-      inspector: false,
-      bottom_status: true,
-    },
-    zone_styles: { ...DEFAULT_ZONE_STYLES },
-    tab_center_slots: {
-      releases: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
-      hum: { widgets: false, search: true, quick_1: false, quick_2: false, playlists: false, albums: true },
-      libreget: { widgets: false, search: true, quick_1: false, quick_2: true, playlists: false, albums: true },
-      offline_downloads: { widgets: false, search: true, quick_1: false, quick_2: true, playlists: false, albums: false },
-    },
-    tab_zone_overrides: {
-      settings: { inspector: { visible: true } },
-    },
-    tab_row_view_modes: {
-      releases: 'expanded_poster',
-      offline_downloads: 'expanded_poster',
-      hum: 'expanded_poster',
-      libreget: 'expanded_poster',
-    },
-    table_store: buildLitePresetTableStore(),
-    header_config: buildHeaderPreset('compact'),
-    top_status_config: buildDefaultTopStatusConfig(),
-    design_snapshot: {
-      ...BASE_DESIGN_SNAPSHOT,
-      hide_gear_buttons: true,
-    },
-  },
+  buildBuiltinLitePreset(),
 ];
 
 export function resolveOrderedNavItems(navOrder?: NavModuleItemConfig[]) {
