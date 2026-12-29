@@ -246,7 +246,9 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         || [
             "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
             "va -", "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock",
+            "russian rock", "the best", "best of", "greatest hits", "pt.", "vol.",
             "авторадио", "русский хит", "music 100", "new rap", "альбом", "сборник",
+            "soundtrack", "320 kbps", "kbps", "vinyl", "дискотека авария", "музыка ",
         ]
         .iter()
         .any(|k| lower.contains(k));
@@ -257,9 +259,14 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
             || lower.contains("discography")
             || lower.contains("дискография")
             || lower.contains("hits")
+            || lower.contains("the best")
+            || lower.contains("best of")
             || lower.contains("сборник")
             || lower.contains("va ")
             || lower.contains("va -")
+            || lower.contains("pt.")
+            || lower.contains("russian rock")
+            || lower.contains("classic rock")
         {
             "Альбом"
         } else {

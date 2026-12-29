@@ -261,6 +261,7 @@ pub async fn open_local_rqbit_file(
     custom_player_path: Option<String>,
     start_secs: Option<u64>,
     title: Option<String>,
+    player_mode: Option<String>,
 ) -> Result<String, String> {
     let idx = file_index.unwrap_or(0);
     let detail = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, &rqbit_id).await?;
@@ -292,6 +293,7 @@ pub async fn open_local_rqbit_file(
         effective_title,
         start_secs,
         custom_player_path.as_deref(),
+        player_mode.as_deref(),
     )?;
     emit_activity(
         &app,

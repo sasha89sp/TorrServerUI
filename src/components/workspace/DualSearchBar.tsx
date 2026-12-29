@@ -195,8 +195,8 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 10,
-        padding: '6px 12px',
-        minHeight: 46,
+        padding: '8px 12px',
+        minHeight: 54,
         flexWrap: 'wrap',
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border-soft)',
@@ -224,13 +224,13 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
           triggerSubmit();
         }}
         style={{
-          flex: '2 1 320px',
+          flex: '2 1 360px',
           width: '100%',
-          maxWidth: 680,
+          maxWidth: 740,
           minWidth: 'min(100%, 240px)',
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
+          gap: 7,
           justifyContent: 'center',
         }}
       >
@@ -255,12 +255,12 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
           <span
             className="search-ico"
             style={{
-              left: 11,
+              left: 12,
               color: searchFocused ? 'var(--accent)' : 'var(--text-muted)',
               pointerEvents: 'none',
             }}
           >
-            <ArgusIcon name="search" size={15} />
+            <ArgusIcon name="search" size={16} />
           </span>
           <input
             ref={searchInputRef}
@@ -281,10 +281,10 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
             placeholder={searchPlaceholder}
             style={{
               width: '100%',
-              height: 34,
-              paddingLeft: 34,
-              paddingRight: query ? 32 : 52,
-              fontSize: 13,
+              height: 40,
+              paddingLeft: 38,
+              paddingRight: query ? 34 : 56,
+              fontSize: 14,
               background: 'transparent',
               border: 'none',
               boxShadow: 'none',
@@ -327,10 +327,10 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
           className="argus-btn primary"
           disabled={submitBusy}
           style={{
-            height: 34,
-            padding: '0 13px',
+            height: 40,
+            padding: '0 16px',
             fontWeight: 600,
-            fontSize: 12.2,
+            fontSize: 12.8,
             flexShrink: 0,
             borderRadius: 7,
           }}

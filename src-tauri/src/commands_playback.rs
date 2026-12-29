@@ -130,9 +130,17 @@ pub fn launch_tracked_player_cmd(
     title: String,
     start_secs: Option<u64>,
     custom_path: Option<String>,
+    player_mode: Option<String>,
 ) -> Result<TrackedPlayerLaunch, String> {
     let t0 = std::time::Instant::now();
-    let res = match launch_tracked_player(&backend.userdata_dir, &url, &title, start_secs, custom_path.as_deref()) {
+    let res = match launch_tracked_player(
+        &backend.userdata_dir,
+        &url,
+        &title,
+        start_secs,
+        custom_path.as_deref(),
+        player_mode.as_deref(),
+    ) {
         Ok(r) => r,
         Err(err) => {
             emit_activity(
@@ -142,7 +150,8 @@ pub fn launch_tracked_player_cmd(
                 "error",
                 "Ошибка запуска видеоплеера",
                 &format!(
-                    "{title} | custom={} | {err}",
+                    "{title} | mode={} | custom={} | {err}",
+                    player_mode.as_deref().unwrap_or("auto"),
                     custom_path.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("авто")
                 ),
                 "Player",
@@ -160,7 +169,8 @@ pub fn launch_tracked_player_cmd(
         status,
         &format!("Запуск ({})", res.mode),
         &format!(
-            "{title} · {}{}",
+            "{title} · режим={} · {}{}",
+            player_mode.as_deref().unwrap_or("auto"),
             res.message,
             if res.start_secs >= 5 { format!(" · старт {}с", res.start_secs) } else { String::new() }
         ),

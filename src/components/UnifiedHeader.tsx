@@ -95,6 +95,7 @@ interface UnifiedHeaderProps {
   showQuick1Slot?: boolean;
   showQuick2Slot?: boolean;
   onHideCenterSlot?: (slot: 'search' | 'quick_1' | 'quick_2') => void;
+  belowSearchSlot?: React.ReactNode;
 }
 
 function fmtSpeed(bps: number): string {
@@ -176,6 +177,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   showQuick1Slot = true,
   showQuick2Slot = true,
   onHideCenterSlot,
+  belowSearchSlot,
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
@@ -233,7 +235,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
     [headerConfig, activeTab, headerW]
   );
 
-  if (!layout.zones.header.visible || (!showSearchSlot && !showQuick1Slot && !showQuick2Slot)) return null;
+  if (!layout.zones.header.visible || (!showSearchSlot && !showQuick1Slot && !showQuick2Slot && !belowSearchSlot)) return null;
   const isMusic = isMusicTab(activeTab);
   const isSearchTab = activeTab === 'search' || activeTab === 'search_and_top' || activeTab === 'top';
   const isMagnet = /^magnet:\?|^[0-9a-f]{40}$/i.test(searchQuery.trim());
@@ -693,6 +695,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             }
           />
         )}
+
+        {belowSearchSlot}
 
         {showQuick1Slot && (
         <div ref={headerRef as React.RefObject<HTMLDivElement>} className="z3-row">

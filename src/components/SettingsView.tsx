@@ -1,6 +1,9 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { modulesBridge } from '../api/modulesBridge';
 import { parityBridge } from '../api/parityBridge';
 import { getBrowserOpenMode, setBrowserOpenMode, tauriBridge, type BrowserOpenMode } from '../api/tauriBridge';
+import { DEFAULT_PLAYER_SETTINGS, type PlayerSettingsConfig } from '../types/modules234';
+import { logUiAction } from '../utils/activityLogger';
 import { ARGUS_ACCENTS, ARGUS_THEMES, SETTINGS_TABS } from '../data/argusCatalog';
 import type { TopStatusConfig } from '../data/topStatusRegistry';
 import type { SettingsSearchController } from '../hooks/useSettingsSearch';
@@ -164,16 +167,112 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const [engineRestoreMode, setEngineRestoreMode] = useState<'restore_last' | 'defaults'>('restore_last');
   const [rememberWindowState, setRememberWindowState] = useState(true);
+  const [playerCfg, setPlayerCfg] = useState<PlayerSettingsConfig>(DEFAULT_PLAYER_SETTINGS);
+  const [detectedPlayers, setDetectedPlayers] = useState<{ name: string; path: string; kind: string }[]>([]);
+  const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent);
+
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const onUpdateSettingsRef = useRef(onUpdateSettings);
+  onUpdateSettingsRef.current = onUpdateSettings;
+
   useEffect(() => {
+    let alive = true;
     void parityBridge
       .getEngineRestoreMode()
-      .then((m) => setEngineRestoreMode(m))
+      .then((m) => { if (alive) setEngineRestoreMode(m); })
       .catch(() => undefined);
     void parityBridge
       .getWindowStateRemember()
-      .then((r) => setRememberWindowState(r))
+      .then((r) => { if (alive) setRememberWindowState(r); })
       .catch(() => undefined);
+    void modulesBridge
+      .loadPlayer()
+      .then((p) => { if (alive) setPlayerCfg(p); })
+      .catch(() => undefined);
+    void tauriBridge
+      .detectExternalPlayers()
+      .then((list) => { if (alive) setDetectedPlayers(list); })
+      .catch(() => undefined);
+
+    const onPlayerChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        playerMode?: AppSettingsSplit['portable']['player_mode'];
+        customPath?: string;
+        cfg?: PlayerSettingsConfig;
+      }>).detail;
+      if (!detail) return;
+      if (detail.cfg) setPlayerCfg(detail.cfg);
+      if (detail.playerMode || detail.customPath !== undefined) {
+        const cur = settingsRef.current;
+        onUpdateSettingsRef.current({
+          ...cur,
+          portable: {
+            ...cur.portable,
+            ...(detail.playerMode ? { player_mode: detail.playerMode } : {}),
+          },
+          device_local: {
+            ...cur.device_local,
+            ...(detail.customPath !== undefined ? { external_player_path: detail.customPath } : {}),
+          },
+        });
+      }
+    };
+    window.addEventListener('asrx:player-settings-changed', onPlayerChanged);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:player-settings-changed', onPlayerChanged);
+    };
   }, []);
+
+  const applyPlayerMode = (mode: AppSettingsSplit['portable']['player_mode']) => {
+    const nextPortable = { ...settings.portable, player_mode: mode };
+    const nextCfg: PlayerSettingsConfig = {
+      ...playerCfg,
+      use_embedded_player: mode === 'embedded_mpv',
+    };
+    setPlayerCfg(nextCfg);
+    onUpdateSettings({ ...settings, portable: nextPortable });
+    void modulesBridge.savePlayer(nextCfg);
+    window.dispatchEvent(new CustomEvent('asrx:player-settings-changed', { detail: { cfg: nextCfg } }));
+    logUiAction(
+      'Плеер',
+      'ok',
+      'Изменён режим видеоплеера',
+      mode === 'embedded_mpv'
+        ? 'Встроенный mpv'
+        : mode === 'system_default'
+          ? 'Системный ОС'
+          : `Внешний (${nextCfg.custom_exe_path.trim() || 'автовыбор'})`
+    );
+    onToast(
+      mode === 'embedded_mpv'
+        ? 'Режим плеера: встроенный mpv (с отслеживанием позиции)'
+        : mode === 'system_default'
+          ? 'Режим плеера: системный плеер ОС'
+          : nextCfg.custom_exe_path.trim()
+            ? `Режим плеера: внешний (${nextCfg.custom_exe_path.trim()})`
+            : 'Режим плеера: внешний (автовыбор VLC / IINA — нажмите «Выбрать…» для указания файла)'
+    );
+  };
+
+  const applyExternalPlayerPath = (rawPath: string) => {
+    const nextPath = rawPath.trim();
+    const nextCfg: PlayerSettingsConfig = {
+      ...playerCfg,
+      use_embedded_player: false,
+      custom_exe_path: nextPath,
+    };
+    setPlayerCfg(nextCfg);
+    onUpdateSettings({
+      ...settings,
+      portable: { ...settings.portable, player_mode: 'external_exe' },
+      device_local: { ...settings.device_local, external_player_path: nextPath },
+    });
+    void modulesBridge.savePlayer(nextCfg);
+    window.dispatchEvent(new CustomEvent('asrx:player-settings-changed', { detail: { cfg: nextCfg } }));
+    logUiAction('Плеер', 'ok', 'Изменён путь внешнего плеера', nextPath || 'Автовыбор');
+  };
 
   useEffect(() => {
     try {
@@ -1008,20 +1107,118 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow
                 icon="play"
                 title="Режим видеоплеера"
-                subtitle="Встроенный libmpv или внешний .exe"
-                statusNode={<UiBadge tone="accent">{settings.portable.player_mode}</UiBadge>}
+                subtitle="Встроенный mpv, внешний плеер (автовыбор или свой файл) или системный ОС"
+                statusNode={
+                  <UiBadge tone={settings.portable.player_mode === 'embedded_mpv' ? 'emerald' : 'accent'}>
+                    {settings.portable.player_mode === 'embedded_mpv'
+                      ? 'Встроенный'
+                      : settings.portable.player_mode === 'system_default'
+                        ? 'Системный'
+                        : 'Внешний'}
+                  </UiBadge>
+                }
                 controlNode={
                   <UiSelect
                     value={settings.portable.player_mode}
                     options={[
-                      { value: 'embedded_mpv', label: 'Встроенный libmpv' },
-                      { value: 'external_exe', label: 'Внешний (.exe)' },
-                      { value: 'system_default', label: 'Системный' },
+                      { value: 'embedded_mpv', label: 'Встроенный mpv' },
+                      { value: 'external_exe', label: isMac ? 'Внешний (.app / файл)' : 'Внешний (.exe)' },
+                      { value: 'system_default', label: 'Системный ОС' },
                     ]}
-                    onChange={(v) => patchPortable('player_mode', v as AppSettingsSplit['portable']['player_mode'])}
+                    onChange={(v) => applyPlayerMode(v as AppSettingsSplit['portable']['player_mode'])}
                   />
                 }
               />
+              {settings.portable.player_mode === 'external_exe' && (
+                <UiSettingsRow
+                  icon="folder"
+                  title="Файл внешнего плеера"
+                  subtitle="Если пусто — используется автовыбор (VLC / IINA / системный). Нажмите «Выбрать…», чтобы указать файл."
+                  statusNode={
+                    <UiBadge tone={playerCfg.custom_exe_path.trim() ? 'accent' : 'default'}>
+                      {playerCfg.custom_exe_path.trim() ? 'Свой файл' : 'Автовыбор'}
+                    </UiBadge>
+                  }
+                  controlNode={
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="argus-inp mono"
+                          value={playerCfg.custom_exe_path}
+                          onChange={(e) => applyExternalPlayerPath(e.target.value)}
+                          placeholder={isMac ? 'Пусто = автовыбор (VLC / IINA)' : 'Пусто = автовыбор (VLC / системный)'}
+                          style={{ flex: 1, minWidth: 160, fontSize: 11 }}
+                        />
+                        <UiButton
+                          size="xs"
+                          onClick={() => {
+                            void tauriBridge
+                              .pickExternalPlayer(isMac)
+                              .then((picked) => {
+                                if (picked) {
+                                  applyExternalPlayerPath(picked);
+                                  onToast(`Выбран плеер: ${picked}`);
+                                }
+                              })
+                              .catch((err) => onToast(`Ошибка выбора плеера: ${err instanceof Error ? err.message : String(err)}`));
+                          }}
+                        >
+                          {isMac ? 'Выбрать .app…' : 'Выбрать…'}
+                        </UiButton>
+                        {isMac && (
+                          <UiButton
+                            size="xs"
+                            onClick={() => {
+                              void tauriBridge
+                                .pickExternalPlayer(false)
+                                .then((picked) => {
+                                  if (picked) {
+                                    applyExternalPlayerPath(picked);
+                                    onToast(`Выбран файл плеера: ${picked}`);
+                                  }
+                                })
+                                .catch((err) => onToast(`Ошибка выбора файла: ${err instanceof Error ? err.message : String(err)}`));
+                            }}
+                          >
+                            Файл…
+                          </UiButton>
+                        )}
+                        {playerCfg.custom_exe_path.trim() && (
+                          <UiButton
+                            size="xs"
+                            onClick={() => {
+                              applyExternalPlayerPath('');
+                              onToast('Внешний плеер: включён автовыбор');
+                            }}
+                          >
+                            Авто
+                          </UiButton>
+                        )}
+                      </div>
+                      {detectedPlayers.length > 0 && (
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>Найденные:</span>
+                          {detectedPlayers.map((dp) => (
+                            <UiButton
+                              key={dp.path}
+                              size="xs"
+                              variant={playerCfg.custom_exe_path === dp.path ? 'accent' : 'default'}
+                              title={dp.path}
+                              onClick={() => {
+                                applyExternalPlayerPath(dp.path);
+                                onToast(`Установлен плеер: ${dp.name}`);
+                              }}
+                            >
+                              {dp.name}
+                            </UiButton>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  }
+                />
+              )}
               <UiSettingsRow
                 icon="globe"
                 title="Открытие ссылок и трейлеров"

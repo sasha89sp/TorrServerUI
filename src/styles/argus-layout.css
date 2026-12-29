@@ -54,11 +54,21 @@
   transition: background var(--trans), color var(--trans);
 }
 .z1-row:hover { background: var(--bg-row-hover); color: var(--text); }
+.z1-row-primary {
+  height: calc(var(--left-row-h) + 5px);
+  font-size: 13.8px;
+  font-weight: 500;
+  color: var(--text);
+  gap: 9px;
+}
+.z1-row-primary .z1-badge {
+  font-size: 10.6px;
+}
 .z1-row.active {
   background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.03));
   color: var(--text);
   box-shadow: inset 2px 0 0 var(--accent);
-  font-weight: 500;
+  font-weight: 600;
 }
 .z1-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; text-align: left; }
 .z1-tree-group { margin: 2px 0 5px; }

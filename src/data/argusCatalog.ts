@@ -193,11 +193,11 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
 };
 
 export const NAV_ITEMS: { id: TabId; label: string; icon: string; badge?: string }[] = [
-  { id: 'releases', label: 'Фильмы (Lampa TV Matrix)', icon: 'bolt', badge: '6' },
-  { id: 'offline_downloads', label: 'Торренты (RQBit Matrix)', icon: 'download', badge: '3' },
-  { id: 'my_wave', label: 'Музыка (Торренты...)', icon: 'music' },
-  { id: 'hum', label: 'Hum', icon: 'radio' },
-  { id: 'libreget', label: 'LibreGet', icon: 'libreget' },
+  { id: 'releases', label: 'Фильмы', icon: 'bolt', badge: '6' },
+  { id: 'offline_downloads', label: 'Оффлайн загрузки', icon: 'download', badge: '3' },
+  { id: 'my_wave', label: 'Музыка', icon: 'music' },
+  { id: 'hum', label: 'Музыка основной', icon: 'radio' },
+  { id: 'libreget', label: 'Видеоклипы', icon: 'libreget' },
   { id: 'community', label: 'Сообщество (iroh P2P)', icon: 'users' },
   { id: 'history', label: 'История и Избранное', icon: 'clock' },
   { id: 'trash', label: 'Корзина', icon: 'trash' },

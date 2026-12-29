@@ -5,6 +5,14 @@ import type { LayoutConfig, TabId } from '../types/argus';
 import { getNavDisplayLabel } from '../utils/liteModePreset';
 import { ArgusIcon } from './ArgusIcon';
 
+const PRIMARY_NAV_IDS = new Set<TabId>([
+  'releases',
+  'offline_downloads',
+  'my_wave',
+  'hum',
+  'libreget',
+]);
+
 interface SidebarNavListProps {
   activeTab: TabId;
   layout: LayoutConfig;
@@ -65,19 +73,21 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
 
   const renderBtn = (item: { id: TabId; label: string; icon: string; badge?: string }, inTree: boolean) => {
     const active = isItemActive(item.id);
+    const isPrimary = PRIMARY_NAV_IDS.has(item.id);
     const badgeVal = resolveBadge(item.id, item.badge);
     const displayLabel = getNavDisplayLabel(item.id, item.label, isLite);
+    const metaSummary = NAV_ITEM_META[item.id]?.summary;
     return (
       <button
         key={item.id}
         type="button"
-        className={`z1-row z-row-item${inTree ? ' z1-tree-item' : ''}${active ? ' active' : ''}`}
+        className={`z1-row z-row-item${isPrimary ? ' z1-row-primary' : ''}${inTree ? ' z1-tree-item' : ''}${active ? ' active' : ''}`}
         onClick={() => onSelectTab(item.id)}
         onMouseEnter={(e) => showTip(e, item.id, displayLabel)}
         onMouseLeave={() => setHoverInfo(null)}
-        title={displayLabel}
+        title={metaSummary ? `${displayLabel} — ${metaSummary}` : displayLabel}
       >
-        <ArgusIcon name={item.icon} size={15} />
+        <ArgusIcon name={item.icon} size={isPrimary ? 17 : 15} />
         <span className="z1-label">{displayLabel}</span>
         {badgeVal && <span className="z1-badge tnum">{badgeVal}</span>}
       </button>

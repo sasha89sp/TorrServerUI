@@ -441,13 +441,15 @@ export const parityBridge = {
     url: string,
     title: string,
     startSecs?: number,
-    customPath?: string
+    customPath?: string,
+    playerMode?: 'embedded_mpv' | 'external_exe' | 'system_default'
   ): Promise<TrackedPlayerLaunch> {
     return invokeTauri<TrackedPlayerLaunch>('launch_tracked_player_cmd', {
       url,
       title,
       startSecs: startSecs && startSecs >= 5 ? Math.floor(startSecs) : null,
       customPath: customPath ?? null,
+      playerMode: playerMode ?? null,
     });
   },
   async trackedPlayerStatus(): Promise<TrackedPlayerStatus> {

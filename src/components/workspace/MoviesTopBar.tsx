@@ -54,7 +54,8 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
       style={{
         background: 'var(--bg-surface)',
         borderBottom: '1px solid var(--border-soft)',
-        padding: '6px 12px',
+        padding: '5px 12px',
+        minHeight: 34,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -89,7 +90,7 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
         <button
           type="button"
           className={`argus-btn xs${isLibrary ? ' accent' : ''}`}
-          style={{ whiteSpace: 'nowrap', flexShrink: 0, fontWeight: isLibrary ? 600 : 400 }}
+          style={{ whiteSpace: 'nowrap', flexShrink: 0, height: 25, fontSize: 11.4, padding: '0 9px', fontWeight: isLibrary ? 600 : 400 }}
           onClick={onSelectLibrary}
           data-log-action="movies-top:library"
           title="Вернуться к вашей библиотеке и плейлистам MatriX"
@@ -106,7 +107,7 @@ export const MoviesTopBar: React.FC<MoviesTopBarProps> = ({
               type="button"
               disabled={busy && active}
               className={`argus-btn xs${active ? ' accent' : ''}`}
-              style={{ whiteSpace: 'nowrap', flexShrink: 0, fontWeight: active ? 600 : 400 }}
+              style={{ whiteSpace: 'nowrap', flexShrink: 0, height: 25, fontSize: 11.4, padding: '0 9px', fontWeight: active ? 600 : 400 }}
               onClick={() => (active ? onSelectLibrary() : onSelectTop(item.id))}
               title={item.title}
               data-log-action={`movies-top:${item.id}`}

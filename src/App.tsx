@@ -554,7 +554,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.33');
+  const [appVersion, setAppVersion] = useState<string>('1.6.34');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -886,7 +886,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.33',
+            version: '1.6.34',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1906,7 +1906,22 @@ export default function App() {
 
     let nextTimer: number | null = null;
     const queue = [...pending];
-    const concurrency = Math.min(3, queue.length);
+    const concurrency = Math.min(2, queue.length);
+
+    const resolveEffectiveYear = (
+      currentYear: number,
+      rawName: string | undefined,
+      title: string,
+      metaYear: number | null | undefined
+    ): number => {
+      if (!metaYear || metaYear <= 1900) return currentYear;
+      if (currentYear <= 1900) return metaYear;
+      if (currentYear === 2025 && metaYear !== 2025) {
+        const hay = `${rawName || ''} ${title || ''}`;
+        if (!/(?:^|[^\d])2025(?:[^\d]|$)/.test(hay)) return metaYear;
+      }
+      return currentYear;
+    };
 
     const applySingleResult = (
       orig: MediaRow,
@@ -1922,7 +1937,7 @@ export default function App() {
           const nextImdbId = row.imdb_id || res.imdb_id || undefined;
           const nextKp = row.kp ?? res.kp_rating ?? null;
           const nextImdb = row.imdb ?? res.imdb_rating ?? null;
-          const nextYear = row.year > 1900 ? row.year : res.year || row.year;
+          const nextYear = resolveEffectiveYear(row.year, row.raw_name, row.title, res.year);
           const nextDescription =
             resDesc && isRawSourceDesc(row.description) ? resDesc : row.description;
           if (
@@ -1950,9 +1965,10 @@ export default function App() {
         const updated: MediaRow = {
           ...orig,
           poster_url: orig.poster_url || res.poster_url || undefined,
+          imdb_id: orig.imdb_id || res.imdb_id || undefined,
           kp: orig.kp ?? res.kp_rating ?? null,
           imdb: orig.imdb ?? res.imdb_rating ?? null,
-          year: orig.year > 1900 ? orig.year : res.year || orig.year,
+          year: resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
           description: resDesc && isRawSourceDesc(orig.description) ? resDesc : orig.description,
         };
         if (orig.not_in_matrix && orig.infohash) {
@@ -3326,6 +3342,20 @@ export default function App() {
         ) {
           return false;
         }
+        const hasVideoExt = (row.files || []).some((f) =>
+          /\.(mkv|mp4|avi|mov|m2ts|ts|wmv|webm|flv|iso|vob|mpg|mpeg|m4v)$/i.test(f)
+        );
+        if (!hasVideoExt) {
+          const hayMusic = `${row.raw_name || ''} ${row.title || ''}`.toLowerCase();
+          if (
+            /\b(flac|mp3|lossless|discography|320\s*kbps|kbps|vinyl|the best|best of|greatest hits|russian rock|classic rock|дискотека авария|сборник|дискография|альбом|хитов\s+\d+|100\s+hits)\b/i.test(
+              hayMusic
+            ) ||
+            /\bpt\.\s*\d+\b/i.test(hayMusic)
+          ) {
+            return false;
+          }
+        }
         if (releaseFilter === 'fav' && !row.in_lib) return false;
         if (releaseFilter === '4k' && row.quality !== '2160p' && (row.hdr === '—' || row.hdr === 'SDR')) return false;
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
@@ -4054,13 +4084,22 @@ export default function App() {
             modulesBridge.loadPlayer(),
             parityBridge.getPlayerAutoResume(),
           ]);
+          const configuredMode = settings.portable.player_mode;
+          const effectivePlayerMode: 'embedded_mpv' | 'external_exe' | 'system_default' =
+            configuredMode === 'system_default'
+              ? 'system_default'
+              : configuredMode === 'external_exe' || !playerCfg.use_embedded_player
+                ? 'external_exe'
+                : 'embedded_mpv';
           const rawCustomPath =
             playerCfg.custom_exe_path?.trim() ||
             settings.device_local.external_player_path?.trim() ||
             '';
           const isWindowsEnv = typeof navigator !== 'undefined' && /win/i.test(navigator.platform || navigator.userAgent);
           const customPath =
-            rawCustomPath && (isWindowsEnv || !/^[a-zA-Z]:\\/.test(rawCustomPath))
+            effectivePlayerMode === 'external_exe' &&
+            rawCustomPath &&
+            (isWindowsEnv || !/^[a-zA-Z]:\\/.test(rawCustomPath))
               ? rawCustomPath
               : undefined;
           const hash = (row.infohash || '').toLowerCase();
@@ -4183,7 +4222,8 @@ export default function App() {
               Math.max(0, fileIndex - 1),
               customPath,
               startSecs,
-              row.title
+              row.title,
+              effectivePlayerMode
             );
             pushToast(msg);
             if (hash && !msg.includes('не отслеживается')) {
@@ -4210,7 +4250,13 @@ export default function App() {
             ]);
           }
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
-          const launched = await parityBridge.launchTrackedPlayer(streamUrl, row.title, startSecs, customPath);
+          const launched = await parityBridge.launchTrackedPlayer(
+            streamUrl,
+            row.title,
+            startSecs,
+            customPath,
+            effectivePlayerMode
+          );
           pushToast(launched.message);
 
           if (hash) {
@@ -5830,27 +5876,67 @@ export default function App() {
                     onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                     onMetadataResolved={(targetRow, meta) => {
                       const key = targetRow.title.toLowerCase();
+                      const resDesc = (meta.description || '').trim();
+                      const isRawDesc = (d?: string | null) => {
+                        const s = (d || '').trim();
+                        return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
+                      };
+                      const resolveYear = (cur: number, rawName: string | undefined, title: string) => {
+                        const my = meta.year;
+                        if (!my || my <= 1900) return cur;
+                        if (cur <= 1900) return my;
+                        if (cur === 2025 && my !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${rawName || ''} ${title || ''}`)) {
+                          return my;
+                        }
+                        return cur;
+                      };
                       const apply = (prev: MediaRow[]) =>
                         prev.map((item) => {
                           if (item.title.toLowerCase() !== key && item.id !== targetRow.id) return item;
                           const nextPoster = item.poster_url || meta.poster_url || undefined;
+                          const nextImdbId = item.imdb_id || meta.imdb_id || undefined;
                           const nextKp = item.kp ?? meta.kp_rating ?? null;
                           const nextImdb = item.imdb ?? meta.imdb_rating ?? null;
-                          const nextYear = item.year > 1900 ? item.year : meta.year || item.year;
+                          const nextYear = resolveYear(item.year, item.raw_name, item.title);
+                          const nextDescription =
+                            resDesc && isRawDesc(item.description) ? resDesc : item.description;
                           if (
                             nextPoster === item.poster_url &&
+                            nextImdbId === item.imdb_id &&
                             nextKp === item.kp &&
                             nextImdb === item.imdb &&
-                            nextYear === item.year
+                            nextYear === item.year &&
+                            nextDescription === item.description
                           ) {
                             return item;
                           }
-                          return { ...item, poster_url: nextPoster, kp: nextKp, imdb: nextImdb, year: nextYear };
+                          return {
+                            ...item,
+                            poster_url: nextPoster,
+                            imdb_id: nextImdbId,
+                            kp: nextKp,
+                            imdb: nextImdb,
+                            year: nextYear,
+                            description: nextDescription,
+                          };
                         });
                       setMediaRows(apply);
                       setSearchRows(apply);
                       setRqbitRows(apply);
                       setHistoryRows(apply);
+                      const updatedForCache: MediaRow = {
+                        ...targetRow,
+                        poster_url: targetRow.poster_url || meta.poster_url || undefined,
+                        imdb_id: targetRow.imdb_id || meta.imdb_id || undefined,
+                        kp: targetRow.kp ?? meta.kp_rating ?? null,
+                        imdb: targetRow.imdb ?? meta.imdb_rating ?? null,
+                        year: resolveYear(targetRow.year, targetRow.raw_name, targetRow.title),
+                        description:
+                          resDesc && isRawDesc(targetRow.description)
+                            ? resDesc
+                            : targetRow.description,
+                      };
+                      setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updatedForCache]));
                     }}
                     onRefreshInfo={(r) => {
                       if (!isTauri) {
@@ -6612,6 +6698,28 @@ export default function App() {
                       showQuick1Slot={getCenterSlotVisible(activeTab, 'quick_1')}
                       showQuick2Slot={getCenterSlotVisible(activeTab, 'quick_2')}
                       onHideCenterSlot={(slot) => setCenterSlotVisible(activeTab, slot, false)}
+                      belowSearchSlot={
+                        activeTab === 'releases' && getCenterSlotVisible('releases', 'albums') ? (
+                          <MoviesTopBar
+                            activeFeed={inlineTabFeed.releases?.mode ?? 'library'}
+                            queryLabel={inlineTabFeed.releases?.query}
+                            resultCount={inlineTabFeed.releases?.rows.length}
+                            busy={moviesTopBusy || searchBusy}
+                            onSelectLibrary={() => {
+                              setInlineTabFeed((prev) => {
+                                if (!prev.releases) return prev;
+                                const next = { ...prev };
+                                delete next.releases;
+                                return next;
+                              });
+                            }}
+                            onSelectTop={(id) => {
+                              void handleSelectMoviesTop(id);
+                            }}
+                            onHideSlot={() => setCenterSlotVisible('releases', 'albums', false)}
+                          />
+                        ) : undefined
+                      }
                       onOpenHeaderModal={() =>
                         openSettingsAt('tables_panels', {
                           tablesPanelsFocus: { sub: 'header', tabId: activeTab },
@@ -7455,26 +7563,6 @@ export default function App() {
                             Скрыть
                           </button>
                         </div>
-                      )}
-                      {activeTab === 'releases' && getCenterSlotVisible('releases', 'albums') && (
-                        <MoviesTopBar
-                          activeFeed={inlineTabFeed.releases?.mode ?? 'library'}
-                          queryLabel={inlineTabFeed.releases?.query}
-                          resultCount={inlineTabFeed.releases?.rows.length}
-                          busy={moviesTopBusy || searchBusy}
-                          onSelectLibrary={() => {
-                            setInlineTabFeed((prev) => {
-                              if (!prev.releases) return prev;
-                              const next = { ...prev };
-                              delete next.releases;
-                              return next;
-                            });
-                          }}
-                          onSelectTop={(id) => {
-                            void handleSelectMoviesTop(id);
-                          }}
-                          onHideSlot={() => setCenterSlotVisible('releases', 'albums', false)}
-                        />
                       )}
                       {activeTab === 'offline_downloads' && inlineTabFeed.offline_downloads && (
                         <div

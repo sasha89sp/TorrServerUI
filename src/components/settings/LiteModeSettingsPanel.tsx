@@ -147,6 +147,11 @@ export const LiteModeSettingsPanel: React.FC<LiteModeSettingsPanelProps> = ({
       const next = { ...playerCfg, use_embedded_player: embedded };
       await modulesBridge.savePlayer(next);
       setPlayerCfg(next);
+      window.dispatchEvent(
+        new CustomEvent('asrx:player-settings-changed', {
+          detail: { cfg: next, playerMode: embedded ? 'embedded_mpv' : 'external_exe' },
+        })
+      );
       logUiAction('Лайт-режим', 'ok', 'Изменён плеер', embedded ? 'Встроенный' : 'Внешний');
       onToast(
         embedded
@@ -167,6 +172,11 @@ export const LiteModeSettingsPanel: React.FC<LiteModeSettingsPanelProps> = ({
       const next = { ...playerCfg, use_embedded_player: false, custom_exe_path: customPath };
       await modulesBridge.savePlayer(next);
       setPlayerCfg(next);
+      window.dispatchEvent(
+        new CustomEvent('asrx:player-settings-changed', {
+          detail: { cfg: next, playerMode: 'external_exe', customPath },
+        })
+      );
       logUiAction('Лайт-режим', 'ok', 'Выбран внешний плеер', customPath || 'Авто');
       onToast(customPath ? `Выбран плеер: ${customPath}` : 'Внешний плеер: автовыбор (VLC / IINA)');
     } catch (err) {

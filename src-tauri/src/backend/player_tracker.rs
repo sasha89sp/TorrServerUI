@@ -286,6 +286,7 @@ pub fn launch_tracked_player(
     title: &str,
     requested_start_secs: Option<u64>,
     custom_player_path: Option<&str>,
+    player_mode: Option<&str>,
 ) -> Result<TrackedPlayerLaunch, String> {
     let target = media_url.trim();
     if target.is_empty() {
@@ -301,65 +302,92 @@ pub fn launch_tracked_player(
     let start_opt = (effective_start >= 5).then_some(effective_start);
     let extra_args = load_player_custom_args(userdata_dir);
 
-    // 1. Custom player explicitly chosen by user (supports files and macOS .app bundles).
+    let mode_norm = player_mode
+        .map(|m| m.trim().to_ascii_lowercase())
+        .unwrap_or_default();
+
+    // 0. Explicit system_default mode: skip bundled mpv & custom paths and open OS default directly.
+    if mode_norm == "system_default" {
+        let msg = launch_external_player_opts(userdata_dir, target, None, true)?;
+        set_active_backend(ActiveTrackedBackend::None);
+        return Ok(TrackedPlayerLaunch {
+            mode: "external".to_string(),
+            tracked: false,
+            pid: 0,
+            start_secs: 0,
+            message: format!("Системный плеер ОС: {msg} (позиция не отслеживается)"),
+        });
+    }
+
+    let allow_custom = mode_norm != "embedded_mpv";
+
+    // 1. Custom player explicitly chosen by user (only when not in embedded_mpv mode).
     let mut missing_custom_note: Option<String> = None;
-    if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
-        let p = Path::new(custom);
-        let resolved = resolve_player_binary(p);
-        if resolved.is_file() {
-            if is_mpv_exe(&resolved) {
-                let pid = launch_mpv_with_ipc_bin(userdata_dir, &resolved, target, title, start_opt, &extra_args)?;
-                set_active_backend(ActiveTrackedBackend::Mpv);
+    if allow_custom {
+        if let Some(custom) = custom_player_path.map(str::trim).filter(|s| !s.is_empty()) {
+            let p = Path::new(custom);
+            let resolved = resolve_player_binary(p);
+            if resolved.is_file() {
+                if is_mpv_exe(&resolved) {
+                    let pid = launch_mpv_with_ipc_bin(userdata_dir, &resolved, target, title, start_opt, &extra_args)?;
+                    set_active_backend(ActiveTrackedBackend::Mpv);
+                    return Ok(TrackedPlayerLaunch {
+                        mode: "mpv_ipc".to_string(),
+                        tracked: true,
+                        pid,
+                        start_secs: effective_start,
+                        message: format!("Запущен пользовательский mpv (IPC): {}", resolved.display()),
+                    });
+                }
+                if is_vlc_exe(&resolved) || is_vlc_exe(p) {
+                    let (pid, port, password) =
+                        launch_vlc_with_http(userdata_dir, &resolved, target, title, effective_start, &extra_args)?;
+                    set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+                    return Ok(TrackedPlayerLaunch {
+                        mode: "vlc_http".to_string(),
+                        tracked: true,
+                        pid,
+                        start_secs: effective_start,
+                        message: format!("Запущен VLC (локальный HTTP :{port})"),
+                    });
+                }
+            }
+            let is_mac_app = cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app");
+            if is_mac_app {
+                let msg = launch_external_player_opts(userdata_dir, target, Some(custom), true)?;
+                set_active_backend(ActiveTrackedBackend::None);
                 return Ok(TrackedPlayerLaunch {
-                    mode: "mpv_ipc".to_string(),
-                    tracked: true,
-                    pid,
-                    start_secs: effective_start,
-                    message: format!("Запущен пользовательский mpv (IPC): {}", resolved.display()),
+                    mode: "external".to_string(),
+                    tracked: false,
+                    pid: 0,
+                    start_secs: 0,
+                    message: format!("{msg} (позиция не отслеживается)"),
                 });
             }
-            if is_vlc_exe(&resolved) || is_vlc_exe(p) {
-                let (pid, port, password) =
-                    launch_vlc_with_http(userdata_dir, &resolved, target, title, effective_start, &extra_args)?;
-                set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+            if p.is_file() {
+                let msg = launch_external_player(userdata_dir, target, Some(custom))?;
+                set_active_backend(ActiveTrackedBackend::None);
                 return Ok(TrackedPlayerLaunch {
-                    mode: "vlc_http".to_string(),
-                    tracked: true,
-                    pid,
-                    start_secs: effective_start,
-                    message: format!("Запущен VLC (локальный HTTP :{port})"),
+                    mode: "external".to_string(),
+                    tracked: false,
+                    pid: 0,
+                    start_secs: 0,
+                    message: format!("{msg} (позиция не отслеживается)"),
                 });
+            } else {
+                missing_custom_note = Some(format!("Внешний плеер не найден ({custom}), откат на "));
             }
-        }
-        let is_mac_app = cfg!(target_os = "macos") && p.is_dir() && p.extension().and_then(|e| e.to_str()) == Some("app");
-        if is_mac_app {
-            let msg = launch_external_player_opts(userdata_dir, target, Some(custom), true)?;
-            set_active_backend(ActiveTrackedBackend::None);
-            return Ok(TrackedPlayerLaunch {
-                mode: "external".to_string(),
-                tracked: false,
-                pid: 0,
-                start_secs: 0,
-                message: format!("{msg} (позиция не отслеживается)"),
-            });
-        }
-        if p.is_file() {
-            let msg = launch_external_player(userdata_dir, target, Some(custom))?;
-            set_active_backend(ActiveTrackedBackend::None);
-            return Ok(TrackedPlayerLaunch {
-                mode: "external".to_string(),
-                tracked: false,
-                pid: 0,
-                start_secs: 0,
-                message: format!("{msg} (позиция не отслеживается)"),
-            });
-        } else {
-            missing_custom_note = Some(format!("customPath не найден ({custom}), откат на "));
         }
     }
 
-    // 2. Built-in mpv next to AsrX.exe / in app bundle (only when use_embedded_player is enabled).
-    let use_embedded = load_use_embedded_player(userdata_dir);
+    // 2. Built-in mpv next to AsrX.exe / in app bundle (when embedded_mpv is active).
+    let use_embedded = if mode_norm == "embedded_mpv" {
+        true
+    } else if mode_norm == "external_exe" {
+        false
+    } else {
+        load_use_embedded_player(userdata_dir)
+    };
     let mut mpv_err_note: Option<String> = None;
     if use_embedded {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };

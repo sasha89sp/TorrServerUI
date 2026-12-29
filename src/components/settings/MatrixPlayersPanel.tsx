@@ -73,10 +73,32 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
     }
   };
 
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      const detail = (e as CustomEvent<{ cfg?: PlayerSettingsConfig }>).detail;
+      if (detail?.cfg) setPlayer(detail.cfg);
+    };
+    window.addEventListener('asrx:player-settings-changed', onSync);
+    return () => window.removeEventListener('asrx:player-settings-changed', onSync);
+  }, []);
+
   const patchPlayer = <K extends keyof PlayerSettingsConfig>(key: K, val: PlayerSettingsConfig[K]) => {
     const next = { ...player, [key]: val };
     setPlayer(next);
     void modulesBridge.savePlayer(next);
+    window.dispatchEvent(
+      new CustomEvent('asrx:player-settings-changed', {
+        detail: {
+          cfg: next,
+          ...(key === 'use_embedded_player'
+            ? { playerMode: val ? 'embedded_mpv' : 'external_exe' }
+            : {}),
+          ...(key === 'custom_exe_path'
+            ? { customPath: String(val ?? '') }
+            : {}),
+        },
+      })
+    );
   };
 
   const activeUrl = eng.mode === 'local' ? `http://127.0.0.1:${eng.port}` : eng.remote_url;
