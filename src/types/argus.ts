@@ -102,6 +102,10 @@ export interface DesignConfig {
     active_row_pulse: boolean;
     cell_sparklines: boolean;
     motion_level: MotionLevel;
+    panel_depth_contrast?: boolean;
+    accent_thead_tint?: boolean;
+    expanded_card_accent?: boolean;
+    soft_metric_pills?: boolean;
   };
   icon_system: IconSystemConfig;
 }

@@ -612,7 +612,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.43');
+  const [appVersion, setAppVersion] = useState<string>('1.6.44');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -944,7 +944,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.43',
+            version: '1.6.44',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1032,6 +1032,21 @@ export default function App() {
               nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
               layoutMigrated = true;
             }
+          }
+          if (window.localStorage.getItem('asrx.top_lampa_tv_v1') !== '1') {
+            window.localStorage.setItem('asrx.top_lampa_tv_v1', '1');
+            setTopStatusConfig((prev) => {
+              if (prev.perSection.releases.includes('lampa_tv')) return prev;
+              const next = {
+                ...prev,
+                perSection: {
+                  ...prev.perSection,
+                  releases: [...prev.perSection.releases, 'lampa_tv'],
+                },
+              };
+              saveTopStatusConfig(next);
+              return next;
+            });
           }
           if (layoutMigrated) {
             void tauriBridge.saveLayout(nextLayout);
@@ -1211,6 +1226,20 @@ export default function App() {
                 window.localStorage.setItem('asrx_release_playlist_v1', savedPl);
               } catch {
                 // ignore storage errors
+              }
+              if (savedPl === 'Все') {
+                const libTop = normalized.perTab.releases?.sortStack?.[0];
+                const mapped = mapTableColToLampaSort(libTop?.colId, libTop?.desc ?? true, false);
+                setReleaseSort(mapped.fallback ? '' : mapped.mode);
+              } else if (plState) {
+                const pl = plState.playlists.find((p) => p.name === savedPl);
+                const scopeKey = pl ? `releases::pl:${pl.id}` : '';
+                const savedCfg = scopeKey ? normalized.perTab[scopeKey] : undefined;
+                if (savedCfg && savedCfg.sortStack.length > 0 && pl?.sort_mode !== 'manual') {
+                  setReleaseSort(sortColToReleaseMode(savedCfg.sortStack[0]?.colId));
+                } else if (pl) {
+                  setReleaseSort(pl.sort_mode);
+                }
               }
             }
           }
@@ -2290,7 +2319,23 @@ export default function App() {
         const scopeKey = pl ? `releases::pl:${pl.id}` : '';
         const savedCfg = scopeKey ? tableStoreRef.current.perTab[scopeKey] : undefined;
         if (savedCfg && savedCfg.sortStack.length > 0 && mode !== 'manual') {
-          setReleaseSort(sortColToReleaseMode(savedCfg.sortStack[0]?.colId));
+          const topCol = savedCfg.sortStack[0]?.colId;
+          const topDesc = savedCfg.sortStack[0]?.desc ?? true;
+          setReleaseSort(sortColToReleaseMode(topCol));
+          if (pl) {
+            const mapped = mapTableColToLampaSort(topCol, topDesc, false);
+            if (pl.sort_mode !== mapped.mode) {
+              void tauriBridge.setPlaylistSortMode(pl.id, mapped.mode).then(() => refreshPlaylists()).catch(() => undefined);
+            }
+            if (lampaTvPrefs.playlist_sort_dirs[pl.id] !== mapped.desc) {
+              patchLampaTvPrefs({
+                playlist_sort_dirs: {
+                  ...lampaTvPrefs.playlist_sort_dirs,
+                  [pl.id]: mapped.desc,
+                },
+              });
+            }
+          }
         } else {
           setReleaseSort(mode);
         }
@@ -3735,12 +3780,12 @@ export default function App() {
       ? `\nАвтооткат: в таблице выбрана колонка «${libTop?.colId}» (в Lampa нет такой сортировки) → на ТВ отдаётся «По дате (новые → старые)».`
       : '';
     const howItWorks =
-      'Как работает зеркало в Lampa TV: 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) синхронизируются 1-в-1; при выборе любой другой колонки (IMDb, Год, Качество и др.) Lampa автоматически получает список по дате (сначала новые).';
+      'Как работает зеркало в Lampa TV: 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) синхронизируются 1-в-1; при выборе любой другой колонки (IMDb, Год, Качество и др.) Lampa автоматически получает список по дате (сначала новые). Аудио-раздачи скрываются на ТВ автоматически.';
     return {
       mode,
       desc,
       playlistName: targetPl?.name || '',
-      shortValue: `${targetPl ? `${targetPl.name} · ` : ''}${modeLabel}${arrow}`,
+      shortValue: `${targetPl ? `${targetPl.name} · ` : 'Все · '}${modeLabel}${arrow}`,
       isFallback,
       tableColId: libTop?.colId || '',
       detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
@@ -5689,6 +5734,10 @@ export default function App() {
     design.hide_gear_buttons ? 'clean-mode' : '',
     editMode ? 'edit-mode' : '',
     `motion-${design.decorators.motion_level}`,
+    design.decorators.panel_depth_contrast ? 'opt-panel-depth' : '',
+    design.decorators.accent_thead_tint ? 'opt-thead-tint' : '',
+    design.decorators.expanded_card_accent ? 'opt-card-accent' : '',
+    design.decorators.soft_metric_pills ? 'opt-soft-pills' : '',
     bpClass,
   ]
     .filter(Boolean)
@@ -6695,6 +6744,8 @@ export default function App() {
                   onHideSlot={() => setCenterSlotVisible(activeTab, 'widgets', false)}
                   forceHidden={!getCenterSlotVisible(activeTab, 'widgets')}
                   onUpdateDesign={updateDesign}
+                  lampaSortStatus={lampaSortStatus}
+                  onOpenLampaSettings={() => openSettingsAt('downloads')}
                   humExtras={
                     activeTab === 'hum' ? (
                       <>

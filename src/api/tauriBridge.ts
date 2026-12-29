@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.43-tauri-preview',
+      version: '1.6.44-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.43 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.44 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.43',
-      latest_version: 'v1.6.43',
+      current_version: '1.6.44',
+      latest_version: 'v1.6.44',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.43',
-      changelog: '## [1.6.43]\n- **Исправление сборки Rust (`E0382` в `metadata_cascade.rs`), быстрый переключатель темы рядом с VPN в шапке, подробное описание сортировки на значке Lampa TV и новый встроенный пресет «Лайт».**\n\n## [1.6.42]\n- **Сортировка Lampa TV (:8091): 6 режимов включая КП, автооткат на дату и значок статуса Lampa TV в статус-баре.**',
+      version: '1.6.44',
+      changelog: '## [1.6.44]\n- **Виджет Lampa TV в верхнем статус-баре (карточки и slim), фильтрация аудио на ТВ (:8091), монотонные таймстампы без сбоя порядка, 4 опции контраста и разделители глубины зон.**\n\n## [1.6.43]\n- **Исправление сборки Rust (`E0382` в `metadata_cascade.rs`), быстрый переключатель темы рядом с VPN в шапке, подробное описание сортировки на значке Lampa TV и новый встроенный пресет «Лайт».**\n\n## [1.6.42]\n- **Сортировка Lampa TV (:8091): 6 режимов включая КП, автооткат на дату и значок статуса Lampa TV в статус-баре.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

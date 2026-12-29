@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ARGUS_ACCENTS, ARGUS_THEMES } from '../data/argusCatalog';
 import type { DesignConfig, LayoutConfig, ThemeId } from '../types/argus';
+import { logUiAction } from '../utils/activityLogger';
 import { ArgusIcon } from './ArgusIcon';
 import { UiButton, UiSlider, UiSwitch } from './primitives/UiControl';
 
@@ -158,6 +159,46 @@ export const DesignDrawer: React.FC<DesignDrawerProps> = ({
                 <UiSwitch
                   checked={design.hide_gear_buttons}
                   onChange={(v) => onUpdateDesign({ ...design, hide_gear_buttons: v })}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.6 }} title="Боковые панели и шапка чуть темнее, тонкая рамка рабочей зоны">
+                <span>Контраст таблицы и боковых зон</span>
+                <UiSwitch
+                  checked={Boolean(design.decorators.panel_depth_contrast)}
+                  onChange={(v) => {
+                    onUpdateDesign({ ...design, decorators: { ...design.decorators, panel_depth_contrast: v } });
+                    logUiAction('Дизайн', 'ok', 'Переключён стиль интерфейса', `panel_depth_contrast → ${v ? 'вкл' : 'выкл'}`);
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.6 }} title="Лёгкий акцентный тинт заголовков колонок таблицы">
+                <span>Акцентный тинт заголовка</span>
+                <UiSwitch
+                  checked={Boolean(design.decorators.accent_thead_tint)}
+                  onChange={(v) => {
+                    onUpdateDesign({ ...design, decorators: { ...design.decorators, accent_thead_tint: v } });
+                    logUiAction('Дизайн', 'ok', 'Переключён стиль интерфейса', `accent_thead_tint → ${v ? 'вкл' : 'выкл'}`);
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.6 }} title="Акцентное разделение и подсветка карточек в развёрнутом режиме">
+                <span>Акцентная подсветка карточек</span>
+                <UiSwitch
+                  checked={Boolean(design.decorators.expanded_card_accent)}
+                  onChange={(v) => {
+                    onUpdateDesign({ ...design, decorators: { ...design.decorators, expanded_card_accent: v } });
+                    logUiAction('Дизайн', 'ok', 'Переключён стиль интерфейса', `expanded_card_accent → ${v ? 'вкл' : 'выкл'}`);
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.6 }} title="Матовые микро-пилюли для высоких КП/IMDb, сидов, 4K/1080p и HDR">
+                <span>Матовые пилюли рейтингов</span>
+                <UiSwitch
+                  checked={Boolean(design.decorators.soft_metric_pills)}
+                  onChange={(v) => {
+                    onUpdateDesign({ ...design, decorators: { ...design.decorators, soft_metric_pills: v } });
+                    logUiAction('Дизайн', 'ok', 'Переключён стиль интерфейса', `soft_metric_pills → ${v ? 'вкл' : 'выкл'}`);
+                  }}
                 />
               </div>
             </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArgusIcon } from '../ArgusIcon';
 
 function fmtSpeedShort(bps: number): string {
   if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} МБ/с`;
@@ -150,3 +151,58 @@ export const RatingsTile: React.FC<{ kpAvg: number | null; imdbAvg: number | nul
     </div>
   </div>
 );
+
+export const LampaTvTile: React.FC<{
+  shortValue: string;
+  isFallback: boolean;
+  detailText: string;
+  onClick?: () => void;
+}> = ({ shortValue, isFallback, detailText, onClick }) => {
+  const toneColor = isFallback ? 'var(--amber)' : 'var(--accent)';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={detailText}
+      data-log-action="Статус Lampa TV (верхний статус-бар)"
+      style={{
+        ...CARD_STYLE,
+        minWidth: 116,
+        cursor: onClick ? 'pointer' : 'default',
+        textAlign: 'left',
+        fontFamily: 'inherit',
+        borderColor: isFallback ? 'rgba(245, 158, 11, 0.38)' : 'var(--border-soft)',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 5,
+          fontSize: 10,
+          color: 'var(--text-dim)',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
+          <ArgusIcon name="tv" size={11} />
+        </span>
+        <span>Lampa TV</span>
+      </div>
+      <span
+        className="tnum"
+        style={{
+          fontSize: 12.2,
+          fontWeight: 600,
+          color: toneColor,
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          maxWidth: 164,
+        }}
+      >
+        {shortValue}
+      </span>
+    </button>
+  );
+};

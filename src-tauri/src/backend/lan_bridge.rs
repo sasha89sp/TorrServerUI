@@ -6,7 +6,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -395,7 +396,9 @@ async fn handle_conn(
                 }
                 if is_list && code.is_success() {
                     if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
-                        crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
+                        let stats = crate::backend::lan_bridge_sort::filter_and_sort_matrix_items_with_stats(&mut items, &sort_ctx);
+                        crate::backend::lan_bridge_sort::stamp_monotonic_timestamps(&mut items);
+                        log_lampa_torrents_list_if_needed(&peer_ip, &sort_ctx, &stats, &items);
                         let body = serde_json::to_vec(&items).unwrap_or_else(|_| b"[]".to_vec());
                         return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body, head_only).await;
                     }
@@ -419,6 +422,9 @@ async fn handle_conn(
     if req.path == "/all.m3u" {
         let mut m3u = String::from("#EXTM3U\n");
         for off in collect_offline_media(userdata_dir) {
+            if off.mime.starts_with("audio/") {
+                continue;
+            }
             m3u.push_str(&format!("#EXTINF:-1 group-title=\"На диске\",{}\n{}\n", off.title, build_offline_url(&base, &off)));
         }
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
@@ -455,6 +461,79 @@ async fn handle_conn(
     }
 
     write_simple_response(&mut stream, "404 Not Found", "text/plain; charset=utf-8", b"Not Found", head_only).await
+}
+
+fn log_lampa_torrents_list_if_needed(
+    peer_ip: &str,
+    sort_ctx: &crate::backend::lan_bridge_sort::LampaSortContext,
+    stats: &crate::backend::lan_bridge_sort::LampaSortStats,
+    items: &[serde_json::Value],
+) {
+    static LAST_LOG: OnceLock<std::sync::Mutex<Option<(String, Instant)>>> = OnceLock::new();
+    let dir_str = if sort_ctx.sort_desc { "desc" } else { "asc" };
+    let src = if sort_ctx.playlist_id.is_empty() {
+        "all"
+    } else {
+        sort_ctx.playlist_id.as_str()
+    };
+    let top3: Vec<String> = items
+        .iter()
+        .take(3)
+        .map(|it| {
+            let raw = it
+                .get("title")
+                .or_else(|| it.get("name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("?");
+            let (clean, _) = torrserver_core::clean_media_title(raw);
+            let t = if clean.trim().is_empty() { raw } else { clean.as_str() };
+            t.chars().take(42).collect::<String>()
+        })
+        .collect();
+    let sig = format!(
+        "{peer_ip}|{src}|{}:{dir_str}|{}|{}|{}",
+        stats.raw_count,
+        stats.final_count,
+        stats.audio_filtered,
+        top3.first().map(String::as_str).unwrap_or("")
+    );
+    let now = Instant::now();
+    let cell = LAST_LOG.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(mut guard) = cell.lock() {
+        if let Some((prev_sig, prev_at)) = guard.as_ref() {
+            if *prev_sig == sig && now.duration_since(*prev_at) < Duration::from_secs(12) {
+                return;
+            }
+        }
+        *guard = Some((sig, now));
+    }
+    let src_label = if sort_ctx.playlist_id.is_empty() {
+        "Все раздачи".to_string()
+    } else {
+        format!("Плейлист {}", sort_ctx.playlist_id)
+    };
+    let msg = format!(
+        "{src_label} · {}:{} · {}→{} шт (скрыто аудио: {})",
+        sort_ctx.sort_mode, dir_str, stats.raw_count, stats.final_count, stats.audio_filtered
+    );
+    let details = format!(
+        "peer={peer_ip}\nsource={src_label}\nafter_playlist={}\naudio_filtered={}\nfinal={}\ntop3={}",
+        stats.after_playlist_count,
+        stats.audio_filtered,
+        stats.final_count,
+        if top3.is_empty() {
+            "-".to_string()
+        } else {
+            top3.join(" | ")
+        }
+    );
+    crate::backend::hum_audio_proxy::log_module_event(
+        "Smart TV",
+        "ok",
+        "Lampa: отдан /torrents (list)",
+        &msg,
+        Some(details),
+    );
 }
 
 async fn handle_msx_routes(

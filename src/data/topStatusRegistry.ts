@@ -25,6 +25,7 @@ export const TOP_CHART_WIDGETS: TopStatusWidgetMeta[] = [
 
 export const TOP_STATUS_CATALOG: TopStatusWidgetMeta[] = [
   ...TOP_CHART_WIDGETS,
+  { id: 'lampa_tv', label: 'Lampa TV (статус сортировки)', isChart: false },
   ...SUMMARY_METRICS.map((m) => ({ id: m.key, label: m.label, isChart: false })),
 ];
 
@@ -43,7 +44,7 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
   my_wave: ['format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy'],
   offline_downloads: ['speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode'],
-  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors'],
+  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'lampa_tv'],
   search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library'],
   history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration'],
   trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy'],

@@ -184,6 +184,18 @@ export function sanitizeDesignSnapshot(
     ) {
       nextDec.motion_level = d.motion_level;
     }
+    if (typeof d.panel_depth_contrast === 'boolean') {
+      nextDec.panel_depth_contrast = d.panel_depth_contrast;
+    }
+    if (typeof d.accent_thead_tint === 'boolean') {
+      nextDec.accent_thead_tint = d.accent_thead_tint;
+    }
+    if (typeof d.expanded_card_accent === 'boolean') {
+      nextDec.expanded_card_accent = d.expanded_card_accent;
+    }
+    if (typeof d.soft_metric_pills === 'boolean') {
+      nextDec.soft_metric_pills = d.soft_metric_pills;
+    }
     if (Object.keys(nextDec).length > 0) {
       out.decorators = nextDec;
     }

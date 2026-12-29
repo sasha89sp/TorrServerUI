@@ -8,11 +8,13 @@ import {
 import type { DesignConfig, LayoutConfig, LiveTelemetry, MediaRow, TabId } from '../types/argus';
 import type { TableV2Config } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
+import type { LampaSortStatusBadge } from './BottomStatusBar';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
 import {
   FormatMixTile,
   GaugeTile,
+  LampaTvTile,
   MetricTile,
   RatingsTile,
   SpeedSparkTile,
@@ -44,6 +46,8 @@ interface HeaderStatusBarProps {
   searchQuery?: string;
   onUpdateDesign?: (next: DesignConfig) => void;
   onToast?: (msg: string) => void;
+  lampaSortStatus?: LampaSortStatusBadge;
+  onOpenLampaSettings?: () => void;
 }
 
 const SEMANTIC_TONE: Record<number, 'default' | 'emerald' | 'accent' | 'amber' | 'rose'> = {
@@ -78,6 +82,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   searchQuery,
   onUpdateDesign,
   onToast,
+  lampaSortStatus,
+  onOpenLampaSettings,
 }) => {
   const section = resolveTopStatusSection(activeTab) ?? 'settings';
   const vpnModule = resolveModuleVpnKeyFromTab(activeTab) ?? 'movies';
@@ -268,6 +274,20 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           if (id === 'ratings_spark') {
             return <RatingsTile key={id} kpAvg={stats.kpAvg} imdbAvg={stats.imdbAvg} />;
           }
+          if (id === 'lampa_tv') {
+            return (
+              <LampaTvTile
+                key={id}
+                shortValue={lampaSortStatus?.shortValue ?? 'Все · Новые ↓'}
+                isFallback={Boolean(lampaSortStatus?.isFallback)}
+                detailText={
+                  lampaSortStatus?.detailText ||
+                  'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.'
+                }
+                onClick={onOpenLampaSettings}
+              />
+            );
+          }
           const c = chipMap.get(id);
           if (!c) return null;
           return (
@@ -312,6 +332,33 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
               value={`${stats.kpAvg ? stats.kpAvg.toFixed(1) : '—'} / ${stats.imdbAvg ? stats.imdbAvg.toFixed(1) : '—'}`}
               tone="amber"
             />
+          );
+        }
+        if (id === 'lampa_tv') {
+          const val = lampaSortStatus?.shortValue ?? 'Все · Новые ↓';
+          const isFb = Boolean(lampaSortStatus?.isFallback);
+          const toneColor = isFb ? 'var(--amber)' : 'var(--accent)';
+          const tip =
+            lampaSortStatus?.detailText ||
+            'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.';
+          return (
+            <button
+              key={id}
+              type="button"
+              className="sb-chip clickable"
+              onClick={onOpenLampaSettings}
+              title={tip}
+              data-log-action="Статус Lampa TV (верхний статус-бар)"
+              style={{ gap: 5 }}
+            >
+              <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
+                <ArgusIcon name="tv" size={12} />
+              </span>
+              <span>Lampa:</span>
+              <strong className="tnum" style={{ color: toneColor }}>
+                {val}
+              </strong>
+            </button>
           );
         }
         const c = chipMap.get(id);

@@ -224,6 +224,22 @@ export function normalizeDesignConfig(raw: unknown): DesignConfig {
       active_row_pulse: asBool(decRaw.active_row_pulse, DEFAULT_DESIGN.decorators.active_row_pulse),
       cell_sparklines: asBool(decRaw.cell_sparklines, DEFAULT_DESIGN.decorators.cell_sparklines),
       motion_level: motionLevel,
+      panel_depth_contrast: asBool(
+        decRaw.panel_depth_contrast,
+        Boolean(DEFAULT_DESIGN.decorators.panel_depth_contrast)
+      ),
+      accent_thead_tint: asBool(
+        decRaw.accent_thead_tint,
+        Boolean(DEFAULT_DESIGN.decorators.accent_thead_tint)
+      ),
+      expanded_card_accent: asBool(
+        decRaw.expanded_card_accent,
+        Boolean(DEFAULT_DESIGN.decorators.expanded_card_accent)
+      ),
+      soft_metric_pills: asBool(
+        decRaw.soft_metric_pills,
+        Boolean(DEFAULT_DESIGN.decorators.soft_metric_pills)
+      ),
     },
     icon_system: {
       enabled: asBool(icRaw.enabled, DEFAULT_DESIGN.icon_system.enabled),

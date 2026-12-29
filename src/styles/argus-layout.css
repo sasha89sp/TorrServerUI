@@ -982,3 +982,25 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   max-width: 100%;
   overflow-x: auto;
 }
+
+/* Optional: Panel Depth Contrast (opt-panel-depth) */
+.opt-panel-depth .left-sidebar {
+  background: rgba(0, 0, 0, 0.22);
+  border-right-color: var(--border);
+}
+.opt-panel-depth .right-panel {
+  background: rgba(0, 0, 0, 0.22);
+  border-left-color: var(--border);
+}
+.opt-panel-depth .z3-header {
+  background: var(--bg-chrome);
+  border-bottom-color: var(--border);
+}
+.opt-panel-depth .center-workspace {
+  background: var(--bg-base);
+}
+.opt-panel-depth.is-light .left-sidebar,
+.opt-panel-depth.is-light .right-panel,
+.opt-panel-depth.is-light .z3-header {
+  background: var(--bg-chrome);
+}

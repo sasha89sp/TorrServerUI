@@ -138,6 +138,10 @@ export const DEFAULT_DESIGN: DesignConfig = {
     active_row_pulse: false,
     cell_sparklines: false,
     motion_level: 'subtle',
+    panel_depth_contrast: false,
+    accent_thead_tint: false,
+    expanded_card_accent: false,
+    soft_metric_pills: false,
   },
   icon_system: {
     enabled: true,
@@ -245,7 +249,16 @@ function buildBuiltinLitePreset(): WorkspacePreset {
       ? normalizeHeaderConfig(parsed.header_config)
       : buildHeaderPreset('compact'),
     top_status_config: parsed.top_status_config
-      ? normalizeTopStatusConfig(parsed.top_status_config)
+      ? (() => {
+          const cfg = normalizeTopStatusConfig(parsed.top_status_config);
+          if (!cfg.perSection.releases.includes('lampa_tv')) {
+            cfg.perSection = {
+              ...cfg.perSection,
+              releases: [...cfg.perSection.releases, 'lampa_tv'],
+            };
+          }
+          return cfg;
+        })()
       : buildDefaultTopStatusConfig(),
   };
 }

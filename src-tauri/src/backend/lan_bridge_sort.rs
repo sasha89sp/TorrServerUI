@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
@@ -28,6 +29,14 @@ pub struct LampaSortContext {
     pub added_map: HashMap<String, i64>,
     pub seeds_map: HashMap<String, u64>,
     pub kp_map: HashMap<String, f64>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LampaSortStats {
+    pub raw_count: usize,
+    pub after_playlist_count: usize,
+    pub audio_filtered: usize,
+    pub final_count: usize,
 }
 
 pub fn normalize_sort_mode(raw: &str) -> String {
@@ -191,13 +200,18 @@ fn item_hash(item: &Value) -> String {
         .to_lowercase()
 }
 
-fn item_title_lower(item: &Value) -> String {
+fn item_raw_title(item: &Value) -> &str {
     item.get("title")
         .or_else(|| item.get("name"))
         .and_then(|v| v.as_str())
         .unwrap_or("")
-        .trim()
-        .to_lowercase()
+}
+
+fn item_title_lower(item: &Value) -> String {
+    let raw = item_raw_title(item);
+    let (clean, _) = torrserver_core::clean_media_title(raw);
+    let target = if clean.trim().is_empty() { raw } else { clean.as_str() };
+    target.trim().to_lowercase()
 }
 
 fn item_size(item: &Value) -> u64 {
@@ -207,15 +221,36 @@ fn item_size(item: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+fn normalize_ts_ms(ts: i64) -> i64 {
+    if ts <= 0 {
+        0
+    } else if ts > 10_000_000_000 {
+        ts
+    } else {
+        ts.saturating_mul(1000)
+    }
+}
+
 fn item_timestamp(item: &Value, added_map: &HashMap<String, i64>, hash: &str) -> i64 {
     if let Some(ts) = added_map.get(hash) {
         if *ts > 0 {
-            return *ts;
+            return normalize_ts_ms(*ts);
         }
     }
-    item.get("timestamp")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(0)
+    let raw = item.get("timestamp").and_then(|v| v.as_i64()).unwrap_or(0);
+    normalize_ts_ms(raw)
+}
+
+fn cmp_opt_ts(ta: i64, tb: i64, desc: bool) -> Ordering {
+    match (ta > 0, tb > 0) {
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+        (false, false) => Ordering::Equal,
+        (true, true) => {
+            let c = ta.cmp(&tb);
+            if desc { c.reverse() } else { c }
+        }
+    }
 }
 
 fn item_seeds(item: &Value, seeds_map: &HashMap<String, u64>, hash: &str) -> u64 {
@@ -230,12 +265,145 @@ fn item_seeds(item: &Value, seeds_map: &HashMap<String, u64>, hash: &str) -> u64
         .unwrap_or(0)
 }
 
+fn extract_file_paths(item: &Value) -> Vec<String> {
+    let mut paths: Vec<String> = item
+        .get("file_stats")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|f| {
+                    f.get("path")
+                        .or_else(|| f.get("Path"))
+                        .and_then(|p| p.as_str())
+                        .map(String::from)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if paths.is_empty() {
+        let data_val = item.get("data").and_then(|v| match v {
+            Value::String(s) => serde_json::from_str::<Value>(s).ok(),
+            Value::Object(_) => Some(v.clone()),
+            _ => None,
+        });
+        if let Some(dv) = data_val {
+            if let Some(arr) = dv
+                .get("TorrServer")
+                .and_then(|ts| ts.get("Files"))
+                .and_then(|f| f.as_array())
+            {
+                for f in arr {
+                    if let Some(p) = f
+                        .get("path")
+                        .or_else(|| f.get("Path"))
+                        .and_then(|x| x.as_str())
+                    {
+                        paths.push(p.to_string());
+                    }
+                }
+            }
+        }
+    }
+    paths
+}
+
+pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {
+    let cat = item
+        .get("category")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if matches!(
+        cat.as_str(),
+        "music" | "audio" | "mp3" | "flac" | "games" | "game" | "soft" | "software"
+    ) {
+        return true;
+    }
+
+    let files = extract_file_paths(item);
+    let has_video_file = files.iter().any(|p| {
+        let pl = p.to_ascii_lowercase();
+        [
+            ".mkv", ".mp4", ".avi", ".mov", ".m2ts", ".ts", ".wmv", ".webm", ".flv", ".iso",
+            ".vob", ".mpg", ".mpeg", ".m4v",
+        ]
+        .iter()
+        .any(|ext| pl.ends_with(ext))
+    });
+    if has_video_file {
+        return false;
+    }
+
+    let has_audio_file = files.iter().any(|p| {
+        let pl = p.to_ascii_lowercase();
+        [
+            ".mp3", ".flac", ".wav", ".m4a", ".ogg", ".ape", ".wv", ".alac", ".cue", ".aac",
+            ".opus", ".wma",
+        ]
+        .iter()
+        .any(|ext| pl.ends_with(ext))
+    });
+    if has_audio_file {
+        return true;
+    }
+
+    let raw_title = item_raw_title(item);
+    let lower = raw_title.trim().to_lowercase();
+    if lower.starts_with("infohash:") {
+        return true;
+    }
+    if torrserver_core::genres::is_likely_non_video_release(raw_title) {
+        return true;
+    }
+    [
+        "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография", "va -",
+        "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
+        "the best", "best of", "greatest hits", "pt.", "vol.", "авторадио", "avtoradio",
+        "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap", "альбом",
+        "сборник", "soundtrack", "320 kbps", "kbps", "vinyl", "дискотека авария", "музыка ",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+}
+
+pub fn stamp_monotonic_timestamps(items: &mut [Value]) {
+    let base_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(1_760_000_000);
+    for (idx, it) in items.iter_mut().enumerate() {
+        if let Some(obj) = it.as_object_mut() {
+            obj.insert("timestamp".to_string(), Value::from(base_secs - (idx as i64)));
+        }
+    }
+}
+
 pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortContext) {
+    let _ = filter_and_sort_matrix_items_with_stats(items, ctx);
+}
+
+pub fn filter_and_sort_matrix_items_with_stats(
+    items: &mut Vec<Value>,
+    ctx: &LampaSortContext,
+) -> LampaSortStats {
+    let raw_count = items.len();
     if let Some(allowed) = &ctx.allowed_hashes {
         items.retain(|it| allowed.contains(&item_hash(it)));
     }
+    let after_playlist_count = items.len();
+    items.retain(|it| !is_audio_or_non_video_matrix_item(it));
+    let final_count = items.len();
+    let stats = LampaSortStats {
+        raw_count,
+        after_playlist_count,
+        audio_filtered: after_playlist_count.saturating_sub(final_count),
+        final_count,
+    };
+
     if items.len() <= 1 {
-        return;
+        return stats;
     }
 
     let mode = ctx.sort_mode.as_str();
@@ -259,11 +427,18 @@ pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortConte
             return if ord == Ordering::Equal {
                 let ta = item_timestamp(a, &ctx.added_map, &ha);
                 let tb = item_timestamp(b, &ctx.added_map, &hb);
-                tb.cmp(&ta)
+                cmp_opt_ts(ta, tb, true)
                     .then_with(|| item_title_lower(a).cmp(&item_title_lower(b)))
             } else {
                 ord
             };
+        }
+
+        if mode == "new" {
+            let ta = item_timestamp(a, &ctx.added_map, &ha);
+            let tb = item_timestamp(b, &ctx.added_map, &hb);
+            return cmp_opt_ts(ta, tb, desc)
+                .then_with(|| item_title_lower(a).cmp(&item_title_lower(b)));
         }
 
         let cmp = match mode {
@@ -273,7 +448,7 @@ pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortConte
                 pa.cmp(&pb).then_with(|| {
                     let ta = item_timestamp(a, &ctx.added_map, &ha);
                     let tb = item_timestamp(b, &ctx.added_map, &hb);
-                    tb.cmp(&ta)
+                    cmp_opt_ts(ta, tb, true)
                 })
             }
             "name" => item_title_lower(a).cmp(&item_title_lower(b)),
@@ -286,7 +461,7 @@ pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortConte
             _ => {
                 let ta = item_timestamp(a, &ctx.added_map, &ha);
                 let tb = item_timestamp(b, &ctx.added_map, &hb);
-                ta.cmp(&tb)
+                cmp_opt_ts(ta, tb, desc)
             }
         };
 
@@ -304,4 +479,6 @@ pub fn filter_and_sort_matrix_items(items: &mut Vec<Value>, ctx: &LampaSortConte
             ordered
         }
     });
+
+    stats
 }

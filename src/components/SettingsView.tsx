@@ -310,6 +310,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
   const patchDec = <K extends keyof DesignConfig['decorators']>(key: K, val: DesignConfig['decorators'][K]) => {
     onUpdateDesign({ ...design, decorators: { ...design.decorators, [key]: val } });
+    if (
+      key === 'panel_depth_contrast' ||
+      key === 'accent_thead_tint' ||
+      key === 'expanded_card_accent' ||
+      key === 'soft_metric_pills'
+    ) {
+      logUiAction('Дизайн', 'ok', 'Переключён стиль интерфейса', `${key} → ${val ? 'вкл' : 'выкл'}`);
+    }
   };
 
   const {
@@ -773,6 +781,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 subtitle="Тонкая полоса загрузки внизу строки таблицы"
                 statusNode={<UiBadge tone={design.decorators.progress_underline ? 'emerald' : 'default'}>{design.decorators.progress_underline ? 'Вкл' : 'Выкл'}</UiBadge>}
                 controlNode={<UiSwitch checked={design.decorators.progress_underline} onChange={(v) => patchDec('progress_underline', v)} label="Вкл" />}
+              />
+              <UiSettingsRow
+                icon="layers"
+                title="Контраст таблицы и боковых зон"
+                subtitle="Боковые панели и шапка чуть темнее, тонкая рамка рабочей зоны таблицы"
+                statusNode={<UiBadge tone={design.decorators.panel_depth_contrast ? 'emerald' : 'default'}>{design.decorators.panel_depth_contrast ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={Boolean(design.decorators.panel_depth_contrast)} onChange={(v) => patchDec('panel_depth_contrast', v)} label="Вкл" />}
+              />
+              <UiSettingsRow
+                icon="table"
+                title="Акцентный тинт заголовка таблицы"
+                subtitle="Лёгкий тонированный оттенок шапки колонок и линии разделителя"
+                statusNode={<UiBadge tone={design.decorators.accent_thead_tint ? 'emerald' : 'default'}>{design.decorators.accent_thead_tint ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={Boolean(design.decorators.accent_thead_tint)} onChange={(v) => patchDec('accent_thead_tint', v)} label="Вкл" />}
+              />
+              <UiSettingsRow
+                icon="film"
+                title="Акцентная подсветка карточек"
+                subtitle="Мягкое выделение верхней части, описания и постера при наведении в развёрнутом режиме"
+                statusNode={<UiBadge tone={design.decorators.expanded_card_accent ? 'emerald' : 'default'}>{design.decorators.expanded_card_accent ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={Boolean(design.decorators.expanded_card_accent)} onChange={(v) => patchDec('expanded_card_accent', v)} label="Вкл" />}
+              />
+              <UiSettingsRow
+                icon="sparkles"
+                title="Матовые микро-пилюли рейтингов и качества"
+                subtitle="Спокойные подложки для высоких КП/IMDb (≥ 7.5), сидов (≥ 100), 4K/1080p и HDR"
+                statusNode={<UiBadge tone={design.decorators.soft_metric_pills ? 'emerald' : 'default'}>{design.decorators.soft_metric_pills ? 'Вкл' : 'Выкл'}</UiBadge>}
+                controlNode={<UiSwitch checked={Boolean(design.decorators.soft_metric_pills)} onChange={(v) => patchDec('soft_metric_pills', v)} label="Вкл" />}
               />
             </section>
 
