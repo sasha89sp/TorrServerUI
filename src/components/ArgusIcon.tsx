@@ -8,6 +8,7 @@ import {
   Bell,
   Bolt,
   Bookmark,
+  Calendar,
   Camera,
   Check,
   CheckSquare,
@@ -25,6 +26,7 @@ import {
   FileText,
   Film,
   Filter,
+  Flame,
   Folder,
   Globe,
   GripVertical,
@@ -139,6 +141,8 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'file-text': return <FileText {...props} />;
     case 'film': return <Film {...props} />;
     case 'filter': return <Filter {...props} />;
+    case 'flame': return <Flame {...props} />;
+    case 'calendar': return <Calendar {...props} />;
     case 'hash': return <Hash {...props} />;
     case 'layers': return <Layers {...props} />;
     case 'list-plus': return <ListPlus {...props} />;

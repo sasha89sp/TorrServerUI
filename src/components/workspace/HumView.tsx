@@ -1,19 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { humBridge } from '../../api/humBridge';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import type { HumWorkspaceController } from '../../hooks/useHumWorkspace';
 import type { CenterSlotKey, DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { HumAlbum, HumArtist, HumPlaylist, HumSearchFilter } from '../../types/hum';
 import type { TableV2Config } from '../../types/tableV2';
-import {
-  clearSearchHistory,
-  getSearchHistory,
-  isSearchHistoryEnabled,
-  removeSearchHistoryItem,
-  SEARCH_HISTORY_EVENT,
-} from '../../utils/searchHistoryStore';
 import { ArgusIcon } from '../ArgusIcon';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
+import { DualSearchBar } from './DualSearchBar';
 
 const HUM_QUICK_PRESETS: { label: string; query: string }[] = [
   { label: 'РФ', query: 'русские хиты новинки' },
@@ -129,30 +123,7 @@ export const HumView: React.FC<HumViewProps> = ({
   onOpenTableConfig,
   onToast,
 }) => {
-  const [histOpen, setHistOpen] = useState(false);
-  const [histEnabled, setHistEnabled] = useState(() => isSearchHistoryEnabled());
-  const [histItems, setHistItems] = useState<string[]>(() => getSearchHistory('tab_hum'));
-  const searchWrapRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const sync = () => {
-      setHistEnabled(isSearchHistoryEnabled());
-      setHistItems(getSearchHistory('tab_hum'));
-    };
-    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
-    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
-  }, []);
-
-  useEffect(() => {
-    if (!histOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
-        setHistOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [histOpen]);
+  const [tableFilter, setTableFilter] = useState('');
 
   const curAlbums: HumAlbum[] =
     ws.subView === 'explore'
@@ -182,155 +153,60 @@ export const HumView: React.FC<HumViewProps> = ({
   const hasPlaylistContent = ws.subView === 'browse' || curPlaylists.length > 0;
   const hasAlbumContent = ws.showAlbums && (curAlbums.length > 0 || curArtists.length > 0);
   const canPlayAll = ws.activeTracks.length > 0;
-  const qLow = ws.query.trim().toLowerCase();
-  const visibleHist = qLow ? histItems.filter((x) => x.toLowerCase().includes(qLow)) : histItems;
+  const filteredRows = useMemo(() => {
+    const q = tableFilter.trim().toLowerCase();
+    if (!q) return ws.rows;
+    return ws.rows.filter((r) =>
+      `${r.title} ${r.artist || ''} ${r.album || ''} ${r.raw_name || ''} ${r.description || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [ws.rows, tableFilter]);
 
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
       {/* Slot 4: Панель поиска */}
       {showSearchSlot && (
-        <div
+        <DualSearchBar
           className="center-slot-bar"
-          style={{
-            background: 'var(--bg-surface)',
-            borderBottom: '1px solid var(--border-soft)',
-            padding: '5px 10px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            flexShrink: 0,
+          query={ws.query}
+          onQueryChange={ws.setQuery}
+          onSubmit={(override) => {
+            ws.setActivePreset('');
+            void ws.runSearch(ws.filter, override);
           }}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setHistOpen(false);
-              ws.setActivePreset('');
-              void ws.runSearch(ws.filter);
-            }}
-            style={{ flex: '1 1 240px', maxWidth: 560, display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <div className="search-box" ref={searchWrapRef} style={{ flex: 1, position: 'relative' }}>
-              <span className="search-ico" style={{ left: 9 }}>
-                <ArgusIcon name="search" size={13} />
-              </span>
-              <input
-                ref={searchInputRef}
-                type="text"
-                className="argus-inp"
-                style={{ width: '100%', paddingLeft: 28, paddingRight: ws.query ? 28 : 48, height: 27 }}
-                value={ws.query}
-                onFocus={() => setHistOpen(true)}
-                onChange={(e) => ws.setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setHistOpen(false);
-                }}
-                placeholder="Hum: трек, артист, альбом…"
-              />
-              {ws.query ? (
-                <button
-                  type="button"
-                  className="btn-icon"
-                  style={{ position: 'absolute', right: 4, width: 20, height: 20 }}
-                  onClick={() => ws.setQuery('')}
-                  title="Очистить"
-                >
-                  <ArgusIcon name="x" size={12} />
-                </button>
-              ) : (
-                <span className="search-kbd mono">Ctrl+F</span>
-              )}
-              {histOpen && histEnabled && visibleHist.length > 0 && (
-                <div
-                  className="vt-ctx-menu"
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    top: 'calc(100% + 4px)',
-                    maxHeight: 260,
-                    overflowY: 'auto',
-                    zIndex: 80,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '4px 10px 6px',
-                      fontSize: 10.5,
-                      color: 'var(--text-muted)',
-                      borderBottom: '1px solid var(--border)',
-                    }}
-                  >
-                    <span>Недавние запросы Hum</span>
-                    <button
-                      type="button"
-                      className="argus-btn xs"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => clearSearchHistory('tab_hum')}
-                    >
-                      Очистить
-                    </button>
-                  </div>
-                  {visibleHist.map((item) => (
-                    <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <button
-                        type="button"
-                        className="vt-ctx-item"
-                        style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          ws.setQuery(item);
-                          setHistOpen(false);
-                          void ws.runSearch(ws.filter, item);
-                        }}
-                      >
-                        <ArgusIcon name="clock" size={12} />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-icon"
-                        style={{ width: 22, height: 22, flexShrink: 0 }}
-                        title="Удалить запрос"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => removeSearchHistoryItem('tab_hum', item)}
-                      >
-                        <ArgusIcon name="x" size={11} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button type="submit" className="argus-btn xs primary" style={{ height: 27 }} disabled={ws.loading}>
-              {ws.loading ? '…' : 'Найти'}
-            </button>
-          </form>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <button
-              type="button"
-              className="btn-icon"
-              disabled={ws.loading}
-              onClick={() => void ws.loadExplore()}
-              title="Обновить подборку"
-            >
-              <ArgusIcon name="refresh" size={13} />
-            </button>
-            <button
-              type="button"
-              className="slot-hide-btn"
-              onClick={() => onHideCenterSlot('search')}
-              title="Скрыть панель поиска на этой вкладке"
-            >
-              Скрыть
-            </button>
-          </div>
-        </div>
+          searchInputRef={searchInputRef}
+          searchHistoryScope="tab_hum"
+          searchHistoryLabel="Недавние запросы Hum"
+          searchPlaceholder="Hum: поиск трека, артиста, альбома…"
+          submitBusy={ws.loading}
+          submitLabel="Найти"
+          tableFilter={tableFilter}
+          onTableFilterChange={setTableFilter}
+          tableFilterPlaceholder="Фильтр треков…"
+          tableFilterHistoryScope="filter_hum"
+          rightControls={
+            <>
+              <button
+                type="button"
+                className="btn-icon"
+                disabled={ws.loading}
+                onClick={() => void ws.loadExplore()}
+                title="Обновить подборку"
+              >
+                <ArgusIcon name="refresh" size={13} />
+              </button>
+              <button
+                type="button"
+                className="slot-hide-btn"
+                onClick={() => onHideCenterSlot('search')}
+                title="Скрыть панель поиска на этой вкладке"
+              >
+                Скрыть
+              </button>
+            </>
+          }
+        />
       )}
 
       {/* Slot 5: Быстрые команды (верхняя панель 1) */}
@@ -725,7 +601,7 @@ export const HumView: React.FC<HumViewProps> = ({
 
       {/* Slot 9: Единая таблица (без кнопки «Скрыть») */}
       <UnifiedTableV2
-        rows={ws.rows}
+        rows={filteredRows}
         config={tableConfig}
         design={design}
         layout={layout}

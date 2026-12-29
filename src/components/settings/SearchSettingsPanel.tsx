@@ -14,10 +14,13 @@ import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
 import {
   clearSearchHistory,
+  DEFAULT_SEARCH_HISTORY_LIMIT,
+  getSearchHistoryLimit,
   getTotalSearchHistoryCount,
   isSearchHistoryEnabled,
   SEARCH_HISTORY_EVENT,
   setSearchHistoryEnabled,
+  setSearchHistoryLimit,
 } from '../../utils/searchHistoryStore';
 
 interface SearchSettingsPanelProps {
@@ -40,11 +43,13 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
   const [probe, setProbe] = useState<JacRedProbeResult | null>(null);
   const [saveHist, setSaveHist] = useState(() => isSearchHistoryEnabled());
   const [histCount, setHistCount] = useState(() => getTotalSearchHistoryCount());
+  const [histLimit, setHistLimit] = useState(() => String(getSearchHistoryLimit()));
 
   useEffect(() => {
     const sync = () => {
       setSaveHist(isSearchHistoryEnabled());
       setHistCount(getTotalSearchHistoryCount());
+      setHistLimit(String(getSearchHistoryLimit()));
     };
     window.addEventListener(SEARCH_HISTORY_EVENT, sync);
     return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
@@ -178,6 +183,36 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
                 Очистить
               </UiButton>
             </div>
+          }
+        />
+        <UiSettingsRow
+          icon="list"
+          title="Сколько запросов показывать в истории"
+          subtitle="Для центрального поиска и фильтра таблицы (по умолчанию 20, можно любое число от 1)"
+          statusNode={<UiBadge tone="accent">{getSearchHistoryLimit()} шт.</UiBadge>}
+          controlNode={
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              className="argus-inp mono"
+              value={histLimit}
+              style={{ width: 88, fontSize: 12, textAlign: 'right' }}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setHistLimit(raw);
+                const parsed = Math.floor(Number(raw));
+                if (Number.isFinite(parsed) && parsed >= 1) {
+                  setSearchHistoryLimit(parsed);
+                }
+              }}
+              onBlur={() => {
+                const parsed = Math.floor(Number(histLimit));
+                const next = Number.isFinite(parsed) && parsed >= 1 ? Math.min(1000, parsed) : DEFAULT_SEARCH_HISTORY_LIMIT;
+                setSearchHistoryLimit(next);
+                setHistLimit(String(next));
+              }}
+            />
           }
         />
       </section>

@@ -5,15 +5,9 @@ import type { LibreGetWorkspaceController, QueueFilter } from '../../hooks/useLi
 import type { CenterSlotKey, DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { LibreGetQualityPreset, LibreGetToolChoice } from '../../types/libreget';
 import type { TableV2Config } from '../../types/tableV2';
-import {
-  clearSearchHistory,
-  getSearchHistory,
-  isSearchHistoryEnabled,
-  removeSearchHistoryItem,
-  SEARCH_HISTORY_EVENT,
-} from '../../utils/searchHistoryStore';
 import { ArgusIcon } from '../ArgusIcon';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
+import { DualSearchBar } from './DualSearchBar';
 import type { LibreGetRightTab } from './LibreGetRightPanel';
 
 const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
@@ -100,58 +94,50 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   onOpenTableConfig,
 }) => {
   const [showMore, setShowMore] = useState(false);
-  const [histOpen, setHistOpen] = useState(false);
-  const [histEnabled, setHistEnabled] = useState(() => isSearchHistoryEnabled());
-  const [histItems, setHistItems] = useState<string[]>(() => getSearchHistory('tab_libreget'));
   const moreRef = useRef<HTMLDivElement | null>(null);
-  const searchWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const sync = () => {
-      setHistEnabled(isSearchHistoryEnabled());
-      setHistItems(getSearchHistory('tab_libreget'));
-    };
-    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
-    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
-  }, []);
-
-  useEffect(() => {
-    if (!showMore && !histOpen) return;
+    if (!showMore) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (showMore && moreRef.current && !moreRef.current.contains(target)) {
+      if (moreRef.current && !moreRef.current.contains(target)) {
         setShowMore(false);
-      }
-      if (histOpen && searchWrapRef.current && !searchWrapRef.current.contains(target)) {
-        setHistOpen(false);
       }
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [showMore, histOpen]);
-
-  const qLow = ws.urlInput.trim().toLowerCase();
-  const visibleHist = qLow ? histItems.filter((x) => x.toLowerCase().includes(qLow)) : histItems;
+  }, [showMore]);
 
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
       {/* Slot 4: Панель поиска / URL */}
       {showSearchSlot && (
-        <div
+        <DualSearchBar
           className="center-slot-bar"
-          style={{
-            background: 'var(--bg-surface)',
-            borderBottom: '1px solid var(--border-soft)',
-            padding: '5px 10px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            flexWrap: 'wrap',
-            flexShrink: 0,
+          query={ws.urlInput}
+          onQueryChange={(v) => {
+            ws.setUrlInput(v);
+            if (/^https?:\/\//i.test(v.trim())) ws.setInputMode('url');
           }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 260px', minWidth: 200 }}>
+          onSubmit={(override) => {
+            const eff = (override ?? ws.urlInput).trim();
+            if (ws.inputMode === 'url' || /^https?:\/\//i.test(eff)) {
+              void ws.handleStartDownload();
+            } else {
+              void ws.handleSearch(eff || undefined);
+            }
+          }}
+          searchInputRef={searchInputRef}
+          searchHistoryScope="tab_libreget"
+          searchHistoryLabel="Недавние запросы LibreGet"
+          searchPlaceholder={
+            ws.inputMode === 'url'
+              ? 'Вставьте URL видео, плейлиста или галереи…'
+              : 'Введите название клипа, фильма или трека…'
+          }
+          submitBusy={ws.isSearching || ws.probing}
+          submitLabel={ws.inputMode === 'url' ? 'Скачать' : 'Найти'}
+          leftSlot={
             <div className="seg-row" style={{ width: 'auto', flexShrink: 0 }}>
               <button
                 type="button"
@@ -170,146 +156,33 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
                 URL
               </button>
             </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setHistOpen(false);
-                const trimmed = ws.urlInput.trim();
-                if (ws.inputMode === 'url' || /^https?:\/\//i.test(trimmed)) {
-                  void ws.handleStartDownload();
-                } else {
-                  void ws.handleSearch();
-                }
-              }}
-              style={{ flex: 1, maxWidth: 580, display: 'flex', alignItems: 'center', gap: 5 }}
+          }
+          searchExtraAfter={
+            <button
+              type="button"
+              className="argus-btn xs"
+              style={{ height: 34, padding: '0 9px', borderRadius: 7 }}
+              onClick={() => void ws.handlePaste()}
+              title="Вставить из буфера"
             >
-              <div className="search-box" ref={searchWrapRef} style={{ flex: 1, position: 'relative' }}>
-                <span className="search-ico" style={{ left: 9 }}>
-                  <ArgusIcon name="search" size={13} />
-                </span>
-                <input
-                  ref={searchInputRef}
-                  className="argus-inp"
-                  style={{ width: '100%', paddingLeft: 28, paddingRight: ws.urlInput ? 28 : 48, height: 27 }}
-                  value={ws.urlInput}
-                  onFocus={() => setHistOpen(true)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    ws.setUrlInput(v);
-                    if (/^https?:\/\//i.test(v.trim())) ws.setInputMode('url');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setHistOpen(false);
-                  }}
-                  placeholder={
-                    ws.inputMode === 'url'
-                      ? 'Вставьте URL видео, плейлиста или галереи…'
-                      : 'Введите название клипа, фильма или трека…'
-                  }
-                />
-                {ws.urlInput ? (
-                  <button
-                    type="button"
-                    className="btn-icon"
-                    style={{ position: 'absolute', right: 4, width: 20, height: 20 }}
-                    onClick={() => ws.setUrlInput('')}
-                    title="Очистить"
-                  >
-                    <ArgusIcon name="x" size={12} />
-                  </button>
-                ) : (
-                  <span className="search-kbd mono">Ctrl+F</span>
-                )}
-                {histOpen && histEnabled && visibleHist.length > 0 && (
-                  <div
-                    className="vt-ctx-menu"
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      top: 'calc(100% + 4px)',
-                      maxHeight: 260,
-                      overflowY: 'auto',
-                      zIndex: 80,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '4px 10px 6px',
-                        fontSize: 10.5,
-                        color: 'var(--text-muted)',
-                        borderBottom: '1px solid var(--border)',
-                      }}
-                    >
-                      <span>Недавние запросы LibreGet</span>
-                      <button
-                        type="button"
-                        className="argus-btn xs"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => clearSearchHistory('tab_libreget')}
-                      >
-                        Очистить
-                      </button>
-                    </div>
-                    {visibleHist.map((item) => (
-                      <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <button
-                          type="button"
-                          className="vt-ctx-item"
-                          style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            ws.setUrlInput(item);
-                            ws.setInputMode('search');
-                            setHistOpen(false);
-                            void ws.handleSearch(item);
-                          }}
-                        >
-                          <ArgusIcon name="clock" size={12} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon"
-                          style={{ width: 22, height: 22, flexShrink: 0 }}
-                          title="Удалить запрос"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => removeSearchHistoryItem('tab_libreget', item)}
-                        >
-                          <ArgusIcon name="x" size={11} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <button type="button" className="argus-btn xs" style={{ height: 27 }} onClick={() => void ws.handlePaste()} title="Вставить из буфера">
-                <ArgusIcon name="copy" size={12} />
-              </button>
-              <button
-                type="submit"
-                className="argus-btn xs primary"
-                style={{ height: 27 }}
-                disabled={ws.isSearching || ws.probing}
-              >
-                {ws.inputMode === 'url' ? 'Скачать' : ws.isSearching ? '…' : 'Найти'}
-              </button>
-            </form>
-          </div>
-
-          <button
-            type="button"
-            className="slot-hide-btn"
-            onClick={() => onHideCenterSlot('search')}
-            title="Скрыть панель поиска на этой вкладке"
-          >
-            Скрыть
-          </button>
-        </div>
+              <ArgusIcon name="copy" size={13} />
+            </button>
+          }
+          tableFilter={ws.taskSearch}
+          onTableFilterChange={ws.setTaskSearch}
+          tableFilterPlaceholder="Фильтр таблицы…"
+          tableFilterHistoryScope="filter_libreget"
+          rightControls={
+            <button
+              type="button"
+              className="slot-hide-btn"
+              onClick={() => onHideCenterSlot('search')}
+              title="Скрыть панель поиска на этой вкладке"
+            >
+              Скрыть
+            </button>
+          }
+        />
       )}
 
       {/* Slot 5: Быстрые команды (верхняя панель 1) */}
@@ -603,14 +476,6 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <input
-              type="text"
-              className="argus-inp"
-              style={{ width: 132, height: 22, fontSize: 11 }}
-              value={ws.taskSearch}
-              onChange={(e) => ws.setTaskSearch(e.target.value)}
-              placeholder="Фильтр…"
-            />
             <button
               type="button"
               className="slot-hide-btn"

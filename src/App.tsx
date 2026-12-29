@@ -86,6 +86,7 @@ import { HumLyricsPanel } from './components/workspace/HumLyricsPanel';
 import { HumPlayerBar } from './components/workspace/HumPlayerBar';
 import { LibreGetPlayerBar } from './components/workspace/LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './components/workspace/LibreGetRightPanel';
+import { MoviesTopBar, type MoviesTopFeedId } from './components/workspace/MoviesTopBar';
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
@@ -253,9 +254,12 @@ export default function App() {
       }),
     []
   );
-  const [activeTab, setActiveTab] = useState<TabId>(
-    () => readLastActiveTab(RESTORABLE_TABS, 'search_and_top') as TabId
-  );
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const restored = readLastActiveTab(RESTORABLE_TABS, 'releases') as TabId;
+    return restored === 'search_and_top' || restored === 'search' || restored === 'top'
+      ? 'releases'
+      : restored;
+  });
   const activeTabRef = useRef<TabId>(activeTab);
   activeTabRef.current = activeTab;
   const [lastWorkspaceTab, setLastWorkspaceTab] = useState<TabId>(() =>
@@ -363,10 +367,30 @@ export default function App() {
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const [tabFilterQueries, setTabFilterQueries] = useState<Record<string, string>>({});
+  const [tabSearchQueries, setTabSearchQueries] = useState<Record<string, string>>({});
+  const [inlineTabFeed, setInlineTabFeed] = useState<{
+    releases?: { mode: 'query' | MoviesTopFeedId; query?: string; rows: MediaRow[] };
+    offline_downloads?: { mode: 'query'; query: string; rows: MediaRow[] };
+    music?: { mode: 'query'; query: string; rows: MediaRow[] };
+  }>({});
+  const [moviesTopBusy, setMoviesTopBusy] = useState(false);
   const searchQuery = tabFilterQueries[activeTab] || '';
+  const activeSearchQuery = tabSearchQueries[activeTab] || '';
   const setSearchQuery = useCallback((val: string) => {
     const tab = activeTabRef.current;
     setTabFilterQueries((prev) => {
+      if ((prev[tab] || '') === val) return prev;
+      if (!val) {
+        const next = { ...prev };
+        delete next[tab];
+        return next;
+      }
+      return { ...prev, [tab]: val };
+    });
+  }, []);
+  const setActiveSearchQuery = useCallback((val: string) => {
+    const tab = activeTabRef.current;
+    setTabSearchQueries((prev) => {
       if ((prev[tab] || '') === val) return prev;
       if (!val) {
         const next = { ...prev };
@@ -530,7 +554,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.31');
+  const [appVersion, setAppVersion] = useState<string>('1.6.32');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -540,7 +564,7 @@ export default function App() {
   const eventsRef = useRef(events);
   eventsRef.current = events;
   const screenshotCtxRef = useRef({
-    active_tab: 'search_and_top',
+    active_tab: 'releases',
     settings_sub_tab: 'appearance',
     active_playlist: 'Все',
     rows_total: 0,
@@ -862,7 +886,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.31',
+            version: '1.6.32',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3230,35 +3254,45 @@ export default function App() {
           })
         : mediaRows;
 
+    const releasesInlineFeed = activeTab === 'releases' ? inlineTabFeed.releases : undefined;
+    const downloadsInlineFeed = activeTab === 'offline_downloads' ? inlineTabFeed.offline_downloads : undefined;
+    const musicInlineFeed = isMusic ? inlineTabFeed.music : undefined;
+
     const rawBase =
-      activeTab === 'music_playlists'
-        ? musicPlaylistTracks
-        : isMusic
-          ? musicRows
-          : isSearchTab
-            ? searchRows
-        : activeTab === 'history'
-          ? historyRows
-          : activeTab === 'trash'
-            ? trashRows
-            : activeTab === 'favorites'
-              ? favoritesPool
-              : activeTab === 'offline_downloads'
-                ? dlCombinedPool
-                : activePl
-                  ? showMissingPlaylistRows
-                    ? mergePlaylistRowsWithMissing(
-                        enrichedMatrixRows,
-                        activePl.name,
-                        activePlOrder,
-                        playlistMetaCache,
-                        playlistsState.link_dates?.[activePl.id]
-                      )
-                    : enrichedMatrixRows
-                  : enrichedMatrixRows;
-    if (activeTab === 'releases' && activePl && showMissingPlaylistRows) {
+      musicInlineFeed
+        ? musicInlineFeed.rows
+        : activeTab === 'music_playlists'
+          ? musicPlaylistTracks
+          : isMusic
+            ? musicRows
+            : isSearchTab
+              ? searchRows
+              : activeTab === 'history'
+                ? historyRows
+                : activeTab === 'trash'
+                  ? trashRows
+                  : activeTab === 'favorites'
+                    ? favoritesPool
+                    : downloadsInlineFeed
+                      ? downloadsInlineFeed.rows
+                      : activeTab === 'offline_downloads'
+                        ? dlCombinedPool
+                        : releasesInlineFeed
+                          ? releasesInlineFeed.rows
+                          : activePl
+                            ? showMissingPlaylistRows
+                              ? mergePlaylistRowsWithMissing(
+                                  enrichedMatrixRows,
+                                  activePl.name,
+                                  activePlOrder,
+                                  playlistMetaCache,
+                                  playlistsState.link_dates?.[activePl.id]
+                                )
+                              : enrichedMatrixRows
+                            : enrichedMatrixRows;
+    if (activeTab === 'releases' && !releasesInlineFeed && activePl && showMissingPlaylistRows) {
       missingPlaylistRowsRef.current = rawBase;
-    } else if (activeTab !== 'releases') {
+    } else if (activeTab !== 'releases' || releasesInlineFeed) {
       missingPlaylistRowsRef.current = [];
     }
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
@@ -3266,7 +3300,7 @@ export default function App() {
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
     const periodRefMs = maxTsMs > 0 ? Math.max(maxTsMs, 0) : Date.now();
     const filtered = base.filter((row) => {
-      if (activeTab === 'offline_downloads') {
+      if (activeTab === 'offline_downloads' && !downloadsInlineFeed) {
         const inDl =
           row.id.startsWith('rq-') ||
           row.id.startsWith('a2-') ||
@@ -3297,7 +3331,7 @@ export default function App() {
         if (releaseFilter === 'series' && row.type !== 'Сериал') return false;
         if (releaseFilter === 'cached' && !row.status.includes('Кэш') && row.status !== 'Активна' && row.status !== 'Загрузка') return false;
         if (releaseFilter === 'done' && row.progress < 100 && !row.status.includes('Офлайн') && !row.status.includes('Кэш (Готово)')) return false;
-        if (activePlSet) {
+        if (activePlSet && !releasesInlineFeed) {
           if (!activePlSet.has(row.infohash.toLowerCase())) return false;
         }
       }
@@ -3379,6 +3413,7 @@ export default function App() {
     dlFilter,
     favoritesPool,
     historyRows,
+    inlineTabFeed,
     isHistFavTab,
     isMusic,
     isSearchTab,
@@ -3669,7 +3704,46 @@ export default function App() {
     [pushToast]
   );
 
-  const handleSelectTab = (tab: TabId) => {
+  const handleSelectMoviesTop = useCallback(
+    async (id: MoviesTopFeedId) => {
+      setMoviesTopBusy(true);
+      setSearchBusy(true);
+      const t0 = performance.now();
+      try {
+        const rows = mergeDbStates(await tauriBridge.fetchTop24(id));
+        setInlineTabFeed((prev) => ({
+          ...prev,
+          releases: { mode: id, rows },
+        }));
+        if (rows.length > 0) setSelectedId(rows[0].id);
+        logUiAction(
+          'Фильмы',
+          'ok',
+          `Подборка Топ (${id})`,
+          `загружено ${rows.length} раздач за ${Math.round(performance.now() - t0)}мс`
+        );
+        pushToast(`Подборка загружена: ${rows.length} раздач`);
+      } catch (err) {
+        logUiAction(
+          'Фильмы',
+          'error',
+          `Ошибка подборки (${id})`,
+          err instanceof Error ? err.message : String(err)
+        );
+        pushToast(`Подборка недоступна: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setMoviesTopBusy(false);
+        setSearchBusy(false);
+      }
+    },
+    [mergeDbStates, pushToast]
+  );
+
+  const handleSelectTab = (rawTab: TabId) => {
+    const tab: TabId =
+      rawTab === 'search_and_top' || rawTab === 'search' || rawTab === 'top'
+        ? 'releases'
+        : rawTab;
     if (tab === 'constructor') {
       setActiveTab('settings');
       setSettingsSubTab('layout');
@@ -3680,18 +3754,6 @@ export default function App() {
       setSettingsSubTab('lite');
     }
     setQualityFilter('Все');
-    const targetIsSearch = tab === 'search_and_top' || tab === 'search' || tab === 'top';
-    if (tab === 'top' && searchRows.length === 0 && !searchBusy && !top24InFlightRef.current) {
-      void loadTop24Feed('24h', false);
-    } else if (
-      targetIsSearch &&
-      searchFeedMode === 'top24' &&
-      searchRows.length === 0 &&
-      !searchBusy &&
-      !top24InFlightRef.current
-    ) {
-      void loadTop24Feed('24h', false);
-    }
     if (tab === 'history' && isTauri) {
       void tauriBridge.listHistoryRows(150).then((rows) => {
         setHistoryRows(mergeDbStates(rows));
@@ -3702,9 +3764,7 @@ export default function App() {
     }
     const pool = isMusicTab(tab)
       ? musicRows
-      : targetIsSearch
-        ? searchRows
-        : tab === 'history'
+      : tab === 'history'
           ? historyRows
           : tab === 'trash'
             ? trashRows
@@ -3812,21 +3872,40 @@ export default function App() {
     [applyDeviceProfile, layout.active_device_profile]
   );
 
-  const runSearchQuery = (rawQuery: string, presetOverride?: SearchPresetId) => {
+  const runSearchQuery = (
+    rawQuery: string,
+    presetOverride?: SearchPresetId,
+    targetTabOverride?: TabId
+  ) => {
     const q = rawQuery.trim();
+    const curTab = targetTabOverride ?? activeTabRef.current;
+    const isCurMusic = isMusicTab(curTab);
+    const effectivePreset: SearchPresetId =
+      presetOverride ??
+      (isCurMusic
+        ? 'music'
+        : curTab === 'offline_downloads'
+          ? 'all_torrents'
+          : 'movies');
+    const inlineSlot: 'releases' | 'offline_downloads' | 'music' =
+      isCurMusic
+        ? 'music'
+        : curTab === 'offline_downloads'
+          ? 'offline_downloads'
+          : 'releases';
+
     setSearchTabQuery(q);
-    if (q) addSearchHistory(`tab_${activeTab}`, q);
-    const effectivePreset = presetOverride ?? searchPreset;
+    if (q) addSearchHistory(`tab_${curTab}`, q);
     if (!q) {
-      if (isSearchTab && effectivePreset === 'movies') {
-        void loadTop24Feed('24h', true);
+      if (inlineSlot === 'releases') {
+        void handleSelectMoviesTop('24h');
       } else {
         pushToast('Введите запрос или вставьте magnet-ссылку');
       }
       return;
     }
-    if (!isSearchTab) {
-      setActiveTab('search_and_top');
+    if (curTab !== 'releases' && curTab !== 'offline_downloads' && !isCurMusic) {
+      setActiveTab('releases');
     }
     setSearchBusy(true);
     setSearchFeedMode('query');
@@ -3839,6 +3918,10 @@ export default function App() {
             : undefined;
         const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror, effectivePreset));
         setSearchRows(found);
+        setInlineTabFeed((prev) => ({
+          ...prev,
+          [inlineSlot]: { mode: 'query', query: q, rows: found },
+        }));
         if (found.length > 0) setSelectedId(found[0].id);
         const presetLabel =
           effectivePreset === 'all_torrents'
@@ -3846,6 +3929,12 @@ export default function App() {
             : effectivePreset === 'music'
               ? 'Музыка'
               : 'Кино и Сериалы';
+        logUiAction(
+          'Поиск',
+          'ok',
+          `Встроенный поиск [${presetLabel}]`,
+          `«${q}» → ${found.length} результатов (${inlineSlot})`
+        );
         pushToast(
           found.length > 0
             ? `Поиск [${presetLabel}] «${q}»: найдено ${found.length}`
@@ -4795,9 +4884,9 @@ export default function App() {
           handleCastToTv(row);
           break;
         case 'act_versions':
-          setActiveTab('search_and_top');
-          setSearchTabQuery(row.title);
-          runSearchQuery(row.title);
+          setActiveTab('releases');
+          setTabSearchQueries((prev) => ({ ...prev, releases: row.title }));
+          runSearchQuery(row.title, 'movies', 'releases');
           break;
         case 'act_trailer': {
           const directTrailer = row.trailer_url?.trim();
@@ -5723,9 +5812,9 @@ export default function App() {
                       pushToast(`Открытие трейлера: ${r.title}`);
                     }}
                     onQuickSearch={(q) => {
-                      setActiveTab('search_and_top');
-                      setSearchTabQuery(q);
-                      runSearchQuery(q);
+                      setActiveTab('releases');
+                      setTabSearchQueries((prev) => ({ ...prev, releases: q }));
+                      runSearchQuery(q, 'movies', 'releases');
                     }}
                     onRowAction={handleRowAction}
                     onUpdateNote={handleUpdateNote}
@@ -6095,7 +6184,7 @@ export default function App() {
                   }
                   editMode={editMode}
                   searchFeedMode={searchFeedMode}
-                  searchQuery={isSearchTab ? searchTabQuery : searchQuery}
+                  searchQuery={activeSearchQuery}
                   onToast={pushToast}
                 />
 
@@ -6482,17 +6571,38 @@ export default function App() {
                     <UnifiedHeader
                       activeTab={activeTab}
                       onSelectTab={handleSelectTab}
-                      searchQuery={isSearchTab ? searchTabQuery : searchQuery}
+                      searchQuery={activeSearchQuery}
                       onSearchChange={(q) => {
-                        if (isSearchTab) {
-                          setSearchTabQuery(q);
-                          if (!q.trim() && searchFeedMode === 'query') {
-                            void loadTop24Feed('24h', false);
+                        setActiveSearchQuery(q);
+                        if (!q.trim()) {
+                          const slot = isMusic
+                            ? 'music'
+                            : activeTab === 'offline_downloads'
+                              ? 'offline_downloads'
+                              : activeTab === 'releases'
+                                ? 'releases'
+                                : null;
+                          if (slot) {
+                            setInlineTabFeed((prev) => {
+                              if (!prev[slot] || prev[slot]?.mode !== 'query') return prev;
+                              const next = { ...prev };
+                              delete next[slot];
+                              return next;
+                            });
                           }
-                        } else {
-                          setSearchQuery(q);
                         }
                       }}
+                      tableFilter={searchQuery}
+                      onTableFilterChange={setSearchQuery}
+                      tableFilterPlaceholder={
+                        isMusic
+                          ? 'Фильтр треков…'
+                          : activeTab === 'offline_downloads'
+                            ? 'Фильтр загрузок…'
+                            : activeTab === 'releases'
+                              ? 'Фильтр фильмов…'
+                              : 'Фильтр таблицы…'
+                      }
                       searchInputRef={searchRef}
                       design={design}
                       layout={layout}
@@ -6509,28 +6619,17 @@ export default function App() {
                       }
                       onOpenZoneModal={(z) => openSettingsAt('layout', { focusZone: z })}
                       onToggleInspector={handleToggleInspector}
-                      onPrimaryAction={() => {
-                        const q = (isSearchTab ? searchTabQuery : searchQuery).trim();
+                      onPrimaryAction={(overrideQuery) => {
+                        const q = (overrideQuery ?? activeSearchQuery).trim();
                         const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
                         if (isMagnet) {
+                          if (overrideQuery) setActiveSearchQuery(overrideQuery);
                           setAddTorrentOpen(true);
-                          return;
-                        }
-                        if (isSearchTab) {
-                          if (q) {
-                            runSearchQuery(q);
-                          } else {
-                            void loadTop24Feed('24h', true);
-                          }
                           return;
                         }
                         if (isMusic) {
                           if (q) {
-                            setSearchTabQuery(q);
-                            setSearchQuery('');
-                            updateSearchPreset('music');
-                            setActiveTab('search_and_top');
-                            runSearchQuery(q, 'music');
+                            runSearchQuery(q, 'music', activeTab);
                             return;
                           }
                           if (isTauri) {
@@ -6540,6 +6639,12 @@ export default function App() {
                               .then((rows) => {
                                 const merged = mergeDbStates(rows);
                                 setMusicRows(merged);
+                                setInlineTabFeed((prev) => {
+                                  if (!prev.music) return prev;
+                                  const next = { ...prev };
+                                  delete next.music;
+                                  return next;
+                                });
                                 if (merged.length > 0) setSelectedId(merged[0].id);
                                 pushToast(`Чарт обновлён: ${merged.length} треков`);
                               })
@@ -6554,11 +6659,7 @@ export default function App() {
                         }
                         if (activeTab === 'releases') {
                           if (q) {
-                            setSearchTabQuery(q);
-                            setSearchQuery('');
-                            updateSearchPreset('movies');
-                            setActiveTab('search_and_top');
-                            runSearchQuery(q, 'movies');
+                            runSearchQuery(q, 'movies', 'releases');
                             return;
                           }
                           setAddTorrentOpen(true);
@@ -6566,11 +6667,7 @@ export default function App() {
                         }
                         if (activeTab === 'offline_downloads') {
                           if (q) {
-                            setSearchTabQuery(q);
-                            setSearchQuery('');
-                            updateSearchPreset('all_torrents');
-                            setActiveTab('search_and_top');
-                            runSearchQuery(q, 'all_torrents');
+                            runSearchQuery(q, 'all_torrents', 'offline_downloads');
                             return;
                           }
                           if (isTauri) {
@@ -6601,7 +6698,9 @@ export default function App() {
                         }
                         if (isHistFavTab) {
                           if (q) {
-                            pushToast(`Локальный фильтр: «${q}»`);
+                            setTabSearchQueries((prev) => ({ ...prev, releases: q }));
+                            setActiveTab('releases');
+                            runSearchQuery(q, 'movies', 'releases');
                           } else if (activeTab === 'history' && isTauri) {
                             void tauriBridge.listHistoryRows(150).then((rows) => {
                               setHistoryRows(mergeDbStates(rows));
@@ -7357,6 +7456,100 @@ export default function App() {
                           </button>
                         </div>
                       )}
+                      {activeTab === 'releases' && getCenterSlotVisible('releases', 'albums') && (
+                        <MoviesTopBar
+                          activeFeed={inlineTabFeed.releases?.mode ?? 'library'}
+                          queryLabel={inlineTabFeed.releases?.query}
+                          resultCount={inlineTabFeed.releases?.rows.length}
+                          busy={moviesTopBusy || searchBusy}
+                          onSelectLibrary={() => {
+                            setInlineTabFeed((prev) => {
+                              if (!prev.releases) return prev;
+                              const next = { ...prev };
+                              delete next.releases;
+                              return next;
+                            });
+                          }}
+                          onSelectTop={(id) => {
+                            void handleSelectMoviesTop(id);
+                          }}
+                          onHideSlot={() => setCenterSlotVisible('releases', 'albums', false)}
+                        />
+                      )}
+                      {activeTab === 'offline_downloads' && inlineTabFeed.offline_downloads && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            padding: '5px 12px',
+                            background: 'rgba(var(--accent-rgb), 0.1)',
+                            borderBottom: '1px solid rgba(var(--accent-rgb), 0.25)',
+                            fontSize: 11.5,
+                          }}
+                        >
+                          <ArgusIcon name="search" size={12} />
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            Поиск торрентов:{' '}
+                            <strong style={{ color: 'var(--text)' }}>
+                              «{inlineTabFeed.offline_downloads.query}»
+                            </strong>{' '}
+                            ({inlineTabFeed.offline_downloads.rows.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="argus-btn xs"
+                            style={{ marginLeft: 'auto' }}
+                            onClick={() => {
+                              setInlineTabFeed((prev) => {
+                                const next = { ...prev };
+                                delete next.offline_downloads;
+                                return next;
+                              });
+                            }}
+                          >
+                            ← К загрузкам
+                          </button>
+                        </div>
+                      )}
+                      {isMusic && inlineTabFeed.music && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                            padding: '5px 12px',
+                            background: 'rgba(var(--accent-rgb), 0.1)',
+                            borderBottom: '1px solid rgba(var(--accent-rgb), 0.25)',
+                            fontSize: 11.5,
+                          }}
+                        >
+                          <ArgusIcon name="music" size={12} />
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            Поиск музыки:{' '}
+                            <strong style={{ color: 'var(--text)' }}>
+                              «{inlineTabFeed.music.query}»
+                            </strong>{' '}
+                            ({inlineTabFeed.music.rows.length})
+                          </span>
+                          <button
+                            type="button"
+                            className="argus-btn xs"
+                            style={{ marginLeft: 'auto' }}
+                            onClick={() => {
+                              setInlineTabFeed((prev) => {
+                                const next = { ...prev };
+                                delete next.music;
+                                return next;
+                              });
+                            }}
+                          >
+                            ← К фонотеке
+                          </button>
+                        </div>
+                      )}
                       {!isSearchTab && searchQuery.trim() && (
                         <div
                           style={{
@@ -7370,9 +7563,9 @@ export default function App() {
                             fontSize: 11.5,
                           }}
                         >
-                          <ArgusIcon name="search" size={12} />
+                          <ArgusIcon name="filter" size={12} />
                           <span style={{ color: 'var(--text-muted)' }}>
-                            Локальный фильтр вкладки:{' '}
+                            Фильтр таблицы:{' '}
                             <strong style={{ color: 'var(--text)' }}>«{searchQuery.trim()}»</strong>
                           </span>
                           <button
@@ -7471,7 +7664,7 @@ export default function App() {
       {addTorrentOpen && (
         <Suspense fallback={null}>
           <AddTorrentModal
-            initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test((isSearchTab ? searchTabQuery : searchQuery).trim()) ? (isSearchTab ? searchTabQuery : searchQuery).trim() : ''}
+            initialLink={/^magnet:\?|^[0-9a-f]{32,40}$/i.test(activeSearchQuery.trim()) ? activeSearchQuery.trim() : ''}
             isTauri={isTauri}
             targetEngine={activeTab === 'offline_downloads' ? 'rqbit' : 'matrix'}
             playlists={playlistsState.playlists}

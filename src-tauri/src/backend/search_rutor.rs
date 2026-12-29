@@ -15,7 +15,7 @@ use crate::backend::search_smart::{build_http_client, clean_tracker_query};
 
 static LAST_OK_RUTOR_MIRROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 
-fn prioritize_mirrors(mut mirrors: Vec<String>) -> Vec<String> {
+pub(crate) fn prioritize_mirrors(mut mirrors: Vec<String>) -> Vec<String> {
     if let Some(Ok(guard)) = LAST_OK_RUTOR_MIRROR.get().map(|m| m.lock()) {
         if let Some(ref ok) = *guard {
             if let Some(pos) = mirrors.iter().position(|m| m.eq_ignore_ascii_case(ok)) {
@@ -27,7 +27,7 @@ fn prioritize_mirrors(mut mirrors: Vec<String>) -> Vec<String> {
     mirrors
 }
 
-fn remember_mirror(base: &str) {
+pub(crate) fn remember_mirror(base: &str) {
     let lock = LAST_OK_RUTOR_MIRROR.get_or_init(|| Mutex::new(None));
     if let Ok(mut g) = lock.lock() {
         *g = Some(base.to_string());
@@ -172,7 +172,7 @@ pub fn rutor_row_to_media_row(
     })
 }
 
-async fn fetch_rutor_page(
+pub(crate) async fn fetch_rutor_page(
     client: &Client,
     tor_proxy: Option<&str>,
     base: &str,

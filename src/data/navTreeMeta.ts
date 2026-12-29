@@ -17,7 +17,7 @@ export const NAV_TREE_GROUPS: NavTreeGroup[] = [
     id: 'video',
     title: 'Видео и торренты',
     tag: 'MatriX · LAN',
-    ids: ['search_and_top', 'releases', 'offline_downloads'],
+    ids: ['releases', 'offline_downloads'],
   },
   {
     id: 'audio',

@@ -338,6 +338,44 @@ pub async fn fetch_top24_full(
         None => default_http.clone(),
     };
 
+    let is_extended_collection = matches!(
+        norm_period,
+        "month" | "year" | "top_all" | "top_5y" | "top_series" | "top_4k" | "top_ru"
+    );
+
+    if is_extended_collection {
+        if cfg.enable_rutor {
+            match crate::backend::search_tops::fetch_rutor_top_collection(
+                &client,
+                &cfg.rutor_url,
+                cfg.tor_proxy.as_deref(),
+                norm_period,
+            )
+            .await
+            {
+                Ok((items, mirror)) if !items.is_empty() => {
+                    let mut rows = deduplicate_and_sort_rows(items);
+                    rows.truncate(150);
+                    let label = format!("RuTor {norm_period} ({})", extract_host_label(&mirror));
+                    let result = (rows, label);
+                    if let Ok(mut guard) = cache.lock() {
+                        guard.insert(norm_period.to_string(), (Instant::now(), result.clone()));
+                    }
+                    return Ok(result);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    crate::backend::activity::emit_activity(
+                        "search",
+                        "warn",
+                        "top_collection_fallback",
+                        &format!("Подборка {norm_period}: откат на общий Топ ({err})"),
+                    );
+                }
+            }
+        }
+    }
+
     let rutor_fut = async {
         if cfg.enable_rutor {
             Some(fetch_rutor_top24(&client, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await)

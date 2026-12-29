@@ -19,20 +19,16 @@ import {
   TopPeriodToggle,
 } from './workspace/SearchHeaderWidgets';
 import { MusicWaveFilterFields, type WaveFilterState } from './workspace/MusicWaveFilterBar';
-import {
-  addSearchHistory,
-  clearSearchHistory,
-  getSearchHistory,
-  isSearchHistoryEnabled,
-  removeSearchHistoryItem,
-  SEARCH_HISTORY_EVENT,
-} from '../utils/searchHistoryStore';
+import { DualSearchBar } from './workspace/DualSearchBar';
 
 interface UnifiedHeaderProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  tableFilter?: string;
+  onTableFilterChange?: (q: string) => void;
+  tableFilterPlaceholder?: string;
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   design: DesignConfig;
   layout: LayoutConfig;
@@ -41,7 +37,7 @@ interface UnifiedHeaderProps {
   onOpenHeaderModal: () => void;
   onOpenZoneModal: (zone: ZoneId) => void;
   onToggleInspector: () => void;
-  onPrimaryAction: () => void;
+  onPrimaryAction: (overrideQuery?: string) => void;
   onOpenRutrackerAuth: () => void;
   onRefresh: () => void;
   onToggleVpn: () => void;
@@ -112,6 +108,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onSelectTab,
   searchQuery,
   onSearchChange,
+  tableFilter = '',
+  onTableFilterChange,
+  tableFilterPlaceholder,
   searchInputRef,
   design,
   layout,
@@ -182,14 +181,10 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   const moreRef = useRef<HTMLDivElement | null>(null);
   const musicActRef = useRef<HTMLDivElement | null>(null);
   const filtersRef = useRef<HTMLDivElement | null>(null);
-  const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const [headerW, setHeaderW] = useState(1100);
   const [moreOpen, setMoreOpen] = useState(false);
   const [musicActOpen, setMusicActOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [searchHistOpen, setSearchHistOpen] = useState(false);
-  const [searchHistEnabled, setSearchHistEnabled] = useState(() => isSearchHistoryEnabled());
-  const [searchHistItems, setSearchHistItems] = useState<string[]>(() => getSearchHistory(`tab_${activeTab}`));
   const [searchPeriodLocal, setSearchPeriodLocal] = useState('all');
   const [searchTypeLocal, setSearchTypeLocal] = useState('all');
   const [searchTrackerLocal, setSearchTrackerLocal] = useState('all');
@@ -223,26 +218,15 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   }, []);
 
   useEffect(() => {
-    const sync = () => {
-      setSearchHistEnabled(isSearchHistoryEnabled());
-      setSearchHistItems(getSearchHistory(`tab_${activeTab}`));
-    };
-    sync();
-    window.addEventListener(SEARCH_HISTORY_EVENT, sync);
-    return () => window.removeEventListener(SEARCH_HISTORY_EVENT, sync);
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (!moreOpen && !musicActOpen && !filtersOpen && !searchHistOpen) return;
+    if (!moreOpen && !musicActOpen && !filtersOpen) return;
     const onDown = (e: MouseEvent) => {
       if (moreOpen && moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
       if (musicActOpen && musicActRef.current && !musicActRef.current.contains(e.target as Node)) setMusicActOpen(false);
       if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
-      if (searchHistOpen && searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) setSearchHistOpen(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [moreOpen, musicActOpen, filtersOpen, searchHistOpen]);
+  }, [moreOpen, musicActOpen, filtersOpen]);
 
   const { shown: rightShown, more: moreIds } = useMemo(
     () => splitRow1RightOverflow(headerConfig, activeTab, headerW),
@@ -501,7 +485,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                       ? 'Раздавать все'
                       : 'Найти';
         return (
-          <UiButton key={id} variant="primary" disabled={searchBusy} onClick={onPrimaryAction}>
+          <UiButton key={id} variant="primary" disabled={searchBusy} onClick={() => onPrimaryAction()}>
             {ctaLabel}
           </UiButton>
         );
@@ -644,148 +628,70 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
         style={{ position: 'relative' }}
       >
         {showSearchSlot && (
-          <div className="z3-row z3-search-row" style={{ minHeight: 34, padding: '3px 10px', gap: 8 }}>
-            <div className="z3-center" style={{ flex: `1 1 ${headerConfig.searchWidthPx}px`, maxWidth: Math.max(460, headerConfig.searchWidthPx + 140) }}>
-              <div className="search-box" ref={searchWrapRef} style={{ position: 'relative' }}>
-                <span className="search-ico">
-                  <ArgusIcon name="search" size={14} />
-                </span>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  className="argus-inp"
-                  value={searchQuery}
-                  onFocus={() => setSearchHistOpen(true)}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setSearchHistOpen(false);
-                    } else if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addSearchHistory(`tab_${activeTab}`, searchQuery);
-                      setSearchHistOpen(false);
-                      onPrimaryAction();
-                    }
-                  }}
-                  placeholder={
-                    isMusic
-                      ? 'Найти трек, исполнителя (переход в Поиск)…'
-                      : activeTab === 'offline_downloads'
-                        ? 'Найти любые торренты или magnet: / infohash…'
-                        : activeTab === 'releases'
-                          ? 'Найти фильм/сериал или вставьте magnet: / infohash…'
-                          : activeTab === 'history' || activeTab === 'favorites'
-                            ? 'Фильтр по истории и избранному…'
-                            : activeTab === 'trash'
-                              ? 'Фильтр по корзине…'
-                              : 'Поиск фильмов, торрентов, музыки…'
-                  }
-                />
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    className="btn-icon"
-                    style={{ position: 'absolute', right: 4, width: 20, height: 20 }}
-                    onClick={() => onSearchChange('')}
-                    title="Очистить"
-                  >
-                    <ArgusIcon name="x" size={12} />
-                  </button>
-                ) : (
-                  <span className="search-kbd mono">Ctrl+F</span>
-                )}
-                {searchHistOpen && searchHistEnabled && (() => {
-                  const qLow = searchQuery.trim().toLowerCase();
-                  const list = qLow ? searchHistItems.filter((x) => x.toLowerCase().includes(qLow)) : searchHistItems;
-                  if (list.length === 0) return null;
-                  return (
-                    <div
-                      className="vt-ctx-menu"
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        top: 'calc(100% + 4px)',
-                        maxHeight: 280,
-                        overflowY: 'auto',
-                        zIndex: 80,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          padding: '4px 10px 6px',
-                          fontSize: 10.5,
-                          color: 'var(--text-muted)',
-                          borderBottom: '1px solid var(--border)',
-                        }}
-                      >
-                        <span>Недавние запросы</span>
-                        <button
-                          type="button"
-                          className="argus-btn xs"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => clearSearchHistory(`tab_${activeTab}`)}
-                        >
-                          Очистить
-                        </button>
-                      </div>
-                      {list.map((item) => (
-                        <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <button
-                            type="button"
-                            className="vt-ctx-item"
-                            style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              onSearchChange(item);
-                              setSearchHistOpen(false);
-                            }}
-                          >
-                            <ArgusIcon name="clock" size={12} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-icon"
-                            style={{ width: 22, height: 22, flexShrink: 0 }}
-                            title="Удалить запрос"
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => removeSearchHistoryItem(`tab_${activeTab}`, item)}
-                          >
-                            <ArgusIcon name="x" size={11} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
-              {renderWidget('primary_cta', false)}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <button
-                type="button"
-                className="btn-icon gear-btn"
-                onClick={onOpenHeaderModal}
-                title={`Настройки панели поиска и команд в Настройках`}
-              >
-                <ArgusIcon name="gear" size={14} />
-              </button>
-              {onHideCenterSlot && (
+          <DualSearchBar
+            query={searchQuery}
+            onQueryChange={onSearchChange}
+            onSubmit={(override) => onPrimaryAction(override)}
+            searchInputRef={searchInputRef}
+            searchHistoryScope={`tab_${activeTab}`}
+            searchPlaceholder={
+              isMusic
+                ? 'Поиск музыки по треку, исполнителю…'
+                : activeTab === 'offline_downloads'
+                  ? 'Поиск любых торрентов или вставьте magnet: / infohash…'
+                  : activeTab === 'releases'
+                    ? 'Поиск фильмов и сериалов (или вставьте magnet: / infohash)…'
+                    : activeTab === 'history' || activeTab === 'favorites'
+                      ? 'Найти фильм или трек по истории и избранному…'
+                      : activeTab === 'trash'
+                        ? 'Найти фильм или торрент в сети…'
+                        : 'Поиск фильмов, торрентов, музыки…'
+            }
+            submitBusy={searchBusy}
+            submitLabel={
+              isMagnet
+                ? '+ Добавить'
+                : searchQuery.trim()
+                  ? activeTab === 'releases'
+                    ? 'Найти'
+                    : activeTab === 'offline_downloads'
+                      ? 'Найти'
+                      : isMusic
+                        ? 'Найти'
+                        : 'Найти'
+                  : activeTab === 'releases'
+                    ? '+ Magnet'
+                    : activeTab === 'offline_downloads'
+                      ? 'Раздавать'
+                      : 'Найти'
+            }
+            tableFilter={tableFilter}
+            onTableFilterChange={onTableFilterChange}
+            tableFilterPlaceholder={tableFilterPlaceholder || 'Фильтр таблицы…'}
+            tableFilterHistoryScope={`filter_${activeTab}`}
+            rightControls={
+              <>
                 <button
                   type="button"
-                  className="slot-hide-btn"
-                  onClick={() => onHideCenterSlot('search')}
-                  title="Скрыть панель поиска на этой вкладке"
+                  className="btn-icon gear-btn"
+                  onClick={onOpenHeaderModal}
+                  title="Настройки панели поиска и команд в Настройках"
                 >
-                  Скрыть
+                  <ArgusIcon name="gear" size={14} />
                 </button>
-              )}
-            </div>
-          </div>
+                {onHideCenterSlot && (
+                  <button
+                    type="button"
+                    className="slot-hide-btn"
+                    onClick={() => onHideCenterSlot('search')}
+                    title="Скрыть панель поиска на этой вкладке"
+                  >
+                    Скрыть
+                  </button>
+                )}
+              </>
+            }
+          />
         )}
 
         {showQuick1Slot && (

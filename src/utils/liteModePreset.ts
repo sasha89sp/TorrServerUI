@@ -54,7 +54,7 @@ export const LITE_DEFAULT_CENTER_SLOTS: Record<
     quick_1: false,
     quick_2: false,
     playlists: false,
-    albums: false,
+    albums: true,
   },
   hum: {
     widgets: false,
