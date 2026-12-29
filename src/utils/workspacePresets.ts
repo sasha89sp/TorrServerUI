@@ -439,11 +439,15 @@ export function applyWorkspacePresetToState(
   let nextTableStore: PerTabTableStore | null = null;
   if (preset.table_store) {
     const normalizedStore = normalizePerTabTableStore(cloneJsonSafe(preset.table_store));
-    // Preserve custom user playlist overrides if not explicitly replaced in the preset
+    // Preserve custom user playlist/feed overrides and existing per-tab sortStack
     const mergedPerTab: Record<string, TableV2Config> = { ...normalizedStore.perTab };
     if (tableStore?.perTab) {
       for (const [k, cfg] of Object.entries(tableStore.perTab)) {
-        if (k.startsWith('releases::pl:') && !mergedPerTab[k]) {
+        if (mergedPerTab[k]) {
+          if (cfg.sortStack && cfg.sortStack.length > 0) {
+            mergedPerTab[k] = { ...mergedPerTab[k], sortStack: [...cfg.sortStack] };
+          }
+        } else if (k.startsWith('releases::pl:') || k.endsWith('::feed')) {
           mergedPerTab[k] = cfg;
         }
       }

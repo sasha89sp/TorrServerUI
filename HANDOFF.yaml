@@ -1,12 +1,20 @@
 project: AsrX
-version: "1.6.40"
+version: "1.6.41"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.41 (ускорена подгрузка постеров/описаний/оценок через параллельный tokio::join!
+  в metadata_cascade/metadata_ratings/commands_metadata, семафор Wikidata, обход старого
+  no-topic кэша при наличии topic_url, дефолт 4 потока 1..=6 и 15-мин ретрай пустых промахов;
+  изолирована и зафиксирована сортировка каждой вкладки/плейлиста/Топа и пресетов раскладки через
+  скоупы ::feed без перезаписи Моей библиотеки; исправлен выбор строк Топа в RightInspector;
+  повторный клик «Фильмы» в левом меню сбрасывает Топ → Моя библиотека; убраны 3-сек таймауты
+  refresh_torrent_seeds для RuTor-строк и ускорены /echo и get_running_sidecars).
+  Следующий шаг: прогнать CI сборку Windows/macOS/Linux, проверить скорость подгрузки Топа и
+  независимую сортировку вкладок, затем зафиксировать финальный пресет «Лайт».
   v1.6.40 (исправлена ошибка компиляции Rust E0063 в `src-tauri/src/backend/metadata.rs`
   в `save_metadata_settings` через `..cur` для сохранения полей `follow_table_sort`,
   `selected_fetch_policy` и `meta_concurrency`).
-  Следующий шаг: перезапустить CI сборку Windows/macOS/Linux и настроить финальный пресет «Лайт».
   v1.6.39 (пресеты раскладки WorkspacePreset расширены до полного визуального снимка: сохраняют
   и применяют полный `table_store` по всем вкладкам включая порядок/ширины/pin столбцов и настройки
   расширенного постера, `header_config`, `top_status_config`, `telemetry_bar_widgets`, `panels_swapped`,

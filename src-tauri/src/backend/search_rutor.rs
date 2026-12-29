@@ -162,6 +162,7 @@ pub fn rutor_row_to_media_row(
         "infohash": infohash,
         "magnet": magnet,
         "topic_url": topic_url,
+        "not_in_matrix": true,
         "note": "",
         "files": [],
         "description": if topic_url.is_empty() {

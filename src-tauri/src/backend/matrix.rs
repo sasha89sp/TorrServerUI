@@ -27,7 +27,7 @@ pub async fn probe_matrix_with_totals(
     let url = base_url.trim().trim_end_matches('/').to_string();
     let t0 = Instant::now();
     let echo_url = format!("{url}/echo");
-    match http.get(&echo_url).timeout(Duration::from_secs(4)).send().await {
+    match http.get(&echo_url).timeout(Duration::from_millis(1600)).send().await {
         Ok(resp) if resp.status().is_success() => {
             let ping_ms = t0.elapsed().as_millis() as u64;
             let version = resp.text().await.unwrap_or_default().trim().to_string();

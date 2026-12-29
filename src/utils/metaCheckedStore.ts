@@ -9,6 +9,7 @@ import { mirrorUiStateKey } from './portableUiState';
 const STORAGE_KEY = 'asrx.meta_checked_at.v2';
 export const META_RECHECK_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const META_DESC_ONLY_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours when only overview text is missing
+export const META_MISS_RETRY_TTL_MS = 15 * 60 * 1000; // 15 minutes when neither poster nor description was found
 
 let loaded = false;
 let cache: Record<string, number> = {};

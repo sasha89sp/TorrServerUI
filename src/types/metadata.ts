@@ -36,7 +36,7 @@ export const DEFAULT_METADATA_SETTINGS: MetadataSettingsConfig = {
   search_preview_scope: 'entire_query',
   follow_table_sort: true,
   selected_fetch_policy: 'cache_first',
-  meta_concurrency: 2,
+  meta_concurrency: 4,
 
   enable_tracker_html: true,
   enable_kp_api: true,

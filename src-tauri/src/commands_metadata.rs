@@ -16,7 +16,11 @@ use crate::backend::metadata_cache::{prune_cache_frames, sync_poster_to_matrix};
 use crate::backend::metadata_cascade::{
     resolve_media_metadata as resolve_cascade, ResolvedMetadata,
 };
-use crate::backend::metadata_ratings::enrich_metadata_with_ratings;
+use crate::backend::metadata_match::fetch_rutor_topic_ratings;
+use crate::backend::metadata_ratings::{
+    build_proxy_client_list, enrich_metadata_with_ratings,
+    enrich_metadata_with_ratings_with_prefetched,
+};
 use crate::backend::BackendState;
 
 static META_MISS_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
@@ -257,18 +261,63 @@ pub async fn resolve_media_metadata(
         Some(2025) if parsed_title_year.is_none() => None,
         other => other,
     };
+    let meta_cfg = load_metadata_settings(&backend.userdata_dir);
     let t0 = std::time::Instant::now();
-    let base = resolve_cascade(
-        &backend.http,
-        &backend.userdata_dir,
-        Some(&backend.process_mgr),
-        &title,
-        safe_year_hint,
-        series,
-        force,
-    )
-    .await;
-    let mut res = enrich_metadata_with_ratings(
+    let http_topic = topic_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| u.starts_with("http"));
+    let (base, prefetched_rutor) = if meta_cfg.enable_tracker_html {
+        if let Some(t_url) = http_topic {
+            let clients = build_proxy_client_list(
+                &backend.http,
+                &backend.userdata_dir,
+                Some(&backend.process_mgr),
+            );
+            let (b, rt) = tokio::join!(
+                resolve_cascade(
+                    &backend.http,
+                    &backend.userdata_dir,
+                    Some(&backend.process_mgr),
+                    &title,
+                    safe_year_hint,
+                    series,
+                    force,
+                ),
+                fetch_rutor_topic_ratings(&clients, t_url),
+            );
+            (b, Some(rt))
+        } else {
+            (
+                resolve_cascade(
+                    &backend.http,
+                    &backend.userdata_dir,
+                    Some(&backend.process_mgr),
+                    &title,
+                    safe_year_hint,
+                    series,
+                    force,
+                )
+                .await,
+                None,
+            )
+        }
+    } else {
+        (
+            resolve_cascade(
+                &backend.http,
+                &backend.userdata_dir,
+                Some(&backend.process_mgr),
+                &title,
+                safe_year_hint,
+                series,
+                force,
+            )
+            .await,
+            None,
+        )
+    };
+    let mut res = enrich_metadata_with_ratings_with_prefetched(
         &backend.http,
         &backend.userdata_dir,
         Some(&backend.process_mgr),
@@ -278,9 +327,9 @@ pub async fn resolve_media_metadata(
         force,
         topic_url.as_deref(),
         base,
+        prefetched_rutor,
     )
     .await;
-    let meta_cfg = load_metadata_settings(&backend.userdata_dir);
     if meta_cfg.compact_posters_only {
         if let Some(ref mut m) = res {
             if let Some(ref p) = m.poster_url {
@@ -314,7 +363,7 @@ pub async fn resolve_media_metadata(
                         m.imdb_rating.map(|v| format!("{v:.1}")).unwrap_or_else(|| "—".into())
                     ),
                     m.source.clone(),
-                    Some(format!("{topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("ok"))),
+                    Some(format!("par=1 | {topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("ok"))),
                 )
             }
             Some(m) => {
@@ -328,14 +377,14 @@ pub async fn resolve_media_metadata(
                         m.year
                     ),
                     m.source.clone(),
-                    Some(format!("{topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
+                    Some(format!("par=1 | {topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
                 )
             }
             None => (
                 "warn",
                 format!("«{short_t}» → не найдено ({})", if topic_url.is_some() { "topic=да" } else { "topic=нет" }),
                 "OpenRatings".to_string(),
-                Some(topic_info),
+                Some(format!("par=1 | {topic_info}")),
             ),
         };
         emit_activity_detailed(

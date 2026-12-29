@@ -420,36 +420,50 @@ pub async fn resolve_media_metadata(
     let best_en = en_term.unwrap_or(primary.as_str());
 
     let mut result: Option<ResolvedMetadata> = None;
+    let ru_prio = ru_term.is_some() && cfg.prefer_ru_for_cyrillic;
+    let it_term = if ru_prio { best_ru } else { best_en };
 
-    if ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_itunes {
-        merge_cascade_meta(&mut result, try_itunes_ru(&clients, best_ru).await);
+    let (it_res, rw_res, tvm_res, imdb_res) = tokio::join!(
+        async {
+            if cfg.enable_itunes { try_itunes_ru(&clients, it_term).await } else { None }
+        },
+        async {
+            if cfg.enable_ruwiki { try_ruwiki(&clients, best_ru).await } else { None }
+        },
+        async {
+            if cfg.enable_tvmaze { try_tvmaze(&clients, best_en).await } else { None }
+        },
+        async {
+            if cfg.enable_imdb && en_term.is_some() {
+                try_imdb_suggest(&clients, best_en, y_hint, strict_year).await
+            } else {
+                None
+            }
+        }
+    );
+
+    if ru_prio {
+        merge_cascade_meta(&mut result, it_res);
+        if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
+        if !cascade_complete(&result) && is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
+        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res); }
+    } else {
+        if is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
+        if !cascade_complete(&result) { merge_cascade_meta(&mut result, it_res); }
+        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res); }
+        if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
     }
-    if !cascade_complete(&result) && ru_term.is_some() && cfg.prefer_ru_for_cyrillic && cfg.enable_ruwiki {
-        merge_cascade_meta(&mut result, try_ruwiki(&clients, best_ru).await);
-    }
-    if !cascade_complete(&result) && is_series && cfg.enable_tvmaze {
-        merge_cascade_meta(&mut result, try_tvmaze(&clients, best_en).await);
-    }
-    if !cascade_complete(&result) && cfg.enable_imdb && en_term.is_some() {
-        merge_cascade_meta(&mut result, try_imdb_suggest(&clients, best_en, y_hint, strict_year).await);
-    }
-    if !cascade_complete(&result) && cfg.enable_itunes && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
-        merge_cascade_meta(&mut result, try_itunes_ru(&clients, best_en).await);
-    }
-    if !cascade_complete(&result) && cfg.enable_tvmaze && !is_series {
-        merge_cascade_meta(&mut result, try_tvmaze(&clients, best_en).await);
-    }
-    if !cascade_complete(&result) && cfg.enable_ruwiki && !(ru_term.is_some() && cfg.prefer_ru_for_cyrillic) {
-        merge_cascade_meta(&mut result, try_ruwiki(&clients, best_ru).await);
-    }
+
     if !cascade_complete(&result) && ru_term.is_none() {
         if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(best_en) {
-            if cfg.enable_itunes {
-                merge_cascade_meta(&mut result, try_itunes_ru(&clients, &tr_ru).await);
-            }
-            if !cascade_complete(&result) && cfg.enable_ruwiki {
-                merge_cascade_meta(&mut result, try_ruwiki(&clients, &tr_ru).await);
-            }
+            let (tr_it, tr_rw) = tokio::join!(
+                async { if cfg.enable_itunes { try_itunes_ru(&clients, &tr_ru).await } else { None } },
+                async { if cfg.enable_ruwiki { try_ruwiki(&clients, &tr_ru).await } else { None } }
+            );
+            merge_cascade_meta(&mut result, tr_it);
+            if !cascade_complete(&result) { merge_cascade_meta(&mut result, tr_rw); }
         }
     }
 

@@ -12,10 +12,11 @@ use torrserver_core::percent_encode_basic;
 use crate::backend::metadata_match::{title_match_score, year_matches, WIKIDATA_UA};
 
 const WD_COOLDOWN_MS: u64 = 45_000;
-const WD_MIN_PACE_MS: u64 = 320;
+const WD_MIN_PACE_MS: u64 = 240;
 
 static WIKIDATA_429_BY_CLIENT: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
 static WIKIDATA_NEXT_SLOT_MS: OnceLock<tokio::sync::Mutex<u64>> = OnceLock::new();
+static WIKIDATA_SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
 
 fn wd_429_map() -> &'static Mutex<HashMap<String, u64>> {
     WIKIDATA_429_BY_CLIENT.get_or_init(|| Mutex::new(HashMap::new()))
@@ -121,6 +122,11 @@ pub async fn lookup_wikidata(
         "https://www.wikidata.org/w/api.php?action=wbsearchentities&search={}&language={lang}&uselang={lang}&limit=8&format=json",
         percent_encode_basic(term)
     );
+    let _sem_permit = WIKIDATA_SEM
+        .get_or_init(|| tokio::sync::Semaphore::new(2))
+        .acquire()
+        .await
+        .ok();
     let mut notes: Vec<String> = Vec::new();
     let mut tried_any = false;
     for (client_label, http) in clients {

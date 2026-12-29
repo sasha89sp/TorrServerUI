@@ -217,8 +217,8 @@ pub fn stop_sidecar_process(
 }
 
 #[tauri::command]
-pub fn get_running_sidecars(backend: State<'_, Arc<BackendState>>) -> Vec<RunningSidecarInfo> {
-    backend.process_mgr.list_running(&backend.userdata_dir)
+pub async fn get_running_sidecars(backend: State<'_, Arc<BackendState>>) -> Result<Vec<RunningSidecarInfo>, String> {
+    Ok(backend.process_mgr.list_running(&backend.userdata_dir))
 }
 
 #[tauri::command]

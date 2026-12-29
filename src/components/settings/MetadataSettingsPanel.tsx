@@ -215,16 +215,18 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
           icon="bolt"
           title="Параллельность фоновой очереди метаданных"
           subtitle="Больше — быстрее для больших запросов, но выше риск HTTP 429 от источников"
-          statusNode={<UiBadge tone="accent">{cfg.meta_concurrency || 2} потока</UiBadge>}
+          statusNode={<UiBadge tone="accent">{cfg.meta_concurrency || 4} потока</UiBadge>}
           controlNode={
             <UiSelect
-              value={String(cfg.meta_concurrency || 2)}
+              value={String(cfg.meta_concurrency || 4)}
               options={[
                 { value: '1', label: '1 поток (бережно)' },
-                { value: '2', label: '2 потока (по умолчанию)' },
+                { value: '2', label: '2 потока (умеренно)' },
                 { value: '3', label: '3 потока (быстро)' },
+                { value: '4', label: '4 потока (по умолчанию)' },
+                { value: '6', label: '6 потоков (турбо)' },
               ]}
-              onChange={(v) => patch('meta_concurrency', Number(v) || 2)}
+              onChange={(v) => patch('meta_concurrency', Number(v) || 4)}
             />
           }
         />

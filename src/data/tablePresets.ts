@@ -418,7 +418,16 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
   if (src.perTab && typeof src.perTab === 'object') {
     for (const [key, cfg] of Object.entries(src.perTab)) {
       if (key.startsWith('lite::')) continue;
-      const baseTab = key.startsWith('releases::pl:') ? 'releases' : key;
+      const baseTab =
+        key === 'releases::feed'
+          ? 'releases'
+          : key === 'offline_downloads::feed'
+            ? 'offline_downloads'
+            : key === 'music::feed'
+              ? 'my_wave'
+              : key.startsWith('releases::pl:')
+                ? 'releases'
+                : key;
       perTab[key] = normalizeTableConfig(cfg, baseTab, migrateAutoToFull);
     }
   }

@@ -18,7 +18,7 @@ use crate::backend::imdb_dataset::lookup_imdb_rating_local;
 use crate::backend::metadata_cascade::ResolvedMetadata;
 use crate::backend::metadata_match::{
     extract_clean_variants, fetch_rutor_topic_ratings, has_cyrillic, has_latin_word,
-    is_bogus_poster_url,
+    is_bogus_poster_url, RutorTopicMeta,
 };
 use crate::backend::metadata_open_ratings::{
     fetch_cinemeta_by_id, fetch_imdb_page_rating, fetch_kp_xml_ratings, lookup_imdb_id_suggest,
@@ -45,6 +45,16 @@ struct CachedRatings {
     pub fetched_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diag: Option<String>,
+    #[serde(default)]
+    pub from_topic: bool,
+}
+
+fn cache_allows_topic(c: &CachedRatings, need_topic: bool) -> bool {
+    if !need_topic || c.from_topic {
+        return true;
+    }
+    let has_desc = c.description.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
+    c.kp_rating.is_some() && c.imdb_rating.is_some() && c.poster_url.is_some() && has_desc
 }
 
 fn cache_path(userdata_dir: &Path, key: &str) -> PathBuf {
@@ -96,6 +106,7 @@ pub fn build_proxy_client_list(
 }
 
 /// Deduplicates concurrent rating fetches for the same normalized cache key.
+#[allow(clippy::too_many_arguments)]
 async fn fetch_ratings_dedup(
     http: &Client,
     userdata_dir: &Path,
@@ -107,6 +118,7 @@ async fn fetch_ratings_dedup(
     is_series: bool,
     topic_url: Option<&str>,
     existing: Option<&ResolvedMetadata>,
+    prefetched_rutor: Option<RutorTopicMeta>,
 ) -> CachedRatings {
     let map = INFLIGHT_RATINGS.get_or_init(|| Mutex::new(HashMap::new()));
     let (notify, is_leader) = {
@@ -119,9 +131,10 @@ async fn fetch_ratings_dedup(
             (n, true)
         }
     };
+    let need_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
     if !is_leader {
         notify.notified().await;
-        if let Some(c) = read_cache(userdata_dir, cache_key) {
+        if let Some(c) = read_cache(userdata_dir, cache_key).filter(|c| cache_allows_topic(c, need_topic)) {
             return c;
         }
     }
@@ -132,7 +145,7 @@ async fn fetch_ratings_dedup(
         notify,
     };
     fetch_ratings_fresh(
-        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, existing,
+        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, existing, prefetched_rutor,
     )
     .await
 }
@@ -149,6 +162,25 @@ pub async fn enrich_metadata_with_ratings(
     force_refresh: bool,
     topic_url: Option<&str>,
     existing: Option<ResolvedMetadata>,
+) -> Option<ResolvedMetadata> {
+    enrich_metadata_with_ratings_with_prefetched(
+        http, userdata_dir, process_mgr, raw_title, year_hint, is_series, force_refresh, topic_url, existing, None,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn enrich_metadata_with_ratings_with_prefetched(
+    http: &Client,
+    userdata_dir: &Path,
+    process_mgr: Option<&ProcessManager>,
+    raw_title: &str,
+    year_hint: Option<u16>,
+    is_series: bool,
+    force_refresh: bool,
+    topic_url: Option<&str>,
+    existing: Option<ResolvedMetadata>,
+    prefetched_rutor: Option<RutorTopicMeta>,
 ) -> Option<ResolvedMetadata> {
     if let Some(ref m) = existing {
         let has_valid_poster = m.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false);
@@ -177,19 +209,20 @@ pub async fn enrich_metadata_with_ratings(
         parsed_year.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
     );
+    let need_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
 
     let ratings = if !force_refresh {
-        if let Some(c) = read_cache(userdata_dir, &key) {
+        if let Some(c) = read_cache(userdata_dir, &key).filter(|c| cache_allows_topic(c, need_topic)) {
             c
         } else {
             fetch_ratings_dedup(
-                http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(),
+                http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(), prefetched_rutor,
             )
             .await
         }
     } else {
         fetch_ratings_fresh(
-            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(),
+            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(), prefetched_rutor,
         )
         .await
     };
@@ -246,6 +279,22 @@ pub async fn enrich_metadata_with_ratings(
     None
 }
 
+fn apply_rutor_meta(out: &mut CachedRatings, diag: &mut Vec<String>, rt: RutorTopicMeta, suffix: &str) {
+    if let Some(d) = rt.diag { diag.push(if suffix.is_empty() { d } else { format!("{d}{suffix}") }); }
+    if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
+    if out.imdb_id.is_none() { out.imdb_id = rt.imdb_id; }
+    if out.kp_rating.is_none() { out.kp_rating = rt.kp_rating; }
+    if out.imdb_rating.is_none() { out.imdb_rating = rt.imdb_rating; }
+    if out.poster_url.is_none() { out.poster_url = rt.poster_url; }
+    if out.description.is_none() { out.description = rt.description; }
+}
+
+fn apply_wd_hit(out: &mut CachedRatings, en_query: &mut Option<String>, hit: crate::backend::metadata_wikidata::WikidataHit) {
+    if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
+    if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
+    if en_query.is_none() { *en_query = hit.en_label; }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn fetch_ratings_fresh(
     http: &Client,
@@ -258,7 +307,9 @@ async fn fetch_ratings_fresh(
     is_series: bool,
     topic_url: Option<&str>,
     existing: Option<&ResolvedMetadata>,
+    prefetched_rutor: Option<RutorTopicMeta>,
 ) -> CachedRatings {
+    let has_http_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
     let mut out = CachedRatings {
         kp_rating: existing.and_then(|m| m.kp_rating),
         imdb_rating: existing.and_then(|m| m.imdb_rating),
@@ -266,164 +317,154 @@ async fn fetch_ratings_fresh(
         poster_url: existing.and_then(|m| m.poster_url.clone()).filter(|u| !is_bogus_poster_url(u)),
         description: existing.map(|m| m.description.trim().to_string()).filter(|s| !s.is_empty()),
         fetched_at: Utc::now().timestamp(),
+        from_topic: has_http_topic,
         ..Default::default()
     };
     let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
     let clients = build_proxy_client_list(http, userdata_dir, process_mgr);
-    let mut diag: Vec<String> = Vec::new();
-    diag.push(format!("v={}", variants.join("/")));
+    let mut diag: Vec<String> = vec![format!("v={}", variants.join("/"))];
 
-    // 0. Direct RuTor topic page (proxy + mirror fallback) yields exact kp_id / imdb_id / ratings.
+    // 0. Direct RuTor topic page (prefetched in parallel or fetched here).
     if !cfg.enable_tracker_html {
         diag.push("rutor=skipped(disabled)".into());
+    } else if let Some(rt) = prefetched_rutor {
+        apply_rutor_meta(&mut out, &mut diag, rt, "(pre)");
     } else if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
-        let rt = fetch_rutor_topic_ratings(&clients, url).await;
-        if let Some(d) = rt.diag { diag.push(d); }
-        if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
-        if out.imdb_id.is_none() { out.imdb_id = rt.imdb_id; }
-        if out.kp_rating.is_none() { out.kp_rating = rt.kp_rating; }
-        if out.imdb_rating.is_none() { out.imdb_rating = rt.imdb_rating; }
-        if out.poster_url.is_none() { out.poster_url = rt.poster_url; }
-        if out.description.is_none() { out.description = rt.description; }
+        apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, url).await, "");
     } else {
         diag.push("rutor=no_topic_url".into());
     }
 
-    // 1. Wikidata across each clean variant (proxy-aware, RU + EN) for P2603 / P345.
+    // 1. Concurrent Wikidata primary + RuWikipedia EN-langlink lookup.
     let mut en_query: Option<String> = None;
     if !cfg.enable_ruwiki {
         diag.push("wd=skipped(disabled)".into());
     } else if out.kp_id.is_none() || out.imdb_id.is_none() {
-        for v in variants {
-            let lang = if has_cyrillic(v) { "ru" } else { "en" };
-            let (hit_opt, wd_diag) = lookup_wikidata(&clients, v, y_hint, strict_year, lang).await;
-            diag.push(wd_diag);
-            if let Some(hit) = hit_opt {
-                if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
-                if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
-                if en_query.is_none() { en_query = hit.en_label; }
-                if out.kp_id.is_some() && out.imdb_id.is_some() { break; }
-            }
-        }
-    }
-
-    // 1b. Always try RuWikipedia EN langlinks for Cyrillic titles when en_query is missing
-    // (covers Wikidata 429 cooldowns and noisy mixed-title variants).
-    if cfg.enable_ruwiki && en_query.is_none() && (out.kp_id.is_none() || out.imdb_id.is_none()) {
-        if let Some(ru_v) = variants.iter().find(|v| has_cyrillic(v)) {
-            if let Some(en_title) = lookup_ruwiki_en_title(&clients, ru_v).await {
-                diag.push(format!("rw_en:{en_title}"));
-                en_query = Some(en_title.clone());
-                if !crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
-                    let (hit_opt, wd_diag) =
-                        lookup_wikidata(&clients, &en_title, y_hint, strict_year, "en").await;
-                    diag.push(wd_diag);
-                    if let Some(hit) = hit_opt {
-                        if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
-                        if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
-                    }
-                }
-            }
-        }
-    }
-
-    // 1c. Fallback reverse transliteration for pure-Latin Russian releases (e.g. "Chernoe Zerkalo" -> "черное зеркало").
-    // If Wikidata is cooling down (HTTP 429), jump straight to RuWikipedia langlinks so IMDb/Cinemeta still work.
-    if cfg.enable_ruwiki
-        && out.kp_id.is_none()
-        && out.imdb_id.is_none()
-        && !variants.iter().any(|v| has_cyrillic(v))
-    {
+        let ru_v = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
         if let Some(first_v) = variants.first() {
-            if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(first_v) {
-                diag.push(format!("tr_ru:{tr_ru}"));
-                if crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
-                    if let Some(en_title) = lookup_ruwiki_en_title(&clients, &tr_ru).await {
-                        diag.push(format!("rw_en:{en_title}"));
-                        en_query = Some(en_title);
-                    }
-                } else {
-                    let (hit_opt, wd_diag) = lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await;
+            let lang = if has_cyrillic(first_v) { "ru" } else { "en" };
+            let ((hit0, wd0), rw_en) = tokio::join!(
+                lookup_wikidata(&clients, first_v, y_hint, strict_year, lang),
+                async { if let Some(rv) = ru_v { lookup_ruwiki_en_title(&clients, rv).await } else { None } }
+            );
+            diag.push(wd0);
+            if let Some(h) = hit0 { apply_wd_hit(&mut out, &mut en_query, h); }
+            if let Some(en_t) = rw_en {
+                diag.push(format!("rw_en:{en_t}"));
+                if en_query.is_none() { en_query = Some(en_t); }
+            }
+        }
+        if out.kp_id.is_none() || out.imdb_id.is_none() {
+            for v in variants.iter().skip(1) {
+                let lang = if has_cyrillic(v) { "ru" } else { "en" };
+                let (hit_opt, wd_diag) = lookup_wikidata(&clients, v, y_hint, strict_year, lang).await;
+                diag.push(wd_diag);
+                if let Some(hit) = hit_opt {
+                    apply_wd_hit(&mut out, &mut en_query, hit);
+                    if out.kp_id.is_some() && out.imdb_id.is_some() { break; }
+                }
+            }
+        }
+        if (out.kp_id.is_none() || out.imdb_id.is_none()) && !crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
+            if let Some(en_t) = en_query.clone() {
+                if !variants.iter().any(|v| v.eq_ignore_ascii_case(&en_t)) {
+                    let (hit_opt, wd_diag) = lookup_wikidata(&clients, &en_t, y_hint, strict_year, "en").await;
                     diag.push(wd_diag);
-                    if let Some(hit) = hit_opt {
-                        if out.kp_id.is_none() { out.kp_id = hit.kp_id; }
-                        if out.imdb_id.is_none() { out.imdb_id = hit.imdb_id; }
-                        if en_query.is_none() { en_query = hit.en_label; }
-                    } else if let Some(en_title) = lookup_ruwiki_en_title(&clients, &tr_ru).await {
-                        diag.push(format!("rw_en:{en_title}"));
-                        en_query = Some(en_title);
-                    }
+                    if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }
+                }
+            }
+        }
+        if out.kp_id.is_none() && out.imdb_id.is_none() && !variants.iter().any(|v| has_cyrillic(v)) {
+            if let Some(tr_ru) = variants.first().and_then(|v| crate::backend::metadata_translit::translit_latin_to_ru(v)) {
+                diag.push(format!("tr_ru:{tr_ru}"));
+                let wd_fut = async {
+                    if crate::backend::metadata_wikidata::is_wikidata_cooling_down() { None }
+                    else { Some(lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await) }
+                };
+                let (wd_opt, rw_opt) = tokio::join!(wd_fut, lookup_ruwiki_en_title(&clients, &tr_ru));
+                if let Some((hit_opt, wd_diag)) = wd_opt {
+                    diag.push(wd_diag);
+                    if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }
+                }
+                if let Some(en_t) = rw_opt {
+                    diag.push(format!("rw_en:{en_t}"));
+                    if en_query.is_none() { en_query = Some(en_t); }
                 }
             }
         }
     }
 
-    // 2. Open Kinopoisk XML (proxy-aware) returns BOTH kp_rating and imdb_rating keylessly.
     if let Some(kp_id) = out.kp_id {
-        if !cfg.enable_kp_xml_rating {
-            diag.push("kp_xml=skipped(disabled)".into());
-        } else if out.kp_rating.is_none() || out.imdb_rating.is_none() {
-            let (kp_r, imdb_r, xml_diag) = fetch_kp_xml_ratings(&clients, kp_id).await;
-            diag.push(xml_diag);
-            if out.kp_rating.is_none() { out.kp_rating = kp_r; }
-            if out.imdb_rating.is_none() { out.imdb_rating = imdb_r; }
-        }
         if out.poster_url.is_none() {
-            let img_tpl = if cfg.compact_posters_only {
+            out.poster_url = Some(if cfg.compact_posters_only {
                 format!("https://st.kp.yandex.net/images/film_iphone/iphone360_{kp_id}.jpg")
             } else {
                 format!("https://st.kp.yandex.net/images/film_big/{kp_id}.jpg")
-            };
-            out.poster_url = Some(img_tpl);
+            });
         }
     }
 
-    let latin_candidates: Vec<String> = {
-        let mut list = Vec::new();
-        if let Some(en) = en_query { list.push(en); }
-        for v in variants {
-            if has_latin_word(v) && !list.iter().any(|x| x.eq_ignore_ascii_case(v)) {
-                list.push(v.clone());
-            }
+    let mut latin_candidates: Vec<String> = Vec::new();
+    if let Some(en) = en_query { latin_candidates.push(en); }
+    for v in variants {
+        if has_latin_word(v) && !latin_candidates.iter().any(|x| x.eq_ignore_ascii_case(v)) {
+            latin_candidates.push(v.clone());
         }
-        list
-    };
+    }
+
+    // 2 + 3. Wave A: KP XML + IMDb Suggest in parallel.
+    let need_kp_xml = out.kp_id.is_some() && cfg.enable_kp_xml_rating && (out.kp_rating.is_none() || out.imdb_rating.is_none());
+    let need_suggest = cfg.enable_imdb && out.imdb_id.is_none() && out.imdb_rating.is_none();
+    let kp_id_val = out.kp_id.unwrap_or(0);
+    if out.kp_id.is_some() && !cfg.enable_kp_xml_rating {
+        diag.push("kp_xml=skipped(disabled)".into());
+    }
+    let (kp_xml_res, suggest_res) = tokio::join!(
+        async {
+            if need_kp_xml { Some(fetch_kp_xml_ratings(&clients, kp_id_val).await) } else { None }
+        },
+        async {
+            if !need_suggest { return (None, Vec::new()); }
+            let mut s_diag = Vec::new();
+            for q in &latin_candidates {
+                let (tt_opt, sg_diag) = lookup_imdb_id_suggest(&clients, q, y_hint, strict_year).await;
+                s_diag.push(sg_diag);
+                if tt_opt.is_some() { return (tt_opt, s_diag); }
+            }
+            (None, s_diag)
+        }
+    );
+    if let Some((kp_r, imdb_r, xml_diag)) = kp_xml_res {
+        diag.push(xml_diag);
+        if out.kp_rating.is_none() { out.kp_rating = kp_r; }
+        if out.imdb_rating.is_none() { out.imdb_rating = imdb_r; }
+    }
+    if !suggest_res.1.is_empty() { diag.extend(suggest_res.1); }
+    if out.imdb_id.is_none() { out.imdb_id = suggest_res.0; }
 
     if !cfg.enable_imdb {
         diag.push("imdb=skipped(disabled)".into());
     } else {
-        // 3. Verified IMDb ID via open suggestion API (proxy-aware).
-        if out.imdb_id.is_none() && out.imdb_rating.is_none() {
-            for q in &latin_candidates {
-                let (tt_opt, sg_diag) = lookup_imdb_id_suggest(&clients, q, y_hint, strict_year).await;
-                diag.push(sg_diag);
-                if tt_opt.is_some() {
-                    out.imdb_id = tt_opt;
-                    break;
-                }
+        // 3b + 4. Wave B: Local IMDb TSV + Cinemeta by ID in parallel.
+        if let Some(tt) = out.imdb_id.clone() {
+            let need_tsv = out.imdb_rating.is_none();
+            let need_cin = out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none();
+            let (tsv_res, cin_res) = tokio::join!(
+                async { if need_tsv { Some(lookup_imdb_rating_local(userdata_dir, &clients, &tt).await) } else { None } },
+                async { if need_cin { Some(fetch_cinemeta_by_id(&clients, &tt, is_series).await) } else { None } }
+            );
+            if let Some((r, td)) = tsv_res {
+                diag.push(td);
+                if out.imdb_rating.is_none() { out.imdb_rating = r; }
             }
-        }
-
-        // 3b. Local IMDb TSV dataset lookup (cached compact binary index, keyless & WAF-proof).
-        if out.imdb_rating.is_none() {
-            if let Some(ref tt) = out.imdb_id {
-                let (r, tsv_diag) = lookup_imdb_rating_local(userdata_dir, &clients, tt).await;
-                diag.push(tsv_diag);
-                out.imdb_rating = r;
-            }
-        }
-
-        // 4-5. Direct IMDb ID lookup via Cinemeta and IMDb JSON-LD HTML (rating, poster, description).
-        if let Some(ref tt) = out.imdb_id.clone() {
-            if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
-                let (r, p, d, cd) = fetch_cinemeta_by_id(&clients, tt, is_series).await;
+            if let Some((r, p, d, cd)) = cin_res {
                 diag.push(cd);
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
                 if out.poster_url.is_none() { out.poster_url = p; }
                 if out.description.is_none() { out.description = d; }
             }
             if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
-                let (r, p, d, pd) = fetch_imdb_page_rating(&clients, tt).await;
+                let (r, p, d, pd) = fetch_imdb_page_rating(&clients, &tt).await;
                 diag.push(pd);
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
                 if out.poster_url.is_none() { out.poster_url = p; }
@@ -433,13 +474,13 @@ async fn fetch_ratings_fresh(
 
         // 6. Verified Cinemeta search fallback + TSV / IMDb page JSON-LD only for a NEW tt ID.
         if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
-            let already_tried_tt = out.imdb_id.clone();
+            let prev_tt = out.imdb_id.clone();
             for q in &latin_candidates {
                 let (r, tt, p, desc, cs_diag) = search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
                 diag.push(cs_diag);
                 if r.is_none() && tt.is_none() && p.is_none() && desc.is_none() { continue; }
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                let new_tt = tt.as_deref().filter(|f| already_tried_tt.as_deref().map(|p0| !f.eq_ignore_ascii_case(p0)).unwrap_or(true));
+                let new_tt = tt.as_deref().filter(|f| prev_tt.as_deref().map(|p0| !f.eq_ignore_ascii_case(p0)).unwrap_or(true));
                 if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
                 if out.poster_url.is_none() { out.poster_url = p; }
                 if out.description.is_none() { out.description = desc; }

@@ -13,6 +13,7 @@ import {
   isMetaCheckedRecently,
   markMetaChecked,
   META_DESC_ONLY_TTL_MS,
+  META_MISS_RETRY_TTL_MS,
 } from './utils/metaCheckedStore';
 import {
   readLastActiveTab,
@@ -41,6 +42,30 @@ function metaNormTitleKey(title: string): string {
     .replace(/[^a-zа-яё0-9]+/gi, ' ')
     .trim();
   return cleaned.split(' ').slice(0, 5).join(' ');
+}
+function isRawMetaDesc(d?: string | null): boolean {
+  const s = (d || '').trim();
+  return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
+}
+function metaAttemptKey(r: Pick<MediaRow, 'title' | 'topic_url' | 'poster_url' | 'description'>): string {
+  const norm = metaNormTitleKey(r.title);
+  if (norm.length < 2) return `${r.title.toLowerCase()}|${r.topic_url || ''}`;
+  return r.topic_url && (!r.poster_url || isRawMetaDesc(r.description)) ? `t:${norm}|topic` : `t:${norm}`;
+}
+function sortColToReleaseMode(colId?: string): string {
+  if (!colId) return 'new';
+  if (colId === 'title' || colId === 'name') return 'name';
+  if (
+    colId === 'added_at' ||
+    colId === 'date' ||
+    colId === 'new' ||
+    colId === 'published_at' ||
+    colId === 'updated_at'
+  ) {
+    return 'new';
+  }
+  if (colId === 'seeds' || colId === 'size' || colId === 'kp') return colId;
+  return 'new';
 }
 import { ActivityTracePopover } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
@@ -554,7 +579,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.40');
+  const [appVersion, setAppVersion] = useState<string>('1.6.41');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -886,7 +911,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.40',
+            version: '1.6.41',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1850,15 +1875,9 @@ export default function App() {
             ? historyRows
             : favoritesPool;
     const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
-    const attemptKey = (r: MediaRow) => {
-      const norm = metaNormTitleKey(r.title);
-      return norm.length >= 2 ? `t:${norm}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
-    };
+    const attemptKey = metaAttemptKey;
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
-    const isRawSourceDesc = (d?: string | null) => {
-      const s = (d || '').trim();
-      return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
-    };
+    const isRawSourceDesc = isRawMetaDesc;
     const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'ok' => {
       if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return 'ok';
       const k = attemptKey(r);
@@ -1866,8 +1885,13 @@ export default function App() {
       if (forceMetaKeysRef.current.has(k)) return 'need';
       const missingDesc = isRawSourceDesc(r.description);
       if (!r.poster_url || r.kp == null || r.imdb == null || missingDesc) {
+        const neitherPosterNorDesc = !r.poster_url && missingDesc;
         const onlyDescMissing = Boolean(r.poster_url) && r.kp != null && r.imdb != null && missingDesc;
-        const ttl = onlyDescMissing ? META_DESC_ONLY_TTL_MS : undefined;
+        const ttl = neitherPosterNorDesc
+          ? META_MISS_RETRY_TTL_MS
+          : onlyDescMissing
+            ? META_DESC_ONLY_TTL_MS
+            : undefined;
         return isMetaCheckedRecently(k, ttl) ? 'cached_skip' : 'need';
       }
       return 'ok';
@@ -1878,24 +1902,32 @@ export default function App() {
     const rawPriority = visibleRowsRef.current.length > 0 ? visibleRowsRef.current : list;
     const isManualLibOrder = isRel && !isRelFeed && releaseSort === 'manual';
     const plMatch =
-      isRel && releasePlaylist !== 'Все'
+      isRel && !isRelFeed && releasePlaylist !== 'Все'
         ? playlistsState.playlists.find((p) => p.name === releasePlaylist) || null
         : null;
-    const scopeKeyNow = plMatch ? `releases::pl:${plMatch.id}` : activeTab;
+    const scopeKeyNow = isRelFeed
+      ? 'releases::feed'
+      : plMatch
+        ? `releases::pl:${plMatch.id}`
+        : activeTab;
     const currentSortStack =
       tableStore.perTab[scopeKeyNow]?.sortStack ??
-      (plMatch ? tableStore.perTab.releases?.sortStack : undefined) ??
+      (isRelFeed
+        ? [{ colId: releasesFeedSort === 'name' ? 'title' : releasesFeedSort === 'new' || releasesFeedSort === 'date' ? 'added_at' : releasesFeedSort || 'seeds', desc: releasesFeedSort !== 'name' }]
+        : plMatch
+          ? tableStore.perTab.releases?.sortStack
+          : undefined) ??
       tableStore.perTab[activeTab]?.sortStack ??
       [];
     const sortedPriority =
-      followSort && !isManualLibOrder && !isRelFeed && currentSortStack.length > 0
+      followSort && !isManualLibOrder && currentSortStack.length > 0
         ? sortMediaRows(rawPriority, currentSortStack)
         : rawPriority;
 
     const seenKeys = new Set<string>();
     const pending: MediaRow[] = [];
     let skippedCacheCount = 0;
-    const batchLimit = isRelFeed && metaCfg.search_preview_scope === 'all_matching' ? 24 : 12;
+    const batchLimit = isRelFeed && metaCfg.search_preview_scope === 'all_matching' ? 40 : 30;
     const pushIfNeeded = (r: MediaRow) => {
       const k = attemptKey(r);
       if (seenKeys.has(k)) return;
@@ -1917,13 +1949,11 @@ export default function App() {
     }
     const screenSample = sortedPriority.length > 0 ? sortedPriority.slice(0, 12) : list.slice(0, 12);
     const missingDescOnScreen = screenSample.filter((r) => isRawSourceDesc(r.description)).length;
-    const sortTag = isRelFeed
-      ? `feed:${releasesFeedSort}`
-      : isManualLibOrder
-        ? 'manual'
-        : currentSortStack[0]
-          ? `${currentSortStack[0].colId}:${currentSortStack[0].desc ? 'desc' : 'asc'}`
-          : 'raw';
+    const sortTag = isManualLibOrder
+      ? 'manual'
+      : currentSortStack[0]
+        ? `${currentSortStack[0].colId}:${currentSortStack[0].desc ? 'desc' : 'asc'}`
+        : 'raw';
     const qSig = `${devProf}|${activeTab}|${isRelFeed ? inlineTabFeed.releases?.mode : 'lib'}|${sortTag}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
     if ((pending.length > 0 || missingDescOnScreen > 0) && metaQueueLogSigRef.current !== qSig) {
       metaQueueLogSigRef.current = qSig;
@@ -1938,7 +1968,7 @@ export default function App() {
 
     let nextTimer: number | null = null;
     const queue = [...pending];
-    const cfgConc = Math.max(1, Math.min(3, Number(metaCfg.meta_concurrency) || 2));
+    const cfgConc = Math.max(1, Math.min(6, Number(metaCfg.meta_concurrency) || 4));
     const concurrency = Math.min(cfgConc, queue.length);
 
     const resolveEffectiveYear = (
@@ -2105,7 +2135,7 @@ export default function App() {
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
           if (!unmountedRef.current) setPosterBackfillTick((t) => t + 1);
-        }, 450);
+        }, 60);
       }
     });
 
@@ -2156,7 +2186,8 @@ export default function App() {
         // ignore storage errors
       }
       if (name === 'Все') {
-        setReleaseSort((cur) => (cur === 'manual' ? 'new' : cur));
+        const libTop = tableStoreRef.current.perTab.releases?.sortStack?.[0];
+        setReleaseSort(libTop ? sortColToReleaseMode(libTop.colId) : 'new');
         setTableStore((prev) => {
           if (prev.activeReleasePlaylist === 'Все') return prev;
           const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: 'Все' };
@@ -2167,9 +2198,23 @@ export default function App() {
       } else {
         const pl = playlistsState.playlists.find((p) => p.name === name);
         const mode = pl?.sort_mode || 'new';
-        setReleaseSort(mode);
+        const scopeKey = pl ? `releases::pl:${pl.id}` : '';
+        const savedCfg = scopeKey ? tableStoreRef.current.perTab[scopeKey] : undefined;
+        if (savedCfg && savedCfg.sortStack.length > 0 && mode !== 'manual') {
+          setReleaseSort(sortColToReleaseMode(savedCfg.sortStack[0]?.colId));
+        } else {
+          setReleaseSort(mode);
+        }
         setTableStore((prev) => {
           if (pl && mode !== 'manual') {
+            const existingCfg = prev.perTab[scopeKey];
+            if (existingCfg && existingCfg.sortStack.length > 0) {
+              if (prev.activeReleasePlaylist === name) return prev;
+              const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: name };
+              tableStoreRef.current = nextStore;
+              void tauriBridge.saveTableTabs(nextStore);
+              return nextStore;
+            }
             const mappedCol =
               mode === 'name'
                 ? 'title'
@@ -2177,23 +2222,14 @@ export default function App() {
                   ? 'added_at'
                   : mode;
             const desc = lampaTvPrefs.playlist_sort_dirs[pl.id] ?? mode !== 'name';
-            const scopeKey = `releases::pl:${pl.id}`;
-            const baseCfg =
-              prev.perTab[scopeKey] ||
-              prev.perTab.releases ||
-              defaultTableV2ForTab('releases');
-            const curTop = baseCfg.sortStack[0];
-            const sortChanged = curTop?.colId !== mappedCol || curTop?.desc !== desc;
-            if (!sortChanged && prev.activeReleasePlaylist === name) return prev;
+            const baseCfg = prev.perTab.releases || defaultTableV2ForTab('releases');
             const nextStore: PerTabTableStore = {
               ...prev,
               activeReleasePlaylist: name,
-              perTab: sortChanged
-                ? {
-                    ...prev.perTab,
-                    [scopeKey]: { ...baseCfg, sortStack: [{ colId: mappedCol, desc }] },
-                  }
-                : prev.perTab,
+              perTab: {
+                ...prev.perTab,
+                [scopeKey]: { ...baseCfg, sortStack: [{ colId: mappedCol, desc }] },
+              },
             };
             tableStoreRef.current = nextStore;
             void tauriBridge.saveTableTabs(nextStore);
@@ -2788,17 +2824,47 @@ export default function App() {
     [activeTab, releasePlaylist, playlistsState.playlists]
   );
 
-  const tableScopeKey = activeReleasePlaylist
-    ? `releases::pl:${activeReleasePlaylist.id}`
-    : activeTab;
+  const isRelFeedActive = activeTab === 'releases' && Boolean(inlineTabFeed.releases);
+  const isDlFeedActive = activeTab === 'offline_downloads' && Boolean(inlineTabFeed.offline_downloads);
+  const isMusicFeedActive = isMusicTab(activeTab) && Boolean(inlineTabFeed.music);
+
+  const tableScopeKey = isRelFeedActive
+    ? 'releases::feed'
+    : isDlFeedActive
+      ? 'offline_downloads::feed'
+      : isMusicFeedActive
+        ? 'music::feed'
+        : activeReleasePlaylist
+          ? `releases::pl:${activeReleasePlaylist.id}`
+          : activeTab;
 
   const activeTableConfig = useMemo<TableV2Config>(() => {
     if (tableStore.perTab[tableScopeKey]) return tableStore.perTab[tableScopeKey];
+    if (tableScopeKey === 'releases::feed') {
+      const baseCfg = tableStore.perTab.releases || defaultTableV2ForTab('releases');
+      const col =
+        releasesFeedSort === 'name'
+          ? 'title'
+          : releasesFeedSort === 'new' || releasesFeedSort === 'date'
+            ? 'added_at'
+            : releasesFeedSort === 'size' || releasesFeedSort === 'kp'
+              ? releasesFeedSort
+              : 'seeds';
+      return { ...baseCfg, sortStack: [{ colId: col, desc: col !== 'title' }] };
+    }
+    if (tableScopeKey === 'offline_downloads::feed') {
+      const baseCfg = tableStore.perTab.offline_downloads || defaultTableV2ForTab('offline_downloads');
+      return { ...baseCfg, sortStack: [{ colId: 'seeds', desc: true }] };
+    }
+    if (tableScopeKey === 'music::feed') {
+      const baseCfg = tableStore.perTab[activeTab] || defaultTableV2ForTab(activeTab);
+      return { ...baseCfg, sortStack: [{ colId: 'position', desc: false }] };
+    }
     if (activeReleasePlaylist) {
       return tableStore.perTab.releases || defaultTableV2ForTab('releases');
     }
     return tableStore.perTab[activeTab] || defaultTableV2ForTab(activeTab);
-  }, [tableStore, tableScopeKey, activeReleasePlaylist, activeTab]);
+  }, [tableStore, tableScopeKey, activeReleasePlaylist, activeTab, releasesFeedSort]);
 
   const handleUpdateTableConfig = useCallback(
     (next: TableV2Config, undoLabel?: string) => {
@@ -2810,14 +2876,34 @@ export default function App() {
       };
       persistTableStore(updated);
 
-      // One-way sync of sort mode & direction to SQLite + lampa_tv_prefs.json (AsrX -> Lampa TV)
       const prevTop = prevCfg.sortStack[0];
       const nextTop = next.sortStack[0];
+      const sortChanged = prevTop?.colId !== nextTop?.colId || prevTop?.desc !== nextTop?.desc;
+      if (sortChanged && nextTop) {
+        logUiAction(
+          'Таблицы',
+          'ok',
+          'Фиксация сортировки вкладки',
+          `${tableScopeKey} → ${nextTop.colId}:${nextTop.desc ? 'desc' : 'asc'}`
+        );
+      }
+      if (isRelFeedActive && nextTop && sortChanged) {
+        const nextFeedMode = sortColToReleaseMode(nextTop.colId);
+        setReleasesFeedSort(nextFeedMode);
+        try {
+          localStorage.setItem('asrx.releases_feed_sort', nextFeedMode);
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      // One-way sync of sort mode & direction to SQLite + lampa_tv_prefs.json (only for library / playlists)
       const wasManual = releaseSortRef.current === 'manual';
       if (
         activeTab === 'releases' &&
+        !isRelFeedActive &&
         nextTop &&
-        (wasManual || prevTop?.colId !== nextTop.colId || prevTop?.desc !== nextTop.desc)
+        (wasManual || sortChanged)
       ) {
         const mappedMode =
           nextTop.colId === 'title' || nextTop.colId === 'name'
@@ -2873,6 +2959,7 @@ export default function App() {
       tableScopeKey,
       activeTableConfig,
       activeTab,
+      isRelFeedActive,
       activeReleasePlaylist,
       lampaTvPrefs.playlist_sort_dirs,
       persistTableStore,
@@ -3486,25 +3573,6 @@ export default function App() {
         return ia - ib;
       });
     }
-    if (activeTab === 'releases' && releasesInlineFeed) {
-      const col = releasesFeedSort || 'seeds';
-      const desc = col !== 'name';
-      return [...filtered].sort((a, b) => {
-        let diff = 0;
-        if (col === 'name') {
-          diff = (a.title || '').localeCompare(b.title || '', 'ru');
-        } else if (col === 'size') {
-          diff = (a.size_gb || 0) - (b.size_gb || 0);
-        } else if (col === 'kp') {
-          diff = (a.kp || 0) - (b.kp || 0);
-        } else if (col === 'new' || col === 'date') {
-          diff = (a.date_ts || 0) - (b.date_ts || 0);
-        } else {
-          diff = (a.seeds || 0) - (b.seeds || 0);
-        }
-        return desc ? -diff : diff;
-      });
-    }
     return filtered;
   }, [
     activeTab,
@@ -3526,7 +3594,6 @@ export default function App() {
     releaseFilter,
     releasePlaylist,
     releaseSort,
-    releasesFeedSort,
     showMissingPlaylistRows,
     searchGenre,
     searchMusicSourceFilter,
@@ -3611,7 +3678,7 @@ export default function App() {
 
   const selectedRow = useMemo(() => {
     const pool = isMusic
-      ? musicRows
+      ? (isMusicFeedActive ? inlineTabFeed.music!.rows : musicRows)
       : isSearchTab
         ? searchRows
         : activeTab === 'history'
@@ -3621,11 +3688,11 @@ export default function App() {
             : activeTab === 'favorites'
               ? favoritesPool
               : activeTab === 'offline_downloads'
-                ? dlCombinedPool
-                : mediaRows;
-    if (pool.length === 0 || (activeTab === 'offline_downloads' && visibleRows.length === 0)) return null;
+                ? (isDlFeedActive ? inlineTabFeed.offline_downloads!.rows : dlCombinedPool)
+                : (isRelFeedActive ? inlineTabFeed.releases!.rows : mediaRows);
+    if (pool.length === 0 || (activeTab === 'offline_downloads' && !isDlFeedActive && visibleRows.length === 0)) return null;
     return pool.find((r) => r.id === selectedId) || visibleRows.find((r) => pool.some((p) => p.id === r.id)) || null;
-  }, [activeTab, dlCombinedPool, favoritesPool, historyRows, isMusic, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
+  }, [activeTab, dlCombinedPool, favoritesPool, historyRows, inlineTabFeed, isDlFeedActive, isMusic, isMusicFeedActive, isRelFeedActive, isSearchTab, mediaRows, musicRows, searchRows, selectedId, trashRows, visibleRows]);
 
   uiLiveExtraRef.current = {
     selected: selectedRow?.title ? selectedRow.title.slice(0, 48) : undefined,
@@ -3664,7 +3731,7 @@ export default function App() {
   const refreshSeedsForRows = useCallback(
     async (rows: MediaRow[], showToast = false) => {
       const targets = rows
-        .filter((r) => r.infohash && !r.not_in_matrix && r.infohash.length >= 16)
+        .filter((r) => r.infohash && !r.not_in_matrix && !r.id.startsWith('srch-') && r.infohash.length >= 16)
         .slice(0, 20)
         .map((r) => ({ infohash: r.infohash, title: r.title }));
       if (targets.length === 0) return;
@@ -3720,21 +3787,19 @@ export default function App() {
   useEffect(() => {
     if (!isTauri || activeTab !== 'releases' || !selectedRow) return;
     const h = (selectedRow.infohash || '').toLowerCase();
-    if (!selectedRow.not_in_matrix && h && !seedsAttemptedRef.current.has(h)) {
+    const isTopOrSearchRow = isRelFeedActive || selectedRow.id.startsWith('srch-');
+    if (!isTopOrSearchRow && !selectedRow.not_in_matrix && h && !seedsAttemptedRef.current.has(h)) {
       seedsAttemptedRef.current.add(h);
       void refreshSeedsForRows([selectedRow], false);
     }
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
-    const descTrim = (selectedRow.description || '').trim();
-    const isMissingDesc =
-      !descTrim || /^источник:/i.test(descTrim) || /^загружено напрямую из/i.test(descTrim);
+    const isMissingDesc = isRawMetaDesc(selectedRow.description);
     const isMissingMeta =
       !selectedRow.poster_url || selectedRow.kp == null || selectedRow.imdb == null || isMissingDesc;
     const selPolicy = metaCfg.selected_fetch_policy || 'cache_first';
     if (skipTypes.has(selectedRow.type) || !selectedRow.title) return;
     if (selPolicy === 'cache_first' && !isMissingMeta) return;
-    const norm = metaNormTitleKey(selectedRow.title);
-    const k = norm.length >= 2 ? `t:${norm}` : `${selectedRow.title.toLowerCase()}|${selectedRow.topic_url || ''}`;
+    const k = metaAttemptKey(selectedRow);
     if (selPolicy !== 'always_refresh' && (clickMetaAttemptedRef.current.has(k) || posterInFlightRef.current.has(k))) return;
     if (posterInFlightRef.current.has(k)) return;
     clickMetaAttemptedRef.current.add(k);
@@ -3805,7 +3870,7 @@ export default function App() {
       .finally(() => {
         posterInFlightRef.current.delete(k);
       });
-  }, [activeTab, isTauri, metaCfg.selected_fetch_policy, refreshSeedsForRows, selectedRow]);
+  }, [activeTab, isRelFeedActive, isTauri, metaCfg.selected_fetch_policy, refreshSeedsForRows, selectedRow]);
 
   const loadTop24Feed = useCallback(
     async (period = '24h', showToastFeedback = false) => {
@@ -3879,6 +3944,21 @@ export default function App() {
       setSettingsSubTab('layout');
       return;
     }
+    const resettingReleasesFeed = tab === 'releases' && activeTab === 'releases' && Boolean(inlineTabFeed.releases);
+    const resettingDlFeed = tab === 'offline_downloads' && activeTab === 'offline_downloads' && Boolean(inlineTabFeed.offline_downloads);
+    const resettingMusicFeed = isMusicTab(tab) && activeTab === tab && Boolean(inlineTabFeed.music);
+    if (resettingReleasesFeed || resettingDlFeed || resettingMusicFeed) {
+      setInlineTabFeed((prev) => ({
+        ...prev,
+        ...(resettingReleasesFeed ? { releases: undefined } : {}),
+        ...(resettingDlFeed ? { offline_downloads: undefined } : {}),
+        ...(resettingMusicFeed ? { music: undefined } : {}),
+      }));
+      setSearchBusy(false);
+      if (resettingReleasesFeed) {
+        logUiAction('Навигация', 'ok', 'Сброс подборки Топ → Моя библиотека', 'повторный клик «Фильмы»');
+      }
+    }
     setActiveTab(tab);
     setQualityFilter('Все');
     if (tab === 'history' && isTauri) {
@@ -3890,7 +3970,7 @@ export default function App() {
       void refreshTrash();
     }
     const pool = isMusicTab(tab)
-      ? musicRows
+      ? (resettingMusicFeed ? musicRows : (inlineTabFeed.music?.rows ?? musicRows))
       : tab === 'history'
           ? historyRows
           : tab === 'trash'
@@ -3898,8 +3978,8 @@ export default function App() {
             : tab === 'favorites'
               ? favoritesPool
               : tab === 'offline_downloads'
-                ? dlCombinedPool
-                : mediaRows;
+                ? (resettingDlFeed ? dlCombinedPool : (inlineTabFeed.offline_downloads?.rows ?? dlCombinedPool))
+                : (resettingReleasesFeed ? mediaRows : (inlineTabFeed.releases?.rows ?? mediaRows));
     if (pool.length > 0) setSelectedId(pool[0].id);
   };
 
@@ -7408,16 +7488,17 @@ export default function App() {
                         playlistFilter={releasePlaylist}
                         onPlaylistFilterChange={handleChangeReleasePlaylist}
                         sortMode={
-                          inlineTabFeed.releases
-                            ? releasesFeedSort
+                          isRelFeedActive
+                            ? dropdownValueForSortStack(activeTableConfig, releasesFeedSort)
                             : releaseSort === 'manual'
                               ? 'manual'
                               : dropdownValueForSortStack(activeTableConfig, releaseSort)
                         }
                         onSortModeChange={(mode) => {
-                          if (inlineTabFeed.releases) {
+                          if (isRelFeedActive) {
                             const nextFeedSort = mode === 'manual' ? 'seeds' : mode;
                             setReleasesFeedSort(nextFeedSort);
+                            applySortFromDropdown(nextFeedSort);
                             try {
                               localStorage.setItem('asrx.releases_feed_sort', nextFeedSort);
                             } catch {
@@ -7462,16 +7543,9 @@ export default function App() {
                           const scope = visibleRows.length > 0 ? visibleRows : mediaRows;
                           seedsAttemptedRef.current.clear();
                           void refreshSeedsForRows(scope, true);
-                          const isRawDesc = (d?: string | null) => {
-                            const s = (d || '').trim();
-                            return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
-                          };
                           const missingKeys = scope
-                            .filter((r) => !r.poster_url || r.kp == null || r.imdb == null || isRawDesc(r.description))
-                            .map((r) => {
-                              const n = metaNormTitleKey(r.title);
-                              return n.length >= 2 ? `t:${n}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`;
-                            });
+                            .filter((r) => !r.poster_url || r.kp == null || r.imdb == null || isRawMetaDesc(r.description))
+                            .map((r) => metaAttemptKey(r));
                           if (missingKeys.length > 0) {
                             clearMetaCheckedKeys(missingKeys);
                             for (const k of missingKeys) {
@@ -7497,8 +7571,9 @@ export default function App() {
                           posterAttemptedRef.current.clear();
                           clickMetaAttemptedRef.current.clear();
                           for (const r of scope) {
+                            forceMetaKeysRef.current.add(metaAttemptKey(r));
                             const n = metaNormTitleKey(r.title);
-                            forceMetaKeysRef.current.add(n.length >= 2 ? `t:${n}` : `${r.title.toLowerCase()}|${r.topic_url || ''}`);
+                            if (n.length >= 2) forceMetaKeysRef.current.add(`t:${n}|topic`);
                           }
                           setPosterBackfillTick((t) => t + 1);
                           logUiAction('Фильмы', 'ok', 'Полная перепроверка метаданных', `Запущен force_refresh для ${scope.length} строк (постеры, описания, оценки)`, { source: 'UI' });
@@ -7794,10 +7869,10 @@ export default function App() {
                         skeletonMode={skeletonMode || (isSearchTab && searchBusy) || (isMusic && waveBusy)}
                         editMode={editMode}
                         isTrashTab={activeTab === 'trash'}
-                        manualSortActive={activeTab === 'releases' && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
+                        manualSortActive={activeTab === 'releases' && !isRelFeedActive && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
                         playlistMemberHashes={playlistMemberHashes}
                         onOpenPlaylistPicker={handleOpenPlaylistPicker}
-                        onReorderRows={activeTab === 'releases' && activeReleasePlaylist ? handleReorderPlaylistRows : undefined}
+                        onReorderRows={activeTab === 'releases' && !isRelFeedActive && activeReleasePlaylist ? handleReorderPlaylistRows : undefined}
                         onExitManualSort={handleExitManualSort}
                         onSelect={handleSelectRow}
                         onInspectRow={(row) => {

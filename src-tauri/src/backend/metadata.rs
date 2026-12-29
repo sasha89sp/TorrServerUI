@@ -81,7 +81,7 @@ fn default_selected_fetch_policy() -> String {
 }
 
 fn default_meta_concurrency() -> u8 {
-    2
+    4
 }
 
 impl Default for TauriMetadataSettings {
@@ -118,14 +118,16 @@ pub fn load_metadata_settings(userdata_dir: &Path) -> MetadataSettings {
 pub fn load_tauri_metadata_settings(userdata_dir: &Path) -> TauriMetadataSettings {
     let path = metadata_settings_path(userdata_dir);
     if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(cfg) = serde_json::from_str::<TauriMetadataSettings>(&raw) {
+        if let Ok(mut cfg) = serde_json::from_str::<TauriMetadataSettings>(&raw) {
+            cfg.meta_concurrency = cfg.meta_concurrency.clamp(1, 6);
             return cfg;
         }
     }
     if let Ok(raw) = fs::read_to_string(userdata_dir.join("settings.json")) {
         if let Ok(val) = serde_json::from_str::<Value>(&raw) {
             if let Some(meta_val) = val.get("metadata").or_else(|| val.get("portable").and_then(|p| p.get("metadata"))) {
-                if let Ok(cfg) = serde_json::from_value::<TauriMetadataSettings>(meta_val.clone()) {
+                if let Ok(mut cfg) = serde_json::from_value::<TauriMetadataSettings>(meta_val.clone()) {
+                    cfg.meta_concurrency = cfg.meta_concurrency.clamp(1, 6);
                     return cfg;
                 }
             }
@@ -147,14 +149,16 @@ pub fn save_tauri_metadata_settings(
     userdata_dir: &Path,
     cfg: &TauriMetadataSettings,
 ) -> Result<(), String> {
-    let encoded = serde_json::to_vec_pretty(cfg).map_err(|e| format!("Serialize error: {e}"))?;
+    let mut normalized = cfg.clone();
+    normalized.meta_concurrency = normalized.meta_concurrency.clamp(1, 6);
+    let encoded = serde_json::to_vec_pretty(&normalized).map_err(|e| format!("Serialize error: {e}"))?;
     atomic_write_bytes(&metadata_settings_path(userdata_dir), &encoded)?;
 
     let settings_path = userdata_dir.join("settings.json");
     if let Ok(raw) = fs::read_to_string(&settings_path) {
         if let Ok(mut root) = serde_json::from_str::<Value>(&raw) {
             if let Some(obj) = root.as_object_mut() {
-                if let Ok(meta_val) = serde_json::to_value(cfg) {
+                if let Ok(meta_val) = serde_json::to_value(&normalized) {
                     obj.insert("metadata".to_string(), meta_val);
                     if let Ok(next_bytes) = serde_json::to_vec_pretty(&root) {
                         let _ = atomic_write_bytes(&settings_path, &next_bytes);
