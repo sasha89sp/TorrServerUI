@@ -12,7 +12,7 @@ use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 use torrserver_core::percent_encode_basic;
 
 use crate::backend::dlna_server::{handle_dlna_request, spawn_ssdp_responder};
@@ -88,7 +88,7 @@ impl LanBridgeState {
 
     pub async fn start(
         self: &Arc<Self>,
-        matrix_url: String,
+        matrix_url: Arc<RwLock<String>>,
         userdata_dir: PathBuf,
         dlna_enabled: bool,
     ) -> Result<LanBridgeStatus, String> {
@@ -120,12 +120,13 @@ impl LanBridgeState {
                     _ = &mut rx => break,
                     accept_res = listener.accept() => {
                         let Ok((stream, _)) = accept_res else { break; };
-                        let mtx = matrix_url.clone();
+                        let mtx_lock = matrix_url.clone();
                         let udir = userdata_dir.clone();
                         let cli = http.clone();
                         let dlna_flag = me.dlna_enabled.clone();
                         let port = me.port;
                         tokio::spawn(async move {
+                            let mtx = mtx_lock.read().await.clone();
                             let _ = handle_conn(stream, &mtx, &udir, &cli, port, dlna_flag).await;
                         });
                     }
@@ -342,14 +343,30 @@ async fn handle_conn(
     }
     if req.path == "/torrents" && req.method == "POST" {
         if !smart_prefs.publish_lampa {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Lampa: POST /torrents отклонён (publish_lampa выкл)",
+                &format!("peer={peer_ip}"),
+                None,
+            );
             return write_simple_response(&mut stream, "403 Forbidden", "application/json; charset=utf-8", b"[]", head_only).await;
         }
         let req_body = std::str::from_utf8(&req.body).unwrap_or("{\"action\":\"list\"}");
         let list_url = format!("{}/torrents", matrix_url.trim_end_matches('/'));
         let parsed_body: serde_json::Value = serde_json::from_str(req_body).unwrap_or_else(|_| serde_json::json!({ "action": "list" }));
-        let is_list = parsed_body.get("action").and_then(|v| v.as_str()) == Some("list");
+        let action = parsed_body.get("action").and_then(|v| v.as_str()).unwrap_or("list");
+        let is_list = action == "list";
+        let is_read_or_play = matches!(action, "list" | "get" | "stat" | "preload");
         let origin = req.headers.get("origin").map(String::as_str);
-        if !is_list && !crate::backend::lan_security::is_trusted_lan_origin(origin) {
+        if !is_read_or_play && !crate::backend::lan_security::is_trusted_lan_origin(origin) {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Lampa: запрос /torrents отклонён (403 Origin)",
+                &format!("action={action} · peer={peer_ip} · origin={}", origin.unwrap_or("-")),
+                None,
+            );
             return write_simple_response(
                 &mut stream,
                 "403 Forbidden",
@@ -359,15 +376,41 @@ async fn handle_conn(
             )
             .await;
         }
-        if let Ok(resp) = http.post(&list_url).json(&parsed_body).send().await {
-            if is_list {
-                if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
-                    crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
-                    let body = serde_json::to_vec(&items).unwrap_or_else(|_| b"[]".to_vec());
-                    return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body, head_only).await;
+        match http.post(&list_url).json(&parsed_body).send().await {
+            Ok(resp) => {
+                let code = resp.status();
+                let status_line = format!(
+                    "{} {}",
+                    code.as_u16(),
+                    code.canonical_reason().unwrap_or("OK")
+                );
+                if code.as_u16() >= 400 {
+                    crate::backend::hum_audio_proxy::log_module_event(
+                        "Smart TV",
+                        "warn",
+                        "Lampa: MatriX вернул ошибку на /torrents",
+                        &format!("action={action} · HTTP {} · peer={peer_ip}", code.as_u16()),
+                        Some(format!("upstream={list_url}")),
+                    );
                 }
-            } else if let Ok(bytes) = resp.bytes().await {
-                return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &bytes, head_only).await;
+                if is_list && code.is_success() {
+                    if let Ok(mut items) = resp.json::<Vec<serde_json::Value>>().await {
+                        crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
+                        let body = serde_json::to_vec(&items).unwrap_or_else(|_| b"[]".to_vec());
+                        return write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body, head_only).await;
+                    }
+                } else if let Ok(bytes) = resp.bytes().await {
+                    return write_simple_response(&mut stream, &status_line, "application/json; charset=utf-8", &bytes, head_only).await;
+                }
+            }
+            Err(err) => {
+                crate::backend::hum_audio_proxy::log_module_event(
+                    "Smart TV",
+                    "error",
+                    "Lampa: сбой прокси /torrents → MatriX (502)",
+                    &format!("action={action} · peer={peer_ip} · {err}"),
+                    Some(format!("upstream={list_url}")),
+                );
             }
         }
         return write_simple_response(&mut stream, "502 Bad Gateway", "application/json; charset=utf-8", b"[]", head_only).await;

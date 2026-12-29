@@ -368,11 +368,38 @@ pub async fn proxy_matrix_stream(
         builder = builder.header("Range", range);
     }
 
-    let Ok(mut resp) = builder.send().await else {
-        return write_simple_response(stream, "502 Bad Gateway", "text/plain; charset=utf-8", b"MatriX offline", head_only).await;
+    let resp = match builder.send().await {
+        Ok(r) => r,
+        Err(err) => {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "error",
+                "Lampa/TV: сбой прокси потока → MatriX (502)",
+                &format!("{} {} · {}", req.method, req.path, err),
+                Some(format!("upstream={}", matrix_url.trim_end_matches('/'))),
+            );
+            return write_simple_response(
+                stream,
+                "502 Bad Gateway",
+                "text/plain; charset=utf-8",
+                b"MatriX offline",
+                head_only,
+            )
+            .await;
+        }
     };
+    let mut resp = resp;
 
     let code = resp.status();
+    if code.as_u16() >= 400 {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Smart TV",
+            "warn",
+            "Lampa/TV: MatriX вернул ошибку потока",
+            &format!("HTTP {} · {} {}", code.as_u16(), req.method, req.path),
+            Some(format!("upstream={}", matrix_url.trim_end_matches('/'))),
+        );
+    }
     let status_line = format!(
         "{} {}",
         code.as_u16(),

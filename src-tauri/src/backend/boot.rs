@@ -96,7 +96,31 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         let _ = tokio::task::spawn_blocking(move || {
             if mtx_local {
                 if !mtx_online && want_matrix {
-                    let _ = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix");
+                    if let Err(err) = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix") {
+                        emit_activity(
+                            &worker_app,
+                            &worker_backend.userdata_dir,
+                            "Система",
+                            "warn",
+                            "Не удалось запустить локальный MatriX",
+                            &err,
+                            "Boot",
+                            0,
+                            None,
+                        );
+                    }
+                } else if !mtx_online && !want_matrix {
+                    emit_activity(
+                        &worker_app,
+                        &worker_backend.userdata_dir,
+                        "Система",
+                        "warn",
+                        "MatriX пропущен при старте (restore_last)",
+                        "В снимке прошлой сессии не было matrix — запустите вручную или переключите режим запуска движков",
+                        "Boot",
+                        0,
+                        None,
+                    );
                 } else if mtx_online {
                     worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
                 }
@@ -201,7 +225,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         if want_lan {
             let _ = boot_backend
                 .lan_bridge
-                .start(mtx_url, boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+                .start(boot_backend.matrix_url.clone(), boot_backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
                 .await;
             phases.push(("lan_bridge", lan_t0.elapsed().as_millis() as u64));
         }

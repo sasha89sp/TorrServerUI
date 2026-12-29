@@ -20,19 +20,23 @@ pub async fn lan_bridge_start(
     backend: State<'_, Arc<BackendState>>,
 ) -> Result<LanBridgeStatus, String> {
     let t0 = std::time::Instant::now();
-    let mtx = backend.matrix_url.read().await.clone();
+    let was_running = backend.lan_bridge.is_running();
     let dl_cfg: torrserver_core::downloads::DownloadSettings =
         crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
     let st = backend
         .lan_bridge
-        .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+        .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
         .await?;
     emit_activity(
         &app,
         &backend.userdata_dir,
         "LAN-мост",
         "ok",
-        "Smart LAN Bridge запущен",
+        if was_running {
+            "Smart LAN Bridge уже запущен"
+        } else {
+            "Smart LAN Bridge запущен"
+        },
         &st.base_url,
         "HTTP :8091 + DLNA",
         t0.elapsed().as_millis() as u64,
@@ -79,13 +83,12 @@ pub async fn dlna_cast_url(
     poster_url: Option<String>,
     remux_legacy: Option<bool>,
 ) -> Result<(), String> {
-    let mtx = backend.matrix_url.read().await.clone();
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
         let _ = backend
             .lan_bridge
-            .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+            .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
             .await;
     }
     let lan_base = if backend.lan_bridge.is_running() {
@@ -193,12 +196,11 @@ pub async fn dlna_recast_remux(
     aspect_mode: String,
 ) -> Result<String, String> {
     if !backend.lan_bridge.is_running() {
-        let mtx = backend.matrix_url.read().await.clone();
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
         let _ = backend
             .lan_bridge
-            .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+            .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
             .await;
     }
     let lan_base = backend.lan_bridge.status().base_url;
@@ -328,90 +330,116 @@ pub async fn refresh_torrent_seeds(
     let matrix_url = backend.matrix_url.read().await.clone();
     let now = chrono::Utc::now().timestamp();
     let mut out = std::collections::HashMap::new();
-    let total_req = items.len().min(40);
+    let total_req = items.len().min(20);
     let mut found_cnt = 0usize;
     let mut skipped_raw_hash_cnt = 0usize;
     let mut fallback_search_cnt = 0usize;
     let mut fallback_timeout_cnt = 0usize;
 
-    for item in items.into_iter().take(40) {
+    let sem = Arc::new(tokio::sync::Semaphore::new(4));
+    let mut join_set = tokio::task::JoinSet::new();
+
+    for item in items.into_iter().take(20) {
         let hash = item.infohash.trim().to_lowercase();
         if hash.is_empty() {
             continue;
         }
-        let mut seeds = 0u64;
-        let mut leechers = 0u64;
-        let mut found = false;
+        let http = backend.http.clone();
+        let mtx = matrix_url.clone();
+        let sem_c = sem.clone();
+        let title = item.title.trim().to_string();
 
-        if let Ok(info) = crate::backend::matrix::get_torrent_info(&backend.http, &matrix_url, &hash).await {
-            let s = info
-                .get("seeds")
-                .or_else(|| info.get("connected_seeders"))
-                .or_else(|| info.get("seeders"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let p = info
-                .get("peers")
-                .or_else(|| info.get("active_peers"))
-                .or_else(|| info.get("total_peers"))
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let l = info
-                .get("leechers")
-                .and_then(|v| v.as_u64())
-                .unwrap_or_else(|| p.saturating_sub(s));
-            if s > 0 || p > 0 || l > 0 {
-                seeds = s;
-                leechers = l;
-                found = true;
+        join_set.spawn(async move {
+            let _permit = sem_c.acquire().await;
+            let mut seeds = 0u64;
+            let mut leechers = 0u64;
+            let mut found = false;
+            let mut skipped_raw = false;
+            let mut did_search = false;
+            let mut timed_out = false;
+
+            if let Ok(info) = crate::backend::matrix::get_torrent_info(&http, &mtx, &hash).await {
+                let s = info
+                    .get("seeds")
+                    .or_else(|| info.get("connected_seeders"))
+                    .or_else(|| info.get("seeders"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let p = info
+                    .get("peers")
+                    .or_else(|| info.get("active_peers"))
+                    .or_else(|| info.get("total_peers"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let l = info
+                    .get("leechers")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or_else(|| p.saturating_sub(s));
+                if s > 0 || p > 0 || l > 0 {
+                    seeds = s;
+                    leechers = l;
+                    found = true;
+                }
             }
-        }
 
-        let trimmed_title = item.title.trim();
-        let is_raw_hash_title = trimmed_title.to_ascii_lowercase().starts_with("infohash:")
-            || ((trimmed_title.len() == 32 || trimmed_title.len() == 40)
-                && trimmed_title.bytes().all(|b| b.is_ascii_hexdigit()));
-        if !found && is_raw_hash_title {
-            skipped_raw_hash_cnt += 1;
-        } else if !found && !trimmed_title.is_empty() {
-            fallback_search_cnt += 1;
-            match tokio::time::timeout(
-                std::time::Duration::from_secs(5),
-                crate::backend::search::run_search(
-                    &backend.http,
-                    trimmed_title,
-                    None,
-                    None,
-                    Some(&matrix_url),
-                ),
-            )
-            .await
-            {
-                Ok(Ok((results, _))) => {
-                    let exact = results.iter().find(|r| {
-                        r.get("infohash")
-                            .or_else(|| r.get("hash"))
-                            .and_then(|v| v.as_str())
-                            .map(|h| h.eq_ignore_ascii_case(&hash))
-                            .unwrap_or(false)
-                    });
-                    if let Some(p) = exact {
-                        let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        if s > 0 || l > 0 {
-                            seeds = s;
-                            leechers = l;
-                            found = true;
+            let is_raw_hash_title = title.to_ascii_lowercase().starts_with("infohash:")
+                || ((title.len() == 32 || title.len() == 40)
+                    && title.bytes().all(|b| b.is_ascii_hexdigit()));
+            if !found && is_raw_hash_title {
+                skipped_raw = true;
+            } else if !found && !title.is_empty() {
+                did_search = true;
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    crate::backend::search::run_search(
+                        &http,
+                        &title,
+                        None,
+                        None,
+                        Some(&mtx),
+                    ),
+                )
+                .await
+                {
+                    Ok(Ok((results, _))) => {
+                        let exact = results.iter().find(|r| {
+                            r.get("infohash")
+                                .or_else(|| r.get("hash"))
+                                .and_then(|v| v.as_str())
+                                .map(|h| h.eq_ignore_ascii_case(&hash))
+                                .unwrap_or(false)
+                        });
+                        if let Some(p) = exact {
+                            let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
+                            let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
+                            if s > 0 || l > 0 {
+                                seeds = s;
+                                leechers = l;
+                                found = true;
+                            }
                         }
                     }
+                    Err(_) => {
+                        timed_out = true;
+                    }
+                    _ => {}
                 }
-                Err(_) => {
-                    fallback_timeout_cnt += 1;
-                }
-                _ => {}
             }
-        }
 
+            (hash, seeds, leechers, found, skipped_raw, did_search, timed_out)
+        });
+    }
+
+    while let Some(Ok((hash, seeds, leechers, found, skipped_raw, did_search, timed_out))) = join_set.join_next().await {
+        if skipped_raw {
+            skipped_raw_hash_cnt += 1;
+        }
+        if did_search {
+            fallback_search_cnt += 1;
+        }
+        if timed_out {
+            fallback_timeout_cnt += 1;
+        }
         if found {
             found_cnt += 1;
             let _ = backend.db.upsert_seeds_cache(&hash, seeds, leechers);
@@ -425,7 +453,6 @@ pub async fn refresh_torrent_seeds(
                 },
             );
         } else {
-            // Still record checked timestamp so UI knows refresh ran
             let _ = backend.db.upsert_seeds_cache(&hash, 0, 0);
             out.insert(
                 hash,

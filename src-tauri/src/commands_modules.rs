@@ -227,10 +227,9 @@ pub async fn save_downloads_config(
     save_section(&backend.userdata_dir, "downloads_settings.json", "downloads", &config)?;
     backend.lan_bridge.set_dlna_enabled(config.dlna_server_enabled);
     if config.lan_bridge_enabled && !backend.lan_bridge.is_running() {
-        let mtx = backend.matrix_url.read().await.clone();
         let _ = backend
             .lan_bridge
-            .start(mtx, backend.userdata_dir.clone(), config.dlna_server_enabled)
+            .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), config.dlna_server_enabled)
             .await;
     } else if !config.lan_bridge_enabled && backend.lan_bridge.is_running() {
         backend.lan_bridge.stop().await;

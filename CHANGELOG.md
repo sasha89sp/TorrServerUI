@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.29] - 2026-12-29
+- **Фикс запуска фильмов в Lampa, синхронизация статуса движков, дочистка Лайт-режима и ускорение обновления сидов:**
+  - **Lampa / Smart LAN Bridge (`lan_bridge.rs`, `lan_security.rs`, `lan_bridge_http.rs`):** в `POST /torrents` (`:8091`) разрешены безопасные операции чтения/проигрывания (`list`, `get`, `stat`, `preload`) при включённом `publish_lampa`, а в `is_trusted_lan_origin` добавлен строгий allowlist доменов Lampa (`lampa.mx`, `cub.rip`, `cub.red`, `lampa.app`, `lampa.land`, `lampac.pro`, `lampa.ru` и их поддомены по `http`/`https`). Прокси `/torrents` теперь передаёт реальный HTTP-статус MatriX. `LanBridgeState::start` принимает динамический `Arc<RwLock<String>>` для `matrix_url` — смена порта/адреса MatriX подхватывается без перезапуска моста. Добавлено логирование в «Реальный монитор» для `403` (`publish_lampa` / `Origin`), `502` и upstream-ошибок в `/torrents` и `proxy_matrix_stream`, а `lan_bridge_start` различает «уже запущен» и «запущен».
+  - **Синхронизация статуса движков после старта (`src/App.tsx`):** добавлена подписка на `asrx://engines-booted` (`tauriBridge.subscribeEnginesBooted`) для немедленного обновления `runningSidecars`, `lanBridgeRunning` и `lanInfo` — устранена рассинхронизация, из-за которой в «Питание / ОЗУ» горело `○ Lampa` при реально запущенном мосте.
+  - **Надёжность `MatriX` в `restore_last` (`boot.rs`):** добавлены предупреждения в «Реальный монитор», если локальный `MatriX` не удалось запустить или он отсутствовал в снимке `restore_last`.
+  - **Лайт-режим (`src/App.tsx`):** удалены оставшиеся 5 жёстких проверок `layout.active_device_profile !== 'lite'` (для `TelemetryStripBar` в `above_bottom`, `DlnaRemoteBar` и нижних мини-плееров Hum/LibreGet/Музыки) и форсирование `motion-off`; `applyDeviceProfile` больше не перезаписывает глобальные эффекты `design.decorators` и `design.icon_system` при переключении в Лайт и обратно.
+  - **Стабильность и скорость из анализа лога:** в `libreget_play_file` добавлен дебаунс 1.5 сек на повторный клик по тому же файлу (исключён двойной запуск `mpv.exe`); `refresh_torrent_seeds` ограничен пакетом до 20 раздач и переведён с последовательного перебора (до ~175 сек) на параллельные запросы (4 одновременно, таймаут fallback-поиска 3 сек).
+- **Версия (`1.6.28 → 1.6.29`):** синхронно повышена на `+0.01`.
+
 ## [1.6.28] - 2026-12-29
 - **Лайт-режим переведён на конструктор поверх основного режима (удалены дубли `src/components/lite/`):**
   - **Единый каркас вместо отдельного `LiteModeShell`:** удалены все 20 дублирующих файлов `src/components/lite/` (`getEpisodeFiles`/`cleanEpisodeLabel` перенесены в `src/utils/mediaEpisodes.ts`). Лайт-режим теперь работает как пресет конструктора (`src/utils/liteModePreset.ts`) поверх основного интерфейса, таблиц `UnifiedTableV2`, плееров и поиска (поведение поиска не менялось).

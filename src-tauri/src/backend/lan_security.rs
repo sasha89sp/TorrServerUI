@@ -31,6 +31,23 @@ pub fn remux_semaphore() -> &'static Semaphore {
     REMUX_SEM.get_or_init(|| Semaphore::new(2))
 }
 
+const TRUSTED_LAMPA_HOSTS: &[&str] = &[
+    "lampa.mx",
+    "cub.rip",
+    "cub.red",
+    "lampa.app",
+    "lampa.land",
+    "lampac.pro",
+    "lampa.ru",
+];
+
+fn is_trusted_lampa_host(host: &str) -> bool {
+    let low = host.trim_end_matches('.').to_ascii_lowercase();
+    TRUSTED_LAMPA_HOSTS
+        .iter()
+        .any(|d| low == *d || low.ends_with(&format!(".{d}")))
+}
+
 pub fn is_trusted_lan_origin(origin: Option<&str>) -> bool {
     let Some(orig) = origin.map(str::trim).filter(|s| !s.is_empty()) else {
         return true;
@@ -44,8 +61,11 @@ pub fn is_trusted_lan_origin(origin: Option<&str>) -> bool {
         return true;
     }
     if let Ok(parsed) = url::Url::parse(orig) {
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return false;
+        }
         if let Some(host) = parsed.host_str() {
-            if host.eq_ignore_ascii_case("localhost") {
+            if host.eq_ignore_ascii_case("localhost") || is_trusted_lampa_host(host) {
                 return true;
             }
             if let Ok(ip) = host.parse::<IpAddr>() {

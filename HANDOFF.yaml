@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.28"
+version: "1.6.29"
 current_stage: 8
 last_updated: "2026-12-29"
 next_action: >
+  v1.6.29 (фикс запуска фильмов в Lampa на :8091: разрешены get/stat/preload, строгий allowlist доменов Lampa для
+  мутаций, динамический Arc<RwLock<String>> matrix_url в lan_bridge, реальные HTTP-статусы и логи 403/502 в Монитор;
+  подписка на asrx://engines-booted в App.tsx для синхронизации статуса Lampa и сайдкаров; предупреждение в boot.rs
+  при пропуске MatriX в restore_last; удалены 5 жёстких !== 'lite' проверок и перезапись design при переключении в Лайт;
+  дебаунс 1.5с в libreget_play_file и параллельный refresh_torrent_seeds 4x/20/3s).
+  Следующий шаг: собрать Windows/macOS CI и проверить запуск фильмов в Lampa, индикатор ● Lampa после старта,
+  DLNA-пульт в Лайте и скорость обновления сидов.
   v1.6.28 (Лайт-режим переведён на конструктор поверх основного режима: удалены 20 дублирующих файлов
   src/components/lite/, добавлены src/utils/mediaEpisodes.ts, src/utils/liteModePreset.ts и вкладка
   «Настройки → Лайт» с переключателем режима, сбросом к стандарту, защитой выхода, быстрым выбором плеера

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.28-tauri-preview',
+      version: '1.6.29-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.28 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.29 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.28',
-      latest_version: 'v1.6.28',
+      current_version: '1.6.29',
+      latest_version: 'v1.6.29',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.28',
-      changelog: '## [1.6.28]\n- **Лайт-режим переведён на конструктор поверх основного режима (`buildDefaultLiteLayout` + вкладка «Настройки → Лайт»). Удалены 20 дублирующих файлов `src/components/lite/`.**\n\n## [1.6.27]\n- **Фикс сборки macOS CI (`bundle_macos_mpv.py`): compatibility-заглушка `@loader_path/libhvf.dylib` для FreeType 2.15+ вместо несуществующего пути в FontServices.**\n\n## [1.6.26]\n- **Кнопка отмены скачивания обновления, защита от обрыва на медленной скорости (per-chunk timeout 60с), фикс сборки PathBuf и _want_app.**',
+      version: '1.6.29',
+      changelog: '## [1.6.29]\n- **Фикс запуска фильмов в Lampa (:8091), динамический `matrix_url` в `lan_bridge`, синхронизация статуса движков после старта (`asrx://engines-booted`), дочистка Лайт-режима, логирование `403`/`502`, дебаунс `libreget_play_file` и ускорение `refresh_torrent_seeds`.**\n\n## [1.6.28]\n- **Лайт-режим переведён на конструктор поверх основного режима (`buildDefaultLiteLayout` + вкладка «Настройки → Лайт»). Удалены 20 дублирующих файлов `src/components/lite/`.**\n\n## [1.6.27]\n- **Фикс сборки macOS CI (`bundle_macos_mpv.py`): compatibility-заглушка `@loader_path/libhvf.dylib` для FreeType 2.15+ вместо несуществующего пути в FontServices.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

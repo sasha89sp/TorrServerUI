@@ -252,6 +252,38 @@ pub fn libreget_play_file(
     file_path: String,
     custom_player_path: Option<String>,
 ) -> Result<String, String> {
+    {
+        use std::collections::HashMap;
+        use std::sync::{Mutex, OnceLock};
+        use std::time::{Duration, Instant};
+        static LAST_PLAY: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+        let key = file_path.trim().to_string();
+        if !key.is_empty() {
+            let map = LAST_PLAY.get_or_init(|| Mutex::new(HashMap::new()));
+            if let Ok(mut g) = map.lock() {
+                if let Some(prev) = g.get(&key) {
+                    if prev.elapsed() < Duration::from_millis(1500) {
+                        emit_activity(
+                            &app,
+                            &backend.userdata_dir,
+                            "LibreGet",
+                            "ok",
+                            "Повторный клик воспроизведения пропущен (дебаунс)",
+                            &key,
+                            "Player",
+                            0,
+                            None,
+                        );
+                        return Ok("Плеер уже запускается…".to_string());
+                    }
+                }
+                if g.len() > 64 {
+                    g.retain(|_, ts| ts.elapsed() < Duration::from_secs(10));
+                }
+                g.insert(key, Instant::now());
+            }
+        }
+    }
     let use_embedded = crate::backend::player_tracker::load_use_embedded_player(&backend.userdata_dir);
     let saved_custom = std::fs::read_to_string(backend.userdata_dir.join("player_settings.json"))
         .ok()
@@ -291,12 +323,11 @@ pub async fn libreget_get_lan_url(
     file_path: String,
 ) -> Result<String, String> {
     if !backend.lan_bridge.is_running() {
-        let mtx = backend.matrix_url.read().await.clone();
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
         let _ = backend
             .lan_bridge
-            .start(mtx, backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
+            .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
             .await;
     }
     let st = backend.lan_bridge.status();

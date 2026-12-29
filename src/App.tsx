@@ -530,7 +530,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.28');
+  const [appVersion, setAppVersion] = useState<string>('1.6.29');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -862,7 +862,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.28',
+            version: '1.6.29',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1409,10 +1409,24 @@ export default function App() {
   useEffect(() => {
     if (!isTauri) return;
     void refreshRunningSidecars();
+    const unsubBooted = tauriBridge.subscribeEnginesBooted(() => {
+      void refreshRunningSidecars();
+      void parityBridge
+        .getLanBridgeStatus()
+        .then((st) => {
+          if (!st) return;
+          setLanBridgeRunning(st.running);
+          if (st.lan_ip) setLanInfo({ lanIp: st.lan_ip, port: st.port || 8091 });
+        })
+        .catch(() => undefined);
+    });
     const timer = window.setInterval(() => {
       if (!document.hidden) void refreshRunningSidecars();
     }, 15000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      unsubBooted();
+    };
   }, [isTauri, refreshRunningSidecars]);
 
   // Reload MatriX list as soon as the auto-started engine finishes booting.
@@ -3473,7 +3487,7 @@ export default function App() {
     async (rows: MediaRow[], showToast = false) => {
       const targets = rows
         .filter((r) => r.infohash && !r.not_in_matrix && r.infohash.length >= 16)
-        .slice(0, 40)
+        .slice(0, 20)
         .map((r) => ({ infohash: r.infohash, title: r.title }));
       if (targets.length === 0) return;
       if (showToast) setSeedsBusy(true);
@@ -3731,33 +3745,6 @@ export default function App() {
         setLeftCollapsed(false);
       }
 
-      if (profile === 'lite') {
-        updateDesign({
-          ...design,
-          decorators: {
-            ...design.decorators,
-            mica_glow_pct: 0,
-            motion_level: 'off',
-            ambient_poster_tint: false,
-            active_row_pulse: false,
-            cell_sparklines: false,
-          },
-          icon_system: { ...design.icon_system, enabled: false },
-        });
-      } else if (wasLite) {
-        updateDesign({
-          ...design,
-          decorators: {
-            ...design.decorators,
-            mica_glow_pct: DEFAULT_DESIGN.decorators.mica_glow_pct,
-            motion_level: DEFAULT_DESIGN.decorators.motion_level,
-            ambient_poster_tint: DEFAULT_DESIGN.decorators.ambient_poster_tint,
-            active_row_pulse: DEFAULT_DESIGN.decorators.active_row_pulse,
-            cell_sparklines: DEFAULT_DESIGN.decorators.cell_sparklines,
-          },
-          icon_system: { ...design.icon_system, enabled: true },
-        });
-      }
       const labels: Record<DeviceProfileId, string> = {
         desktop: 'ПК (100%)',
         tablet: 'Планшет (960px)',
@@ -3768,7 +3755,7 @@ export default function App() {
       logUiAction('Лайт-режим', 'ok', 'Смена профиля интерфейса', `${layout.active_device_profile} → ${profile}`);
       pushToast(`Режим отображения: ${labels[profile]}`);
     },
-    [activeTab, design, layout, persistTableStore, pushToast, updateDesign, updateLayout]
+    [activeTab, layout, persistTableStore, pushToast, updateLayout]
   );
 
   const handleSelectProfile = useCallback(
@@ -5199,7 +5186,7 @@ export default function App() {
     `profile-${layout.active_device_profile}`,
     design.hide_gear_buttons ? 'clean-mode' : '',
     editMode ? 'edit-mode' : '',
-    `motion-${layout.active_device_profile === 'lite' ? 'off' : design.decorators.motion_level}`,
+    `motion-${design.decorators.motion_level}`,
     bpClass,
   ]
     .filter(Boolean)
@@ -5822,7 +5809,7 @@ export default function App() {
               onDrop={handleStripDrop('bottom')}
               style={{ flexShrink: 0 }}
             >
-              {telPos === 'above_bottom' && layout.active_device_profile !== 'lite' && (
+              {telPos === 'above_bottom' && (
                 <TelemetryStripBar
                   telemetry={telemetry}
                   speedHistory={speedHistory}
@@ -5834,7 +5821,7 @@ export default function App() {
                   }
                 />
               )}
-              {dlnaSession && dlnaRemoteEnabled && layout.active_device_profile !== 'lite' && (
+              {dlnaSession && dlnaRemoteEnabled && (
                 <DlnaRemoteBar
                   session={dlnaSession}
                   onClose={() => {
@@ -5844,8 +5831,7 @@ export default function App() {
                   onToast={pushToast}
                 />
               )}
-              {layout.active_device_profile !== 'lite' &&
-              !leftAudioVisible &&
+              {!leftAudioVisible &&
               activeTab !== 'hum' &&
               humPlayer.currentTrack &&
               (lastAudioOwner === 'hum' || humPlayer.isPlaying) ? (
@@ -5861,8 +5847,7 @@ export default function App() {
                   onSeek={(sec) => void humPlayer.seekTo(sec)}
                   onClose={() => void humPlayer.stop()}
                 />
-              ) : layout.active_device_profile !== 'lite' &&
-                !leftAudioVisible &&
+              ) : !leftAudioVisible &&
                 activeTab !== 'libreget' &&
                 libreAudioPlayer.currentTrack &&
                 (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying) ? (
@@ -5878,8 +5863,7 @@ export default function App() {
                   onSeek={(sec) => libreAudioPlayer.seekTo(sec)}
                   onClose={() => libreAudioPlayer.clearQueue()}
                 />
-              ) : layout.active_device_profile !== 'lite' &&
-                !leftAudioVisible &&
+              ) : !leftAudioVisible &&
                 !isMusic &&
                 deck.currentTrack &&
                 (deck.isPlaying || deck.isResolving) ? (
