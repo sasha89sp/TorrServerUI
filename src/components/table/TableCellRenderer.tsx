@@ -27,7 +27,6 @@ interface TableCellRendererProps {
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
   rowPlayState?: 'playing' | 'paused' | 'idle';
-  showSeriesArrow?: boolean;
   onOpenSeriesPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
 }
 
@@ -132,7 +131,6 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   onToggleCheck,
   onRowAction,
   rowPlayState = 'idle',
-  showSeriesArrow = false,
   onOpenSeriesPicker,
 }) => {
   if (spec.id === 'select_cb') {
@@ -177,6 +175,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     const isPlayingNow = isPlayAct && rowPlayState === 'playing';
     const isPausedNow = isPlayAct && rowPlayState === 'paused';
     const isDanger = spec.id === 'act_delete_disk';
+    const isWarn = spec.id === 'act_remove_list';
     const glyph = isPlayingNow ? 'pause' : spec.actionGlyph || 'more';
     const title = isPlayingNow
       ? 'Пауза'
@@ -190,13 +189,13 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     return (
       <button
         type="button"
-        className={`vt-act-btn${isDanger ? ' danger' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow ? ' active' : ''}`}
+        className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow ? ' active' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onRowAction(spec.id, row, e);
         }}
         title={title}
-        aria-label={isPlayAct ? `${title}: ${row.title}` : undefined}
+        aria-label={isPlayAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
         aria-pressed={isPlayAct ? isPlayingNow : undefined}
       >
         <ArgusIcon name={glyph} size={13} />

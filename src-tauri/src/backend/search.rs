@@ -247,12 +247,15 @@ pub async fn run_search_full(
     let mut combined = Vec::new();
     let mut sources = Vec::new();
     let mut errors = Vec::new();
+    let mut primary_ok_providers = Vec::new();
 
     if let Some(res) = rutor_res {
         match res {
             Ok((mut items, mirror)) => {
+                let lbl = format!("RuTor ({})", extract_host_label(&mirror));
+                primary_ok_providers.push(lbl.clone());
                 if !items.is_empty() {
-                    sources.push(format!("RuTor ({})", extract_host_label(&mirror)));
+                    sources.push(lbl);
                     combined.append(&mut items);
                 }
             }
@@ -262,8 +265,12 @@ pub async fn run_search_full(
     if let Some(res) = jacred_res {
         match res {
             Ok((mut items, ok, total)) => {
+                let lbl = format!("JacRed ({ok}/{total})");
+                if ok > 0 {
+                    primary_ok_providers.push(lbl.clone());
+                }
                 if !items.is_empty() {
-                    sources.push(format!("JacRed ({ok}/{total})"));
+                    sources.push(lbl);
                     combined.append(&mut items);
                 }
             }
@@ -334,6 +341,11 @@ pub async fn run_search_full(
     }
     if errors.is_empty() {
         Ok((Vec::new(), "RuTor + JacRed".to_string()))
+    } else if !primary_ok_providers.is_empty() {
+        Ok((
+            Vec::new(),
+            format!("{} (часть источников недоступна: {})", primary_ok_providers.join(" + "), errors.join(" · ")),
+        ))
     } else {
         Err(errors.join(" · "))
     }

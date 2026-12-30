@@ -9,9 +9,6 @@ import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tab
 import { ArgusIcon } from '../ArgusIcon';
 import {
   getEpisodeItems,
-  isLikelySeriesRow,
-  parseSavedEpisodeRawIdx,
-  type EpisodeItem,
 } from '../../utils/mediaEpisodes';
 import { UiSurface } from '../primitives/UiSurface';
 import { ExpandedDescPanel, ExpandedPosterCell } from './ExpandedMediaCard';
@@ -21,8 +18,7 @@ import { TableContextMenu, type ContextMenuState } from './TableContextMenu';
 
 type VirtualEntry =
   | { kind: 'group'; key: string; label: string; count: number }
-  | { kind: 'row'; key: string; row: MediaRow; idx: number }
-  | { kind: 'episodes'; key: string; row: MediaRow; episodes: EpisodeItem[] };
+  | { kind: 'row'; key: string; row: MediaRow; idx: number };
 
 interface UnifiedTableV2Props {
   rows: MediaRow[];
@@ -47,6 +43,7 @@ interface UnifiedTableV2Props {
   onCastFile?: (row: MediaRow, fileIndex: number, label?: string) => void;
   onLoadFiles?: (row: MediaRow) => Promise<void> | void;
   loadingFilesId?: string | null;
+  loadingFilesStatus?: string;
   getSavedEpisodeIdx?: (row: MediaRow) => number | null;
   onUpdateConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: (initialTab?: 'columns' | 'view' | 'summary') => void;
@@ -111,6 +108,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   onCastFile,
   onLoadFiles,
   loadingFilesId = null,
+  loadingFilesStatus,
   getSavedEpisodeIdx,
   onUpdateConfig,
   onOpenTableConfig,
@@ -151,23 +149,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const [scrollTop, setScrollTop] = useState(0);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [expandedSeriesId, setExpandedSeriesId] = useState<string | null>(null);
-  const [selectedSeasonMap, setSelectedSeasonMap] = useState<Record<string, number | 'all'>>({});
   const [pickerState, setPickerState] = useState<{ rowId: string; anchor: { x: number; y: number } } | null>(null);
-
-  const handleToggleSeries = useCallback(
-    (r: MediaRow) => {
-      setExpandedSeriesId((prev) => {
-        if (prev === r.id) return null;
-        const eps = getEpisodeItems(r);
-        if (eps.length === 0 && onLoadFiles) {
-          void onLoadFiles(r);
-        }
-        return r.id;
-      });
-    },
-    [onLoadFiles]
-  );
 
   // Pointer drag-and-drop & live resize visual state
   const [dragVisual, setDragVisual] = useState<{
@@ -374,18 +356,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       config.sortStack[0]?.colId === 'queue_pos' ||
       config.sortStack[0]?.colId === 'track_no';
     const out: VirtualEntry[] = [];
-    const pushRowWithOptionalEpisodes = (row: MediaRow, idx: number) => {
-      out.push({ kind: 'row', key: row.id, row, idx });
-      if (expandedSeriesId === row.id) {
-        const episodes = getEpisodeItems(row);
-        if (episodes.length > 1 || isLikelySeriesRow(row)) {
-          out.push({ kind: 'episodes', key: `ep-${row.id}`, row, episodes });
-        }
-      }
-    };
     if (!config.groupBy) {
       sorted.forEach((row, idx) => {
-        pushRowWithOptionalEpisodes(row, preserveOrigIdx ? (origIdxMap.get(row.id) ?? idx) : idx);
+        out.push({ kind: 'row', key: row.id, row, idx: preserveOrigIdx ? (origIdxMap.get(row.id) ?? idx) : idx });
       });
       return out;
     }
@@ -401,43 +374,23 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       out.push({ kind: 'group', key: `grp-${label}`, label, count: list.length });
       if (!collapsedGroups.has(label)) {
         for (const row of list) {
-          pushRowWithOptionalEpisodes(row, preserveOrigIdx ? (origIdxMap.get(row.id) ?? runningIdx++) : runningIdx++);
+          out.push({ kind: 'row', key: row.id, row, idx: preserveOrigIdx ? (origIdxMap.get(row.id) ?? runningIdx++) : runningIdx++ });
         }
       }
     }
     return out;
-  }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups, manualSortActive, expandedSeriesId]);
+  }, [rows, config.sortStack, config.groupBy, config.dateFormat, collapsedGroups, manualSortActive]);
 
-  // Precompute cumulative vertical offsets (handles 28px group headers + compact/expanded rows + optional episode drawer)
+  // Precompute cumulative vertical offsets (handles 28px group headers + compact/expanded rows)
   const entryOffsets = useMemo(() => {
     const offsets = new Array<number>(entries.length + 1);
     offsets[0] = 0;
-    const epCols = Math.max(1, Math.floor(Math.max(240, viewportW - 40) / 226));
     for (let i = 0; i < entries.length; i++) {
       const en = entries[i];
-      let h = effectiveRowHeight;
-      if (en.kind === 'group') {
-        h = GROUP_ROW_H;
-      } else if (en.kind === 'episodes') {
-        if (en.episodes.length === 0) {
-          h = 84;
-        } else {
-          const seasonsSet = new Set(en.episodes.map((e) => e.season));
-          const activeSeason = selectedSeasonMap[en.row.id] ?? 'all';
-          const shownCount =
-            activeSeason === 'all'
-              ? en.episodes.length
-              : en.episodes.filter((e) => e.season === activeSeason).length;
-          const rowsN = Math.ceil(shownCount / epCols);
-          const gridH = Math.min(224, Math.max(36, rowsN * 34));
-          const seasonBarH = seasonsSet.size > 1 ? 28 : 0;
-          h = 56 + seasonBarH + gridH;
-        }
-      }
-      offsets[i + 1] = offsets[i] + h;
+      offsets[i + 1] = offsets[i] + (en.kind === 'group' ? GROUP_ROW_H : effectiveRowHeight);
     }
     return offsets;
-  }, [entries, effectiveRowHeight, viewportW, selectedSeasonMap]);
+  }, [entries, effectiveRowHeight]);
 
   const totalBodyH = entryOffsets[entries.length] || 0;
   const bodyViewportH = Math.max(0, viewportH - THEAD_H);
@@ -526,164 +479,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     [onOpenPlaylistPicker, onRowAction]
   );
 
-  const renderEpisodeDrawerContent = (epRow: MediaRow, allEps: EpisodeItem[]) => {
-    const resumeText = (epRow.resume || '').trim();
-    const seasons = Array.from(new Set(allEps.map((e) => e.season))).sort((a, b) => a - b);
-    const multiSeason = seasons.length > 1;
-    const activeSeason = selectedSeasonMap[epRow.id] ?? 'all';
-    const shownEps =
-      activeSeason === 'all' ? allEps : allEps.filter((e) => e.season === activeSeason);
-    const savedRawIdx = parseSavedEpisodeRawIdx(
-      resumeText,
-      allEps,
-      getSavedEpisodeIdx ? getSavedEpisodeIdx(epRow) : null
-    );
-    const savedEp = savedRawIdx !== null ? allEps.find((e) => e.rawIdx === savedRawIdx) : null;
-    const resumeEp = savedEp || allEps[0] || null;
-    const savedPosInAll = savedEp ? allEps.findIndex((e) => e.rawIdx === savedEp.rawIdx) : -1;
-    const isLoadingFiles = loadingFilesId === epRow.id;
-    return (
-      <div className="vt-ep-drawer">
-        <div className="vt-ep-drawer-head">
-          <strong>Серии: {epRow.title}</strong>
-          {resumeText && resumeText !== '—' && (
-            <span className="vt-exp-tag accent">Вы остановились: {resumeText}</span>
-          )}
-          {resumeEp && (
-            <button
-              type="button"
-              className="argus-btn xs primary"
-              onClick={() =>
-                onPlayFile ? onPlayFile(epRow, resumeEp.rawIdx) : onRowAction('act_play', epRow)
-              }
-              title={resumeEp.fileName}
-            >
-              <ArgusIcon name="play" size={11} />
-              <span>
-                {savedEp ? `Продолжить ${savedEp.shortLabel}` : `Смотреть ${resumeEp.shortLabel}`}
-              </span>
-            </button>
-          )}
-          {resumeEp && onCastFile && (
-            <button
-              type="button"
-              className="argus-btn xs"
-              onClick={() => onCastFile(epRow, resumeEp.rawIdx, resumeEp.shortLabel)}
-              title={`Отправить ${resumeEp.label} на Smart TV`}
-            >
-              <ArgusIcon name="cast" size={11} />
-              <span>На ТВ</span>
-            </button>
-          )}
-          {allEps.length === 0 && onLoadFiles && !isLoadingFiles && (
-            <button
-              type="button"
-              className="argus-btn xs primary"
-              onClick={() => void onLoadFiles(epRow)}
-            >
-              <ArgusIcon name="refresh" size={11} />
-              <span>Загрузить серии из MatriX</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-icon"
-            style={{ width: 20, height: 20, marginLeft: 'auto' }}
-            onClick={() => setExpandedSeriesId(null)}
-            title="Свернуть список серий"
-          >
-            <ArgusIcon name="x" size={12} />
-          </button>
-        </div>
-        {allEps.length === 0 ? (
-          <div className="vt-ep-empty">
-            {isLoadingFiles
-              ? 'Загружаю список файлов из MatriX…'
-              : 'Список серий пока не получен. Нажмите «Загрузить серии из MatriX».'}
-          </div>
-        ) : (
-          <>
-            {multiSeason && (
-              <div className="vt-ep-seasons">
-                <button
-                  type="button"
-                  className={`argus-btn xs${activeSeason === 'all' ? ' accent' : ''}`}
-                  onClick={() =>
-                    setSelectedSeasonMap((prev) => ({ ...prev, [epRow.id]: 'all' }))
-                  }
-                >
-                  Все ({allEps.length})
-                </button>
-                {seasons.map((s) => {
-                  const cnt = allEps.filter((e) => e.season === s).length;
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`argus-btn xs${activeSeason === s ? ' accent' : ''}`}
-                      onClick={() =>
-                        setSelectedSeasonMap((prev) => ({ ...prev, [epRow.id]: s }))
-                      }
-                    >
-                      Сезон {s} ({cnt})
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <div className="vt-ep-grid">
-              {shownEps.map((ep) => {
-                const isLast = savedRawIdx === ep.rawIdx;
-                const epPos = allEps.findIndex((e) => e.rawIdx === ep.rawIdx);
-                const isWatched = savedPosInAll >= 0 && epPos >= 0 && epPos < savedPosInAll;
-                return (
-                  <div
-                    key={`${ep.rawIdx}-${ep.fileName}`}
-                    className={[
-                      'vt-ep-chip',
-                      isLast ? 'is-last' : '',
-                      isWatched ? 'is-watched' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    title={`${ep.label} · ${ep.fileName}`}
-                  >
-                    <button
-                      type="button"
-                      className="vt-ep-chip-play"
-                      onClick={() =>
-                        onPlayFile ? onPlayFile(epRow, ep.rawIdx) : onRowAction('act_play', epRow)
-                      }
-                    >
-                      {isWatched && <span className="vt-ep-chip-check">✓</span>}
-                      <span className="vt-ep-chip-label">{ep.label}</span>
-                      <span style={{ color: 'var(--accent)', flexShrink: 0, marginLeft: 'auto' }}>
-                        ▶
-                      </span>
-                    </button>
-                    {onCastFile && (
-                      <button
-                        type="button"
-                        className="vt-ep-chip-cast"
-                        title={`Отправить «${ep.label}» на ТВ (DLNA)`}
-                        aria-label={`На ТВ: ${ep.label}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCastFile(epRow, ep.rawIdx, ep.shortLabel);
-                        }}
-                      >
-                        <ArgusIcon name="cast" size={11} />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </div>
-    );
-  };
 
   const startRowDrag = useCallback((e: React.PointerEvent, row: MediaRow) => {
     if (!onReorderRowsRef.current) return;
@@ -1354,17 +1149,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                       </tbody>
                     );
                   }
-                  if (entry.kind === 'episodes') {
-                    return (
-                      <tbody key={entry.key}>
-                        <tr className="vt-ep-drawer-tr">
-                          <td colSpan={visibleCols.length + 2} style={{ padding: 0 }}>
-                            {renderEpisodeDrawerContent(entry.row, entry.episodes)}
-                          </td>
-                        </tr>
-                      </tbody>
-                    );
-                  }
                   const { row, idx } = entry;
                   const isSel = row.id === selectedId;
                   const isChk = checkedIds.has(row.id);
@@ -1380,8 +1164,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                   const inPlaylist = Boolean(
                     playlistMemberHashes && row.infohash && playlistMemberHashes.has(row.infohash.trim().toLowerCase())
                   );
-                  const epItems = getEpisodeItems(row);
-                  const rowIsSeries = isLikelySeriesRow(row);
                   const rowPlayState = getRowPlayState ? getRowPlayState(row) : 'idle';
                   return (
                     <tbody
@@ -1450,11 +1232,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                   lanBaseUrl={lanBaseUrl}
                                   rowPlayState={rowPlayState}
                                   onRowAction={handleCellRowAction}
-                                  showSeriesBadge={false}
-                                  seriesCount={epItems.length}
-                                  seriesExpanded={expandedSeriesId === row.id}
-                                  seriesLoading={loadingFilesId === row.id}
-                                  onToggleSeries={handleToggleSeries}
                                 />
                               ) : (
                                 <TableCellRenderer
@@ -1537,11 +1314,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               row={row}
                               descHeightPx={expandedDescRowH}
                               headerScalePct={expandedHeaderScalePct}
-                              seriesCount={epItems.length}
-                              isLikelySeries={rowIsSeries}
-                              seriesExpanded={expandedSeriesId === row.id}
-                              seriesLoading={loadingFilesId === row.id}
-                              onToggleSeries={handleToggleSeries}
                               stickyLeftPx={leadingStickyW}
                               maxWidthPx={Math.max(220, viewportW - leadingStickyW - 44)}
                             />
@@ -1638,15 +1410,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                             <span>{entry.label}</span>
                             <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>({entry.count})</span>
                           </span>
-                        </td>
-                      </tr>
-                    );
-                  }
-                  if (entry.kind === 'episodes') {
-                    return (
-                      <tr key={entry.key} className="vt-ep-drawer-tr">
-                        <td colSpan={visibleCols.length + 2} style={{ padding: 0 }}>
-                          {renderEpisodeDrawerContent(entry.row, entry.episodes)}
                         </td>
                       </tr>
                     );
@@ -1779,6 +1542,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
             anchor={pickerState.anchor}
             savedEpisodeIdx={getSavedEpisodeIdx ? getSavedEpisodeIdx(targetRow) : null}
             loading={loadingFilesId === targetRow.id}
+            loadingStatus={loadingFilesId === targetRow.id ? loadingFilesStatus : undefined}
             onClose={() => setPickerState(null)}
             onPlayFile={(r, rawIdx) =>
               onPlayFile ? onPlayFile(r, rawIdx) : onRowAction('act_play', r)

@@ -158,10 +158,10 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           </button>
           <div className="vt-ctx-sep" />
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_remove_list', menu.row); onClose(); }}>
-            <ArgusIcon name="minus" size={13} /> Убрать из списка
+            <ArgusIcon name="minus" size={13} /> Убрать из списка / плейлиста
           </button>
           <button type="button" className="vt-ctx-item danger" onClick={() => { onRowAction('act_delete_disk', menu.row); onClose(); }}>
-            <ArgusIcon name="trash" size={13} /> Удалить с диска
+            <ArgusIcon name="trash" size={13} /> Удалить из MatriX / с диска
           </button>
         </>
       )}

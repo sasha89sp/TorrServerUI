@@ -1,8 +1,18 @@
 project: AsrX
-version: "1.6.50"
+version: "1.6.51"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.51 (две отдельные кнопки удаления `act_remove_list` / `act_delete_disk` с встроенным диалогом
+  подтверждения `ConfirmDeleteModal` вместо нативного `window.confirm`, честное удаление только из плейлиста
+  для `act_remove_list` и из MatriX/с диска для `act_delete_disk`; прямая загрузка `.torrent` с `d.rutor.info`
+  в `inspect_torrent_files` + опрос MatriX DHT с живым статусом в `EpisodePickerPopover` для поиска и Топ-24;
+  исправлены все 3 группы ошибок лога `v1.6.50`: недокачанные `rqbit`-файлы стримятся по HTTP вместо
+  разреженного локального файла, `RuTracker HTTP 403` не роняет пустой поиск при успешном ответе RuTor/JacRed,
+  `rqbit pause/start HTTP 400` обрабатывается мягко с автообновлением; удалён устаревший код старого drawer серий,
+  кнопки `Серии (10)` в `ExpandedDescPanel`, `showSeriesArrow`, `.vt-play-split` и `doubleClickAction`/`seriesPlayMode`).
+  Следующий шаг: проверить сборку Windows/macOS/Linux в GitHub Actions, протестировать удаление и подгрузку серий;
+  замена встроенного пресета `Лайт` отложена до получения нового JSON.
   v1.6.50 (простая модель воспроизведения без путаницы: `Play` и двойной клик/Enter строго равны — локальный
   системный плеер с автопродолжением от 5с, без перехвата DLNA; `На ТВ` работает так же, но на DLNA ТВ, порог
   выровнен до 5с; единая проверка сериала в `handlePlayRow` и `handleCastToTv`; в `EpisodePickerPopover`

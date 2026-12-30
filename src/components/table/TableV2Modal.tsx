@@ -212,8 +212,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           expandedPosterPx: config.expandedPosterPx,
           expandedHeaderScalePct: config.expandedHeaderScalePct,
           expandedShowDesc: config.expandedShowDesc,
-          doubleClickAction: config.doubleClickAction ?? 'play_pause',
-          seriesPlayMode: config.seriesPlayMode ?? 'picker',
         },
       },
     });
@@ -402,8 +400,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedPosterPx: custom.expandedPosterPx ?? config.expandedPosterPx,
                           expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
                           expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
-                          doubleClickAction: custom.doubleClickAction ?? config.doubleClickAction ?? 'play_pause',
-                          seriesPlayMode: custom.seriesPlayMode ?? config.seriesPlayMode ?? 'picker',
                         });
                       } else {
                         const fresh = buildTableV2Preset(pid, config.rowViewMode);
@@ -415,8 +411,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedPosterPx: config.expandedPosterPx,
                           expandedHeaderScalePct: config.expandedHeaderScalePct,
                           expandedShowDesc: config.expandedShowDesc,
-                          doubleClickAction: config.doubleClickAction ?? 'play_pause',
-                          seriesPlayMode: config.seriesPlayMode ?? 'picker',
                           customPresets: config.customPresets,
                         });
                       }

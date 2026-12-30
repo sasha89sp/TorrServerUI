@@ -42,8 +42,6 @@ export type DateFormatKindV2 = 'dd.mm.yy' | 'dd_mon_yy' | 'relative';
 export type CheckboxShowMode = 'hover' | 'selection' | 'always';
 export type TableWidthModeV2 = 'auto' | 'full';
 export type RowViewMode = 'compact' | 'expanded_poster';
-export type RowDoubleClickAction = 'play_pause' | 'open_inspector' | 'toggle_series' | 'cast_tv' | 'none';
-export type SeriesPlayMode = 'picker' | 'drawer' | 'resume_auto';
 
 export interface RowDisplaySettings {
   rowViewMode?: RowViewMode;
@@ -98,8 +96,6 @@ export interface CustomTablePresetSnapshot {
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
   expandedShowDesc?: boolean;
-  doubleClickAction?: RowDoubleClickAction;
-  seriesPlayMode?: SeriesPlayMode;
 }
 
 export interface TableV2Config {
@@ -116,8 +112,6 @@ export interface TableV2Config {
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
   expandedShowDesc?: boolean;
-  doubleClickAction?: RowDoubleClickAction;
-  seriesPlayMode?: SeriesPlayMode;
   dateFormat: DateFormatKindV2;
   checkboxMode: CheckboxShowMode;
   showSummary: boolean;

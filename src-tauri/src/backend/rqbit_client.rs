@@ -440,7 +440,17 @@ pub async fn control_rqbit_torrent(
         .await
         .map_err(|e| format!("Ошибка команды rqbit {action}: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("rqbit {action} HTTP {}", resp.status()));
+        let status = resp.status();
+        let body = resp.text().await.unwrap_or_default();
+        let body_short: String = body.trim().chars().take(120).collect();
+        if status.as_u16() == 400 && matches!(action, "pause" | "start") {
+            return Ok(());
+        }
+        return Err(if body_short.is_empty() {
+            format!("rqbit {action} HTTP {status}")
+        } else {
+            format!("rqbit {action} HTTP {status}: {body_short}")
+        });
     }
     Ok(())
 }

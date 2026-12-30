@@ -265,25 +265,31 @@ pub async fn open_local_rqbit_file(
 ) -> Result<String, String> {
     let idx = file_index.unwrap_or(0);
     let detail = crate::backend::rqbit_client::get_rqbit_torrent_detail(&backend.http, &rqbit_id).await?;
-    let target = if let Some(local_path) =
-        crate::backend::rqbit_client::resolve_rqbit_local_file(&detail, idx)
-    {
-        if detail.finished || local_path.metadata().map(|m| m.len() > 0).unwrap_or(false) {
-            local_path.to_string_lossy().to_string()
+    let (target, src_mode) = if detail.finished {
+        if let Some(local_path) =
+            crate::backend::rqbit_client::resolve_rqbit_local_file(&detail, idx)
+        {
+            (local_path.to_string_lossy().to_string(), "local_finished")
         } else {
+            (
+                format!(
+                    "{}/torrents/{}/stream/{}",
+                    crate::backend::rqbit_client::DEFAULT_RQBIT_ADDR,
+                    rqbit_id.trim(),
+                    idx
+                ),
+                "rqbit_http_fallback",
+            )
+        }
+    } else {
+        (
             format!(
                 "{}/torrents/{}/stream/{}",
                 crate::backend::rqbit_client::DEFAULT_RQBIT_ADDR,
                 rqbit_id.trim(),
                 idx
-            )
-        }
-    } else {
-        format!(
-            "{}/torrents/{}/stream/{}",
-            crate::backend::rqbit_client::DEFAULT_RQBIT_ADDR,
-            rqbit_id.trim(),
-            idx
+            ),
+            "rqbit_http_streaming",
         )
     };
     let effective_title = title.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or(&detail.name);
@@ -302,7 +308,7 @@ pub async fn open_local_rqbit_file(
         if launched.tracked { "ok" } else { "warn" },
         &format!("Воспроизведение rqbit ({})", launched.mode),
         &format!(
-            "{}: {}{}",
+            "{}: {}{} · src={src_mode}",
             launched.message,
             effective_title,
             if launched.start_secs >= 5 { format!(" · старт {}с", launched.start_secs) } else { String::new() }

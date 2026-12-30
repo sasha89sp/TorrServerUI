@@ -213,8 +213,8 @@ export const ACTION_COLUMNS: ColumnSpec[] = [
   act(134, 'act_drop_ram', 'Сбросить кэш RAM', 'bolt', 40),
   act(135, 'act_refresh', 'Обновить инфо', 'refresh', 38),
   act(136, 'act_stop', 'Остановить задачу', 'square', 36),
-  act(137, 'act_remove_list', 'Убрать из списка', 'minus', 36),
-  act(138, 'act_delete_disk', 'Удалить файл с диска', 'trash', 36),
+  act(137, 'act_remove_list', 'Убрать из списка / плейлиста', 'minus', 36),
+  act(138, 'act_delete_disk', 'Удалить из MatriX / с диска', 'trash', 36),
   act(139, 'act_more', 'Меню всех действий', 'more', 34),
 ];
 

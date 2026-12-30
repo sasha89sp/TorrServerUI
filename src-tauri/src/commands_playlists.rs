@@ -309,11 +309,28 @@ pub async fn rqbit_add_torrent(
 
 #[tauri::command]
 pub async fn rqbit_control_torrent(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     id_or_hash: String,
     action: String,
 ) -> Result<(), String> {
-    control_rqbit_torrent(&backend.http, &id_or_hash, &action).await
+    let t0 = std::time::Instant::now();
+    let res = control_rqbit_torrent(&backend.http, &id_or_hash, &action).await;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "rqbit",
+        if res.is_ok() { "ok" } else { "warn" },
+        &format!("Управление rqbit: {action}"),
+        match &res {
+            Ok(()) => format!("id={id_or_hash} · {action} OK"),
+            Err(e) => format!("id={id_or_hash} · {e}"),
+        },
+        "rqbit API",
+        t0.elapsed().as_millis() as u64,
+        None,
+    );
+    res
 }
 
 #[tauri::command]

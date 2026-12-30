@@ -212,6 +212,7 @@ pub async fn inspect_torrent_files(
     backend: State<'_, Arc<BackendState>>,
     infohash: String,
     allow_cache: Option<bool>,
+    topic_url: Option<String>,
 ) -> Result<Value, String> {
     let t0 = Instant::now();
     let hash = infohash.trim().to_lowercase();
@@ -246,18 +247,26 @@ pub async fn inspect_torrent_files(
         }
     }
 
-    // 2. Public `.torrent` cache lookup for search rows or uncached library rows (zero MatriX pollution).
+    // 2. Direct RuTor `.torrent` download + public cache lookup (zero MatriX pollution).
     if allow_cache.unwrap_or(true) {
         let (clients, _) = crate::backend::hum_ytm::resolve_module_clients(
             &backend.userdata_dir,
             &backend.process_mgr,
             &backend.http,
             "search",
-            "https://itorrents.org",
+            "https://rutor.info",
         );
-        if let Some((bytes, client_lbl, src_name)) =
-            crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash).await
-        {
+        let t_url = topic_url.as_deref().unwrap_or("").trim();
+        let fetched = if !t_url.is_empty() {
+            crate::backend::playlist_restore::fetch_rutor_direct_torrent_bytes(&clients, t_url).await
+        } else {
+            None
+        };
+        let fetched = match fetched {
+            Some(hit) => Some(hit),
+            None => crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash).await,
+        };
+        if let Some((bytes, client_lbl, src_name)) = fetched {
             if let Some(parsed) = crate::backend::torrent_bencode::parse_torrent_bytes(&bytes) {
                 if !parsed.files.is_empty() {
                     emit_activity(
@@ -278,6 +287,20 @@ pub async fn inspect_torrent_files(
                     }));
                 }
             }
+        }
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        if elapsed_ms >= 2500 {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Фильмы",
+                "warn",
+                "Список файлов не найден",
+                &format!("{} → empty (topic={})", &hash[..8], if t_url.is_empty() { "нет" } else { "да" }),
+                "FilesProbe",
+                elapsed_ms,
+                None,
+            );
         }
     }
 

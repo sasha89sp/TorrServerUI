@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.50-tauri-preview',
+      version: '1.6.51-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.50 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.51 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.50',
-      latest_version: 'v1.6.50',
+      current_version: '1.6.51',
+      latest_version: 'v1.6.51',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.50',
-      changelog: '## [1.6.50]\n- **Упрощённая модель воспроизведения без путаницы: `Play` и двойной клик по строке строго равны — локальный системный плеер (с начала или с последнего места/серии, больше никогда не перехватывают DLNA). Кнопка `На ТВ` работает по той же логике (автопродолжение от 5 сек), но отправляет на DLNA ТВ. В `EpisodePickerPopover` (из столбца «Серии») напротив каждой серии — две аккуратные парные иконки `Play` и `На ТВ`. Убраны оба лишних селекта (`Двойной клик по строке` и `При нажатии Play на сериале`), стрелка `▾` у кнопки `Play` и дублирующий бейдж серий на постере в расширенном режиме.**\n\n## [1.6.49]\n- **Столбец `season_episodes` («Серии»), обновлённый пресет `Лайт` и отметка `from=cache` в рейтингах.**',
+      version: '1.6.51',
+      changelog: '## [1.6.51]\n- **Две отдельные кнопки удаления (`act_remove_list` / `act_delete_disk`) с встроенным окном подтверждения `ConfirmDeleteModal` (без нативного `window.confirm`) и разделением логики плейлистов/загрузок/MatriX/корзины; прямая загрузка `.torrent` с `d.rutor.info` + опрос MatriX DHT с живым статусом в `EpisodePickerPopover`; фиксы ошибок `v1.6.50` (`mpv` на недокачанных `rqbit` файлах теперь идёт по HTTP-стриму, `RuTracker HTTP 403` больше не роняет пустой поиск, `rqbit pause/start HTTP 400` обрабатывается мягко с автообновлением) и чистка устаревшего кода серий/play-режимов.**\n\n## [1.6.50]\n- **Упрощённая модель воспроизведения без путаницы: `Play` и двойной клик/Enter строго равны — локальный системный плеер.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1871,12 +1871,13 @@ export const tauriBridge = {
 
   async inspectTorrentFiles(
     infohash: string,
-    allowCache = true
+    allowCache = true,
+    topicUrl?: string
   ): Promise<{ files: string[]; source: string; media_type?: string }> {
     if (isTauriRuntime()) {
       return invokeTauri<{ files: string[]; source: string; media_type?: string }>(
         'inspect_torrent_files',
-        { infohash, allowCache }
+        { infohash, allowCache, topicUrl: topicUrl?.trim() || null }
       );
     }
     return { files: [], source: 'preview' };

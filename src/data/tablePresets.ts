@@ -1,7 +1,6 @@
 import type {
   ColumnRuntimeState,
   PerTabTableStore,
-  RowDoubleClickAction,
   RowViewMode,
   TableV2Config,
 } from '../types/tableV2';
@@ -280,7 +279,6 @@ export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode):
     expandedPosterPx: 145,
     expandedHeaderScalePct: 100,
     expandedShowDesc: true,
-    doubleClickAction: 'play_pause',
     dateFormat: 'dd.mm.yy',
     checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'hover',
     showSummary: true,
@@ -380,10 +378,6 @@ export function normalizeTableConfig(
   );
   const expandedShowDesc =
     typeof raw.expandedShowDesc === 'boolean' ? raw.expandedShowDesc : (base.expandedShowDesc ?? true);
-  const VALID_DBL: RowDoubleClickAction[] = ['play_pause', 'open_inspector', 'toggle_series', 'cast_tv', 'none'];
-  const doubleClickAction: RowDoubleClickAction = VALID_DBL.includes(raw.doubleClickAction as RowDoubleClickAction)
-    ? (raw.doubleClickAction as RowDoubleClickAction)
-    : 'play_pause';
 
   return {
     ...base,
@@ -405,7 +399,6 @@ export function normalizeTableConfig(
     expandedPosterPx,
     expandedHeaderScalePct,
     expandedShowDesc,
-    doubleClickAction,
   };
 }
 

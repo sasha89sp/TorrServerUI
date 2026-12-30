@@ -21,6 +21,10 @@ import {
   writeLastActiveTab,
   writeTabState,
 } from './utils/tabStateStore';
+import {
+  ConfirmDeleteModal,
+  type PendingDeleteRequest,
+} from './components/table/ConfirmDeleteModal';
 
 const RESTORABLE_TABS: readonly TabId[] = [
   'search_and_top', 'search', 'top', 'releases', 'offline_downloads',
@@ -364,6 +368,9 @@ export default function App() {
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
   const [loadingFilesId, setLoadingFilesId] = useState<string | null>(null);
+  const [loadingFilesStatus, setLoadingFilesStatus] = useState<string>('');
+  const loadFilesTokenRef = useRef<number>(0);
+  const [pendingDelete, setPendingDelete] = useState<PendingDeleteRequest | null>(null);
   const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
     infohash: string;
     source: 'mpv' | 'vlc' | 'dlna';
@@ -619,7 +626,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.50');
+  const [appVersion, setAppVersion] = useState<string>('1.6.51');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -951,7 +958,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.50',
+            version: '1.6.51',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4142,12 +4149,12 @@ export default function App() {
   );
 
   const fetchFilesForHash = useCallback(
-    async (hash: string, titleForLog?: string) => {
+    async (hash: string, titleForLog?: string, topicUrl?: string) => {
       const hLow = hash.trim().toLowerCase();
       if (!/^[0-9a-f]{32,40}$/.test(hLow) || filesAutoLoadTriedRef.current.has(hLow)) return;
       filesAutoLoadTriedRef.current.add(hLow);
       try {
-        const res = await tauriBridge.inspectTorrentFiles(hLow, true);
+        const res = await tauriBridge.inspectTorrentFiles(hLow, true, topicUrl);
         if (res.files && res.files.length > 0) {
           applyInspectedFiles(hLow, res.files, res.media_type);
           const epCount = getEpisodeItems({
@@ -4225,7 +4232,7 @@ export default function App() {
         while (cursor < targets.length) {
           const item = targets[cursor++];
           if (!item) break;
-          await fetchFilesForHash(item.infohash, item.title);
+          await fetchFilesForHash(item.infohash, item.title, item.topic_url);
         }
       };
       void Promise.all([worker(), worker()]);
@@ -4249,10 +4256,10 @@ export default function App() {
     const hLow = (selectedRow.infohash || '').toLowerCase();
     if (!/^[0-9a-f]{32,40}$/.test(hLow) || filesAutoLoadTriedRef.current.has(hLow)) return;
     const tId = window.setTimeout(() => {
-      void fetchFilesForHash(hLow, selectedRow.title);
+      void fetchFilesForHash(hLow, selectedRow.title, selectedRow.topic_url);
     }, 280);
     return () => window.clearTimeout(tId);
-  }, [fetchFilesForHash, isTauri, selectedRow?.id, selectedRow?.infohash, selectedRow?.files?.length, selectedRow?.type, selectedRow?.title]);
+  }, [fetchFilesForHash, isTauri, selectedRow?.id, selectedRow?.infohash, selectedRow?.files?.length, selectedRow?.type, selectedRow?.title, selectedRow?.topic_url]);
 
   const loadTop24Feed = useCallback(
     async (period = '24h', showToastFeedback = false) => {
@@ -4899,8 +4906,34 @@ export default function App() {
         pushToast('Нет infohash/magnet для загрузки списка файлов');
         return;
       }
+      const token = ++loadFilesTokenRef.current;
+      const hashLow = (r.infohash || '').trim().toLowerCase();
       setLoadingFilesId(r.id);
+      setLoadingFilesStatus(
+        r.topic_url ? 'Ищу .torrent на RuTor…' : 'Проверяю кэш и MatriX…'
+      );
       try {
+        // 1. Fast read-only probe: MatriX cache → direct RuTor `.torrent` → iTorrents/Torrage (zero MatriX pollution)
+        if (/^[0-9a-f]{32,40}$/.test(hashLow)) {
+          const probe = await tauriBridge.inspectTorrentFiles(hashLow, true, r.topic_url);
+          if (loadFilesTokenRef.current !== token) return;
+          if (probe.files && probe.files.length > 0) {
+            applyInspectedFiles(hashLow, probe.files, probe.media_type);
+            setLoadingFilesStatus('');
+            logUiAction(
+              'Фильмы',
+              'ok',
+              'Список серий загружен',
+              `${r.title} → файлов=${probe.files.length} (${probe.source})`
+            );
+            pushToast(`Загружено файлов (${probe.source}): ${probe.files.length}`);
+            return;
+          }
+        }
+
+        // 2. Fallback: add magnet to MatriX and poll for DHT metadata up to ~15s
+        if (loadFilesTokenRef.current !== token) return;
+        setLoadingFilesStatus('Добавляю в MatriX и жду метаданные от пиров…');
         const link =
           r.magnet && r.magnet.startsWith('magnet:')
             ? r.magnet
@@ -4910,24 +4943,57 @@ export default function App() {
           title: r.title,
           category: r.type === 'Сериал' ? 'Сериалы' : 'Поиск',
         });
+        if (loadFilesTokenRef.current !== token) return;
         const hLow = added.infohash.toLowerCase();
         setMediaRows((prev) => [
           added,
           ...prev.filter((x) => x.infohash.toLowerCase() !== hLow),
         ]);
-        setSearchRows((prev) =>
-          prev.map((x) =>
-            x.infohash.toLowerCase() === hLow ? { ...x, files: added.files } : x
-          )
-        );
-        pushToast(`Загружено файлов из MatriX: ${added.files.length}`);
+        if (added.files && added.files.length > 0) {
+          applyInspectedFiles(hLow, added.files, added.type);
+          setLoadingFilesStatus('');
+          logUiAction('Фильмы', 'ok', 'Список серий загружен', `${r.title} → файлов=${added.files.length} (matrix)`);
+          pushToast(`Загружено файлов из MatriX: ${added.files.length}`);
+          return;
+        }
+
+        const maxPolls = 10;
+        let foundFiles: string[] = [];
+        let foundType: string | undefined;
+        for (let attempt = 1; attempt <= maxPolls; attempt++) {
+          if (loadFilesTokenRef.current !== token) return;
+          setLoadingFilesStatus(`Жду список серий от пиров (${attempt}/${maxPolls})…`);
+          await new Promise((resolve) => window.setTimeout(resolve, 1500));
+          if (loadFilesTokenRef.current !== token) return;
+          const polled = await tauriBridge.inspectTorrentFiles(hLow, false);
+          if (polled.files && polled.files.length > 0) {
+            foundFiles = polled.files;
+            foundType = polled.media_type;
+            break;
+          }
+        }
+        if (foundFiles.length > 0) {
+          applyInspectedFiles(hLow, foundFiles, foundType);
+          setLoadingFilesStatus('');
+          logUiAction('Фильмы', 'ok', 'Список серий получен после опроса MatriX', `${r.title} → файлов=${foundFiles.length}`);
+          pushToast(`Загружено файлов из MatriX: ${foundFiles.length}`);
+        } else {
+          setLoadingFilesStatus('Пиры пока не отдали список серий — попробуйте ещё раз через пару секунд.');
+          logUiAction('Фильмы', 'warn', 'Таймаут ожидания серий от пиров', `${r.title} (${hLow.slice(0, 8)}) — 0 файлов после ${maxPolls} опросов`);
+          pushToast(`Не удалось получить серии для «${r.title}» — попробуйте позже`);
+        }
       } catch (err) {
-        pushToast(`Ошибка MatriX: ${err instanceof Error ? err.message : String(err)}`);
+        if (loadFilesTokenRef.current === token) {
+          setLoadingFilesStatus('Ошибка загрузки списка серий.');
+        }
+        pushToast(`Ошибка загрузки серий: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
-        setLoadingFilesId((prev) => (prev === r.id ? null : prev));
+        if (loadFilesTokenRef.current === token) {
+          setLoadingFilesId((prev) => (prev === r.id ? null : prev));
+        }
       }
     },
-    [isTauri, pushToast]
+    [applyInspectedFiles, isTauri, pushToast]
   );
 
   const handleCastToTv = useCallback(
@@ -5604,7 +5670,10 @@ export default function App() {
               .rqbitControlTorrent(row.id.slice(3), 'pause')
               .then(() => refreshRqbit())
               .then(() => pushToast(`На паузе: ${row.title}`))
-              .catch((err) => pushToast(`Ошибка паузы: ${err instanceof Error ? err.message : String(err)}`));
+              .catch((err) => {
+                void refreshRqbit();
+                pushToast(`Ошибка паузы: ${err instanceof Error ? err.message : String(err)}`);
+              });
             break;
           }
           setMediaRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: 'Пауза' } : r)));
@@ -5626,7 +5695,10 @@ export default function App() {
               .rqbitControlTorrent(row.id.slice(3), nextAction)
               .then(() => refreshRqbit())
               .then(() => pushToast(`${nextAction === 'start' ? 'Запущено / раздаётся' : 'На паузе'}: ${row.title}`))
-              .catch((err) => pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`));
+              .catch((err) => {
+                void refreshRqbit();
+                pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`);
+              });
             break;
           }
           setMediaRows((prev) =>
@@ -5757,78 +5829,116 @@ export default function App() {
           break;
         case 'act_remove_list':
         case 'act_delete_disk': {
+          const activePlObj =
+            activeTab === 'releases' && releasePlaylist !== 'Все'
+              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)
+              : undefined;
+          const activePlId = activePlObj?.id || '';
+          const activePlName = activePlObj?.name || releasePlaylist;
+
           if (activeTab === 'trash') {
-            const trashKey = row.trash_key || (row.id.startsWith('trash-') ? row.id.slice(6) : row.id);
-            void tauriBridge
-              .deleteTrashItems([trashKey])
-              .then(() => {
-                setTrashRows((prev) => prev.filter((r) => r.id !== row.id));
-                pushToast(`Удалено из корзины навсегда: ${row.title}`);
-              })
-              .catch((err) =>
-                pushToast(`Ошибка удаления: ${err instanceof Error ? err.message : String(err)}`)
-              );
+            setPendingDelete({
+              actionId: 'act_delete_disk',
+              row,
+              title: 'Удалить навсегда из корзины?',
+              description: 'Запись будет удалена без возможности восстановления.',
+              confirmLabel: 'Удалить навсегда',
+              variant: 'danger',
+              mode: 'trash_forever',
+            });
             break;
           }
           if (actionId === 'act_remove_list' && activeTab === 'favorites') {
-            toggleField('in_lib', 'В избранном', 'Убрано из избранного');
+            setPendingDelete({
+              actionId,
+              row,
+              title: 'Убрать из избранного?',
+              description: 'Запись будет убрана только из «Избранного». Из MatriX и с диска она не удаляется.',
+              confirmLabel: 'Убрать из избранного',
+              variant: 'warn',
+              mode: 'favorite_remove',
+            });
             break;
           }
           if (actionId === 'act_remove_list' && activeTab === 'history') {
-            const prevHistory = historyRows;
-            setHistoryRows((prev) => prev.filter((r) => r.id !== row.id));
-            void sendRowsToTrash([row], 'history');
-            if (isTauri && row.infohash) {
-              void tauriBridge.removeHistoryRow(row.infohash);
-            }
-            showUndo(`Перемещено в корзину: ${row.title}`, () => {
-              setHistoryRows(prevHistory);
-              const k = `history:${(row.infohash || row.id).toLowerCase()}`;
-              void tauriBridge.restoreTrashItems([k]).then(() => refreshTrash());
-              setUndoAction(null);
+            setPendingDelete({
+              actionId,
+              row,
+              title: 'Убрать из истории?',
+              description: 'Запись переместится в Корзину (можно восстановить). Сама раздача в MatriX не удаляется.',
+              confirmLabel: 'Убрать из истории',
+              variant: 'warn',
+              mode: 'history_remove',
             });
             break;
           }
-          const isRealDelete = actionId === 'act_delete_disk' && isTauri;
-          if (isRealDelete && (row.id.startsWith('rq-') || row.id.startsWith('a2-') || (activeTab === 'releases' && !row.not_in_matrix))) {
-            const ok = window.confirm(`Удалить «${row.title}» с диска / из движка? Копия записи сохранится в Корзине.`);
-            if (!ok) break;
-          }
-          const activePlId =
-            activeTab === 'releases' && releasePlaylist !== 'Все'
-              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || ''
-              : '';
-          void sendRowsToTrash([row], activeTab, activePlId);
-          const prevMedia = mediaRows;
-          const prevMusic = musicRows;
-          setMediaRows((prev) => prev.filter((r) => r.id !== row.id));
-          setMusicRows((prev) => prev.filter((r) => r.id !== row.id));
-          if (row.not_in_matrix && activePlId && row.infohash) {
-            void tauriBridge.toggleTorrentPlaylist(activePlId, row.infohash, false).then(() => refreshPlaylists());
-          }
-          if (isTauri && row.id.startsWith('rq-')) {
-            const rqId = row.id.slice(3);
-            void tauriBridge
-              .rqbitControlTorrent(rqId, actionId === 'act_delete_disk' ? 'delete' : 'forget')
-              .then(() => refreshRqbit());
-          } else if (isTauri && row.id.startsWith('a2-')) {
-            void parityBridge
-              .aria2Control(row.id.slice(3), 'remove', downloadCfg.aria2_rpc_port || 16800)
-              .then(() => refreshAria2());
-          } else if (actionId === 'act_delete_disk' && isTauri && !row.not_in_matrix) {
-            void tauriBridge.removeMatrixTorrent(row.infohash);
-          }
-          if (isRealDelete && (row.id.startsWith('rq-') || row.id.startsWith('a2-') || activeTab === 'releases')) {
-            pushToast(`Удалено (сохранено в Корзине): ${row.title}`);
-          } else {
-            showUndo(`Перемещено в корзину: ${row.title}`, () => {
-              setMediaRows(prevMedia);
-              setMusicRows(prevMusic);
-              const k = `${activeTab}:${(row.infohash || row.id).toLowerCase()}`;
-              void handleRestoreTrashKeys([k]);
-              setUndoAction(null);
+          if (actionId === 'act_remove_list' && activePlId && row.infohash) {
+            setPendingDelete({
+              actionId,
+              row,
+              title: `Убрать из плейлиста «${activePlName}»?`,
+              description: 'Запись будет убрана только из этого плейлиста. В MatriX и остальных разделах она останется.',
+              confirmLabel: 'Убрать из плейлиста',
+              variant: 'warn',
+              mode: 'playlist_only',
+              activePlId,
+              activePlName,
             });
+            break;
           }
+          if (row.id.startsWith('rq-')) {
+            const isDisk = actionId === 'act_delete_disk';
+            setPendingDelete({
+              actionId,
+              row,
+              title: isDisk ? 'Удалить загрузку и файлы с диска?' : 'Убрать из списка загрузок?',
+              description: isDisk
+                ? 'Задача rqbit и скачанные файлы будут удалены с диска. Копия записи сохранится в Корзине.'
+                : 'Задача уберётся из списка rqbit, но скачанные файлы останутся на диске.',
+              confirmLabel: isDisk ? 'Удалить с диска' : 'Убрать из списка',
+              variant: isDisk ? 'danger' : 'warn',
+              mode: isDisk ? 'rqbit_delete' : 'rqbit_forget',
+            });
+            break;
+          }
+          if (row.id.startsWith('a2-')) {
+            const isDisk = actionId === 'act_delete_disk';
+            setPendingDelete({
+              actionId,
+              row,
+              title: isDisk ? 'Удалить задачу aria2c?' : 'Убрать из списка загрузок?',
+              description: 'Задача будет убрана из списка aria2c. Копия записи сохранится в Корзине.',
+              confirmLabel: isDisk ? 'Удалить задачу' : 'Убрать из списка',
+              variant: isDisk ? 'danger' : 'warn',
+              mode: 'aria2_remove',
+            });
+            break;
+          }
+          if (actionId === 'act_delete_disk' && !row.not_in_matrix) {
+            setPendingDelete({
+              actionId,
+              row,
+              title: 'Удалить раздачу из MatriX?',
+              description: 'Раздача будет удалена из TorrServer MatriX. Копия записи сохранится в Корзине.',
+              confirmLabel: 'Удалить из MatriX',
+              variant: 'danger',
+              mode: 'matrix_delete',
+              activePlId,
+              activePlName,
+            });
+            break;
+          }
+          setPendingDelete({
+            actionId,
+            row,
+            title: 'Убрать из списка?',
+            description: 'Запись переместится в Корзину (можно восстановить).',
+            confirmLabel: 'Убрать из списка',
+            variant: 'warn',
+            mode: 'list_remove',
+            activePlId,
+            activePlName,
+          });
           break;
         }
         default:
@@ -5844,8 +5954,109 @@ export default function App() {
           });
       }
     },
-    [activeTab, deck.currentTrack?.id, deck.nextTrack, downloadCfg.aria2_rpc_port, handleCastToTv, handlePlayRow, handleRestoreTrashKeys, historyRows, isMusic, isMusicRow, isTauri, lanInfo, mediaRows, musicRows, playlistsState.playlists, pushToast, recordMusicFeedback, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, releasePlaylist, runSearchQuery, sendRowsToTrash, showUndo]
+    [activeTab, deck.currentTrack?.id, deck.nextTrack, handleCastToTv, handlePlayRow, isMusic, isMusicRow, isTauri, lanInfo, playlistsState.playlists, pushToast, recordMusicFeedback, releasePlaylist, runSearchQuery]
   );
+
+  const executePendingDelete = useCallback(() => {
+    const req = pendingDelete;
+    if (!req) return;
+    setPendingDelete(null);
+    const { row, mode, activePlId, activePlName } = req;
+    logUiAction('Таблица', mode === 'matrix_delete' || mode === 'rqbit_delete' || mode === 'trash_forever' ? 'warn' : 'ok', `Подтверждено: ${req.confirmLabel}`, `${row.title} (mode=${mode})`);
+    if (mode === 'trash_forever') {
+      const trashKey = row.trash_key || (row.id.startsWith('trash-') ? row.id.slice(6) : row.id);
+      void tauriBridge
+        .deleteTrashItems([trashKey])
+        .then(() => {
+          setTrashRows((prev) => prev.filter((r) => r.id !== row.id));
+          pushToast(`Удалено из корзины навсегда: ${row.title}`);
+        })
+        .catch((err) =>
+          pushToast(`Ошибка удаления: ${err instanceof Error ? err.message : String(err)}`)
+        );
+      return;
+    }
+    if (mode === 'favorite_remove') {
+      const nextVal = false;
+      setMediaRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, in_lib: nextVal } : r)));
+      setSearchRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, in_lib: nextVal } : r)));
+      if (isTauri && row.infohash) {
+        const h = row.infohash.toLowerCase();
+        dbStatesRef.current[h] = { ...dbStatesRef.current[h], in_lib: nextVal };
+        void tauriBridge.toggleMediaFlag(row.infohash, 'in_lib', nextVal);
+      }
+      pushToast(`Убрано из избранного: ${row.title}`);
+      return;
+    }
+    if (mode === 'history_remove') {
+      const prevHistory = historyRows;
+      setHistoryRows((prev) => prev.filter((r) => r.id !== row.id));
+      void sendRowsToTrash([row], 'history');
+      if (isTauri && row.infohash) {
+        void tauriBridge.removeHistoryRow(row.infohash);
+      }
+      showUndo(`Перемещено в корзину: ${row.title}`, () => {
+        setHistoryRows(prevHistory);
+        const k = `history:${(row.infohash || row.id).toLowerCase()}`;
+        void tauriBridge.restoreTrashItems([k]).then(() => refreshTrash());
+        setUndoAction(null);
+      });
+      return;
+    }
+    if (mode === 'playlist_only' && activePlId && row.infohash) {
+      void tauriBridge
+        .toggleTorrentPlaylist(activePlId, row.infohash, false)
+        .then(() => refreshPlaylists())
+        .then(() => pushToast(`Убрано из плейлиста «${activePlName || ''}»: ${row.title}`))
+        .catch((err) => pushToast(`Ошибка плейлиста: ${err instanceof Error ? err.message : String(err)}`));
+      return;
+    }
+    if (mode === 'rqbit_forget' || mode === 'rqbit_delete') {
+      const rqId = row.id.slice(3);
+      if (mode === 'rqbit_delete') {
+        void sendRowsToTrash([row], activeTab, activePlId);
+      }
+      if (isTauri) {
+        void tauriBridge
+          .rqbitControlTorrent(rqId, mode === 'rqbit_delete' ? 'delete' : 'forget')
+          .then(() => refreshRqbit())
+          .catch((err) => pushToast(`Ошибка rqbit: ${err instanceof Error ? err.message : String(err)}`));
+      }
+      pushToast(mode === 'rqbit_delete' ? `Удалено с диска (сохранено в Корзине): ${row.title}` : `Убрано из списка (файлы на диске сохранены): ${row.title}`);
+      return;
+    }
+    if (mode === 'aria2_remove') {
+      void sendRowsToTrash([row], activeTab, activePlId);
+      if (isTauri) {
+        void parityBridge
+          .aria2Control(row.id.slice(3), 'remove', downloadCfg.aria2_rpc_port || 16800)
+          .then(() => refreshAria2());
+      }
+      pushToast(`Убрано из aria2c (сохранено в Корзине): ${row.title}`);
+      return;
+    }
+    // matrix_delete or list_remove
+    void sendRowsToTrash([row], activeTab, activePlId);
+    const prevMedia = mediaRows;
+    const prevMusic = musicRows;
+    setMediaRows((prev) => prev.filter((r) => r.id !== row.id));
+    setMusicRows((prev) => prev.filter((r) => r.id !== row.id));
+    if (row.not_in_matrix && activePlId && row.infohash) {
+      void tauriBridge.toggleTorrentPlaylist(activePlId, row.infohash, false).then(() => refreshPlaylists());
+    }
+    if (mode === 'matrix_delete' && isTauri && !row.not_in_matrix) {
+      void tauriBridge.removeMatrixTorrent(row.infohash);
+      pushToast(`Удалено из MatriX (сохранено в Корзине): ${row.title}`);
+    } else {
+      showUndo(`Перемещено в корзину: ${row.title}`, () => {
+        setMediaRows(prevMedia);
+        setMusicRows(prevMusic);
+        const k = `${activeTab}:${(row.infohash || row.id).toLowerCase()}`;
+        void handleRestoreTrashKeys([k]);
+        setUndoAction(null);
+      });
+    }
+  }, [activeTab, downloadCfg.aria2_rpc_port, handleRestoreTrashKeys, historyRows, isTauri, mediaRows, musicRows, pendingDelete, pushToast, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, sendRowsToTrash, showUndo]);
 
   const handleToggleInspector = useCallback(() => {
     if (inspectorOverlay) {
@@ -8462,6 +8673,7 @@ export default function App() {
                         onCastFile={(r, idx, label) => handleCastToTv(r, undefined, idx, label)}
                         onLoadFiles={handleLoadRowFiles}
                         loadingFilesId={loadingFilesId}
+                        loadingFilesStatus={loadingFilesStatus}
                         getSavedEpisodeIdx={(r) => {
                           const h = (r.infohash || '').toLowerCase();
                           return h ? dbStatesRef.current[h]?.episode_idx ?? null : null;
@@ -8838,6 +9050,16 @@ export default function App() {
           </div>
         ))}
       </div>
+      {pendingDelete && (
+        <ConfirmDeleteModal
+          request={pendingDelete}
+          onConfirm={executePendingDelete}
+          onCancel={() => {
+            logUiAction('Таблица', 'ok', 'Удаление отменено', `${pendingDelete.row.title} (${pendingDelete.actionId})`);
+            setPendingDelete(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -97,6 +97,75 @@ pub(crate) async fn fetch_torrent_cache_bytes(
     None
 }
 
+pub(crate) fn extract_rutor_torrent_id(topic_url: &str) -> Option<String> {
+    let raw = topic_url.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let low = raw.to_ascii_lowercase();
+    if !low.contains("rutor") {
+        return None;
+    }
+    let pos = low.find("/torrent/")?;
+    let rest = &raw[pos + "/torrent/".len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.len() >= 3 {
+        Some(digits)
+    } else {
+        None
+    }
+}
+
+pub(crate) async fn fetch_rutor_direct_torrent_bytes(
+    clients: &[(String, Client, Option<String>)],
+    topic_url: &str,
+) -> Option<(Vec<u8>, String, &'static str)> {
+    let id = extract_rutor_torrent_id(topic_url)?;
+    let mut urls = vec![
+        format!("https://d.rutor.info/download/{id}"),
+        format!("http://d.rutor.info/download/{id}"),
+    ];
+    if let Ok(parsed) = url::Url::parse(topic_url.trim()) {
+        if let Some(host) = parsed.host_str() {
+            let clean = host.trim_start_matches("www.");
+            if !clean.eq_ignore_ascii_case("rutor.info") && clean.to_ascii_lowercase().contains("rutor") {
+                let d_host = if clean.starts_with("d.") {
+                    clean.to_string()
+                } else {
+                    format!("d.{clean}")
+                };
+                urls.push(format!("https://{d_host}/download/{id}"));
+            }
+        }
+    }
+    for dl_url in urls {
+        for (label, client, _) in clients {
+            let Ok(resp) = client
+                .get(&dl_url)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                )
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            else {
+                continue;
+            };
+            if !resp.status().is_success() {
+                continue;
+            }
+            let Ok(bytes) = resp.bytes().await else {
+                continue;
+            };
+            if looks_like_torrent_bytes(&bytes) {
+                return Some((bytes.to_vec(), label.clone(), "RuTor .torrent"));
+            }
+        }
+    }
+    None
+}
+
 fn meta_record_to_missing_row(
     rec: &PlaylistMetaRecord,
     playlist_name: &str,

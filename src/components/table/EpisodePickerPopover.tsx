@@ -8,6 +8,7 @@ interface EpisodePickerPopoverProps {
   anchor: { x: number; y: number };
   savedEpisodeIdx?: number | null;
   loading?: boolean;
+  loadingStatus?: string;
   onClose: () => void;
   onPlayFile: (row: MediaRow, rawIdx: number) => void;
   onCastFile?: (row: MediaRow, rawIdx: number, label?: string) => void;
@@ -19,6 +20,7 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
   anchor,
   savedEpisodeIdx,
   loading = false,
+  loadingStatus,
   onClose,
   onPlayFile,
   onCastFile,
@@ -149,8 +151,8 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
         <div className="vt-ep-empty" style={{ padding: '12px 10px' }}>
           <div>
             {loading
-              ? 'Загружаю список серий из MatriX…'
-              : 'Список файлов ещё не загружен.'}
+              ? loadingStatus || 'Загружаю список серий…'
+              : loadingStatus || 'Список файлов ещё не загружен.'}
           </div>
           {!loading && onLoadFiles && (
             <button
@@ -160,7 +162,7 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
               onClick={() => void onLoadFiles(row)}
             >
               <ArgusIcon name="refresh" size={11} />
-              <span>Загрузить серии из MatriX</span>
+              <span>Загрузить список серий</span>
             </button>
           )}
         </div>
