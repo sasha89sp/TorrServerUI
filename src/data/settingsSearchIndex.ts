@@ -243,6 +243,14 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     keywords: 'tray close minimize трей закрытие фон',
   },
   {
+    id: 'sys-webview-sleep',
+    tabId: 'system',
+    group: 'Система и ОС',
+    title: 'Усыплять интерфейс при сворачивании',
+    subtitle: 'Через 20 с в трее или панели задач освобождает ОЗУ WebView2 (не мешает музыке и раздачам)',
+    keywords: 'sleep webview2 ram memory minimize tray усыпление память озу сворачивание трей панель задач',
+  },
+  {
     id: 'sys-player-mode',
     tabId: 'system',
     group: 'Система и ОС',

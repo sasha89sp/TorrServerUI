@@ -399,6 +399,8 @@ pub struct AppSettings {
     pub mobile_status_bar_pos: MobileStatusBarPos,
     pub minimize_to_tray_on_start: bool,
     pub minimize_to_tray_on_close: bool,
+    #[serde(default = "default_use_embedded_player")]
+    pub webview_sleep_on_minimize: bool,
     pub autostart_mode: AutostartMode,
     pub high_priority_mode: bool,
     pub clipboard_monitor: bool,
@@ -443,6 +445,7 @@ impl Default for AppSettings {
             mobile_status_bar_pos: MobileStatusBarPos::Top,
             minimize_to_tray_on_start: false,
             minimize_to_tray_on_close: true,
+            webview_sleep_on_minimize: true,
             autostart_mode: AutostartMode::Off,
             high_priority_mode: false,
             clipboard_monitor: true,

@@ -112,12 +112,14 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = win.show();
                     let _ = win.unminimize();
                     let _ = win.set_focus();
+                    crate::backend::webview_suspend::on_main_window_activity(app);
                 }
             }
             "rescue" => {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
                     let _ = win.set_focus();
+                    crate::backend::webview_suspend::on_main_window_activity(app);
                     let _ = win.emit("asrx://rescue-layout", ());
                 }
             }
@@ -145,6 +147,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = win.show();
                     let _ = win.unminimize();
                     let _ = win.set_focus();
+                    crate::backend::webview_suspend::on_main_window_activity(app);
                 }
             }
         })
@@ -190,11 +193,17 @@ pub fn run() {
                         if minimize {
                             api.prevent_close();
                             let _ = window.hide();
+                            crate::backend::webview_suspend::on_main_window_hidden("tray");
                         }
                     } else if matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_)) {
                         if let Some(backend) = window.app_handle().try_state::<Arc<BackendState>>() {
                             crate::backend::window_state::schedule_save_window_state(window.app_handle().clone(), backend.userdata_dir.clone());
                         }
+                        if matches!(event, tauri::WindowEvent::Resized(_)) {
+                            crate::backend::webview_suspend::on_main_window_activity(window.app_handle());
+                        }
+                    } else if matches!(event, tauri::WindowEvent::Focused(true)) {
+                        crate::backend::webview_suspend::on_main_window_activity(window.app_handle());
                     }
                 }
             }
@@ -236,6 +245,10 @@ pub fn run() {
                 boot_progress: AtomicU8::new(10),
             });
             app.manage(backend.clone());
+            crate::backend::webview_suspend::init_from_userdata(&backend.userdata_dir);
+            if started_minimized {
+                crate::backend::webview_suspend::on_main_window_hidden("tray");
+            }
             crate::backend::hum_audio_proxy::init_relay_logger(
                 app.handle().clone(),
                 backend.userdata_dir.clone(),
@@ -272,6 +285,7 @@ pub fn run() {
             commands::save_layout_config,
             commands::load_settings_split,
             commands::save_settings_split,
+            commands::set_webview_audio_active,
             commands::apply_os_icon,
             commands::open_rutracker_auth_window,
             commands::open_in_app_browser,

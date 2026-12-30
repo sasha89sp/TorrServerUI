@@ -132,6 +132,13 @@ html:not(.splash-win) body {
   animation: none !important;
 }
 
+html.asrx-webview-sleeping *,
+html.asrx-webview-sleeping *::before,
+html.asrx-webview-sleeping *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
 .motion-fluent {
   --trans: 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

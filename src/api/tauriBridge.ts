@@ -150,6 +150,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
   'save_ui_state',
   'get_session_passport',
   'read_clipboard_text',
+  'set_webview_audio_active',
 ]);
 
 function reportIpcEvent(
@@ -475,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.56-tauri-preview',
+      version: '1.6.57-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1232,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.56 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.57 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.56',
-      latest_version: 'v1.6.56',
+      current_version: '1.6.57',
+      latest_version: 'v1.6.57',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1291,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.56',
-      changelog: '## [1.6.56]\n- **Очистка и ускорение сборки: удалена папка временных вложений `public/assets/aistudio/`, вычищены неиспользуемые Slint-зависимости из корневого `Cargo.toml` и 27 мёртвых Slint-модулей из `crates/core`, в `src-tauri/Cargo.toml` для `[profile.release]` выставлены `codegen-units = 8` и `lto = false` для ускорения релизной сборки.**\n\n## [1.6.55]\n- **Полностью удалён устаревший движок `aria2c` и режим `Hybrid` из Rust-бэкенда, фронтенда, настроек, сайдкаров и сборочных скриптов Windows/macOS/Linux/Android (с автоматической миграцией старых конфигов на `rqbit`). Для офлайн-загрузок торрентов используется встроенный `rqbit`, для потокового просмотра — `MatriX`, для клипов/галерей — `LibreGet`.**\n\n## [1.6.54]\n- **macOS `mpv` переведён на Homebrew-bottle `arm64_sonoma` (`minos <= 14.0`, совместимость с macOS 14.8.9 Sonoma / 15 Sequoia / 26 Tahoe) с проверкой `minos <= 14` в CI; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица `releases` («Фильмы → Все») выровнена по `releases::pl:mine` (кнопки действий сразу после названия, сортировка `added_at:desc`).**',
+      version: '1.6.57',
+      changelog: '## [1.6.57]\n- **Автоусыпление WebView2 и сжатие ОЗУ при сворачивании (`webview_suspend.rs`):** через 20 секунд после сворачивания окна в панель задач или системный трей интерфейс переводится в спящий режим и сжимает рабочий набор памяти процессов AsrX + `msedgewebview2.exe` (`K32EmptyWorkingSet`) с мгновенным пробуждением при развороте. В «Настройки → Система» добавлен тумблер «Усыплять интерфейс при сворачивании» (по умолчанию включён); во время воспроизведения WebAudio (`Hum` / `Моя волна` / `LibreGet`) усыпление пропускается без прерывания звука.**\n\n## [1.6.56]\n- **Очистка и ускорение сборки: удалена папка временных вложений `public/assets/aistudio/`, вычищены неиспользуемые Slint-зависимости из корневого `Cargo.toml` и 27 мёртвых Slint-модулей из `crates/core`, в `src-tauri/Cargo.toml` для `[profile.release]` выставлены `codegen-units = 8` и `lto = false` для ускорения релизной сборки.**\n\n## [1.6.55]\n- **Полностью удалён устаревший движок `aria2c` и режим `Hybrid` из Rust-бэкенда, фронтенда, настроек, сайдкаров и сборочных скриптов Windows/macOS/Linux/Android (с автоматической миграцией старых конфигов на `rqbit`). Для офлайн-загрузок торрентов используется встроенный `rqbit`, для потокового просмотра — `MatriX`, для клипов/галерей — `LibreGet`.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1964,6 +1965,17 @@ export const tauriBridge = {
   subscribeVpnStateChanged(fn: (changed: boolean) => void): () => void {
     if (!isTauriRuntime()) return () => undefined;
     return listenTauriEvent<boolean>('asrx://vpn-state-changed', fn);
+  },
+
+  subscribeWebviewSleep(fn: (sleeping: boolean) => void): () => void {
+    if (!isTauriRuntime()) return () => undefined;
+    return listenTauriEvent<boolean>('asrx://webview-sleep', fn);
+  },
+
+  async setWebviewAudioActive(active: boolean): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri('set_webview_audio_active', { active }).catch(() => undefined);
+    }
   },
 };
 

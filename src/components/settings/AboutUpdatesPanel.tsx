@@ -228,6 +228,13 @@ const QA_SCENARIOS: QaScenario[] = [
     expected: 'Окно сворачивается в трей (фоновые раздачи продолжаются) и корректно открывается обратно без белого экрана.',
   },
   {
+    id: 'webview_sleep',
+    module: 'Запуск и UI',
+    title: 'Автоусыпление WebView2 при сворачивании в панель задач или трей',
+    steps: 'Убедитесь, что включена опция «Настройки → Система → Усыплять интерфейс при сворачивании» → сверните окно в панель задач или трей на 25 с → проверьте в Диспетчере задач и Мониторе, затем повторите при играющем треке в Hum / Моей волне.',
+    expected: 'Через 20 с в простое WebView2 усыпляется и сжимает RAM (в Мониторе событие WebViewSleep с before_mb → after_mb и freed_mb), при возврате мгновенно просыпается; во время воспроизведения музыки DOM не усыпляется и звук не прерывается.',
+  },
+  {
     id: 'backup_zip',
     module: 'Бэкапы',
     title: 'Экспорт и восстановление архива профиля .zip',
@@ -331,7 +338,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.56',
+    version: '1.6.57',
     build_number: null,
     changelog: '',
     credits: [],

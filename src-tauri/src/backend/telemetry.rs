@@ -234,6 +234,7 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
             });
             #[cfg(desktop)]
             {
+                crate::backend::webview_suspend::tick_webview_sleep(&app, &backend);
                 let hidden = app
                     .get_webview_window("main")
                     .map(|w| !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))

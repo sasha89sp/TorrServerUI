@@ -1156,6 +1156,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <UiSettingsRow icon="info" title="Системные уведомления ОС" subtitle="Уведомления о завершении загрузок и новых ЛС P2P" statusNode={<UiBadge tone={osNotif ? 'emerald' : 'default'}>{osNotif ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={osNotif} onChange={setOsNotif} label="Вкл" />} />
               <UiSettingsRow icon="monitor" title="Сворачивать в трей при закрытии" subtitle="Оставляет раздачи и службы активными" statusNode={<UiBadge tone={settings.portable.minimize_to_tray ? 'emerald' : 'default'}>{settings.portable.minimize_to_tray ? 'Вкл' : 'Выкл'}</UiBadge>} controlNode={<UiSwitch checked={settings.portable.minimize_to_tray} onChange={(v) => patchPortable('minimize_to_tray', v)} label="Вкл" />} />
               <UiSettingsRow
+                icon="bolt"
+                title="Усыплять интерфейс при сворачивании"
+                subtitle="Через 20 с в трее или панели задач освобождает ОЗУ WebView2 и приостанавливает анимации (музыка и загрузки продолжают работать)"
+                statusNode={
+                  <UiBadge tone={settings.portable.webview_sleep_on_minimize ? 'emerald' : 'default'}>
+                    {settings.portable.webview_sleep_on_minimize ? 'Вкл (20 с)' : 'Выкл'}
+                  </UiBadge>
+                }
+                controlNode={
+                  <UiSwitch
+                    checked={settings.portable.webview_sleep_on_minimize}
+                    onChange={(v) => {
+                      patchPortable('webview_sleep_on_minimize', v);
+                      logUiAction(
+                        'Система',
+                        'ok',
+                        'Усыпление интерфейса при сворачивании',
+                        v ? 'Включено (через 20 с в трее или панели задач)' : 'Выключено'
+                      );
+                    }}
+                    label="Вкл"
+                  />
+                }
+              />
+              <UiSettingsRow
                 icon="play"
                 title="Режим видеоплеера"
                 subtitle="Встроенный mpv, внешний плеер (автовыбор или свой файл) или системный ОС"

@@ -182,6 +182,7 @@ export const DEFAULT_SETTINGS: AppSettingsSplit = {
   portable: {
     language: 'ru',
     minimize_to_tray: true,
+    webview_sleep_on_minimize: true,
     autostart: 'off',
     player_mode: 'embedded_mpv',
     mpv_render: 'gpu',

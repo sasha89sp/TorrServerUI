@@ -294,6 +294,7 @@ export interface LayoutConfig {
 export interface PortableSettings {
   language: 'ru' | 'en';
   minimize_to_tray: boolean;
+  webview_sleep_on_minimize: boolean;
   autostart: 'off' | 'normal' | 'minimized';
   player_mode: 'embedded_mpv' | 'external_exe' | 'system_default';
   mpv_render: 'gpu' | 'gpu-next' | 'software';

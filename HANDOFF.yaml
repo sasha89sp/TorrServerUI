@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.6.56"
+version: "1.6.57"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.57 (реализовано автоусыпление WebView2 и сжатие Working Set ОЗУ при сворачивании в панель задач или
+  системный трей: новый модуль `src-tauri/src/backend/webview_suspend.rs` с задержкой 20 с, событием
+  `asrx://webview-sleep`, сжатием только `AsrX` + `msedgewebview2.exe` через `K32EmptyWorkingSet`,
+  защитой активного WebAudio `set_webview_audio_active` и мгновенным пробуждением при фокусе/трее; в
+  «Настройки → Система» добавлен тумблер `webview_sleep_on_minimize` — по умолчанию включён, в «Реальный
+  монитор» пишутся логи `WebViewSleep` с `before_mb`/`after_mb`/`freed_mb`).
+  Следующий шаг: собрать Windows x64 в GitHub Actions, проверить в Диспетчере задач и Мониторе сброс ОЗУ
+  через 20 с после сворачивания и отсутствие пауз при играющей музыке в `Hum` / «Моей волне».
   v1.6.56 (очистка проекта и ускорение сборки: удалены временные файлы `public/assets/aistudio/` и шаг их
   ручной зачистки в `build-tauri.yml`; из корневого `Cargo.toml` вычищены мёртвые Slint-зависимости и
   несуществующие профили `torrserver-ui/infra/app`; из `crates/core` удалены 27 неиспользуемых модулей

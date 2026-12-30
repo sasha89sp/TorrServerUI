@@ -400,6 +400,10 @@ export function normalizeSettingsSplit(raw: unknown): AppSettingsSplit {
     portable: {
       language: p.language === 'en' ? 'en' : defP.language,
       minimize_to_tray: asBool(p.minimize_to_tray, defP.minimize_to_tray),
+      webview_sleep_on_minimize: asBool(
+        p.webview_sleep_on_minimize,
+        defP.webview_sleep_on_minimize
+      ),
       autostart:
         p.autostart === 'normal' || p.autostart === 'minimized' ? p.autostart : defP.autostart,
       player_mode:

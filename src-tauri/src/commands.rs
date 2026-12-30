@@ -161,16 +161,35 @@ pub async fn load_settings_split(state: State<'_, AppState>) -> Result<Value, St
 
 #[tauri::command]
 pub async fn save_settings_split(
+    app: AppHandle,
     state: State<'_, AppState>,
     settings: Value,
 ) -> Result<(), String> {
     if !settings.is_object() {
         return Err("settings payload must be a JSON object".to_string());
     }
+    let sleep_enabled = settings
+        .get("portable")
+        .and_then(|p| p.get("webview_sleep_on_minimize"))
+        .and_then(|v| v.as_bool())
+        .or_else(|| {
+            settings
+                .get("webview_sleep_on_minimize")
+                .and_then(|v| v.as_bool())
+        })
+        .unwrap_or(true);
+    let userdata_dir = state.userdata_dir.clone();
     let path = userdata_file(&state, "settings.json");
     tokio::task::spawn_blocking(move || atomic_write_json(&path, &settings))
         .await
-        .map_err(|err| format!("Task join error: {err}"))?
+        .map_err(|err| format!("Task join error: {err}"))??;
+    crate::backend::webview_suspend::set_enabled(&app, &userdata_dir, sleep_enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_webview_audio_active(app: AppHandle, state: State<'_, AppState>, active: bool) {
+    crate::backend::webview_suspend::set_audio_active(&app, &state.userdata_dir, active);
 }
 
 #[tauri::command]
