@@ -1,6 +1,7 @@
 import type { MediaRow } from '../types/argus';
 import type { DateFormatKindV2, SortKey } from '../types/tableV2';
 import { formatGb } from '../data/summaryRegistry';
+import { getEpisodeItems, isLikelySeriesRow } from './mediaEpisodes';
 
 const MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -82,7 +83,11 @@ export function getCellRawValue(
     case 'country': return '—';
     case 'genre': return '—';
     case 'age_rating': return '—';
-    case 'season_episodes': return '—';
+    case 'season_episodes': {
+      const cnt = getEpisodeItems(row).length;
+      if (cnt > 1) return `${cnt}`;
+      return isLikelySeriesRow(row) ? 'Сериал' : '';
+    }
     case 'audio_tracks': return '—';
     case 'subtitles': return '—';
     case 'quality': return row.quality || '—';

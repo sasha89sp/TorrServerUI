@@ -7,6 +7,7 @@ import type {
 } from '../../types/tableV2';
 import { resolveCoverClickAction } from '../../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
+import { getEpisodeItems, isLikelySeriesRow } from '../../utils/mediaEpisodes';
 import { getCellRawValue } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
 
@@ -280,6 +281,38 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           </span>
         </div>
       </div>
+    );
+  }
+
+  if (spec.id === 'season_episodes') {
+    const eps = getEpisodeItems(row);
+    const isSeries = isLikelySeriesRow(row);
+    if (!isSeries && eps.length <= 1) return null;
+    const countLabel = eps.length > 1 ? String(eps.length) : '';
+    const epTitle =
+      eps.length > 1
+        ? `Выбрать серию (${eps.length})`
+        : 'Загрузить и выбрать серию';
+    return (
+      <button
+        type="button"
+        className={`vt-ep-col-btn${eps.length > 1 ? ' has-count' : ''}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (onOpenSeriesPicker) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            onOpenSeriesPicker(row, { x: rect.left, y: rect.bottom });
+          } else {
+            onRowAction('act_play', row, e);
+          }
+        }}
+        title={epTitle}
+        aria-label={`${epTitle}: ${row.title}`}
+      >
+        <ArgusIcon name="layers" size={12} />
+        {countLabel && <span className="tnum mono">{countLabel}</span>}
+        <span className="vt-ep-col-caret" aria-hidden>▾</span>
+      </button>
     );
   }
 

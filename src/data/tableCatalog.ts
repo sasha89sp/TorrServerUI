@@ -97,7 +97,7 @@ export const VIDEO_COLUMNS: ColumnSpec[] = [
   col(30, 'country', 'video', 'Страна', 'text', 98, 68, 4, true, true, true, false, 'none', 'none', 'none', false, false),
   col(31, 'genre', 'video', 'Жанр / Теги', 'text', 132, 86, 3, true, true, true, false, 'none', 'none', 'none', false, false),
   col(32, 'age_rating', 'video', 'Возраст', 'badge', 64, 48, 4, true, true, true, false, 'none', 'none', 'none', false, true),
-  col(33, 'season_episodes', 'video', 'Сезон / Серии', 'badge', 108, 76, 3, true, true, true, false, 'none', 'none', 'none', false, true),
+  col(33, 'season_episodes', 'video', 'Серии', 'badge', 68, 52, 2, true, true, true, false, 'none', 'none', 'none', false, true),
   col(34, 'audio_tracks', 'video', 'Озвучка / Дорожки', 'text', 142, 92, 3, false, true, true, false, 'none', 'none', 'none', false, false),
   col(35, 'subtitles', 'video', 'Субтитры', 'badge', 86, 60, 4, true, true, true, false, 'none', 'none', 'none', false, false),
   col(36, 'quality', 'video', 'Качество', 'badge', 98, 72, 2, true, true, true, false, 'none', 'none', 'none', false, true),

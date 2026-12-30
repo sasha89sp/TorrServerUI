@@ -619,7 +619,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.48');
+  const [appVersion, setAppVersion] = useState<string>('1.6.49');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -951,7 +951,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.48',
+            version: '1.6.49',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1028,8 +1028,8 @@ export default function App() {
             nextLayout = { ...nextLayout, bottom_status_widgets: arr };
             layoutMigrated = true;
           }
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v2') !== '1') {
-            window.localStorage.setItem('asrx.lite_preset_sync_v2', '1');
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v3') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v3', '1');
             const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
             if (builtinLite && nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0) {
               const hasLite = nextLayout.workspace_presets.some((p) => p.id === 'lite');
@@ -1038,6 +1038,7 @@ export default function App() {
                 : [...nextLayout.workspace_presets, builtinLite];
               nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
               layoutMigrated = true;
+              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v3)', 'left_blocks.audio=true · hidden=my_wave,community · season_episodes=on');
             }
           }
           if (window.localStorage.getItem('asrx.top_lampa_tv_v1') !== '1') {
@@ -6311,10 +6312,6 @@ export default function App() {
             layout.zones.inspector.capsules === 'inherit'
               ? (design.capsules.enabled ? design.capsules.style : 'off')
               : layout.zones.inspector.capsules;
-          const leftAudioVisible =
-            showLeftPanel &&
-            !isLeftRail &&
-            layout.left_blocks?.audio !== false;
 
           const leftNode = (
             <>
@@ -6856,27 +6853,9 @@ export default function App() {
               )}
               {(() => {
                 const isLibreAudioTab = activeTab === 'libreget' && libreWs.viewMode === 'audio';
-                const wantHum =
-                  activeTab === 'hum' ||
-                  (!leftAudioVisible &&
-                    !isMusic &&
-                    !isLibreAudioTab &&
-                    Boolean(humPlayer.currentTrack) &&
-                    (lastAudioOwner === 'hum' || humPlayer.isPlaying));
-                const wantLibreAudio =
-                  isLibreAudioTab ||
-                  (!leftAudioVisible &&
-                    !wantHum &&
-                    !isMusic &&
-                    Boolean(libreAudioPlayer.currentTrack) &&
-                    (lastAudioOwner === 'libreget' || libreAudioPlayer.isPlaying));
-                const wantMusicDeck =
-                  isMusic ||
-                  (!leftAudioVisible &&
-                    !wantHum &&
-                    !wantLibreAudio &&
-                    Boolean(deck.currentTrack) &&
-                    (deck.isPlaying || deck.isResolving || lastAudioOwner === 'music'));
+                const wantHum = activeTab === 'hum';
+                const wantLibreAudio = isLibreAudioTab;
+                const wantMusicDeck = isMusic;
 
                 if (wantMusicDeck) {
                   return (

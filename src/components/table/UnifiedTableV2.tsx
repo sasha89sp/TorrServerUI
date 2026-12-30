@@ -506,8 +506,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 
   const handleOpenSeriesPicker = useCallback(
     (r: MediaRow, anchor: { x: number; y: number }) => {
+      const epsCount = getEpisodeItems(r).length;
       setPickerState({ rowId: r.id, anchor });
-      logUiAction('Таблицы', 'ok', 'Открыт выбор серий', r.title);
+      logUiAction('Таблицы', 'ok', 'Открыт выбор серий', `${r.title} (eps=${epsCount})`);
     },
     []
   );

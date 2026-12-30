@@ -231,20 +231,63 @@ function buildMainPresetTableStore() {
   return createDefaultPerTabStore();
 }
 
+function enableSeasonEpisodesAfterTitle(
+  cfg: ReturnType<typeof createDefaultPerTabStore>['shared']
+) {
+  const cols = [...cfg.columns];
+  const epIdx = cols.findIndex((c) => c.id === 'season_episodes');
+  if (epIdx < 0) return cfg;
+  const [epCol] = cols.splice(epIdx, 1);
+  const patched = { ...epCol, visible: true, widthPx: 68, pin: 'none' as const };
+  const titleIdx = cols.findIndex((c) => c.id === 'title');
+  const insertAt = titleIdx >= 0 ? titleIdx + 1 : 0;
+  cols.splice(insertAt, 0, patched);
+  return { ...cfg, columns: cols };
+}
+
 function buildBuiltinLitePreset(): WorkspacePreset {
   const parsed = JSON.parse(LITE_PRESET_RAW_JSON) as WorkspacePreset;
+  const rawStore = parsed.table_store
+    ? normalizePerTabTableStore(parsed.table_store)
+    : createDefaultPerTabStore();
+  const nextPerTab = { ...rawStore.perTab };
+  for (const tabKey of ['releases', 'history', 'favorites'] as const) {
+    if (nextPerTab[tabKey]) {
+      nextPerTab[tabKey] = enableSeasonEpisodesAfterTitle(nextPerTab[tabKey]);
+    }
+  }
+  const hiddenInLite = new Set<TabId>(['my_wave', 'community']);
+  const baseNav =
+    parsed.nav_order && parsed.nav_order.length > 0
+      ? parsed.nav_order
+      : NAV_ITEMS.map((item) => ({ id: item.id, visible: true }));
+  const nextNavOrder: NavModuleItemConfig[] = baseNav.map((entry) =>
+    hiddenInLite.has(entry.id)
+      ? { ...entry, visible: false }
+      : entry.id === 'hum'
+        ? { ...entry, visible: true }
+        : entry
+  );
   return {
     ...parsed,
     id: 'lite',
     label: 'Лайт',
+    left_blocks: {
+      nav: parsed.left_blocks?.nav ?? true,
+      audio: true,
+      quick_panel: parsed.left_blocks?.quick_panel ?? false,
+    },
+    nav_order: nextNavOrder,
     zone_styles: parsed.zone_styles ?? { ...DEFAULT_ZONE_STYLES },
     bottom_status_widgets:
       parsed.bottom_status_widgets && parsed.bottom_status_widgets.length > 0
         ? parsed.bottom_status_widgets
         : ['online', 'awg', 'tor', 'webdav', 'lampa_tv', 'activity', 'cpu_ram', 'profile', 'version'],
-    table_store: parsed.table_store
-      ? normalizePerTabTableStore(parsed.table_store)
-      : createDefaultPerTabStore(),
+    table_store: {
+      ...rawStore,
+      shared: enableSeasonEpisodesAfterTitle(rawStore.shared),
+      perTab: nextPerTab,
+    },
     header_config: parsed.header_config
       ? normalizeHeaderConfig(parsed.header_config)
       : buildHeaderPreset('compact'),

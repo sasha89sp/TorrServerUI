@@ -1110,6 +1110,42 @@
   color: var(--text-muted);
 }
 
+.vt-ep-col-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--trans), border-color var(--trans), color var(--trans);
+}
+
+.vt-ep-col-btn.has-count {
+  border-color: rgba(var(--accent-rgb), 0.36);
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent);
+}
+
+.vt-ep-col-btn:hover {
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+}
+
+.vt-ep-col-caret {
+  font-size: 9px;
+  opacity: 0.78;
+}
+
 .vt-ep-popover {
   position: fixed;
   z-index: 1600;

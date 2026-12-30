@@ -95,7 +95,7 @@ interface PresetSpec {
 const PRESET_SPECS: Record<string, PresetSpec> = {
   basic_search_top: {
     cols: [
-      'poster', 'title', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
+      'poster', 'title', 'season_episodes', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
       'kp', 'imdb', 'quality', 'size', 'leechers',
       'act_play', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions', 'act_share', 'act_watched',
     ],
@@ -105,7 +105,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'poster', 'title', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
+      'poster', 'title', 'season_episodes', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
       'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
       'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
@@ -129,7 +129,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   history_favorites: {
     cols: [
-      'poster', 'title', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
+      'poster', 'title', 'season_episodes', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
       'kp', 'imdb', 'resume_pos', 'launch_count', 'watched', 'date', 'size',
       'act_play', 'act_readd', 'act_tv', 'act_favorite', 'act_open_web', 'act_remove_list',
     ],

@@ -80,6 +80,16 @@ fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
     Some(c)
 }
 
+fn mark_cached_diag(mut c: CachedRatings) -> CachedRatings {
+    let tagged = match c.diag.take() {
+        Some(d) if !d.is_empty() && !d.contains("from=cache") => format!("from=cache | {d}"),
+        Some(d) => d,
+        None => "from=cache".to_string(),
+    };
+    c.diag = Some(tagged);
+    c
+}
+
 fn write_cache(userdata_dir: &Path, key: &str, c: &CachedRatings) {
     let p = cache_path(userdata_dir, key);
     if let Some(parent) = p.parent() {
@@ -135,7 +145,7 @@ async fn fetch_ratings_dedup(
     if !is_leader {
         notify.notified().await;
         if let Some(c) = read_cache(userdata_dir, cache_key).filter(|c| cache_allows_topic(c, need_topic)) {
-            return c;
+            return mark_cached_diag(c);
         }
     }
     let _guard = crate::backend::metadata_cache::InflightNotifyGuard {
@@ -213,7 +223,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
 
     let ratings = if !force_refresh {
         if let Some(c) = read_cache(userdata_dir, &key).filter(|c| cache_allows_topic(c, need_topic)) {
-            c
+            mark_cached_diag(c)
         } else {
             fetch_ratings_dedup(
                 http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(), prefetched_rutor,
