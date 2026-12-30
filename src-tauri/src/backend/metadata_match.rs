@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.6.45 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.6.46 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -118,8 +118,81 @@ fn is_garbage_variant(s: &str) -> bool {
     })
 }
 
+/// Strips video resolution markers like `1920x1080`, `1920×1080`, `2048x1080`, `1920p`
+/// so they are never misparsed as a release year (e.g. `yearHint=1920`).
+pub fn sanitize_release_year(raw_title: &str, year: Option<u16>) -> Option<u16> {
+    let y = year?;
+    if !(1900..=2035).contains(&y) {
+        return None;
+    }
+    let low = raw_title.to_lowercase();
+    let ys = y.to_string();
+    let is_res = low.contains(&format!("{ys}x"))
+        || low.contains(&format!("{ys}×"))
+        || low.contains(&format!("{ys}х"))
+        || low.contains(&format!("{ys}p"));
+    if is_res {
+        // Re-check if another standalone year exists after removing resolution tokens.
+        let cleaned = low
+            .replace(&format!("{ys}x1080"), " ")
+            .replace(&format!("{ys}×1080"), " ")
+            .replace(&format!("{ys}х1080"), " ")
+            .replace(&format!("{ys}x"), " ")
+            .replace(&format!("{ys}×"), " ")
+            .replace(&format!("{ys}х"), " ")
+            .replace(&format!("{ys}p"), " ");
+        let retry = extract_release_year(&cleaned);
+        if retry == Some(y) {
+            return None;
+        }
+        return retry.filter(|&r| (1900..=2035).contains(&r));
+    }
+    Some(y)
+}
+
+/// Detects TV series releases from raw torrent titles or topic URLs even when table `type` is stale.
+pub fn looks_like_series_title(raw_title: &str, topic_url: Option<&str>) -> bool {
+    let low = raw_title.to_lowercase();
+    if [
+        "(сериал)", "мини-сериал", "мини сериал", " сериал", "[сериал", "все серии",
+        "сезон", "season ", "s01e", "s02e", "s03e", "s04e", "s05e", "s06e", "s07e", "s08e", "s09e",
+    ]
+    .iter()
+    .any(|k| low.contains(k))
+    {
+        return true;
+    }
+    // Match `[01x01-07 из 08]`, `[02x01-13 из 17]`, `01x05`, `1x02`, `S01E01`.
+    let bytes = low.as_bytes();
+    for i in 0..bytes.len() {
+        if matches!(bytes[i], b'x') && i >= 1 && i + 2 < bytes.len() {
+            let prev_digit = bytes[i - 1].is_ascii_digit();
+            let next_digit = bytes[i + 1].is_ascii_digit();
+            let prev_ok = i < 2 || bytes[i - 2].is_ascii_digit() || !bytes[i - 2].is_ascii_alphanumeric();
+            if prev_digit && next_digit && prev_ok {
+                let left_num: u32 = if i >= 2 && bytes[i - 2].is_ascii_digit() {
+                    let s = std::str::from_utf8(&bytes[i - 2..i]).unwrap_or("99");
+                    s.parse().unwrap_or(99)
+                } else {
+                    (bytes[i - 1] - b'0') as u32
+                };
+                if (1..=30).contains(&left_num) {
+                    return true;
+                }
+            }
+        }
+    }
+    if let Some(u) = topic_url {
+        let ul = u.to_ascii_lowercase();
+        if ul.contains("serial") || ul.contains("sezon") || ul.contains("season") {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
-    let year = extract_release_year(raw_title);
+    let year = sanitize_release_year(raw_title, extract_release_year(raw_title));
     let no_channel = crate::backend::metadata_translit::strip_tv_channel_prefix(raw_title);
     let pre = strip_parenthetical_tags(&split_camel_case(&no_channel));
     let (raw_variants, v_year) = split_media_title_variants(&pre);
@@ -140,7 +213,8 @@ pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
             }
         }
     }
-    (out, year.or(v_year))
+    let safe_vy = sanitize_release_year(raw_title, v_year);
+    (out, year.or(safe_vy))
 }
 
 pub fn has_cyrillic(s: &str) -> bool {

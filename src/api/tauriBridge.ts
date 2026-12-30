@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.45-tauri-preview',
+      version: '1.6.46-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.45 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.46 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.45',
-      latest_version: 'v1.6.45',
+      current_version: '1.6.46',
+      latest_version: 'v1.6.46',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.45',
-      changelog: '## [1.6.45]\n- **Статус-бар Lampa TV показывает только активный ТВ-плейлист с `(откат)` и оптимистичным обновлением, подсказка про порт `:8091`, кнопка «Дублировать» у пресетов с фиксацией `nav_order`, единый не-видео фильтр (с учётом доли аудио-файлов), фикс смешанной кириллицы/латиницы в IMDb suggest, дедуп `resolve_media_metadata`, компактный AI-формат сессии с коротким `tid` и расширенной санитизацией секретов.**\n\n## [1.6.44]\n- **Виджет Lampa TV в верхнем статус-баре (карточки и slim), фильтрация аудио на ТВ (:8091), монотонные таймстампы без сбоя порядка, 4 опции контраста и разделители глубины зон.**\n\n## [1.6.43]\n- **Исправление сборки Rust (`E0382` в `metadata_cascade.rs`), быстрый переключатель темы рядом с VPN в шапке, подробное описание сортировки на значке Lampa TV и новый встроенный пресет «Лайт».**',
+      version: '1.6.46',
+      changelog: '## [1.6.46]\n- **Гибридный режим сериалов в расширенной таблице (`Серии` всегда доступны для сериалов, автоподгрузка файлов из MatriX, точный `rawIdx`, вкладки сезонов, подсветка последней серии, отметка просмотренных, `▶` и `На ТВ` на каждой серии), выбор серии `‹ [С1·Е3 из N ▾] ›` и кнопка «След. серия →» в пульте DLNA, а также исправление всех багов из лога `v1.6.45` (`isSeries`, `1920x1080` → `yearHint=1920`, `mr3`/`МР3`/`JPG`, `tid` без пробела, `save_ui_state` в `spawn_blocking`, кэш `tv_remux_probe_tracks`, отмена `hum_resolve_stream` при паузе, TTL `META_RECENT_CACHE` 5 мин, fallback `hq720_custom` YouTube).**\n\n## [1.6.45]\n- **Статус-бары Lampa TV всегда показывают активный ТВ-плейлист с `(откат)` и оптимистичным обновлением, подсказка про порт `:8091`, кнопка «Дублировать» у пресетов с фиксацией `nav_order`, единый не-видео фильтр, фикс IMDb suggest, дедуп `resolve_media_metadata`, компактный AI-формат сессии.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

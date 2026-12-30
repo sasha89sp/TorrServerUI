@@ -8,6 +8,7 @@ interface DlnaRemoteBarProps {
   variant?: 'default' | 'lite';
   onClose: () => void;
   onToast: (msg: string) => void;
+  onSwitchEpisode?: (rawIdx: number, label: string) => void | Promise<void>;
 }
 
 export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
@@ -15,8 +16,11 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
   variant = 'default',
   onClose,
   onToast,
+  onSwitchEpisode,
 }) => {
   const remote = useDlnaRemote(session, onToast);
+  const showEpPicker = remote.episodes.length > 1 && Boolean(onSwitchEpisode);
+  const epPickerDisabled = remote.busyRemux || !onSwitchEpisode;
 
   if (variant === 'lite') {
     return (
@@ -33,6 +37,16 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
                 С {fmtDlnaTime(remote.resumePromptSec)}
               </button>
             )}
+            {remote.nextEpPrompt && remote.nextEp && onSwitchEpisode && (
+              <button
+                type="button"
+                className="lite-chip active"
+                onClick={() => void onSwitchEpisode(remote.nextEp!.rawIdx, remote.nextEp!.shortLabel || remote.nextEp!.label)}
+                title={`Включить следующую: ${remote.nextEp.label}`}
+              >
+                След. серия →
+              </button>
+            )}
           </div>
           <button type="button" className="lite-btn lite-btn-icon lite-btn-sm" onClick={onClose} title="Скрыть пульт телевизора" aria-label="Скрыть пульт телевизора">
             <ArgusIcon name="x" size={17} />
@@ -40,6 +54,47 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
         </div>
 
         <div className="lite-dlna-controls">
+          {showEpPicker && onSwitchEpisode && (
+            <div className="lite-dlna-selects" style={{ gap: 4 }}>
+              <button
+                type="button"
+                className="lite-btn lite-btn-dl lite-btn-sm"
+                disabled={epPickerDisabled || !remote.prevEp}
+                onClick={() => remote.prevEp && void onSwitchEpisode(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
+                title="Предыдущая серия"
+                aria-label="Предыдущая серия"
+              >
+                ‹
+              </button>
+              <select
+                className="lite-dlna-select"
+                value={session.episodeIdx ?? remote.episodes[0]?.rawIdx ?? 1}
+                disabled={epPickerDisabled}
+                onChange={(e) => {
+                  const rawIdx = Number(e.target.value);
+                  const found = remote.episodes.find((ep) => ep.rawIdx === rawIdx);
+                  void onSwitchEpisode(rawIdx, found?.shortLabel || found?.label || `С${rawIdx}`);
+                }}
+                aria-label="Выбор серии на ТВ"
+              >
+                {remote.episodes.map((ep, i) => (
+                  <option key={ep.rawIdx} value={ep.rawIdx}>
+                    {ep.shortLabel || ep.label} ({i + 1} из {remote.episodes.length})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="lite-btn lite-btn-dl lite-btn-sm"
+                disabled={epPickerDisabled || !remote.nextEp}
+                onClick={() => remote.nextEp && void onSwitchEpisode(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
+                title="Следующая серия"
+                aria-label="Следующая серия"
+              >
+                ›
+              </button>
+            </div>
+          )}
           <div className="lite-dlna-transport">
             <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" disabled={remote.busyRemux} onClick={() => void remote.handleSeek(Math.max(0, remote.curPos - 30))} title="Назад 30 секунд">
               <span>−30с</span>
@@ -174,6 +229,63 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             title="Продолжить с сохранённого места"
           >
             С {fmtDlnaTime(remote.resumePromptSec)}
+          </button>
+        )}
+
+        {showEpPicker && onSwitchEpisode && (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+            <button
+              type="button"
+              className="argus-btn xs"
+              style={{ padding: '0 5px' }}
+              disabled={epPickerDisabled || !remote.prevEp}
+              onClick={() => remote.prevEp && void onSwitchEpisode(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
+              title="Предыдущая серия"
+              aria-label="Предыдущая серия"
+            >
+              ‹
+            </button>
+            <select
+              className="argus-inp"
+              style={{ height: 22, fontSize: 10.5, padding: '0 4px', maxWidth: 124 }}
+              value={session.episodeIdx ?? remote.episodes[0]?.rawIdx ?? 1}
+              disabled={epPickerDisabled}
+              onChange={(e) => {
+                const rawIdx = Number(e.target.value);
+                const found = remote.episodes.find((ep) => ep.rawIdx === rawIdx);
+                void onSwitchEpisode(rawIdx, found?.shortLabel || found?.label || `С${rawIdx}`);
+              }}
+              title="Переключить серию на Smart TV"
+              aria-label="Выбор серии ТВ"
+            >
+              {remote.episodes.map((ep, i) => (
+                <option key={ep.rawIdx} value={ep.rawIdx}>
+                  {ep.shortLabel || ep.label} из {remote.episodes.length} · {i + 1}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="argus-btn xs"
+              style={{ padding: '0 5px' }}
+              disabled={epPickerDisabled || !remote.nextEp}
+              onClick={() => remote.nextEp && void onSwitchEpisode(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
+              title="Следующая серия"
+              aria-label="Следующая серия"
+            >
+              ›
+            </button>
+          </div>
+        )}
+
+        {remote.nextEpPrompt && remote.nextEp && onSwitchEpisode && (
+          <button
+            type="button"
+            className="argus-btn xs accent"
+            onClick={() => void onSwitchEpisode(remote.nextEp!.rawIdx, remote.nextEp!.shortLabel || remote.nextEp!.label)}
+            title={`Включить следующую: ${remote.nextEp.label}`}
+          >
+            След. серия →
           </button>
         )}
 

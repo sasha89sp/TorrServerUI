@@ -183,6 +183,11 @@ import {
 import { addSearchHistory } from './utils/searchHistoryStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from './utils/audioMiniProps';
 import {
+  getEpisodeItems,
+  isLikelySeriesRow,
+  parseSavedEpisodeRawIdx,
+} from './utils/mediaEpisodes';
+import {
   ARGUS_THEMES,
   DEFAULT_DESIGN,
   DEFAULT_LAYOUT,
@@ -358,6 +363,7 @@ export default function App() {
   const [showSearchInspector, setShowSearchInspector] = useState(true);
   const [dlnaRemoteEnabled, setDlnaRemoteEnabledState] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [dlnaSession, setDlnaSession] = useState<DlnaRemoteSession | null>(null);
+  const [loadingFilesId, setLoadingFilesId] = useState<string | null>(null);
   const [activeVideoPlayback, setActiveVideoPlayback] = useState<{
     infohash: string;
     source: 'mpv' | 'vlc' | 'dlna';
@@ -612,7 +618,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.45');
+  const [appVersion, setAppVersion] = useState<string>('1.6.46');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -944,7 +950,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.45',
+            version: '1.6.46',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4715,10 +4721,52 @@ export default function App() {
     [pushToast]
   );
 
+  const handleLoadRowFiles = useCallback(
+    async (r: MediaRow) => {
+      if (!isTauri) {
+        pushToast(`Подгрузка файлов (preview): ${r.title}`);
+        return;
+      }
+      if (!r.infohash && !r.magnet) {
+        pushToast('Нет infohash/magnet для загрузки списка файлов');
+        return;
+      }
+      setLoadingFilesId(r.id);
+      try {
+        const link =
+          r.magnet && r.magnet.startsWith('magnet:')
+            ? r.magnet
+            : `magnet:?xt=urn:btih:${r.infohash}`;
+        const added = await tauriBridge.addMatrixTorrent({
+          link,
+          title: r.title,
+          category: r.type === 'Сериал' ? 'Сериалы' : 'Поиск',
+        });
+        const hLow = added.infohash.toLowerCase();
+        setMediaRows((prev) => [
+          added,
+          ...prev.filter((x) => x.infohash.toLowerCase() !== hLow),
+        ]);
+        setSearchRows((prev) =>
+          prev.map((x) =>
+            x.infohash.toLowerCase() === hLow ? { ...x, files: added.files } : x
+          )
+        );
+        pushToast(`Загружено файлов из MatriX: ${added.files.length}`);
+      } catch (err) {
+        pushToast(`Ошибка MatriX: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setLoadingFilesId((prev) => (prev === r.id ? null : prev));
+      }
+    },
+    [isTauri, pushToast]
+  );
+
   const handleCastToTv = useCallback(
-    (r: MediaRow, preferredControlUrl?: string) => {
+    (r: MediaRow, preferredControlUrl?: string, fileIdxOverride?: number, labelOverride?: string) => {
       void (async () => {
         try {
+          let effectiveRow = r;
           const isSearchRow =
             r.id.startsWith('srch-') ||
             activeTab === 'search_and_top' ||
@@ -4730,25 +4778,50 @@ export default function App() {
               title: r.title,
               category: 'Поиск',
             });
+            effectiveRow = added;
             setMediaRows((prev) => [
               added,
               ...prev.filter((x) => x.infohash.toLowerCase() !== added.infohash.toLowerCase()),
             ]);
           }
-          const targetKey = r.id.startsWith('rq-') ? r.id : r.infohash;
-          const fileName = r.files?.[0];
-          const url = await tauriBridge.getLanStreamUrl(targetKey, 1, fileName);
+          const targetKey = effectiveRow.id.startsWith('rq-') ? effectiveRow.id : effectiveRow.infohash;
+          const episodes = getEpisodeItems(effectiveRow);
+          const dlnaHash = (effectiveRow.infohash || '').toLowerCase();
+          const savedEpIdx = dlnaHash ? dbStatesRef.current[dlnaHash]?.episode_idx ?? 0 : 0;
+          const inferredRawIdx =
+            fileIdxOverride && fileIdxOverride >= 1
+              ? fileIdxOverride
+              : parseSavedEpisodeRawIdx(effectiveRow.resume, episodes, savedEpIdx) ??
+                episodes[0]?.rawIdx ??
+                1;
+          const chosenEp = episodes.find((e) => e.rawIdx === inferredRawIdx);
+          const fileName = chosenEp?.fileName || effectiveRow.files?.[inferredRawIdx - 1] || effectiveRow.files?.[0];
+          const url = await tauriBridge.getLanStreamUrl(targetKey, inferredRawIdx, fileName);
           const remuxLegacy = getLegacyTvRemuxMode() === 'always';
           const savedCtrl = preferredControlUrl || getPreferredDlnaTv();
           const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
-          const dlnaHash = (r.infohash || '').toLowerCase();
-          const epRe = /(?:^|[\s._\-[])(?:s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|ep\.?\s*\d{1,3}|сери[яи]\s*\d{1,3})(?:[\s._\-/\]]|$)/i;
-          const dlnaMultiEp =
-            r.type === 'Сериал' || (r.files || []).filter((f) => epRe.test(f)).length > 1;
-          const dlnaSavedPos = dlnaHash ? dbStatesRef.current[dlnaHash]?.position_secs ?? 0 : 0;
+          const dlnaMultiEp = isLikelySeriesRow(effectiveRow) || episodes.length > 1;
+          const dlnaSavedPos =
+            dlnaHash && (!fileIdxOverride || savedEpIdx === inferredRawIdx)
+              ? dbStatesRef.current[dlnaHash]?.position_secs ?? 0
+              : 0;
+          const chosenLabel =
+            labelOverride || chosenEp?.shortLabel || (dlnaMultiEp ? `С${inferredRawIdx}` : '');
+          const castTitle =
+            dlnaMultiEp && chosenLabel ? `${effectiveRow.title} · ${chosenLabel}` : effectiveRow.title;
           const dlnaEpCtx = {
-            episodeIdx: dlnaMultiEp ? 1 : 0,
-            episodeLabel: dlnaMultiEp ? 'С1' : '',
+            targetKey,
+            episodeIdx: dlnaMultiEp ? inferredRawIdx : 0,
+            episodeLabel: dlnaMultiEp ? chosenLabel : '',
+            episodes:
+              episodes.length > 1
+                ? episodes.map((e) => ({
+                    rawIdx: e.rawIdx,
+                    label: e.label,
+                    shortLabel: e.shortLabel,
+                    fileName: e.fileName,
+                  }))
+                : undefined,
             isMovie: !dlnaMultiEp,
             autoResume: dlnaAutoResume,
             savedPositionSecs: dlnaSavedPos >= 15 ? Math.floor(dlnaSavedPos) : 0,
@@ -4756,13 +4829,17 @@ export default function App() {
           if (isTauri) {
             if (savedCtrl) {
               try {
-                await parityBridge.castUrlToTv(savedCtrl, url, r.title, {
-                  posterUrl: r.poster_url,
+                await parityBridge.castUrlToTv(savedCtrl, url, castTitle, {
+                  posterUrl: effectiveRow.poster_url,
                   remuxLegacy,
                 });
-                if (r.infohash) {
-                  const h = r.infohash.toLowerCase();
-                  const nowEntry: MediaRow = { ...r, studio: r.studio || 'DLNA', date_ts: Date.now() };
+                if (effectiveRow.infohash) {
+                  const h = effectiveRow.infohash.toLowerCase();
+                  const nowEntry: MediaRow = {
+                    ...effectiveRow,
+                    studio: effectiveRow.studio || 'DLNA',
+                    date_ts: Date.now(),
+                  };
                   setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
                   void tauriBridge.recordHistoryPlay(nowEntry);
                 }
@@ -4772,22 +4849,22 @@ export default function App() {
                     renderingControlUrl: '',
                     tvName: 'Smart TV',
                     mediaUrl: url,
-                    title: r.title,
-                    infohash: r.infohash,
-                    posterUrl: r.poster_url,
+                    title: effectiveRow.title,
+                    infohash: effectiveRow.infohash,
+                    posterUrl: effectiveRow.poster_url,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
                   });
                 }
-                if (r.infohash) {
+                if (effectiveRow.infohash) {
                   setActiveVideoPlayback({
-                    infohash: r.infohash.toLowerCase(),
+                    infohash: effectiveRow.infohash.toLowerCase(),
                     source: 'dlna',
                     paused: false,
                     controlUrl: savedCtrl,
                   });
                 }
-                pushToast(`Отправлено на ТВ: ${r.title}`);
+                pushToast(`Отправлено на ТВ: ${castTitle}`);
                 if (deck.isPlaying) {
                   void modulesExtBridge
                     .loadMusicConfig()
@@ -4806,13 +4883,17 @@ export default function App() {
             }
             const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
             if (tvs.length > 0) {
-              await parityBridge.castUrlToTv(tvs[0].control_url, url, r.title, {
-                posterUrl: r.poster_url,
+              await parityBridge.castUrlToTv(tvs[0].control_url, url, castTitle, {
+                posterUrl: effectiveRow.poster_url,
                 remuxLegacy,
               });
-              if (r.infohash) {
-                const h = r.infohash.toLowerCase();
-                const nowEntry: MediaRow = { ...r, studio: `DLNA · ${tvs[0].name}`, date_ts: Date.now() };
+              if (effectiveRow.infohash) {
+                const h = effectiveRow.infohash.toLowerCase();
+                const nowEntry: MediaRow = {
+                  ...effectiveRow,
+                  studio: `DLNA · ${tvs[0].name}`,
+                  date_ts: Date.now(),
+                };
                 setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
                 void tauriBridge.recordHistoryPlay(nowEntry);
               }
@@ -4822,22 +4903,22 @@ export default function App() {
                   renderingControlUrl: tvs[0].rendering_control_url || '',
                   tvName: tvs[0].name,
                   mediaUrl: url,
-                  title: r.title,
-                  infohash: r.infohash,
-                  posterUrl: r.poster_url,
+                  title: effectiveRow.title,
+                  infohash: effectiveRow.infohash,
+                  posterUrl: effectiveRow.poster_url,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
                 });
               }
-              if (r.infohash) {
+              if (effectiveRow.infohash) {
                 setActiveVideoPlayback({
-                  infohash: r.infohash.toLowerCase(),
+                  infohash: effectiveRow.infohash.toLowerCase(),
                   source: 'dlna',
                   paused: false,
                   controlUrl: tvs[0].control_url,
                 });
               }
-              pushToast(`Отправлено на ${tvs[0].name}: ${r.title}`);
+              pushToast(`Отправлено на ${tvs[0].name}: ${castTitle}`);
               if (deck.isPlaying) {
                 void modulesExtBridge
                   .loadMusicConfig()
@@ -4860,6 +4941,57 @@ export default function App() {
       })();
     },
     [activeTab, deck, dlnaRemoteEnabled, isTauri, pushToast]
+  );
+
+  const handleDlnaSwitchEpisode = useCallback(
+    async (rawIdx: number, label: string) => {
+      if (!dlnaSession) return;
+      const targetKey = dlnaSession.targetKey || dlnaSession.infohash || '';
+      if (!targetKey) {
+        pushToast('Не найден ключ раздачи для переключения серии');
+        return;
+      }
+      try {
+        const epOpt = dlnaSession.episodes?.find((e) => e.rawIdx === rawIdx);
+        const url = await tauriBridge.getLanStreamUrl(targetKey, rawIdx, epOpt?.fileName);
+        const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+        const castTitle = `${dlnaSession.title} · ${label}`;
+        await parityBridge.castUrlToTv(dlnaSession.controlUrl, url, castTitle, {
+          posterUrl: dlnaSession.posterUrl,
+          remuxLegacy,
+        });
+        setDlnaSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                mediaUrl: url,
+                episodeIdx: rawIdx,
+                episodeLabel: label,
+                savedPositionSecs: 0,
+                startedAt: Date.now(),
+              }
+            : prev
+        );
+        if (dlnaSession.infohash) {
+          void parityBridge
+            .saveMediaPosition({
+              infohash: dlnaSession.infohash,
+              title: dlnaSession.title,
+              position_secs: 0,
+              duration_secs: 0,
+              episode_idx: rawIdx,
+              episode_label: label,
+              is_movie: false,
+              source: 'dlna',
+            })
+            .catch(() => undefined);
+        }
+        pushToast(`ТВ переключён: ${castTitle}`);
+      } catch (err) {
+        pushToast(`Ошибка переключения серии: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [dlnaSession, pushToast]
   );
 
   const handleCastUrlToTv = useCallback(
@@ -6454,6 +6586,7 @@ export default function App() {
                     setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
                   }}
                   onToast={pushToast}
+                  onSwitchEpisode={handleDlnaSwitchEpisode}
                 />
               )}
               {(() => {
@@ -8123,6 +8256,14 @@ export default function App() {
                         onToggleCheck={handleToggleCheck}
                         onToggleCheckAll={handleToggleCheckAll}
                         onRowAction={handleRowAction}
+                        onPlayFile={(r, idx) => handlePlayRow(r, idx)}
+                        onCastFile={(r, idx, label) => handleCastToTv(r, undefined, idx, label)}
+                        onLoadFiles={handleLoadRowFiles}
+                        loadingFilesId={loadingFilesId}
+                        getSavedEpisodeIdx={(r) => {
+                          const h = (r.infohash || '').toLowerCase();
+                          return h ? dbStatesRef.current[h]?.episode_idx ?? null : null;
+                        }}
                         getRowPlayState={getRowPlayState}
                         onUpdateConfig={handleUpdateTableConfig}
                         onOpenTableConfig={handleOpenTableModal}

@@ -5,6 +5,7 @@ import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig, type ResolvedMe
 import type { PlaylistRecord } from '../types/stage3';
 import type { DownloadSettingsConfig } from '../types/modules234';
 import { ArgusIcon } from './ArgusIcon';
+import { isLikelySeriesRow } from '../utils/mediaEpisodes';
 import { buildPosterCandidates, logPosterLoadFailure } from '../utils/posterFallback';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -128,7 +129,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       .resolveMediaMetadata(
         row.raw_name || row.title,
         row.year > 1900 ? row.year : null,
-        row.type === 'Сериал',
+        isLikelySeriesRow(row),
         true,
         row.infohash,
         topicUrl
@@ -188,7 +189,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       .resolveMediaMetadata(
         row.raw_name || row.title,
         row.year > 1900 ? row.year : null,
-        row.type === 'Сериал',
+        isLikelySeriesRow(row),
         policy === 'always_refresh',
         row.infohash,
         topicUrl

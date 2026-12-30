@@ -320,12 +320,14 @@ pub fn is_likely_audio_or_non_video_title(raw_title: &str) -> bool {
         return true;
     }
     [
-        "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография", "va -",
+        "[flac]", "flac", "[mp3]", "mp3", "мр3", "мр 3", "-mr3", " mr3", "[mr3]",
+        "[чит.", "аудиокниг", "audiobook", "lossless", "discography", "дискография", "va -",
         "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
         "the best", "best of", "best of the best", "greatest hits", "pt.", "vol.", "авторадио",
         "avtoradio", "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap",
-        "альбом", "album", "сборник", "soundtrack", "320 kbps", "kbps", "vinyl",
-        "дискотека авария", "музыка ",
+        "альбом", "album", "сборник", "soundtrack", "320 kbps", "320kbps", "128kbps", "kbps", "vinyl",
+        "дискотека авария", "музыка ", "фото и картинки", "картинки с девушками", "обои для рабочего",
+        "1000 шт", " jpg", "[jpg", "jpeg", "nsfw", "эротика",
     ]
     .iter()
     .any(|k| lower.contains(k))
@@ -340,7 +342,7 @@ pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {
         .to_ascii_lowercase();
     if matches!(
         cat.as_str(),
-        "music" | "audio" | "mp3" | "flac" | "games" | "game" | "soft" | "software"
+        "music" | "audio" | "mp3" | "flac" | "games" | "game" | "soft" | "software" | "books" | "audiobook"
     ) {
         return true;
     }
@@ -359,7 +361,7 @@ pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {
         {
             video_count += 1;
         } else if [
-            ".mp3", ".flac", ".wav", ".m4a", ".ogg", ".ape", ".wv", ".alac", ".cue", ".aac",
+            ".mp3", ".mr3", ".flac", ".wav", ".m4a", ".ogg", ".ape", ".wv", ".alac", ".cue", ".aac",
             ".opus", ".wma",
         ]
         .iter()

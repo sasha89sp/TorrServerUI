@@ -49,6 +49,10 @@ export function buildPosterCandidates(
     push(proxyUrl);
   }
   push(primary);
+  if (primary.includes('i.ytimg.com/vi/') && /hq720_custom_\d+\.jpg/i.test(primary)) {
+    push(primary.replace(/hq720_custom_\d+\.jpg/i, 'hqdefault.jpg'));
+    push(primary.replace(/hq720_custom_\d+\.jpg/i, 'mqdefault.jpg'));
+  }
   if (primary.includes('st.kp.yandex.net/images/film_iphone/iphone360_')) {
     push(primary.replace('/film_iphone/iphone360_', '/film_big/'));
   } else if (primary.includes('st.kp.yandex.net/images/film_big/')) {

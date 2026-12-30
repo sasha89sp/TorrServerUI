@@ -477,10 +477,12 @@ export function useHumPlayer(
       }
       return;
     }
+    let cancelled = false;
     prefetchBusyRef.current.add(nextItem.video_id);
     void humBridge
       .resolveStream(nextItem.video_id)
       .then((res) => {
+        if (cancelled) return;
         prefetchRef.current.set(nextItem.video_id, res);
         setPrefetchedVideoId(nextItem.video_id);
       })
@@ -488,6 +490,9 @@ export function useHumPlayer(
       .finally(() => {
         prefetchBusyRef.current.delete(nextItem.video_id);
       });
+    return () => {
+      cancelled = true;
+    };
   }, [isPlaying, externalAudioActive, currentIndex, queue, repeatMode]);
 
   // Endless radio auto-replenish when <= 2 tracks remain
@@ -744,6 +749,10 @@ export function useHumPlayer(
     const next = !isPlaying;
     if (next) {
       window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'hum' } }));
+    } else if (loadingStream) {
+      // Cancel in-flight stream resolution so a paused track doesn't burst in later.
+      playReqSeqRef.current += 1;
+      setLoadingStream(false);
     }
     setIsPlaying(next);
     if (engineMode === 'mpv' && isTauriRuntime()) {
@@ -755,7 +764,7 @@ export function useHumPlayer(
         audioRef.current.pause();
       }
     }
-  }, [currentTrack, queue, isPlaying, engineMode, startPlaybackForTrack]);
+  }, [currentTrack, queue, isPlaying, loadingStream, engineMode, startPlaybackForTrack]);
 
   const seekTo = useCallback(
     async (sec: number) => {

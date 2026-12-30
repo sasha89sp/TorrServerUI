@@ -32,7 +32,20 @@ pub struct TvProbeResult {
     pub raw_summary: String,
 }
 
+static TV_PROBE_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, TvProbeResult)>>,
+> = std::sync::OnceLock::new();
+
 pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeResult {
+    let cache = TV_PROBE_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(g) = cache.lock() {
+        if let Some((at, res)) = g.get(media_url) {
+            if at.elapsed() < std::time::Duration::from_secs(600) {
+                return res.clone();
+            }
+        }
+    }
+
     let found = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]);
     let Some((bin_path, _)) = found else {
         return TvProbeResult {
@@ -45,10 +58,18 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
     };
 
     let mut cmd = Command::new(&bin_path);
-    cmd.args(["-hide_banner", "-i", media_url])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+    cmd.args([
+        "-hide_banner",
+        "-probesize",
+        "10M",
+        "-analyzeduration",
+        "3000000",
+        "-i",
+        media_url,
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::piped());
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -115,13 +136,22 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         }
     }
 
-    TvProbeResult {
+    let result = TvProbeResult {
         ffmpeg_found: true,
         ffmpeg_path: bin_path.to_string_lossy().to_string(),
         tracks,
         subtitles,
         raw_summary: stderr.lines().take(12).collect::<Vec<_>>().join("\n"),
+    };
+    if !result.tracks.is_empty() || !result.subtitles.is_empty() {
+        if let Ok(mut g) = cache.lock() {
+            if g.len() > 64 {
+                g.retain(|_, (at, _)| at.elapsed() < std::time::Duration::from_secs(600));
+            }
+            g.insert(media_url.to_string(), (std::time::Instant::now(), result.clone()));
+        }
     }
+    result
 }
 
 pub fn build_legacy_tv_remux_args(

@@ -448,8 +448,12 @@ pub fn load_ui_state(
     Ok(serde_json::from_str(&raw).unwrap_or_default())
 }
 
+static UI_STATE_CACHE: std::sync::OnceLock<
+    std::sync::Mutex<Option<std::collections::HashMap<String, String>>>,
+> = std::sync::OnceLock::new();
+
 #[tauri::command]
-pub fn save_ui_state(
+pub async fn save_ui_state(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     patch: std::collections::HashMap<String, String>,
@@ -457,26 +461,51 @@ pub fn save_ui_state(
     if patch.is_empty() {
         return Ok(0);
     }
-    let p = backend.userdata_dir.join("ui_state.json");
-    let mut map: std::collections::HashMap<String, String> = std::fs::read_to_string(&p)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    for (k, v) in patch {
-        if map.len() > 64 && !map.contains_key(&k) {
-            continue;
+    let dir = backend.userdata_dir.clone();
+    let app_c = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let p = dir.join("ui_state.json");
+        let cache = UI_STATE_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+        let (bytes, len) = {
+            let mut guard = cache.lock().map_err(|_| "ui_state lock poisoned".to_string())?;
+            let map = guard.get_or_insert_with(|| {
+                std::fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default()
+            });
+            for (k, v) in patch {
+                if map.len() > 64 && !map.contains_key(&k) {
+                    continue;
+                }
+                map.insert(k, v);
+            }
+            let b = serde_json::to_vec(map).map_err(|e| format!("ui_state serialize: {e}"))?;
+            (b, map.len())
+        };
+        let tmp = p.with_extension("json.tmp");
+        if let Err(e) = std::fs::write(&tmp, bytes) {
+            emit_activity(
+                &app_c,
+                &dir,
+                "Система",
+                "warn",
+                "Ошибка записи ui_state.json",
+                &e.to_string(),
+                "UIState",
+                0,
+                None,
+            );
+            return Err(format!("ui_state write: {e}"));
         }
-        map.insert(k, v);
-    }
-    let bytes = serde_json::to_vec(&map).map_err(|e| format!("ui_state serialize: {e}"))?;
-    let tmp = p.with_extension("json.tmp");
-    if let Err(e) = std::fs::write(&tmp, bytes) {
-        emit_activity(&app, &backend.userdata_dir, "Система", "warn", "Ошибка записи ui_state.json", &e.to_string(), "UIState", 0, None);
-        return Err(format!("ui_state write: {e}"));
-    }
-    if p.exists() {
-        let _ = std::fs::remove_file(&p);
-    }
-    std::fs::rename(&tmp, &p).map_err(|e| format!("ui_state rename: {e}"))?;
-    Ok(map.len())
+        let _ = std::fs::rename(&tmp, &p).or_else(|_| {
+            if p.exists() {
+                let _ = std::fs::remove_file(&p);
+            }
+            std::fs::rename(&tmp, &p)
+        }).map_err(|e| format!("ui_state rename: {e}"))?;
+        Ok(len)
+    })
+    .await
+    .map_err(|e| format!("ui_state join: {e}"))?
 }

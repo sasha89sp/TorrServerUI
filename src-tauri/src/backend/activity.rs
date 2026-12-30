@@ -127,10 +127,24 @@ pub fn emit_activity_with_screenshot(
 ) -> TauriActivityEvent {
     let now_ms = chrono::Utc::now().timestamp_millis();
     let id = next_unique_id(now_ms);
+    let sanitize_tid = |s: &str| -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut prev_dash = false;
+        for ch in s.trim().to_lowercase().chars() {
+            if ch.is_alphanumeric() || ch == '_' {
+                out.push(ch);
+                prev_dash = false;
+            } else if !prev_dash && !out.is_empty() {
+                out.push('-');
+                prev_dash = true;
+            }
+        }
+        out.trim_matches('-').to_string()
+    };
     let tid = trace_id
-        .map(|s| s.trim().to_string())
+        .map(|s| sanitize_tid(&s))
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("tr-{}-{id}", module.to_lowercase()));
+        .unwrap_or_else(|| format!("tr-{}-{id}", sanitize_tid(module)));
     let ev = TauriActivityEvent {
         id,
         trace_id: tid,

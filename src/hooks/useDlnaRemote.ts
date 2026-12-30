@@ -41,9 +41,12 @@ export function useDlnaRemote(
   const [aspectMode, setAspectMode] = useState<DlnaAspectMode>('fit');
   const [busyRemux, setBusyRemux] = useState(false);
   const [resumePromptSec, setResumePromptSec] = useState<number | null>(null);
+  const [nextEpPrompt, setNextEpPrompt] = useState(false);
   const lastSavedRef = useRef(0);
   const autoSeekedRef = useRef(false);
   const pollErrCountRef = useRef(0);
+  const maxPosSeenRef = useRef(0);
+  const wasPlayingRef = useRef(false);
 
   const mediaKey = session.mediaUrl || session.title;
 
@@ -84,6 +87,9 @@ export function useDlnaRemote(
     lastSavedRef.current = 0;
     autoSeekedRef.current = false;
     pollErrCountRef.current = 0;
+    maxPosSeenRef.current = 0;
+    wasPlayingRef.current = false;
+    setNextEpPrompt(false);
     const saved = getSavedDlnaPosition(mediaKey);
     const dbSaved = session.savedPositionSecs && session.savedPositionSecs >= 15 ? session.savedPositionSecs : 0;
     const candidate = dbSaved || (saved && saved.positionSecs >= 15 ? saved.positionSecs : 0);
@@ -144,6 +150,25 @@ export function useDlnaRemote(
         if (p.duration_secs > 0) setDurSecs(p.duration_secs);
         const stUpper = (p.transport_state || '').toUpperCase();
         if (stUpper) setTransportState(stUpper);
+        if (p.rel_time_secs > maxPosSeenRef.current) {
+          maxPosSeenRef.current = p.rel_time_secs;
+        }
+        if (stUpper.includes('PLAY')) {
+          wasPlayingRef.current = true;
+          setNextEpPrompt((prev) => (prev ? false : prev));
+        }
+        if (
+          stUpper.includes('STOP') &&
+          wasPlayingRef.current &&
+          p.duration_secs > 60 &&
+          maxPosSeenRef.current >= Math.max(p.duration_secs * 0.9, p.duration_secs - 35)
+        ) {
+          const eps = session.episodes || [];
+          const curIdx = eps.findIndex((e) => e.rawIdx === session.episodeIdx);
+          if (curIdx >= 0 && curIdx + 1 < eps.length) {
+            setNextEpPrompt(true);
+          }
+        }
 
         if (
           session.autoResume &&
@@ -312,6 +337,10 @@ export function useDlnaRemote(
 
   const curPos = seeking ?? posSecs;
   const sliderMax = durSecs > 0 ? durSecs : Math.max(curPos + 60, 600);
+  const episodes = session.episodes || [];
+  const currentEpPos = episodes.findIndex((e) => e.rawIdx === session.episodeIdx);
+  const prevEp = currentEpPos > 0 ? episodes[currentEpPos - 1] : null;
+  const nextEp = currentEpPos >= 0 && currentEpPos + 1 < episodes.length ? episodes[currentEpPos + 1] : null;
 
   return {
     posSecs,
@@ -333,6 +362,11 @@ export function useDlnaRemote(
     aspectMode,
     busyRemux,
     resumePromptSec,
+    nextEpPrompt,
+    episodes,
+    currentEpPos,
+    prevEp,
+    nextEp,
     handleControl,
     handleSeek,
     handleToggleMute,

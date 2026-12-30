@@ -17,7 +17,9 @@ use crate::backend::metadata_cache::{prune_cache_frames, sync_poster_to_matrix};
 use crate::backend::metadata_cascade::{
     resolve_media_metadata as resolve_cascade, ResolvedMetadata,
 };
-use crate::backend::metadata_match::fetch_rutor_topic_ratings;
+use crate::backend::metadata_match::{
+    fetch_rutor_topic_ratings, looks_like_series_title, sanitize_release_year,
+};
 use crate::backend::metadata_ratings::{
     build_proxy_client_list, enrich_metadata_with_ratings,
     enrich_metadata_with_ratings_with_prefetched,
@@ -47,12 +49,20 @@ fn inflight_lock_for(key: &str) -> Arc<tokio::sync::Mutex<()>> {
     }
 }
 
+fn recent_meta_ttl(val: &Option<ResolvedMetadata>) -> Duration {
+    if val.is_some() {
+        Duration::from_secs(300)
+    } else {
+        Duration::from_secs(180)
+    }
+}
+
 fn get_recent_meta(key: &str) -> Option<Option<ResolvedMetadata>> {
     let map = META_RECENT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let now = Instant::now();
     let g = map.lock().ok()?;
     let (at, val) = g.get(key)?;
-    if now.duration_since(*at) < Duration::from_secs(25) {
+    if now.duration_since(*at) < recent_meta_ttl(val) {
         Some(val.clone())
     } else {
         None
@@ -62,9 +72,9 @@ fn get_recent_meta(key: &str) -> Option<Option<ResolvedMetadata>> {
 fn put_recent_meta(key: &str, val: Option<ResolvedMetadata>) {
     let map = META_RECENT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(mut g) = map.lock() {
-        if g.len() > 200 {
+        if g.len() > 250 {
             let now = Instant::now();
-            g.retain(|_, (at, _)| now.duration_since(*at) < Duration::from_secs(25));
+            g.retain(|_, (at, v)| now.duration_since(*at) < recent_meta_ttl(v));
         }
         g.insert(key.to_string(), (Instant::now(), val));
     }
@@ -244,7 +254,8 @@ pub async fn resolve_media_metadata(
     infohash: Option<String>,
     topic_url: Option<String>,
 ) -> Result<Option<ResolvedMetadata>, String> {
-    let series = is_series.unwrap_or(false);
+    let series =
+        is_series.unwrap_or(false) || looks_like_series_title(&title, topic_url.as_deref());
     let force = force_refresh.unwrap_or(false);
     let trimmed_title = title.trim();
     let low_title = trimmed_title.to_lowercase();
@@ -270,8 +281,14 @@ pub async fn resolve_media_metadata(
         }
         return Ok(None);
     }
-    let is_audio_or_non_video =
-        crate::backend::lan_bridge_sort::is_likely_audio_or_non_video_title(&title);
+    let topic_low = topic_url.as_deref().unwrap_or("").to_ascii_lowercase();
+    let topic_is_non_video = topic_low.ends_with("-mr3")
+        || topic_low.contains("-mr3-")
+        || topic_low.contains("-mp3")
+        || topic_low.contains("audiobook")
+        || topic_low.contains("flac");
+    let is_audio_or_non_video = topic_is_non_video
+        || crate::backend::lan_bridge_sort::is_likely_audio_or_non_video_title(&title);
     if !force && is_audio_or_non_video {
         if META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40 {
             let short_t: String = title.chars().take(52).collect();
@@ -318,11 +335,12 @@ pub async fn resolve_media_metadata(
             return Ok(cached);
         }
     }
-    let parsed_title_year = torrserver_core::title_clean::extract_release_year(&title);
-    // Avoid passing the synthetic `2025` fallback used by table rows when the title has no year.
-    let safe_year_hint = match year_hint {
+    let parsed_title_year =
+        sanitize_release_year(&title, torrserver_core::title_clean::extract_release_year(&title));
+    // Avoid passing resolution numbers (e.g. `1920x1080` -> `1920`) or the synthetic `2025` fallback.
+    let safe_year_hint = match sanitize_release_year(&title, year_hint) {
         Some(2025) if parsed_title_year.is_none() => None,
-        other => other,
+        other => other.or(parsed_title_year),
     };
     let meta_cfg = load_metadata_settings(&backend.userdata_dir);
     let t0 = std::time::Instant::now();

@@ -15,6 +15,11 @@ interface ExpandedPosterCellProps {
   lanBaseUrl?: string;
   rowPlayState?: 'playing' | 'paused' | 'idle';
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
+  showSeriesBadge?: boolean;
+  seriesCount?: number;
+  seriesExpanded?: boolean;
+  seriesLoading?: boolean;
+  onToggleSeries?: (row: MediaRow) => void;
 }
 
 export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(({
@@ -24,6 +29,11 @@ export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(
   lanBaseUrl,
   rowPlayState = 'idle',
   onRowAction,
+  showSeriesBadge = false,
+  seriesCount = 0,
+  seriesExpanded = false,
+  seriesLoading = false,
+  onToggleSeries,
 }) => {
   const coverMeta = resolveCoverClickAction(row, rowPlayState);
   const isPlaying = rowPlayState === 'playing';
@@ -53,6 +63,7 @@ export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(
       style={{
         width: posterW,
         height: posterPx,
+        position: 'relative',
       }}
     >
       <button
@@ -90,6 +101,21 @@ export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(
           {posterPx >= 120 && <span>{coverMeta.overlayLabel}</span>}
         </span>
       </button>
+      {showSeriesBadge && onToggleSeries && (
+        <button
+          type="button"
+          className={`vt-exp-poster-series-badge${seriesExpanded ? ' active' : ''}`}
+          title={seriesCount > 1 ? `Выбрать серию (${seriesCount})` : 'Загрузить и выбрать серию'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSeries(row);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <span>{seriesLoading ? '…' : seriesCount > 1 ? `${seriesCount} сер.` : 'Серии'}</span>
+          <ArgusIcon name={seriesExpanded ? 'chevron-up' : 'chevron-down'} size={9} />
+        </button>
+      )}
     </div>
   );
 });
@@ -99,7 +125,9 @@ interface ExpandedDescPanelProps {
   descHeightPx: number;
   headerScalePct: number;
   seriesCount?: number;
+  isLikelySeries?: boolean;
   seriesExpanded?: boolean;
+  seriesLoading?: boolean;
   onToggleSeries?: (row: MediaRow) => void;
   stickyLeftPx?: number;
   maxWidthPx?: number;
@@ -110,7 +138,9 @@ export const ExpandedDescPanel: React.FC<ExpandedDescPanelProps> = React.memo(({
   descHeightPx,
   headerScalePct,
   seriesCount = 0,
+  isLikelySeries = false,
   seriesExpanded = false,
+  seriesLoading = false,
   onToggleSeries,
   stickyLeftPx = 0,
   maxWidthPx,
@@ -120,7 +150,7 @@ export const ExpandedDescPanel: React.FC<ExpandedDescPanelProps> = React.memo(({
   const footerLine = useMemo(() => formatMediaFooterLine(row), [row]);
 
   const availH = Math.max(0, descHeightPx - 12);
-  const hasSeriesBtn = seriesCount > 1 && Boolean(onToggleSeries);
+  const hasSeriesBtn = (seriesCount > 1 || isLikelySeries) && Boolean(onToggleSeries);
   const showFooter = Boolean((footerLine && descHeightPx >= 64) || hasSeriesBtn);
   const showLabel = !descObj.isPlaceholder && descHeightPx >= 96;
   const footerReserve = showFooter ? 22 : 0;
@@ -156,14 +186,24 @@ export const ExpandedDescPanel: React.FC<ExpandedDescPanelProps> = React.memo(({
             <button
               type="button"
               className={`vt-exp-series-btn${seriesExpanded ? ' active' : ''}`}
-              title={`Выбрать серию (${seriesCount})`}
+              title={
+                seriesCount > 1
+                  ? `Выбрать серию (${seriesCount})`
+                  : 'Подгрузить список серий из MatriX'
+              }
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleSeries(row);
               }}
               onDoubleClick={(e) => e.stopPropagation()}
             >
-              <span>Серии ({seriesCount})</span>
+              <span>
+                {seriesLoading
+                  ? 'Загрузка…'
+                  : seriesCount > 1
+                    ? `Серии (${seriesCount})`
+                    : 'Серии'}
+              </span>
               <ArgusIcon name={seriesExpanded ? 'chevron-up' : 'chevron-down'} size={11} />
             </button>
           )}

@@ -47,6 +47,13 @@ export interface DlnaVolumeInfo {
 
 export type DlnaAspectMode = 'fit' | '16:9' | 'crop_16_9' | '4:3';
 
+export interface DlnaEpisodeOption {
+  rawIdx: number;
+  label: string;
+  shortLabel?: string;
+  fileName?: string;
+}
+
 export interface DlnaRemoteSession {
   controlUrl: string;
   renderingControlUrl: string;
@@ -54,9 +61,11 @@ export interface DlnaRemoteSession {
   mediaUrl: string;
   title: string;
   infohash?: string;
+  targetKey?: string;
   posterUrl?: string;
   episodeIdx?: number;
   episodeLabel?: string;
+  episodes?: DlnaEpisodeOption[];
   isMovie?: boolean;
   autoResume?: boolean;
   savedPositionSecs?: number;
