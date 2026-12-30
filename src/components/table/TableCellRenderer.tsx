@@ -172,31 +172,43 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     const isWatched = spec.id === 'act_watched' && row.watched;
     const isInPl = spec.id === 'act_add_playlist' && inPlaylist;
     const isPlayAct = spec.id === 'act_play';
+    const isPauseAct = spec.id === 'act_pause';
     const isPlayingNow = isPlayAct && rowPlayState === 'playing';
     const isPausedNow = isPlayAct && rowPlayState === 'paused';
+    const isRowPaused =
+      isPauseAct &&
+      (row.paused === true || row.status === 'Пауза' || row.status === 'Ошибка');
     const isDanger = spec.id === 'act_delete_disk';
     const isWarn = spec.id === 'act_remove_list';
-    const glyph = isPlayingNow ? 'pause' : spec.actionGlyph || 'more';
+    const glyph = isPlayingNow
+      ? 'pause'
+      : isRowPaused
+        ? 'play'
+        : spec.actionGlyph || 'more';
     const title = isPlayingNow
       ? 'Пауза'
       : isPausedNow
         ? 'Продолжить'
-        : isInPl
-          ? `${spec.label} (в плейлисте · не «Библ.»)`
-          : spec.id === 'act_add_playlist'
-            ? 'Добавить в плейлист'
-            : spec.label;
+        : isPauseAct
+          ? isRowPaused
+            ? 'Продолжить'
+            : 'Пауза'
+          : isInPl
+            ? `${spec.label} (в плейлисте · не «Библ.»)`
+            : spec.id === 'act_add_playlist'
+              ? 'Добавить в плейлист'
+              : spec.label;
     return (
       <button
         type="button"
-        className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow ? ' active' : ''}`}
+        className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow || isRowPaused ? ' active' : ''}`}
         onClick={(e) => {
           e.stopPropagation();
           onRowAction(spec.id, row, e);
         }}
         title={title}
-        aria-label={isPlayAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
-        aria-pressed={isPlayAct ? isPlayingNow : undefined}
+        aria-label={isPlayAct || isPauseAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
+        aria-pressed={isPlayAct ? isPlayingNow : isPauseAct ? isRowPaused : undefined}
       >
         <ArgusIcon name={glyph} size={13} />
       </button>

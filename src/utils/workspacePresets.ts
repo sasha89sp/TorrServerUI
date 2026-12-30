@@ -240,6 +240,7 @@ export function captureWorkspacePresetSnapshot(
 
   const tab_center_slots: Record<string, Partial<Record<CenterSlotKey, boolean>>> = {};
   const tab_zone_overrides: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>> = {};
+  const tab_sort_overrides: Record<string, { sort_col?: string; sort_dir?: 'asc' | 'desc' }> = {};
   for (const [tabKey, ov] of Object.entries(layout.tab_overrides || {})) {
     if (ov?.center_slots && Object.keys(ov.center_slots).length > 0) {
       tab_center_slots[tabKey] = { ...ov.center_slots };
@@ -254,6 +255,12 @@ export function captureWorkspacePresetSnapshot(
       if (Object.keys(cleanZones).length > 0) {
         tab_zone_overrides[tabKey] = cleanZones;
       }
+    }
+    if (ov?.sort_col || ov?.sort_dir) {
+      tab_sort_overrides[tabKey] = {
+        ...(ov.sort_col ? { sort_col: ov.sort_col } : {}),
+        ...(ov.sort_dir ? { sort_dir: ov.sort_dir } : {}),
+      };
     }
   }
 
@@ -301,6 +308,7 @@ export function captureWorkspacePresetSnapshot(
     nav_order: normalizeNavOrder(layout.nav_order).map((it) => ({ ...it })),
     ...(Object.keys(tab_center_slots).length > 0 ? { tab_center_slots } : {}),
     ...(Object.keys(tab_zone_overrides).length > 0 ? { tab_zone_overrides } : {}),
+    ...(Object.keys(tab_sort_overrides).length > 0 ? { tab_sort_overrides } : {}),
     ...(Object.keys(tab_row_view_modes).length > 0 ? { tab_row_view_modes } : {}),
     ...(table_store ? { table_store } : {}),
     ...(header_config ? { header_config } : {}),
@@ -357,22 +365,30 @@ export function applyWorkspacePresetToState(
     };
   }
 
-  // Build updated tab_overrides cleanly: preserve sort_col/sort_dir, apply preset slots & zone_overrides
+  // Build updated tab_overrides cleanly: apply preset sort_col/sort_dir, slots & zone_overrides
   const nextTabOverrides: LayoutConfig['tab_overrides'] = {};
   const allTabKeys = new Set<string>([
     ...Object.keys(layout.tab_overrides || {}),
     ...Object.keys(preset.tab_center_slots || {}),
     ...Object.keys(preset.tab_zone_overrides || {}),
+    ...Object.keys(preset.tab_sort_overrides || {}),
   ]);
 
   for (const tabKey of allTabKeys) {
     const prevOv = layout.tab_overrides?.[tabKey] || {};
     const presetSlots = preset.tab_center_slots?.[tabKey];
     const presetZoneOv = preset.tab_zone_overrides?.[tabKey];
+    const presetSortOv = preset.tab_sort_overrides?.[tabKey];
+    const presetHasSortStack = Boolean(preset.table_store?.perTab?.[tabKey]?.sortStack?.length);
 
     const nextEntry: LayoutConfig['tab_overrides'][string] = {};
-    if (prevOv.sort_col) nextEntry.sort_col = prevOv.sort_col;
-    if (prevOv.sort_dir) nextEntry.sort_dir = prevOv.sort_dir;
+    if (preset.tab_sort_overrides) {
+      if (presetSortOv?.sort_col) nextEntry.sort_col = presetSortOv.sort_col;
+      if (presetSortOv?.sort_dir) nextEntry.sort_dir = presetSortOv.sort_dir;
+    } else if (!presetHasSortStack) {
+      if (prevOv.sort_col) nextEntry.sort_col = prevOv.sort_col;
+      if (prevOv.sort_dir) nextEntry.sort_dir = prevOv.sort_dir;
+    }
 
     if (preset.tab_center_slots) {
       if (presetSlots) nextEntry.center_slots = { ...presetSlots };
@@ -451,12 +467,16 @@ export function applyWorkspacePresetToState(
   let nextTableStore: PerTabTableStore | null = null;
   if (preset.table_store) {
     const normalizedStore = normalizePerTabTableStore(cloneJsonSafe(preset.table_store));
-    // Preserve custom user playlist/feed overrides and existing per-tab sortStack
+    // Apply preset sortStack directly; only fall back to current sortStack if preset entry has none
     const mergedPerTab: Record<string, TableV2Config> = { ...normalizedStore.perTab };
     if (tableStore?.perTab) {
       for (const [k, cfg] of Object.entries(tableStore.perTab)) {
         if (mergedPerTab[k]) {
-          if (cfg.sortStack && cfg.sortStack.length > 0) {
+          if (
+            (!mergedPerTab[k].sortStack || mergedPerTab[k].sortStack.length === 0) &&
+            cfg.sortStack &&
+            cfg.sortStack.length > 0
+          ) {
             mergedPerTab[k] = { ...mergedPerTab[k], sortStack: [...cfg.sortStack] };
           }
         } else if (k.startsWith('releases::pl:') || k.endsWith('::feed')) {

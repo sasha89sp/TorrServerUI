@@ -243,6 +243,7 @@ export interface WorkspacePreset {
   nav_order?: NavModuleItemConfig[];
   tab_center_slots?: Record<string, Partial<Record<CenterSlotKey, boolean>>>;
   tab_zone_overrides?: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>>;
+  tab_sort_overrides?: Record<string, { sort_col?: string; sort_dir?: 'asc' | 'desc' }>;
   tab_row_view_modes?: Record<string, 'compact' | 'expanded_poster'>;
   table_store?: PerTabTableStore;
   header_config?: HeaderConfig;
@@ -397,6 +398,7 @@ export interface MediaRow {
   ratio: number;
   eta: string;
   status: string;
+  paused?: boolean;
   date_ts: number;
   in_lib: boolean;
   watched: boolean;

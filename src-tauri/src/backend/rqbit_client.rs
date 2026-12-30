@@ -360,6 +360,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             "ratio": ratio,
             "eta": if finished { "Готово" } else { "rqbit" },
             "status": status_label,
+            "paused": state_str == "paused",
             "date_ts": chrono::Utc::now().timestamp_millis(),
             "in_lib": false,
             "watched": false,

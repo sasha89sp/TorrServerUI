@@ -276,6 +276,8 @@ async fn run_task_worker(
 
     let mut cmd = Command::new(&bin_path);
     cmd.args(&args)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -425,8 +427,15 @@ async fn run_task_worker(
             last_err_line
         };
         emit_activity(
-            &app, &backend.userdata_dir, "LibreGet", "error",
-            "Ошибка загрузки", &format!("{}: {}", task.title, task.error_msg), &task.tool, 0, None,
+            &app,
+            &backend.userdata_dir,
+            "LibreGet",
+            "error",
+            "Ошибка загрузки",
+            &format!("{}: {} · dir={}", task.title, task.error_msg, target_dir.display()),
+            &task.tool,
+            0,
+            None,
         );
     }
 

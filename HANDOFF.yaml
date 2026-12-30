@@ -1,8 +1,17 @@
 project: AsrX
-version: "1.6.51"
+version: "1.6.52"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.52 (сохранение и применение сортировки `sortStack` и `tab_sort_overrides` в пресетах раскладки с
+  синхронизацией `releaseSort` и логом `sortTabs=N`; кнопка `act_pause` в загрузках переведена в истинный
+  переключатель `⏸ Пауза` ↔ `▶ Продолжить` с явным флагом `paused` из `rqbit_client.rs` и логами в Монитор;
+  установлен новый встроенный пресет «Лайт» в `litePresetSnapshot.ts` по JSON пользователя с удалением
+  устаревшего `doubleClickAction` и миграцией `asrx.lite_preset_sync_v4`; исправлена ошибка `LibreGet`
+  (`yt-dlp`) `[Errno 22] Invalid argument` через `--trim-filenames 120`, `--encoding utf-8`, шаблон
+  `%(title).80s [%(id)s].%(ext)s` и env `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`, в лог ошибки добавлен `dir=`).
+  Следующий шаг: проверить сборку Windows/macOS/Linux в GitHub Actions, протестировать сортировку пресетов,
+  паузу/продолжение в загрузках, обновлённый «Лайт» и загрузку клипов в LibreGet.
   v1.6.51 (две отдельные кнопки удаления `act_remove_list` / `act_delete_disk` с встроенным диалогом
   подтверждения `ConfirmDeleteModal` вместо нативного `window.confirm`, честное удаление только из плейлиста
   для `act_remove_list` и из MatriX/с диска для `act_delete_disk`; прямая загрузка `.torrent` с `d.rutor.info`
