@@ -830,7 +830,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             size="xs"
             onClick={() =>
               copyText(
-                filteredEvents.map(formatEventLine).join('\n'),
+                filteredEvents.map((e, idx) => formatEventLine(e, idx + 1, true)).join('\n'),
                 `Лог монитора скопирован (${filteredEvents.length} строк)`
               )
             }

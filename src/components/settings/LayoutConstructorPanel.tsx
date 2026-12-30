@@ -25,6 +25,7 @@ import { copyTextToClipboard } from '../../utils/activityFormat';
 import {
   applyWorkspacePresetToState,
   captureWorkspacePresetSnapshot,
+  duplicateWorkspacePreset,
   normalizeNavOrder,
   parseWorkspacePresetJson,
 } from '../../utils/workspacePresets';
@@ -246,11 +247,39 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
     onToast(`Пресет «${target.label}» обновлён по текущей раскладке`);
   };
 
+  const handleDuplicatePreset = (source: WorkspacePreset) => {
+    const copy = duplicateWorkspacePreset(source, layout.nav_order, ' (копия)');
+    onUpdateLayout({
+      ...layout,
+      workspace_presets: [...presets, copy],
+      active_workspace_preset_id: copy.id,
+    });
+    const hiddenCount = (copy.nav_order ?? []).filter((m) => !m.visible).length;
+    logUiAction(
+      'Раскладка',
+      'ok',
+      'Дублирован пресет раскладки',
+      `${source.label} → ${copy.label} (${copy.id})`,
+      { details: `nav_items=${copy.nav_order?.length ?? 0} hidden_nav=${hiddenCount}` }
+    );
+    onToast(`Создана копия пресета «${copy.label}» (скрыто разделов: ${hiddenCount})`);
+  };
+
   const handleCopyPresetJson = (preset: WorkspacePreset) => {
-    const raw = JSON.stringify(preset, null, 2);
+    const enriched: WorkspacePreset = {
+      ...preset,
+      nav_order: normalizeNavOrder(preset.nav_order ?? layout.nav_order).map((it) => ({ ...it })),
+    };
+    const raw = JSON.stringify(enriched, null, 2);
     void copyTextToClipboard(raw).then((res) => {
       if (res.ok) {
-        logUiAction('Раскладка', 'ok', 'Скопирован JSON пресета', `${preset.label} (${raw.length} симв.)`);
+        const hiddenCount = (enriched.nav_order ?? []).filter((m) => !m.visible).length;
+        logUiAction(
+          'Раскладка',
+          'ok',
+          'Скопирован JSON пресета',
+          `${preset.label} (${raw.length} симв., скрыто разделов: ${hiddenCount})`
+        );
         onToast(`JSON пресета «${preset.label}» скопирован в буфер`);
       } else {
         onToast(`Не удалось скопировать JSON: ${res.error ?? 'ошибка буфера'}`);
@@ -262,12 +291,19 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
     const raw = importJsonText.trim();
     if (!raw) return;
     try {
-      const parsed = parseWorkspacePresetJson(raw);
-      const existingIdx = presets.findIndex((p) => p.id === parsed.id);
-      const nextPresets =
-        existingIdx >= 0
-          ? presets.map((p, i) => (i === existingIdx ? parsed : p))
-          : [...presets, parsed];
+      const parsedRaw = parseWorkspacePresetJson(raw);
+      const idExists = presets.some((p) => p.id === parsedRaw.id);
+      const parsed = idExists
+        ? {
+            ...parsedRaw,
+            id: `preset_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            label: `${parsedRaw.label} (импорт)`,
+            nav_order: parsedRaw.nav_order
+              ? normalizeNavOrder(parsedRaw.nav_order)
+              : normalizeNavOrder(layout.nav_order),
+          }
+        : parsedRaw;
+      const nextPresets = [...presets, parsed];
       if (onApplyPreset) {
         onApplyPreset(parsed, { workspace_presets: nextPresets });
       } else {
@@ -281,11 +317,20 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         if (typeof parsed.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
           onSetSidebarCollapsed(parsed.nav_collapsed);
         }
-        onToast(`Пресет «${parsed.label}» загружен и применён`);
+        onToast(
+          idExists
+            ? `Создан новый пресет «${parsed.label}» (исходный не перезаписан)`
+            : `Пресет «${parsed.label}» загружен и применён`
+        );
       }
       setImportJsonText('');
       setImportOpen(false);
-      logUiAction('Раскладка', 'ok', 'Импортирован JSON пресета', `${parsed.label} (${parsed.id})`);
+      logUiAction(
+        'Раскладка',
+        'ok',
+        'Импортирован JSON пресета',
+        `${parsed.label} (${parsed.id})${idExists ? ' · new_id' : ''}`
+      );
     } catch (err) {
       onToast(`Ошибка JSON пресета: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -529,8 +574,26 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
                           display: 'inline-flex',
                           alignItems: 'center',
                         }}
+                        onClick={() => handleDuplicatePreset(p)}
+                        data-log-action={`Дублировать пресет «${p.label}»`}
+                        title={`Дублировать пресет «${p.label}» (включая видимость разделов меню)`}
+                      >
+                        <ArgusIcon name="plus" size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer',
+                          padding: '0 4px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                        }}
                         onClick={() => handleCopyPresetJson(p)}
-                        title={`Копировать JSON пресета «${p.label}» в буфер обмена`}
+                        data-log-action={`Копировать JSON пресета «${p.label}»`}
+                        title={`Копировать JSON пресета «${p.label}» в буфер обмена (с nav_order)`}
                       >
                         <ArgusIcon name="copy" size={11} />
                       </button>

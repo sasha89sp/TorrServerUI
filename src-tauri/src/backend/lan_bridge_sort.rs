@@ -308,6 +308,29 @@ fn extract_file_paths(item: &Value) -> Vec<String> {
     paths
 }
 
+pub fn is_likely_audio_or_non_video_title(raw_title: &str) -> bool {
+    let lower = raw_title.trim().to_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    if lower.starts_with("infohash:") {
+        return true;
+    }
+    if torrserver_core::genres::is_likely_non_video_release(raw_title) {
+        return true;
+    }
+    [
+        "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография", "va -",
+        "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
+        "the best", "best of", "best of the best", "greatest hits", "pt.", "vol.", "авторадио",
+        "avtoradio", "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap",
+        "альбом", "album", "сборник", "soundtrack", "320 kbps", "kbps", "vinyl",
+        "дискотека авария", "музыка ",
+    ]
+    .iter()
+    .any(|k| lower.contains(k))
+}
+
 pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {
     let cat = item
         .get("category")
@@ -323,49 +346,41 @@ pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {
     }
 
     let files = extract_file_paths(item);
-    let has_video_file = files.iter().any(|p| {
+    let mut video_count = 0usize;
+    let mut audio_count = 0usize;
+    for p in &files {
         let pl = p.to_ascii_lowercase();
-        [
+        if [
             ".mkv", ".mp4", ".avi", ".mov", ".m2ts", ".ts", ".wmv", ".webm", ".flv", ".iso",
             ".vob", ".mpg", ".mpeg", ".m4v",
         ]
         .iter()
         .any(|ext| pl.ends_with(ext))
-    });
-    if has_video_file {
-        return false;
-    }
-
-    let has_audio_file = files.iter().any(|p| {
-        let pl = p.to_ascii_lowercase();
-        [
+        {
+            video_count += 1;
+        } else if [
             ".mp3", ".flac", ".wav", ".m4a", ".ogg", ".ape", ".wv", ".alac", ".cue", ".aac",
             ".opus", ".wma",
         ]
         .iter()
         .any(|ext| pl.ends_with(ext))
-    });
-    if has_audio_file {
-        return true;
+        {
+            audio_count += 1;
+        }
     }
 
-    let raw_title = item_raw_title(item);
-    let lower = raw_title.trim().to_lowercase();
-    if lower.starts_with("infohash:") {
+    if audio_count > 0
+        && (video_count == 0
+            || audio_count >= video_count.saturating_mul(2)
+            || (audio_count >= 3 && video_count <= 1))
+    {
         return true;
     }
-    if torrserver_core::genres::is_likely_non_video_release(raw_title) {
-        return true;
+    if video_count > 0 {
+        return false;
     }
-    [
-        "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография", "va -",
-        "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
-        "the best", "best of", "greatest hits", "pt.", "vol.", "авторадио", "avtoradio",
-        "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap", "альбом",
-        "сборник", "soundtrack", "320 kbps", "kbps", "vinyl", "дискотека авария", "музыка ",
-    ]
-    .iter()
-    .any(|k| lower.contains(k))
+
+    is_likely_audio_or_non_video_title(item_raw_title(item))
 }
 
 pub fn stamp_monotonic_timestamps(items: &mut [Value]) {

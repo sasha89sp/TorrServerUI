@@ -432,7 +432,7 @@ export function applyWorkspacePresetToState(
           quick_panel: preset.left_blocks.quick_panel !== false,
         }
       : layout.left_blocks,
-    nav_order: preset.nav_order ? normalizeNavOrder(preset.nav_order) : undefined,
+    nav_order: preset.nav_order ? normalizeNavOrder(preset.nav_order) : layout.nav_order,
     tab_overrides: nextTabOverrides,
     telemetry_bar_position: preset.telemetry_bar_position ?? layout.telemetry_bar_position,
     telemetry_bar_widgets: preset.telemetry_bar_widgets
@@ -574,3 +574,24 @@ export function parseWorkspacePresetJson(raw: string): WorkspacePreset {
     ...(design_snapshot ? { design_snapshot } : {}),
   };
 }
+
+/**
+ * Deep-clones a workspace preset with a new id and guarantees `nav_order` is persisted
+ * so hidden/shown left-nav sections are faithfully copied.
+ */
+export function duplicateWorkspacePreset(
+  source: WorkspacePreset,
+  fallbackNavOrder?: NavModuleItemConfig[],
+  labelSuffix = ' (копия)'
+): WorkspacePreset {
+  const cloned = cloneJsonSafe(source);
+  const newId = `preset_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const rawLabel = (source.label || 'Пресет').trim();
+  return {
+    ...cloned,
+    id: newId,
+    label: rawLabel.endsWith(labelSuffix.trim()) ? rawLabel : `${rawLabel}${labelSuffix}`,
+    nav_order: normalizeNavOrder(source.nav_order ?? fallbackNavOrder).map((it) => ({ ...it })),
+  };
+}
+

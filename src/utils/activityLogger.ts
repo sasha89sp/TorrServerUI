@@ -16,12 +16,21 @@ export interface LogActionOptions {
 }
 
 const SECRET_URI_RE = /\b(vpn|vless|vmess|trojan|hy2|hysteria2|ss):\/\/[^\s"'<>)]{12,}/gi;
+const URL_BASIC_AUTH_RE = /:\/\/([^/\s:@]+):([^/\s@]+)@/gi;
 const SECRET_KV_RE =
-  /\b(private[_-]?key|preshared[_-]?key|password|passwd|pass|pwd|secret|x-api-key|api[_-]?key|proxy-authorization|authorization|set-cookie|cookie|access_token|refresh_token|session[_-]?id|token)\s*"?\s*([:=])\s*(?:"([^"]*)"|(bearer\s+[^\s&,;"']+)|([^\s&,;"']+))/gi;
+  /\b(private[_-]?key|preshared[_-]?key|passphrase|password|passwd|pass|pwd|secret|x-api-key|api[_-]?key|proxy-authorization|authorization|set-cookie|cookie|access_token|refresh_token|session[_-]?id|js[_-]?token|ndus|token)\s*"?\s*([:=])\s*(?:"([^"]*)"|(bearer\s+[^\s&,;"']+)|([^\s&,;"']+))/gi;
+
+let nextShortTid = 1;
+export function allocShortTraceId(prefix = 't'): string {
+  const id = `${prefix}${nextShortTid}`;
+  nextShortTid += 1;
+  return id;
+}
 
 export function sanitizeClientLogText(raw: string): string {
   if (!raw) return '';
   let out = raw.replace(SECRET_URI_RE, '$1://[redacted]');
+  out = out.replace(URL_BASIC_AUTH_RE, '://[redacted]@');
   out = out.replace(SECRET_KV_RE, (_m, k: string, sep: string, qv?: string, bv?: string) => {
     if (qv !== undefined) return `${k}"${sep}"[redacted]"`;
     if (bv !== undefined) return `${k}${sep}Bearer [redacted]`;
@@ -74,7 +83,7 @@ export async function traceAsyncAction<T>(
   fn: (traceId: string) => Promise<T>,
   opts?: { source?: string; startMessage?: string; okMessage?: (val: T) => string }
 ): Promise<T> {
-  const traceId = `tr-ui-${module.toLowerCase()}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const traceId = allocShortTraceId('t');
   const t0 = performance.now();
   logUiAction(module, 'running', actionTitle, opts?.startMessage || actionTitle, {
     source: opts?.source || 'UI',
@@ -156,7 +165,7 @@ export function installGlobalActivityCapture(): () => void {
     lastClickKey = dedupKey;
     lastClickTs = now;
 
-    const clickTraceId = `tr-click-${now}-${Math.floor(Math.random() * 1000)}`;
+    const clickTraceId = allocShortTraceId('t');
     recordClickTrace(clickTraceId, info.label);
 
     logUiAction(info.module, 'ok', 'Клик UI', `Нажато: «${info.label}»`, {

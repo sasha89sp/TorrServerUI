@@ -1,8 +1,9 @@
 //! IPC commands for Module 1: Open/keyless metadata settings, cache maintenance, live probe, and rating diagnostics.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, State};
 
@@ -26,6 +27,48 @@ use crate::backend::BackendState;
 static META_MISS_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 static META_HIT_LOG_BUDGET: AtomicUsize = AtomicUsize::new(0);
 static META_LOGGED_KEYS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+static META_INFLIGHT_LOCKS: OnceLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    OnceLock::new();
+static META_RECENT_CACHE: OnceLock<Mutex<HashMap<String, (Instant, Option<ResolvedMetadata>)>>> =
+    OnceLock::new();
+
+fn inflight_lock_for(key: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let map = META_INFLIGHT_LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    match map.lock() {
+        Ok(mut g) => {
+            if g.len() > 256 {
+                g.retain(|_, v| Arc::strong_count(v) > 1);
+            }
+            g.entry(key.to_string())
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+                .clone()
+        }
+        Err(_) => Arc::new(tokio::sync::Mutex::new(())),
+    }
+}
+
+fn get_recent_meta(key: &str) -> Option<Option<ResolvedMetadata>> {
+    let map = META_RECENT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let now = Instant::now();
+    let g = map.lock().ok()?;
+    let (at, val) = g.get(key)?;
+    if now.duration_since(*at) < Duration::from_secs(25) {
+        Some(val.clone())
+    } else {
+        None
+    }
+}
+
+fn put_recent_meta(key: &str, val: Option<ResolvedMetadata>) {
+    let map = META_RECENT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(mut g) = map.lock() {
+        if g.len() > 200 {
+            let now = Instant::now();
+            g.retain(|_, (at, _)| now.duration_since(*at) < Duration::from_secs(25));
+        }
+        g.insert(key.to_string(), (Instant::now(), val));
+    }
+}
 
 fn should_log_meta_once(title: &str, has_rating: bool) -> bool {
     let key = format!("{}|{has_rating}", title.trim().to_lowercase());
@@ -227,15 +270,8 @@ pub async fn resolve_media_metadata(
         }
         return Ok(None);
     }
-    let is_audio_or_non_video = torrserver_core::genres::is_likely_non_video_release(&title)
-        || [
-            "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
-            "soundtrack", "va -", "va-", "va ", "hits (", "100 hits", "хитов ",
-            "альбом", "album", "best of the best", "classic rock", "авторадио",
-            "русский хит", "music 100", "new rap", "сборник",
-        ]
-        .iter()
-        .any(|k| low_title.contains(k));
+    let is_audio_or_non_video =
+        crate::backend::lan_bridge_sort::is_likely_audio_or_non_video_title(&title);
     if !force && is_audio_or_non_video {
         if META_MISS_LOG_BUDGET.fetch_add(1, Ordering::Relaxed) < 40 {
             let short_t: String = title.chars().take(52).collect();
@@ -249,11 +285,38 @@ pub async fn resolve_media_metadata(
                 "OpenRatings",
                 0,
                 None,
-                Some("skipped=non_video".to_string()),
+                Some("reason=non_video".to_string()),
                 None,
             );
         }
         return Ok(None);
+    }
+    let dedup_key = infohash
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("ih:{}", s.to_ascii_lowercase()))
+        .unwrap_or_else(|| format!("t:{}|{series}", low_title));
+    let key_lock = inflight_lock_for(&dedup_key);
+    let _guard = key_lock.lock().await;
+    if !force {
+        if let Some(cached) = get_recent_meta(&dedup_key) {
+            let short_t: String = title.chars().take(42).collect();
+            emit_activity_detailed(
+                &app,
+                &backend.userdata_dir,
+                "Рейтинги",
+                "ok",
+                "Пропуск дубля запроса метаданных",
+                &format!("«{short_t}» отдан из короткого кэша (без повторного сетевого поиска)"),
+                "MetaDedup",
+                0,
+                None,
+                Some(format!("reason=inflight_dedup key={dedup_key}")),
+                None,
+            );
+            return Ok(cached);
+        }
     }
     let parsed_title_year = torrserver_core::title_clean::extract_release_year(&title);
     // Avoid passing the synthetic `2025` fallback used by table rows when the title has no year.
@@ -368,6 +431,16 @@ pub async fn resolve_media_metadata(
             }
             Some(m) => {
                 let d_len = m.description.trim().chars().count();
+                let diag = m.diag.as_deref().unwrap_or("no_diag");
+                let reason = if diag.contains("cooldown_429") || diag.contains("HTTP 429") {
+                    "cooldown_429"
+                } else if diag.contains("error sending request") || diag.contains("timed out") {
+                    "net_block_or_no_vpn"
+                } else if diag.contains("waf_202") {
+                    "waf_202"
+                } else {
+                    "no_rating"
+                };
                 (
                     "warn",
                     format!(
@@ -377,14 +450,14 @@ pub async fn resolve_media_metadata(
                         m.year
                     ),
                     m.source.clone(),
-                    Some(format!("par=1 | {topic_info} | desc={d_len} | {}", m.diag.as_deref().unwrap_or("no_diag"))),
+                    Some(format!("reason={reason} | par=1 | {topic_info} | desc={d_len} | {diag}")),
                 )
             }
             None => (
                 "warn",
                 format!("«{short_t}» → не найдено ({})", if topic_url.is_some() { "topic=да" } else { "topic=нет" }),
                 "OpenRatings".to_string(),
-                Some(format!("par=1 | {topic_info}")),
+                Some(format!("reason=no_match | par=1 | {topic_info}")),
             ),
         };
         emit_activity_detailed(
@@ -418,6 +491,7 @@ pub async fn resolve_media_metadata(
             }
         }
     }
+    put_recent_meta(&dedup_key, res.clone());
     Ok(res)
 }
 

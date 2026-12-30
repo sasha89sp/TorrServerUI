@@ -241,14 +241,20 @@ pub async fn lookup_imdb_id_suggest(
     year_hint: Option<u16>,
     strict_year: bool,
 ) -> (Option<String>, String) {
-    let clean: String = term
+    let clean_words: Vec<String> = term
         .to_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace())
+        .split_whitespace()
+        .filter(|w| {
+            let stripped: String = w.chars().filter(|c| c.is_alphanumeric()).collect();
+            !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+        .map(|w| w.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())
+        .filter(|w| !w.is_empty())
         .collect();
-    let trimmed = clean.trim();
-    if trimmed.chars().filter(|c| c.is_ascii_alphabetic()).count() < 2 {
-        return (None, "imdb_sg:skip_short".into());
+    let trimmed_owned = clean_words.join(" ");
+    let trimmed = trimmed_owned.trim();
+    if trimmed.chars().filter(|c| c.is_ascii_alphabetic()).count() < 3 {
+        return (None, "imdb_sg:skip_non_latin".into());
     }
     let Some(first) = trimmed.chars().next() else {
         return (None, "imdb_sg:empty".into());

@@ -64,12 +64,34 @@ pub fn sanitize_log_text(input: &str) -> String {
         }
     }
 
+    // Redact basic-auth credentials embedded inside URLs (`scheme://user:pass@host`).
+    {
+        let mut cursor = 0usize;
+        while let Some(rel) = out[cursor..].find("://") {
+            let auth_start = cursor + rel + 3;
+            let tail = &out[auth_start..];
+            let delim_end = tail
+                .find(|c: char| c == '/' || c.is_whitespace() || c == '"' || c == '\'' || c == ')')
+                .unwrap_or(tail.len());
+            let authority = &tail[..delim_end];
+            if let Some(at_rel) = authority.find('@') {
+                let creds = &authority[..at_rel];
+                if creds.contains(':') && creds != "[redacted]" {
+                    out.replace_range(auth_start..auth_start + at_rel, "[redacted]");
+                    cursor = auth_start + "[redacted]".len() + 1;
+                    continue;
+                }
+            }
+            cursor = auth_start;
+        }
+    }
+
     let sensitive_keys = [
-        "privatekey", "private_key", "presharedkey", "preshared_key",
+        "privatekey", "private_key", "presharedkey", "preshared_key", "passphrase",
         "password", "passwd", "pass", "pwd", "secret", "x-api-key",
         "api_key", "apikey", "authorization", "proxy-authorization",
         "set-cookie", "cookie", "access_token", "refresh_token",
-        "sessionid", "session_id", "token", "sid",
+        "sessionid", "session_id", "jstoken", "js_token", "ndus", "token", "sid",
     ];
     for key in sensitive_keys {
         if !out.to_ascii_lowercase().contains(key) {

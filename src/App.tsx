@@ -612,7 +612,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.44');
+  const [appVersion, setAppVersion] = useState<string>('1.6.45');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -944,7 +944,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.44',
+            version: '1.6.45',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2325,6 +2325,12 @@ export default function App() {
           if (pl) {
             const mapped = mapTableColToLampaSort(topCol, topDesc, false);
             if (pl.sort_mode !== mapped.mode) {
+              setPlaylistsState((prev) => ({
+                ...prev,
+                playlists: prev.playlists.map((p) =>
+                  p.id === pl.id ? { ...p, sort_mode: mapped.mode } : p
+                ),
+              }));
               void tauriBridge.setPlaylistSortMode(pl.id, mapped.mode).then(() => refreshPlaylists()).catch(() => undefined);
             }
             if (lampaTvPrefs.playlist_sort_dirs[pl.id] !== mapped.desc) {
@@ -3029,8 +3035,15 @@ export default function App() {
           setReleaseSort(lampaMapped.fallback ? '' : lampaMapped.mode);
         }
         if (activeReleasePlaylist) {
+          const targetPlId = activeReleasePlaylist.id;
+          setPlaylistsState((prev) => ({
+            ...prev,
+            playlists: prev.playlists.map((p) =>
+              p.id === targetPlId ? { ...p, sort_mode: lampaMapped.mode } : p
+            ),
+          }));
           void tauriBridge
-            .setPlaylistSortMode(activeReleasePlaylist.id, lampaMapped.mode)
+            .setPlaylistSortMode(targetPlId, lampaMapped.mode)
             .then(() => refreshPlaylists())
             .catch((err) =>
               pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`)
@@ -3776,21 +3789,30 @@ export default function App() {
     const isFallback = Boolean(libMapped?.fallback && mode === 'new' && desc);
 
     const sourceName = targetPl ? `Плейлист «${targetPl.name}»` : 'Все раздачи';
+    const openOtherNote =
+      activeReleasePlaylist && activeReleasePlaylist.id !== rawPlId
+        ? `\nСейчас в таблице открыт другой плейлист «${activeReleasePlaylist.name}». В статус-баре отображается только плейлист, который сейчас транслируется на ТВ.`
+        : '';
     const fbNote = isFallback
       ? `\nАвтооткат: в таблице выбрана колонка «${libTop?.colId}» (в Lampa нет такой сортировки) → на ТВ отдаётся «По дате (новые → старые)».`
       : '';
     const howItWorks =
-      'Как работает зеркало в Lampa TV: 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) синхронизируются 1-в-1; при выборе любой другой колонки (IMDb, Год, Качество и др.) Lampa автоматически получает список по дате (сначала новые). Аудио-раздачи скрываются на ТВ автоматически.';
+      'Порт Lampa TV: указывайте :8091 (НЕ :8090 MatriX напрямую). 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) зеркалятся 1-в-1; любая другая колонка (IMDb, Год, Качество и др.) на ТВ автоматически идёт по дате (новые → старые).';
+    const prefix = targetPl ? `${targetPl.name} · ` : 'Все · ';
+    const shortValue = isFallback
+      ? `${prefix}Новые ↓ (откат)`
+      : `${prefix}${modeLabel}${arrow}`;
     return {
       mode,
       desc,
       playlistName: targetPl?.name || '',
-      shortValue: `${targetPl ? `${targetPl.name} · ` : 'Все · '}${modeLabel}${arrow}`,
+      shortValue,
       isFallback,
       tableColId: libTop?.colId || '',
-      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
+      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${openOtherNote}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
     };
   }, [
+    activeReleasePlaylist,
     lampaTvPrefs.lampa_playlist_id,
     lampaTvPrefs.lampa_sort_col,
     lampaTvPrefs.lampa_sort_desc,
@@ -7719,7 +7741,14 @@ export default function App() {
                           }
                           const desc = mode !== 'name' && mode !== 'manual';
                           if (activeReleasePlaylist) {
-                            void tauriBridge.setPlaylistSortMode(activeReleasePlaylist.id, mode).then(() => refreshPlaylists());
+                            const targetPlId = activeReleasePlaylist.id;
+                            setPlaylistsState((prev) => ({
+                              ...prev,
+                              playlists: prev.playlists.map((p) =>
+                                p.id === targetPlId ? { ...p, sort_mode: mode } : p
+                              ),
+                            }));
+                            void tauriBridge.setPlaylistSortMode(targetPlId, mode).then(() => refreshPlaylists());
                             patchLampaTvPrefs({
                               playlist_sort_dirs: {
                                 ...lampaTvPrefs.playlist_sort_dirs,

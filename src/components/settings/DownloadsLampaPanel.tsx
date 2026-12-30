@@ -517,7 +517,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <UiSettingsRow
           icon="copy"
           title="Ссылки для Lampa, M3U и MSX"
-          subtitle="Скопировать готовые локальные адреса моста :8091"
+          subtitle="В Lampa на ТВ указывайте порт :8091 (НЕ :8090 MatriX) — иначе сортировка и фильтр плейлиста не применяются"
           statusNode={<UiBadge tone={lanStatus?.running ? 'emerald' : 'accent'}>{lanStatus?.running ? `Онлайн :${lanStatus.port}` : ':8091'}</UiBadge>}
           wide
           controlNode={

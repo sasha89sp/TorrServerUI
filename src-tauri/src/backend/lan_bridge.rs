@@ -491,7 +491,8 @@ fn log_lampa_torrents_list_if_needed(
         })
         .collect();
     let sig = format!(
-        "{peer_ip}|{src}|{}:{dir_str}|{}|{}|{}",
+        "{peer_ip}|{src}|{}:{dir_str}|{}|{}|{}|{}",
+        sort_ctx.sort_mode,
         stats.raw_count,
         stats.final_count,
         stats.audio_filtered,
