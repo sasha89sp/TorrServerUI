@@ -163,7 +163,7 @@ fn build_client(proxy_url: Option<&str>) -> Option<Client> {
     let mut b = Client::builder()
         .timeout(Duration::from_secs(9))
         .connect_timeout(Duration::from_secs(4))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.5.1");
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.6.48");
     if let Some(px) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         if let Ok(p) = Proxy::all(px) {
             b = b.proxy(p);
@@ -172,32 +172,53 @@ fn build_client(proxy_url: Option<&str>) -> Option<Client> {
     b.build().ok()
 }
 
-/// Searches RuTracker directly with failover chain: Direct -> AWG SOCKS5h -> Tor SOCKS5h.
+/// Searches RuTracker respecting module VPN mode (`auto` | `vpn` | `direct`).
 pub async fn search_rutracker_direct(
     query: &str,
     mirrors_raw: &str,
     cookie: &str,
     vpn_proxy: Option<&str>,
     tor_proxy: Option<&str>,
+    vpn_mode: &str,
 ) -> Result<Vec<Value>, String> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(Vec::new());
     }
     let mirrors = parse_mirror_list(mirrors_raw, DEFAULT_RUTRACKER_MIRRORS);
-    let mut proxies: Vec<Option<String>> = vec![None];
-    if let Some(v) = vpn_proxy.map(str::trim).filter(|s| !s.is_empty()) {
-        proxies.push(Some(v.to_string()));
-    }
-    if let Some(t) = tor_proxy.map(str::trim).filter(|s| !s.is_empty()) {
-        proxies.push(Some(t.to_string()));
+    let mut proxies: Vec<Option<String>> = Vec::new();
+    match vpn_mode.trim().to_ascii_lowercase().as_str() {
+        "direct" => proxies.push(None),
+        "vpn" => {
+            if let Some(v) = vpn_proxy.map(str::trim).filter(|s| !s.is_empty()) {
+                proxies.push(Some(v.to_string()));
+            }
+            if let Some(t) = tor_proxy.map(str::trim).filter(|s| !s.is_empty()) {
+                proxies.push(Some(t.to_string()));
+            }
+            if proxies.is_empty() {
+                return Err("RuTracker: режим VPN, но ни AWG, ни Tor не запущены".to_string());
+            }
+        }
+        _ => {
+            if let Some(v) = vpn_proxy.map(str::trim).filter(|s| !s.is_empty()) {
+                proxies.push(Some(v.to_string()));
+            }
+            if let Some(t) = tor_proxy.map(str::trim).filter(|s| !s.is_empty()) {
+                proxies.push(Some(t.to_string()));
+            }
+            proxies.push(None);
+        }
     }
 
     let enc = percent_encode_basic(q);
+    let mut last_err: Option<String> = None;
+    let mut got_ok_page = false;
     for px in &proxies {
         let Some(cli) = build_client(px.as_deref()) else {
             continue;
         };
+        let route_lbl = px.as_deref().unwrap_or("Прямое");
         for base in &mirrors {
             if base.contains(".onion") && px.is_none() {
                 continue;
@@ -207,8 +228,9 @@ pub async fn search_rutracker_direct(
             if !cookie.trim().is_empty() {
                 req = req.header("Cookie", cookie.trim());
             }
-            if let Ok(resp) = req.send().await {
-                if resp.status().is_success() {
+            match req.send().await {
+                Ok(resp) if resp.status().is_success() => {
+                    got_ok_page = true;
                     if let Ok(bytes) = resp.bytes().await {
                         let html = decode_windows_1251(&bytes);
                         let parsed = parse_rutracker_html(&html, base);
@@ -217,8 +239,17 @@ pub async fn search_rutracker_direct(
                         }
                     }
                 }
+                Ok(resp) => {
+                    last_err = Some(format!("RuTracker ({base}/{route_lbl}): HTTP {}", resp.status().as_u16()));
+                }
+                Err(e) => {
+                    last_err = Some(format!("RuTracker ({base}/{route_lbl}): {e}"));
+                }
             }
         }
     }
-    Ok(Vec::new())
+    if got_ok_page {
+        return Ok(Vec::new());
+    }
+    Err(last_err.unwrap_or_else(|| "RuTracker: все зеркала недоступны".to_string()))
 }

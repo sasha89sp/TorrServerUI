@@ -221,13 +221,20 @@ fn is_local_port_open(port: u16) -> bool {
     TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_ok()
 }
 
-/// Resolves an active local SOCKS5h proxy (`amnezia_box`, user proxy, or `tor`).
-/// Returns `(primary_vpn_proxy, tor_proxy)`.
-pub fn resolve_active_proxies(
+#[derive(Debug, Clone)]
+pub struct ActiveProxies {
+    pub primary: Option<String>,
+    pub primary_is_proc: bool,
+    pub tor: Option<String>,
+    pub tor_is_proc: bool,
+}
+
+/// Resolves active local SOCKS5h proxies along with whether they come from managed sidecars or external listeners.
+pub fn resolve_active_proxies_detailed(
     userdata_dir: &Path,
     process_mgr: &ProcessManager,
     configured_proxy: &str,
-) -> (Option<String>, Option<String>) {
+) -> ActiveProxies {
     let mut awg_port = 10808u16;
     let mut tor_port = 10809u16;
     let amz_raw = std::fs::read_to_string(userdata_dir.join("amnezia_settings.json"))
@@ -252,19 +259,41 @@ pub fn resolve_active_proxies(
         }
     }
 
-    let primary = if process_mgr.is_running("amnezia_box") || is_local_port_open(awg_port) {
-        Some(format!("socks5h://127.0.0.1:{awg_port}"))
+    let awg_proc = process_mgr.is_running("amnezia_box");
+    let (primary, primary_is_proc) = if awg_proc {
+        (Some(format!("socks5h://127.0.0.1:{awg_port}")), true)
+    } else if is_local_port_open(awg_port) {
+        (Some(format!("socks5h://127.0.0.1:{awg_port}")), false)
     } else if !configured_proxy.trim().is_empty() {
-        Some(configured_proxy.trim().to_string())
+        (Some(configured_proxy.trim().to_string()), false)
     } else {
-        None
+        (None, false)
     };
 
-    let tor = if process_mgr.is_running("tor") || is_local_port_open(tor_port) {
-        Some(format!("socks5h://127.0.0.1:{tor_port}"))
+    let tor_proc = process_mgr.is_running("tor");
+    let (tor, tor_is_proc) = if tor_proc {
+        (Some(format!("socks5h://127.0.0.1:{tor_port}")), true)
+    } else if is_local_port_open(tor_port) {
+        (Some(format!("socks5h://127.0.0.1:{tor_port}")), false)
     } else {
-        None
+        (None, false)
     };
 
-    (primary, tor)
+    ActiveProxies {
+        primary,
+        primary_is_proc,
+        tor,
+        tor_is_proc,
+    }
+}
+
+/// Resolves an active local SOCKS5h proxy (`amnezia_box`, user proxy, or `tor`).
+/// Returns `(primary_vpn_proxy, tor_proxy)`.
+pub fn resolve_active_proxies(
+    userdata_dir: &Path,
+    process_mgr: &ProcessManager,
+    configured_proxy: &str,
+) -> (Option<String>, Option<String>) {
+    let d = resolve_active_proxies_detailed(userdata_dir, process_mgr, configured_proxy);
+    (d.primary, d.tor)
 }

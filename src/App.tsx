@@ -384,6 +384,7 @@ export default function App() {
   }, []);
   const unmountedRef = useRef(false);
   const posterAttemptedRef = useRef<Set<string>>(new Set());
+  const filesAutoLoadTriedRef = useRef<Set<string>>(new Set());
   const forceMetaKeysRef = useRef<Set<string>>(new Set());
   const clickMetaAttemptedRef = useRef<Set<string>>(new Set());
   const sqliteMetaCacheRef = useRef<Record<string, {
@@ -618,7 +619,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.47');
+  const [appVersion, setAppVersion] = useState<string>('1.6.48');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -950,7 +951,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.47',
+            version: '1.6.48',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3931,7 +3932,7 @@ export default function App() {
       runningSidecars.includes('amnezia_box') || telemetry.awg_mode === 'on'
         ? 'вкл'
         : telemetry.awg_mode === 'auto'
-          ? 'авто'
+          ? 'проверка'
           : 'выкл'
     } Tor:${telemetry.tor_on ? 'вкл' : 'выкл'} MatriX:${telemetry.online ? 'онл' : 'офф'}`,
   };
@@ -4096,6 +4097,162 @@ export default function App() {
       });
   }, [activeTab, isRelFeedActive, isTauri, metaCfg.selected_fetch_policy, refreshSeedsForRows, selectedRow]);
 
+  const applyInspectedFiles = useCallback(
+    (hashLow: string, files: string[], mediaTypeHint?: string) => {
+      if (!hashLow || files.length === 0) return;
+      const patchRow = (r: MediaRow): MediaRow => {
+        if ((r.infohash || '').toLowerCase() !== hashLow) return r;
+        const nextRow: MediaRow = { ...r, files };
+        const epCount = getEpisodeItems(nextRow).length;
+        const isSeriesByFiles = epCount > 1 || mediaTypeHint === 'Сериал';
+        if (
+          isSeriesByFiles &&
+          nextRow.type !== 'Трек' &&
+          nextRow.type !== 'Альбом' &&
+          nextRow.type !== 'Плейлист' &&
+          nextRow.type !== 'Игра'
+        ) {
+          nextRow.type = 'Сериал';
+        }
+        return nextRow;
+      };
+      setMediaRows((prev) => prev.map(patchRow));
+      setSearchRows((prev) => prev.map(patchRow));
+      setHistoryRows((prev) => prev.map(patchRow));
+      setInlineTabFeed((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        if (next.releases && next.releases.rows.some((r) => (r.infohash || '').toLowerCase() === hashLow)) {
+          next.releases = { ...next.releases, rows: next.releases.rows.map(patchRow) };
+          changed = true;
+        }
+        if (next.offline_downloads && next.offline_downloads.rows.some((r) => (r.infohash || '').toLowerCase() === hashLow)) {
+          next.offline_downloads = { ...next.offline_downloads, rows: next.offline_downloads.rows.map(patchRow) };
+          changed = true;
+        }
+        if (next.music && next.music.rows.some((r) => (r.infohash || '').toLowerCase() === hashLow)) {
+          next.music = { ...next.music, rows: next.music.rows.map(patchRow) };
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
+    },
+    []
+  );
+
+  const fetchFilesForHash = useCallback(
+    async (hash: string, titleForLog?: string) => {
+      const hLow = hash.trim().toLowerCase();
+      if (!/^[0-9a-f]{32,40}$/.test(hLow) || filesAutoLoadTriedRef.current.has(hLow)) return;
+      filesAutoLoadTriedRef.current.add(hLow);
+      try {
+        const res = await tauriBridge.inspectTorrentFiles(hLow, true);
+        if (res.files && res.files.length > 0) {
+          applyInspectedFiles(hLow, res.files, res.media_type);
+          const epCount = getEpisodeItems({
+            id: hLow,
+            title: titleForLog || hLow,
+            year: 0,
+            type: res.media_type === 'Сериал' ? 'Сериал' : 'Фильм',
+            raw_name: '',
+            studio: '',
+            tracker: '',
+            playlist: '',
+            quality: '',
+            hdr: '',
+            kp: null,
+            imdb: null,
+            seeds: 0,
+            leechers: 0,
+            peers: 0,
+            size_gb: 0,
+            downloaded_gb: 0,
+            speed_dl_mb: 0,
+            speed_ul_mb: 0,
+            progress: 0,
+            ratio: 0,
+            eta: '',
+            status: '',
+            date_ts: 0,
+            in_lib: false,
+            watched: false,
+            resume: '',
+            opens: 0,
+            poster_tint: '',
+            poster_code: '',
+            infohash: hLow,
+            note: '',
+            files: res.files,
+            description: '',
+          }).length;
+          logUiAction(
+            'Фильмы',
+            'ok',
+            'Автозагрузка файлов/серий',
+            `${titleForLog || hLow.slice(0, 8)} → файлов=${res.files.length}, видео=${epCount} (${res.source})`
+          );
+        }
+      } catch {
+        // silent background miss — user can still load manually via Play / DLNA / Refresh
+      }
+    },
+    [applyInspectedFiles]
+  );
+
+  const prefetchSearchFiles = useCallback(
+    (rows: MediaRow[]) => {
+      if (!isTauri || rows.length === 0) return;
+      const targets = rows
+        .filter((r) => {
+          if (
+            r.type === 'Трек' ||
+            r.type === 'Альбом' ||
+            r.type === 'Плейлист' ||
+            r.type === 'Игра' ||
+            r.id.startsWith('rq-')
+          ) {
+            return false;
+          }
+          if ((r.files || []).length > 0) return false;
+          const h = (r.infohash || '').toLowerCase();
+          return /^[0-9a-f]{32,40}$/.test(h) && !filesAutoLoadTriedRef.current.has(h);
+        })
+        .slice(0, 8);
+      if (targets.length === 0) return;
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < targets.length) {
+          const item = targets[cursor++];
+          if (!item) break;
+          await fetchFilesForHash(item.infohash, item.title);
+        }
+      };
+      void Promise.all([worker(), worker()]);
+    },
+    [fetchFilesForHash, isTauri]
+  );
+
+  // Auto-load files when selecting a row (both library and search) so series are detected by video file count
+  useEffect(() => {
+    if (!isTauri || !selectedRow) return;
+    if (
+      selectedRow.type === 'Трек' ||
+      selectedRow.type === 'Альбом' ||
+      selectedRow.type === 'Плейлист' ||
+      selectedRow.type === 'Игра' ||
+      selectedRow.id.startsWith('rq-')
+    ) {
+      return;
+    }
+    if ((selectedRow.files || []).length > 0) return;
+    const hLow = (selectedRow.infohash || '').toLowerCase();
+    if (!/^[0-9a-f]{32,40}$/.test(hLow) || filesAutoLoadTriedRef.current.has(hLow)) return;
+    const tId = window.setTimeout(() => {
+      void fetchFilesForHash(hLow, selectedRow.title);
+    }, 280);
+    return () => window.clearTimeout(tId);
+  }, [fetchFilesForHash, isTauri, selectedRow?.id, selectedRow?.infohash, selectedRow?.files?.length, selectedRow?.type, selectedRow?.title]);
+
   const loadTop24Feed = useCallback(
     async (period = '24h', showToastFeedback = false) => {
       if (top24InFlightRef.current && !showToastFeedback) return;
@@ -4107,6 +4264,7 @@ export default function App() {
         setSearchRows(rows);
         if (rows.length > 0) {
           setSelectedId(rows[0].id);
+          prefetchSearchFiles(rows);
         }
         if (showToastFeedback) {
           pushToast(`Топ-24 RuTor: загружено ${rows.length}`);
@@ -4120,7 +4278,7 @@ export default function App() {
         setSearchBusy(false);
       }
     },
-    [pushToast]
+    [prefetchSearchFiles, pushToast]
   );
 
   const handleSelectMoviesTop = useCallback(
@@ -4356,7 +4514,10 @@ export default function App() {
           ...prev,
           [inlineSlot]: { mode: 'query', query: q, rows: found },
         }));
-        if (found.length > 0) setSelectedId(found[0].id);
+        if (found.length > 0) {
+          setSelectedId(found[0].id);
+          prefetchSearchFiles(found);
+        }
         const presetLabel =
           effectivePreset === 'all_torrents'
             ? 'Все торренты'
@@ -4432,15 +4593,39 @@ export default function App() {
     if (explicitFileIndex === undefined && rowHashLow && activeVideoPlayback && activeVideoPlayback.infohash === rowHashLow) {
       const nextPaused = !activeVideoPlayback.paused;
       if (activeVideoPlayback.source === 'dlna' && activeVideoPlayback.controlUrl) {
+        const ctrlUrl = activeVideoPlayback.controlUrl;
         void parityBridge
-          .controlTv(activeVideoPlayback.controlUrl, nextPaused ? 'pause' : 'play')
+          .controlTv(ctrlUrl, nextPaused ? 'pause' : 'play')
           .then(() => {
             setActiveVideoPlayback((prev) => (prev ? { ...prev, paused: nextPaused } : null));
             logUiAction('DLNA', 'ok', nextPaused ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
             pushToast(`${nextPaused ? 'Пауза' : 'Продолжение'} на ТВ: ${row.title}`);
           })
-          .catch((err) => {
-            pushToast(`Ошибка DLNA: ${err instanceof Error ? err.message : String(err)}`);
+          .catch(async (err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (/701|Transition not available/i.test(msg)) {
+              try {
+                const pos = await parityBridge.dlnaGetPosition(ctrlUrl);
+                const realSt = (pos.transport_state || '').toUpperCase();
+                const isNowPaused = realSt.includes('PAUS') || realSt.includes('STOP');
+                const retryAction: 'play' | 'pause' = isNowPaused ? 'play' : 'pause';
+                await parityBridge.controlTv(ctrlUrl, retryAction);
+                setActiveVideoPlayback((prev) =>
+                  prev ? { ...prev, paused: retryAction === 'pause' } : null
+                );
+                logUiAction(
+                  'DLNA',
+                  'warn',
+                  `DLNA 701 → повтор ${retryAction}`,
+                  `${row.title}: state=${realSt || '?'}`
+                );
+                pushToast(`${retryAction === 'pause' ? 'Пауза' : 'Продолжение'} на ТВ: ${row.title}`);
+                return;
+              } catch {
+                // fall through to toast
+              }
+            }
+            pushToast(`Ошибка DLNA: ${msg}`);
           });
         return;
       }
@@ -5042,18 +5227,28 @@ export default function App() {
         added,
         ...prev.filter((x) => x.infohash.toLowerCase() !== hLow),
       ]);
-      const eps = getEpisodeItems(added).map((e) => ({
+      const epList = getEpisodeItems(added);
+      applyInspectedFiles(hLow, added.files || [], epList.length > 1 ? 'Сериал' : undefined);
+      const eps = epList.map((e) => ({
         rawIdx: e.rawIdx,
         label: e.label,
         shortLabel: e.shortLabel,
         fileName: e.fileName,
       }));
-      setDlnaSession((prev) => (prev ? { ...prev, episodes: eps } : prev));
+      setDlnaSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              episodes: eps,
+              isMovie: eps.length > 1 ? false : prev.isMovie,
+            }
+          : prev
+      );
       pushToast(`Загружено серий/файлов для ТВ: ${eps.length}`);
     } catch (err) {
       pushToast(`Не удалось загрузить файлы из MatriX: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [dlnaSession, isTauri, pushToast]);
+  }, [applyInspectedFiles, dlnaSession, isTauri, pushToast]);
 
   const handleCastUrlToTv = useCallback(
     async (url: string, title: string, posterUrl?: string) => {
@@ -6649,6 +6844,14 @@ export default function App() {
                   onToast={pushToast}
                   onSwitchEpisode={handleDlnaSwitchEpisode}
                   onLoadEpisodes={handleDlnaLoadEpisodes}
+                  onStateChange={(st) => {
+                    const isPausedNow = st.includes('PAUS') || st.includes('STOP');
+                    setActiveVideoPlayback((prev) =>
+                      prev?.source === 'dlna' && prev.paused !== isPausedNow
+                        ? { ...prev, paused: isPausedNow }
+                        : prev
+                    );
+                  }}
                 />
               )}
               {(() => {

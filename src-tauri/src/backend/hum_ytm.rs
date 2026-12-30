@@ -11,14 +11,16 @@ use serde_json::{json, Value};
 pub use crate::backend::hum_stream::hum_resolve_stream;
 pub use crate::backend::hum_ytm_parse::*;
 use crate::backend::process_mgr::ProcessManager;
-use crate::backend::search_smart::{build_http_client, resolve_active_proxies};
+use crate::backend::search_smart::{build_http_client, resolve_active_proxies_detailed};
 
 const YTM_BASE: &str = "https://music.youtube.com/youtubei/v1";
 
-pub fn resolve_hum_clients(
+pub fn resolve_module_clients(
     userdata_dir: &Path,
     process_mgr: &ProcessManager,
     fallback_http: &Client,
+    module_key: &str,
+    target_url: &str,
 ) -> (Vec<(String, Client, Option<String>)>, HumProxyInfo) {
     let mut mode = "auto".to_string();
     if let Ok(raw) = std::fs::read_to_string(userdata_dir.join("settings.json")) {
@@ -33,7 +35,7 @@ pub fn resolve_hum_clients(
             }
         }
     }
-    let (awg_opt, tor_opt) = resolve_active_proxies(userdata_dir, process_mgr, "");
+    let proxies = resolve_active_proxies_detailed(userdata_dir, process_mgr, "");
     let mut out: Vec<(String, Client, Option<String>)> = Vec::new();
     let mut primary_info = HumProxyInfo {
         mode: mode.clone(),
@@ -41,41 +43,62 @@ pub fn resolve_hum_clients(
         proxy_url: None,
     };
 
-    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "hum");
-    let split_dec = crate::backend::vpn_split::resolve_route_for_url(userdata_dir, YTM_BASE);
+    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, module_key);
+    let split_dec = crate::backend::vpn_split::resolve_route_for_url(userdata_dir, target_url);
     let use_proxies = match mod_vpn.as_str() {
         "direct" => false,
         "vpn" => true,
-        _ => mode != "never" && mode != "off" && split_dec != crate::backend::vpn_split::SplitDecision::ForceDirect,
+        _ => {
+            mode != "never"
+                && mode != "off"
+                && split_dec != crate::backend::vpn_split::SplitDecision::ForceDirect
+        }
     };
+    let prefer_direct = mod_vpn == "auto"
+        && split_dec == crate::backend::vpn_split::SplitDecision::ForceDirect;
+
     if use_proxies {
-        if let Some(awg) = awg_opt {
+        if let Some(awg) = proxies.primary {
+            let lbl = if proxies.primary_is_proc { "AWG" } else { "AWG(ext)" };
             if let Ok(c) = build_http_client(Some(&awg), 14) {
                 primary_info = HumProxyInfo {
                     mode: mode.clone(),
-                    label: "AWG".to_string(),
+                    label: lbl.to_string(),
                     proxy_url: Some(awg.clone()),
                 };
-                out.push(("AWG".to_string(), c, Some(awg)));
+                out.push((lbl.to_string(), c, Some(awg)));
             }
         }
-        if let Some(tor) = tor_opt {
+        if let Some(tor) = proxies.tor {
+            let lbl = if proxies.tor_is_proc { "Tor" } else { "Tor(ext)" };
             if let Ok(c) = build_http_client(Some(&tor), 16) {
                 if primary_info.proxy_url.is_none() {
                     primary_info = HumProxyInfo {
                         mode: mode.clone(),
-                        label: "Tor".to_string(),
+                        label: lbl.to_string(),
                         proxy_url: Some(tor.clone()),
                     };
                 }
-                out.push(("Tor".to_string(), c, Some(tor)));
+                out.push((lbl.to_string(), c, Some(tor)));
             }
         }
     }
     if (mod_vpn != "vpn" && mode != "always") || out.is_empty() {
-        out.push(("Прямое".to_string(), fallback_http.clone(), None));
+        if prefer_direct {
+            out.insert(0, ("Прямое".to_string(), fallback_http.clone(), None));
+        } else {
+            out.push(("Прямое".to_string(), fallback_http.clone(), None));
+        }
     }
     (out, primary_info)
+}
+
+pub fn resolve_hum_clients(
+    userdata_dir: &Path,
+    process_mgr: &ProcessManager,
+    fallback_http: &Client,
+) -> (Vec<(String, Client, Option<String>)>, HumProxyInfo) {
+    resolve_module_clients(userdata_dir, process_mgr, fallback_http, "hum", YTM_BASE)
 }
 
 async fn post_ytm_json(

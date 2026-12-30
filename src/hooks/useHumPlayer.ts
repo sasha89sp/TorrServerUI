@@ -139,6 +139,7 @@ export function useHumPlayer(
   const eofHandledRef = useRef(false);
   const activeUrlRef = useRef('');
   const activeTrackIdRef = useRef('');
+  const resolvingTrackIdRef = useRef('');
   const activeStreamMetaRef = useRef<HumStreamResult | null>(null);
   const activeTrackTitleRef = useRef('');
   const webAutoMpvFallbackRef = useRef(false);
@@ -564,9 +565,11 @@ export function useHumPlayer(
 
   const startPlaybackForTrack = useCallback(
     async (track: HumTrack) => {
-      if (loadingStream && activeTrackIdRef.current === track.video_id) {
+      if (resolvingTrackIdRef.current === track.video_id) {
+        logUiAction('Hum', 'ok', 'Пропуск повторного клика Play (Hum)', track.video_id);
         return;
       }
+      resolvingTrackIdRef.current = track.video_id;
       const reqId = ++playReqSeqRef.current;
       eofHandledRef.current = false;
       mpvFallbackDoneRef.current = false;
@@ -674,10 +677,11 @@ export function useHumPlayer(
         setIsPlaying(false);
         onToast(err instanceof Error ? err.message : String(err));
       } finally {
+        if (resolvingTrackIdRef.current === track.video_id) resolvingTrackIdRef.current = '';
         if (playReqSeqRef.current === reqId) setLoadingStream(false);
       }
     },
-    [engineMode, effectiveVolume, loadingStream, normalize, onLibraryChanged, onToast]
+    [engineMode, effectiveVolume, normalize, onLibraryChanged, onToast]
   );
 
   const playTrack = useCallback(

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.47-tauri-preview',
+      version: '1.6.48-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.47 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.48 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.47',
-      latest_version: 'v1.6.47',
+      current_version: '1.6.48',
+      latest_version: 'v1.6.48',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.47',
-      changelog: '## [1.6.47]\n- **Все 3 режима кнопки Play на сериале (`Открыть список серий`, `Раскрыть серии под строкой`, `Сразу продолжить последнюю + стрелка ▾`) в настройках таблицы (`Общая` / `Своя`) с работой в компактном и расширенном видах; всегда доступное раскрываемое меню `Серии ▾` с именами файлов и автоподгрузкой из MatriX в пульте DLNA; исправление всех ошибок и предупреждений из лога `v1.6.46` (мёртвый pipe `mpv`, отмена 60с таймера при переходе на ТВ, `copy_session_screenshots_clipboard` без ERROR, `isLikelySeriesRow` в `MetaQueue`, `LanBridge` вместо `AudioProxy`, декодирование `&quot;` в имени ТВ, точный статус `AWG`, debounce `save_ui_state`, имя файла в инспекторе, точный лог области пресетов).**\n\n## [1.6.46]\n- **Гибридный режим сериалов в расширенной таблице, переключатель серий и «След. серия →» в пульте DLNA, исправления по логу `v1.6.45`.**',
+      version: '1.6.48',
+      changelog: '## [1.6.48]\n- **Автозагрузка файлов/серий при выборе строки в библиотеке и в поиске (плюс предзагрузка первых 8 результатов поиска/Топ-24 через read-only MatriX `action:get` и публичный кэш `.torrent` без засорения MatriX), определение сериалов по числу видеофайлов без `sample.*`; в пульте DLNA `Серии` переведены на стандартный `<select>` (как `Звук`/`Субт`/`Экран`) с автоподгрузкой из MatriX; фикс DLNA `701 Transition not available` через живую синхронизацию `transportState`; выравнивание `auto`-маршрутизации `Прямое ↔ VPN` по всем модулям (`movies`, `libreget`, `music`, `search`, `RuTracker` + откат на `Прямое` и явные метки `AWG(ext)`/`Tor(ext)`); защита от двойного клика Play в `Hum`.**\n\n## [1.6.47]\n- **Все 3 режима кнопки Play для сериалов, меню `Серии ▾` в пульте DLNA и исправления по логу `v1.6.46`.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -1867,6 +1867,19 @@ export const tauriBridge = {
       return invokeTauri<MediaRow>('get_matrix_torrent_info', { infohash });
     }
     return null;
+  },
+
+  async inspectTorrentFiles(
+    infohash: string,
+    allowCache = true
+  ): Promise<{ files: string[]; source: string; media_type?: string }> {
+    if (isTauriRuntime()) {
+      return invokeTauri<{ files: string[]; source: string; media_type?: string }>(
+        'inspect_torrent_files',
+        { infohash, allowCache }
+      );
+    }
+    return { files: [], source: 'preview' };
   },
 
   async getLanStreamUrl(infohash: string, fileIndex = 1, fileName?: string): Promise<string> {

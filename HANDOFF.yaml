@@ -1,8 +1,18 @@
 project: AsrX
-version: "1.6.47"
+version: "1.6.48"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.48 (автозагрузка файлов/серий через не засоряющий MatriX `inspect_torrent_files` при выборе строки
+  в библиотеке и в поиске + фоновая предзагрузка первых 8 результатов поиска/Топ-24, отсев `sample.*` в
+  `mediaEpisodes.ts`; выбор серий в `DlnaRemoteBar` переведён на стандартный нативный `<select>` как
+  `Звук`/`Субт`/`Экран` с автоподгрузкой из MatriX; живая синхронизация `transportState` в
+  `activeVideoPlayback.paused` и обработка `701 Transition not available`; выравнивание `auto`-маршрутизации
+  `Прямое ↔ VPN` через `resolve_module_clients` по ключам `movies`/`libreget`/`music`/`hum`, явные метки
+  `AWG(ext)`/`Tor(ext)`, откат на `Прямое` в `search.rs`, `RuTracker` под `module_vpn` + UA `1.6.48` и лог
+  ошибок зеркал; синхронная дедупликация двойного клика Play в `Hum` через `resolvingTrackIdRef`).
+  Следующий шаг: прогнать сборку Windows/macOS/Linux в GitHub Actions и проверить автоподгрузку серий в
+  поиске/библиотеке, `<select>` серий в DLNA и `auto`-маршрутизацию по вкладкам.
   v1.6.47 (все 3 режима Play для сериалов: `picker` по умолчанию с `EpisodePickerPopover`, `drawer` в компактном
   и расширенном режимах, `resume_auto` с реальным резюмом сохранённой серии и стрелкой `▾`; в пульте DLNA
   всегда доступное раскрываемое меню `Серии ▾` с именами файлов и автоподгрузкой из MatriX; исправлены все

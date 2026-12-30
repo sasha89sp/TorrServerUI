@@ -440,7 +440,7 @@ pub async fn resolve_music_stream_url(
     }
     if let Some(trans_url) = trimmed.strip_prefix("sc-resolve://") {
         let (clients, _) =
-            crate::backend::hum_ytm::resolve_hum_clients(userdata_dir, process_mgr, http);
+            crate::backend::hum_ytm::resolve_module_clients(userdata_dir, process_mgr, http, "music", "https://soundcloud.com");
         let mut resolved_sc: Option<String> = None;
         for (_, client, _) in clients {
             let Some(cid) = soundcloud_client_id(&client).await else { continue; };

@@ -25,7 +25,8 @@ export function fmtDlnaTime(sec: number): string {
 
 export function useDlnaRemote(
   session: DlnaRemoteSession,
-  onToast: (msg: string) => void
+  onToast: (msg: string) => void,
+  onStateChange?: (state: string) => void
 ) {
   const [posSecs, setPosSecs] = useState(0);
   const [durSecs, setDurSecs] = useState(0);
@@ -149,7 +150,10 @@ export function useDlnaRemote(
         if (seeking === null) setPosSecs(p.rel_time_secs);
         if (p.duration_secs > 0) setDurSecs(p.duration_secs);
         const stUpper = (p.transport_state || '').toUpperCase();
-        if (stUpper) setTransportState(stUpper);
+        if (stUpper) {
+          setTransportState(stUpper);
+          onStateChange?.(stUpper);
+        }
         if (p.rel_time_secs > maxPosSeenRef.current) {
           maxPosSeenRef.current = p.rel_time_secs;
         }
@@ -239,13 +243,35 @@ export function useDlnaRemote(
   const handleControl = async (action: 'play' | 'pause' | 'stop') => {
     try {
       await parityBridge.controlTv(session.controlUrl, action);
-      setTransportState(action === 'play' ? 'PLAYING' : action === 'pause' ? 'PAUSED_PLAYBACK' : 'STOPPED');
+      const nextSt = action === 'play' ? 'PLAYING' : action === 'pause' ? 'PAUSED_PLAYBACK' : 'STOPPED';
+      setTransportState(nextSt);
+      onStateChange?.(nextSt);
       logUiAction('Smart TV', 'ok', `DLNA пульт: ${action}`, session.title);
       if (action === 'pause' || action === 'stop') {
         persistDlnaPosition(posSecs, durSecs, posSecs >= 5);
       }
     } catch (err) {
-      onToast(`DLNA ${action}: ${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/701|Transition not available/i.test(msg)) {
+        try {
+          const cur = await parityBridge.dlnaGetPosition(session.controlUrl);
+          const realSt = (cur.transport_state || '').toUpperCase();
+          if (realSt) {
+            setTransportState(realSt);
+            onStateChange?.(realSt);
+          }
+          logUiAction(
+            'Smart TV',
+            'warn',
+            'DLNA переход недоступен — статус ТВ обновлён',
+            `${session.title}: action=${action} → state=${realSt || '?'}`
+          );
+          return;
+        } catch {
+          // fall through to toast
+        }
+      }
+      onToast(`DLNA ${action}: ${msg}`);
     }
   };
 
@@ -272,6 +298,7 @@ export function useDlnaRemote(
         aspectMode: asp,
       });
       setTransportState('PLAYING');
+      onStateChange?.('PLAYING');
       onToast(`ТВ обновлён (${fmtDlnaTime(ss)} · звук #${aIdx + 1}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`);
     } catch (err) {
       onToast(`Ошибка remux на ТВ: ${err instanceof Error ? err.message : String(err)}`);

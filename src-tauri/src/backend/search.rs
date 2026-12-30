@@ -51,6 +51,7 @@ pub struct SearchRunConfig {
     pub matrix_url: String,
     pub vpn_proxy: Option<String>,
     pub tor_proxy: Option<String>,
+    pub vpn_mode: String,
 }
 
 pub(crate) fn extract_host_label(url: &str) -> String {
@@ -198,14 +199,28 @@ pub async fn run_search_full(
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(search_rutor_direct(&client, &cfg.rutor_url, trimmed, cfg.tor_proxy.as_deref()).await)
+            let res = search_rutor_direct(&client, &cfg.rutor_url, trimmed, cfg.tor_proxy.as_deref()).await;
+            if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                Some(search_rutor_direct(default_http, &cfg.rutor_url, trimmed, cfg.tor_proxy.as_deref()).await)
+            } else {
+                Some(res)
+            }
         } else {
             None
         }
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some(search_jacred_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key, trimmed).await)
+            let res = search_jacred_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key, trimmed).await;
+            let need_fb = match &res {
+                Ok((items, _, _)) => items.is_empty(),
+                Err(_) => true,
+            };
+            if need_fb && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                Some(search_jacred_parallel(default_http, Some(&cfg.jacred_url), &cfg.api_key, trimmed).await)
+            } else {
+                Some(res)
+            }
         } else {
             None
         }
@@ -219,6 +234,7 @@ pub async fn run_search_full(
                     &cfg.rutracker_cookie,
                     cfg.vpn_proxy.as_deref(),
                     cfg.tor_proxy.as_deref(),
+                    &cfg.vpn_mode,
                 )
                 .await,
             )
@@ -254,10 +270,15 @@ pub async fn run_search_full(
             Err(err) => errors.push(err),
         }
     }
-    if let Some(Ok(mut items)) = rutracker_res {
-        if !items.is_empty() {
-            sources.push(format!("RuTracker ({})", items.len()));
-            combined.append(&mut items);
+    if let Some(res) = rutracker_res {
+        match res {
+            Ok(mut items) => {
+                if !items.is_empty() {
+                    sources.push(format!("RuTracker ({})", items.len()));
+                    combined.append(&mut items);
+                }
+            }
+            Err(err) => errors.push(err),
         }
     }
 
@@ -378,14 +399,28 @@ pub async fn fetch_top24_full(
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            Some(fetch_rutor_top24(&client, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await)
+            let res = fetch_rutor_top24(&client, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await;
+            if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                Some(fetch_rutor_top24(default_http, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await)
+            } else {
+                Some(res)
+            }
         } else {
             None
         }
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
-            Some(fetch_jacred_top24_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key).await)
+            let res = fetch_jacred_top24_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key).await;
+            let need_fb = match &res {
+                Ok((items, _, _)) => items.is_empty(),
+                Err(_) => true,
+            };
+            if need_fb && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                Some(fetch_jacred_top24_parallel(default_http, Some(&cfg.jacred_url), &cfg.api_key).await)
+            } else {
+                Some(res)
+            }
         } else {
             None
         }
@@ -458,6 +493,7 @@ pub async fn run_search(
         matrix_url: matrix_url.unwrap_or("").to_string(),
         vpn_proxy: None,
         tor_proxy: None,
+        vpn_mode: "auto".to_string(),
     };
     run_search_full(http, query, &cfg).await
 }

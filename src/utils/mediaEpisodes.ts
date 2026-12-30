@@ -64,7 +64,11 @@ export function getEpisodeItems(row: MediaRow): EpisodeItem[] {
     .map((fileName, i) => ({ fileName: (fileName || '').trim(), rawIdx: i + 1 }))
     .filter((x) => Boolean(x.fileName));
   const videoOnly = indexed.filter((x) => VIDEO_EXT_RE.test(x.fileName));
-  const chosen = videoOnly.length > 0 ? videoOnly : indexed;
+  const nonSampleVideo = videoOnly.filter((x) => {
+    const base = x.fileName.split(/[\\/]/).pop() || x.fileName;
+    return !/^sample(?:[\s._-]|$)|\bsample\.(?:mkv|mp4|avi|mov|m4v|webm|ts|m2ts|wmv|mpg|mpeg)$/i.test(base);
+  });
+  const chosen = nonSampleVideo.length > 0 ? nonSampleVideo : videoOnly.length > 0 ? videoOnly : indexed;
 
   const parsed = chosen.map((item, pos) => {
     const { season, episode } = parseSeasonEpisode(item.fileName, pos);

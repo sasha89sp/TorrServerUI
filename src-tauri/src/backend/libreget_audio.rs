@@ -10,7 +10,7 @@ use tauri::AppHandle;
 
 use crate::backend::activity::emit_activity;
 use crate::backend::hum_audio_proxy::{probe_audio_stream_detailed, register_proxied_audio_with_module};
-use crate::backend::hum_ytm::resolve_hum_clients;
+use crate::backend::hum_ytm::resolve_module_clients;
 use crate::backend::libreget_types::load_libreget_config;
 use crate::backend::BackendState;
 
@@ -106,7 +106,7 @@ pub async fn resolve_audio_proxied(
         .ok_or_else(|| "yt-dlp не найден — установите его в LibreGet".to_string())?;
 
     let cfg = load_libreget_config(&backend.userdata_dir);
-    let (clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
+    let (clients, _) = resolve_module_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http, "libreget", &trimmed);
     let is_yt = crate::backend::youtube_route::is_youtube_url(&trimmed);
     let plan = if is_yt {
         crate::backend::youtube_route::order_youtube_clients_for(&backend.userdata_dir, "libreget", &clients)

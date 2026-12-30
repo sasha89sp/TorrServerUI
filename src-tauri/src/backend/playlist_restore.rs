@@ -15,7 +15,7 @@ use tokio::task::JoinSet;
 
 use crate::backend::activity::emit_activity_detailed;
 use crate::backend::db_playlist_meta::PlaylistMetaRecord;
-use crate::backend::hum_ytm::resolve_hum_clients;
+use crate::backend::hum_ytm::resolve_module_clients;
 use crate::backend::matrix::{list_torrents, probe_matrix};
 use crate::backend::torrent_bencode::parse_torrent_bytes;
 use crate::backend::BackendState;
@@ -60,7 +60,7 @@ fn looks_like_torrent_bytes(bytes: &[u8]) -> bool {
         && (bytes.windows(6).any(|w| w == b"4:info") || bytes.windows(8).any(|w| w == b"announce"))
 }
 
-async fn fetch_torrent_cache_bytes(
+pub(crate) async fn fetch_torrent_cache_bytes(
     clients: &[(String, Client, Option<String>)],
     hash: &str,
 ) -> Option<(Vec<u8>, String, &'static str)> {
@@ -302,7 +302,13 @@ pub async fn restore_playlist_hashes_batch(
         remaining_fetch.push((hash, pl_name));
     }
     let to_fetch = remaining_fetch;
-    let (proxy_clients, _) = resolve_hum_clients(&backend.userdata_dir, &backend.process_mgr, &backend.http);
+    let (proxy_clients, _) = resolve_module_clients(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        &backend.http,
+        "movies",
+        "https://itorrents.org",
+    );
 
     for chunk in to_fetch.chunks(6) {
         let mut set = JoinSet::new();

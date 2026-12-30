@@ -12,7 +12,7 @@ use torrserver_core::music::MusicSettings;
 use crate::backend::hum_audio_proxy::{
     log_module_event, probe_audio_stream_detailed, register_proxied_audio_with_module,
 };
-use crate::backend::hum_ytm::{hum_resolve_stream, hum_search, resolve_hum_clients};
+use crate::backend::hum_ytm::{hum_resolve_stream, hum_search, resolve_module_clients};
 use crate::backend::music::search_music_tracks;
 use crate::backend::music_providers::search_configured_providers;
 use crate::backend::music_resolve::resolve_music_stream_url;
@@ -69,17 +69,8 @@ pub async fn proxy_verified_http_stream(
 
     let referer = referer_for_url(trimmed);
     let mod_mode = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "music");
-    let (mut clients, _) = resolve_hum_clients(userdata_dir, process_mgr, http);
-    if mod_mode == "direct" {
-        clients.retain(|(lbl, _, _)| lbl == "Прямое");
-        if clients.is_empty() {
-            clients.push(("Прямое".to_string(), http.clone(), None));
-        }
-    } else if mod_mode == "vpn" {
-        if clients.iter().any(|(lbl, _, _)| lbl != "Прямое") {
-            clients.retain(|(lbl, _, _)| lbl != "Прямое");
-        }
-    } else if prefer_direct_first(trimmed) {
+    let (mut clients, _) = resolve_module_clients(userdata_dir, process_mgr, http, "music", trimmed);
+    if mod_mode == "auto" && prefer_direct_first(trimmed) {
         if let Some(pos) = clients.iter().position(|(lbl, _, _)| lbl == "Прямое") {
             let direct_item = clients.remove(pos);
             clients.insert(0, direct_item);

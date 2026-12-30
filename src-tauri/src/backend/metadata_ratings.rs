@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::Notify;
 
-use crate::backend::hum_ytm::resolve_hum_clients;
+use crate::backend::hum_ytm::resolve_module_clients;
 use crate::backend::imdb_dataset::lookup_imdb_rating_local;
 use crate::backend::metadata_cascade::ResolvedMetadata;
 use crate::backend::metadata_match::{
@@ -96,7 +96,7 @@ pub fn build_proxy_client_list(
     process_mgr: Option<&ProcessManager>,
 ) -> Vec<(String, Client)> {
     if let Some(pm) = process_mgr {
-        let (list, _) = resolve_hum_clients(userdata_dir, pm, http);
+        let (list, _) = resolve_module_clients(userdata_dir, pm, http, "movies", "https://www.wikidata.org");
         let mapped: Vec<(String, Client)> = list.into_iter().map(|(lbl, c, _)| (lbl, c)).collect();
         if !mapped.is_empty() {
             return mapped;

@@ -10,6 +10,14 @@ interface DlnaRemoteBarProps {
   onToast: (msg: string) => void;
   onSwitchEpisode?: (rawIdx: number, label: string) => void | Promise<void>;
   onLoadEpisodes?: () => Promise<void> | void;
+  onStateChange?: (state: string) => void;
+}
+
+function shortEpFileLabel(fileName: string | undefined, fallback: string, shortLabel: string): string {
+  const base = (fileName || fallback || '').split(/[\\/]/).pop() || fallback;
+  const trimmed = base.replace(/\.(mkv|mp4|avi|mov|m4v|webm|ts|m2ts|wmv|mpg|mpeg)$/i, '');
+  const compact = trimmed.length > 36 ? `${trimmed.slice(0, 35)}…` : trimmed;
+  return compact && compact !== shortLabel ? `${shortLabel} — ${compact}` : shortLabel || fallback;
 }
 
 export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
@@ -19,102 +27,89 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
   onToast,
   onSwitchEpisode,
   onLoadEpisodes,
+  onStateChange,
 }) => {
-  const remote = useDlnaRemote(session, onToast);
-  const [epListOpen, setEpListOpen] = React.useState(false);
+  const remote = useDlnaRemote(session, onToast, onStateChange);
   const [epLoading, setEpLoading] = React.useState(false);
+  const autoLoadedKeyRef = React.useRef('');
   const showEpArrows = remote.episodes.length > 1 && Boolean(onSwitchEpisode);
-  const showEpToggle = Boolean(onSwitchEpisode);
+  const showEpSelect = Boolean(onSwitchEpisode);
   const epPickerDisabled = remote.busyRemux || !onSwitchEpisode;
+  const sessionKey = session.targetKey || session.infohash || session.mediaUrl || '';
+  const curRawIdx = session.episodeIdx || remote.episodes[0]?.rawIdx || 1;
 
+  const triggerLoadEpisodes = React.useCallback(
+    (force = false) => {
+      if (!onLoadEpisodes || epLoading) return;
+      if (!force && remote.episodes.length > 1) return;
+      setEpLoading(true);
+      Promise.resolve(onLoadEpisodes())
+        .catch(() => undefined)
+        .finally(() => setEpLoading(false));
+    },
+    [epLoading, onLoadEpisodes, remote.episodes.length]
+  );
+
+  // Auto-load episode list from MatriX once per cast session if empty
   React.useEffect(() => {
-    setEpListOpen(false);
-  }, [session.targetKey, session.infohash]);
-
-  const handleToggleEpList = () => {
-    const next = !epListOpen;
-    setEpListOpen(next);
-    if (next && remote.episodes.length <= 1 && onLoadEpisodes && !epLoading) {
+    if (!sessionKey || autoLoadedKeyRef.current === sessionKey) return;
+    if (remote.episodes.length === 0 && onLoadEpisodes) {
+      autoLoadedKeyRef.current = sessionKey;
       setEpLoading(true);
       Promise.resolve(onLoadEpisodes())
         .catch(() => undefined)
         .finally(() => setEpLoading(false));
     }
+  }, [onLoadEpisodes, remote.episodes.length, sessionKey]);
+
+  const handleEpisodeChange = (val: string) => {
+    if (!onSwitchEpisode) return;
+    if (val === '__reload__') {
+      triggerLoadEpisodes(true);
+      return;
+    }
+    const idx = Number(val);
+    if (!Number.isFinite(idx) || idx < 1) return;
+    const ep = remote.episodes.find((e) => e.rawIdx === idx);
+    const epLabel = ep?.shortLabel || ep?.label || `С${idx}`;
+    void onSwitchEpisode(idx, epLabel);
   };
 
-  const renderEpPanel = () => {
-    if (!epListOpen || !onSwitchEpisode) return null;
-    const curRawIdx = session.episodeIdx || remote.episodes[0]?.rawIdx || 1;
-    return (
-      <div className="dlna-ep-panel" role="region" aria-label="Список серий для ТВ">
-        <div className="dlna-ep-panel-head">
-          <span>
-            Файлы / серии на ТВ: <strong>{remote.episodes.length}</strong>
-            {epLoading ? ' · загружаю из MatriX…' : ''}
-          </span>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            {onLoadEpisodes && (
-              <button
-                type="button"
-                className="argus-btn xs"
-                disabled={epLoading}
-                onClick={() => {
-                  setEpLoading(true);
-                  Promise.resolve(onLoadEpisodes())
-                    .catch(() => undefined)
-                    .finally(() => setEpLoading(false));
-                }}
-              >
-                <ArgusIcon name="refresh" size={11} />
-                <span>{epLoading ? 'Обновление…' : 'Обновить из MatriX'}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn-icon"
-              style={{ width: 20, height: 20 }}
-              onClick={() => setEpListOpen(false)}
-              title="Свернуть список серий"
-            >
-              <ArgusIcon name="x" size={12} />
-            </button>
-          </div>
-        </div>
-        {remote.episodes.length === 0 ? (
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: '4px 2px' }}>
-            {epLoading
-              ? 'Подгружаю список файлов раздачи из MatriX…'
-              : 'Список файлов пока пуст. Нажмите «Обновить из MatriX».'}
-          </div>
-        ) : (
-          <div className="dlna-ep-list">
-            {remote.episodes.map((ep, i) => {
-              const isCur = ep.rawIdx === curRawIdx;
-              const baseName = (ep.fileName || ep.label || '').split(/[\\/]/).pop() || ep.label;
-              const epLabel = ep.shortLabel || ep.label || `С${i + 1}`;
-              return (
-                <button
-                  key={`${ep.rawIdx}-${baseName}`}
-                  type="button"
-                  disabled={epPickerDisabled}
-                  className={`dlna-ep-item${isCur ? ' active' : ''}`}
-                  title={ep.fileName || ep.label}
-                  onClick={() => {
-                    void onSwitchEpisode(ep.rawIdx, epLabel);
-                    setEpListOpen(false);
-                  }}
-                >
-                  <span className="vt-ep-pop-badge mono">{epLabel}</span>
-                  <span className="dlna-ep-item-name">{baseName}</span>
-                  {isCur && <span style={{ color: 'var(--accent)', fontSize: 10 }}>●</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const renderEpSelect = (className: string, style?: React.CSSProperties) => (
+    <select
+      className={className}
+      style={style}
+      value={remote.episodes.length > 0 ? String(curRawIdx) : ''}
+      disabled={epPickerDisabled}
+      onFocus={() => triggerLoadEpisodes(false)}
+      onPointerDown={() => {
+        if (remote.episodes.length <= 1) triggerLoadEpisodes(false);
+      }}
+      onChange={(e) => handleEpisodeChange(e.target.value)}
+      title="Выбрать серию / файл для воспроизведения на ТВ"
+      aria-label="Серии на ТВ"
+    >
+      {remote.episodes.length === 0 ? (
+        <option value="">
+          {epLoading ? 'Серии: загрузка…' : 'Серии: нет списка'}
+        </option>
+      ) : (
+        remote.episodes.map((ep, i) => {
+          const epLabel = ep.shortLabel || ep.label || `С${i + 1}`;
+          return (
+            <option key={`${ep.rawIdx}-${i}`} value={ep.rawIdx}>
+              {shortEpFileLabel(ep.fileName, ep.label, epLabel)}
+            </option>
+          );
+        })
+      )}
+      {onLoadEpisodes && (
+        <option value="__reload__">
+          {epLoading ? '↻ Обновление…' : '↻ Обновить из MatriX'}
+        </option>
+      )}
+    </select>
+  );
 
   if (variant === 'lite') {
     return (
@@ -148,39 +143,27 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
         </div>
 
         <div className="lite-dlna-controls">
-          {showEpToggle && onSwitchEpisode && (
+          {showEpSelect && (
             <div className="lite-dlna-selects" style={{ gap: 4 }}>
               {showEpArrows && (
                 <button
                   type="button"
                   className="lite-btn lite-btn-dl lite-btn-sm"
                   disabled={epPickerDisabled || !remote.prevEp}
-                  onClick={() => remote.prevEp && void onSwitchEpisode(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
+                  onClick={() => remote.prevEp && void onSwitchEpisode?.(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
                   title="Предыдущая серия"
                   aria-label="Предыдущая серия"
                 >
                   ‹
                 </button>
               )}
-              <button
-                type="button"
-                className={`lite-btn lite-btn-sm${epListOpen ? ' lite-btn-play' : ' lite-btn-dl'}`}
-                onClick={handleToggleEpList}
-                title="Показать список файлов / серий на ТВ"
-                aria-expanded={epListOpen}
-              >
-                <span>
-                  {remote.episodes.length > 1
-                    ? `Серии (${remote.episodes.length}) ${epListOpen ? '▴' : '▾'}`
-                    : `Серии ${epListOpen ? '▴' : '▾'}`}
-                </span>
-              </button>
+              {renderEpSelect('lite-dlna-select', { maxWidth: 'min(260px, calc(100vw - 120px))' })}
               {showEpArrows && (
                 <button
                   type="button"
                   className="lite-btn lite-btn-dl lite-btn-sm"
                   disabled={epPickerDisabled || !remote.nextEp}
-                  onClick={() => remote.nextEp && void onSwitchEpisode(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
+                  onClick={() => remote.nextEp && void onSwitchEpisode?.(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
                   title="Следующая серия"
                   aria-label="Следующая серия"
                 >
@@ -267,7 +250,6 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             )}
           </div>
         </div>
-        {renderEpPanel()}
       </section>
     );
   }
@@ -325,48 +307,6 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
           >
             С {fmtDlnaTime(remote.resumePromptSec)}
           </button>
-        )}
-
-        {showEpToggle && onSwitchEpisode && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            {showEpArrows && (
-              <button
-                type="button"
-                className="argus-btn xs"
-                style={{ padding: '0 5px' }}
-                disabled={epPickerDisabled || !remote.prevEp}
-                onClick={() => remote.prevEp && void onSwitchEpisode(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
-                title="Предыдущая серия"
-                aria-label="Предыдущая серия"
-              >
-                ‹
-              </button>
-            )}
-            <button
-              type="button"
-              className={`argus-btn xs${epListOpen ? ' accent' : ''}`}
-              onClick={handleToggleEpList}
-              title="Раскрыть список файлов / серий и переключить на ТВ"
-              aria-expanded={epListOpen}
-            >
-              {remote.episodes.length > 1
-                ? `${session.episodeLabel || remote.episodes[0]?.shortLabel || 'С1'} · Серии (${remote.episodes.length}) ${epListOpen ? '▴' : '▾'}`
-                : `Серии ${epListOpen ? '▴' : '▾'}`}
-            </button>
-            {showEpArrows && (
-              <button
-                type="button"
-                className="argus-btn xs"
-                style={{ padding: '0 5px' }}
-                disabled={epPickerDisabled || !remote.nextEp}
-                onClick={() => remote.nextEp && void onSwitchEpisode(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
-                title="Следующая серия"
-                aria-label="Следующая серия"
-              >
-                ›
-              </button>
-            )}
-          </div>
         )}
 
         {remote.nextEpPrompt && remote.nextEp && onSwitchEpisode && (
@@ -440,6 +380,43 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+          {showEpSelect && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              {showEpArrows && (
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  style={{ padding: '0 5px', height: 22 }}
+                  disabled={epPickerDisabled || !remote.prevEp}
+                  onClick={() => remote.prevEp && void onSwitchEpisode?.(remote.prevEp.rawIdx, remote.prevEp.shortLabel || remote.prevEp.label)}
+                  title="Предыдущая серия"
+                  aria-label="Предыдущая серия"
+                >
+                  ‹
+                </button>
+              )}
+              {renderEpSelect('argus-inp', {
+                height: 22,
+                fontSize: 10.5,
+                padding: '0 4px',
+                maxWidth: 'min(180px, calc(100vw - 140px))',
+              })}
+              {showEpArrows && (
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  style={{ padding: '0 5px', height: 22 }}
+                  disabled={epPickerDisabled || !remote.nextEp}
+                  onClick={() => remote.nextEp && void onSwitchEpisode?.(remote.nextEp.rawIdx, remote.nextEp.shortLabel || remote.nextEp.label)}
+                  title="Следующая серия"
+                  aria-label="Следующая серия"
+                >
+                  ›
+                </button>
+              )}
+            </div>
+          )}
+
           <select
             className="argus-inp"
             style={{ height: 22, fontSize: 10.5, padding: '0 4px', maxWidth: 130 }}
@@ -538,7 +515,6 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
           </button>
         </div>
       </div>
-      {renderEpPanel()}
     </div>
   );
 };

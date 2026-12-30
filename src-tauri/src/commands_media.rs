@@ -206,6 +206,84 @@ pub async fn get_matrix_torrent_info(
     Ok(row)
 }
 
+#[tauri::command]
+pub async fn inspect_torrent_files(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    allow_cache: Option<bool>,
+) -> Result<Value, String> {
+    let t0 = Instant::now();
+    let hash = infohash.trim().to_lowercase();
+    if hash.len() < 32 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(json!({ "files": [], "source": "invalid_hash" }));
+    }
+
+    // 1. Fast read-only probe via MatriX `action: "get"` (never adds to library).
+    let mtx_url = backend.matrix_url.read().await.clone();
+    if !mtx_url.trim().is_empty() {
+        if let Ok(row) = crate::backend::matrix::get_torrent_info(&backend.http, &mtx_url, &hash).await {
+            let files: Vec<String> = row
+                .get("files")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().filter_map(|x| x.as_str().map(String::from)).filter(|s| !s.trim().is_empty()).collect())
+                .unwrap_or_default();
+            if !files.is_empty() {
+                let mtype = row.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "Фильмы",
+                    "ok",
+                    "Список файлов (авто)",
+                    &format!("{} → {} файлов (MatriX)", &hash[..8], files.len()),
+                    "FilesProbe",
+                    t0.elapsed().as_millis() as u64,
+                    None,
+                );
+                return Ok(json!({ "files": files, "source": "matrix", "media_type": mtype }));
+            }
+        }
+    }
+
+    // 2. Public `.torrent` cache lookup for search rows or uncached library rows (zero MatriX pollution).
+    if allow_cache.unwrap_or(true) {
+        let (clients, _) = crate::backend::hum_ytm::resolve_module_clients(
+            &backend.userdata_dir,
+            &backend.process_mgr,
+            &backend.http,
+            "search",
+            "https://itorrents.org",
+        );
+        if let Some((bytes, client_lbl, src_name)) =
+            crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash).await
+        {
+            if let Some(parsed) = crate::backend::torrent_bencode::parse_torrent_bytes(&bytes) {
+                if !parsed.files.is_empty() {
+                    emit_activity(
+                        &app,
+                        &backend.userdata_dir,
+                        "Фильмы",
+                        "ok",
+                        "Список файлов (авто)",
+                        &format!("{} → {} файлов ({src_name}/{client_lbl})", &hash[..8], parsed.files.len()),
+                        "FilesProbe",
+                        t0.elapsed().as_millis() as u64,
+                        None,
+                    );
+                    return Ok(json!({
+                        "files": parsed.files,
+                        "source": format!("{src_name}/{client_lbl}"),
+                        "media_type": parsed.media_type,
+                    }));
+                }
+            }
+        }
+    }
+
+    Ok(json!({ "files": [], "source": "empty" }))
+}
+
 fn build_search_run_config(
     backend: &BackendState,
     mirror_override: Option<String>,
@@ -253,6 +331,7 @@ fn build_search_run_config(
         matrix_url,
         vpn_proxy,
         tor_proxy,
+        vpn_mode: search_vpn_mode,
     }
 }
 
