@@ -139,8 +139,7 @@ pub fn refresh_backend_keepalive(
     let lg_up = backend.libreget_bridge.status(&backend.userdata_dir).running;
     let mtx_up = backend.process_mgr.is_running("matrix");
     let rq_up = backend.process_mgr.is_running("rqbit");
-    let a2_up = backend.process_mgr.is_running("aria2c");
-    let active = lan_up || lg_up || mtx_up || rq_up || a2_up;
+    let active = lan_up || lg_up || mtx_up || rq_up;
     let mut parts = Vec::new();
     if lan_up {
         parts.push("LAN/DLNA");
@@ -150,9 +149,6 @@ pub fn refresh_backend_keepalive(
     }
     if rq_up {
         parts.push("rqbit");
-    }
-    if a2_up {
-        parts.push("aria2c");
     }
     if lg_up {
         parts.push("LibreGet");

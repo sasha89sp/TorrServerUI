@@ -159,27 +159,7 @@ jobs:
             }
           }
 
-          # 4. aria2c.exe (HTTP/magnet companion downloader)
-          $a2 = Join-Path $sdir "aria2c.exe"
-          if (-not ((Test-Path $a2) -and (Get-Item $a2).Length -gt 1000000)) {
-            try {
-              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/aria2/aria2/releases/latest" -Headers $headers -TimeoutSec 30
-              $zipAsset = $rel.assets | Where-Object { $_.name -match 'win-64bit-build1\.zip$' } | Select-Object -First 1
-              if ($zipAsset) {
-                Invoke-WebRequest -Uri $zipAsset.browser_download_url -Headers $headers -OutFile "aria2.zip" -TimeoutSec 120
-                Expand-Archive -Path "aria2.zip" -DestinationPath "aria2-ext" -Force
-                $found = Get-ChildItem -Path "aria2-ext" -Recurse -Filter "aria2c.exe" | Select-Object -First 1
-                if ($found) {
-                  Copy-Item $found.FullName $a2 -Force
-                  Write-Host "Bundled aria2c.exe ($((Get-Item $a2).Length) bytes)"
-                }
-              }
-            } catch {
-              Write-Warning "aria2c bundling skipped: $($_.Exception.Message)"
-            }
-          }
-
-          # 5. yt-dlp.exe (optional music/video extractor)
+          # 4. yt-dlp.exe (optional music/video extractor)
           $yt = Join-Path $sdir "yt-dlp.exe"
           if (-not ((Test-Path $yt) -and (Get-Item $yt).Length -gt 5000000)) {
             try {
@@ -291,7 +271,7 @@ jobs:
           Copy-Item "src-tauri/target/release/AsrX.exe" "$stage/AsrX.exe" -Force
           Copy-Item "src-tauri/target/release/AsrX.exe" "AsrX-tauri-windows-x64.exe" -Force
           $coreBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "amnezia-box.exe", "gallery-dl.exe", "yt-dlp.exe", "ffmpeg.exe")
-          $allBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "aria2c.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")
+          $allBins = @("TorrServer-windows-amd64.exe", "mpv.exe", "rqbit.exe", "yt-dlp.exe", "gallery-dl.exe", "ffmpeg.exe", "amnezia-box.exe", "tor.exe", "lyrebird.exe", "asrx-p2p.exe")
           $reportLines = @("### Sidecars Summary — Windows x64", "| Binary | Status | Size |", "| --- | :---: | ---: |")
           foreach ($bin in $allBins) {
             $src = Join-Path "tauri-sidecars-win-x64" $bin
@@ -423,7 +403,7 @@ jobs:
           path: tauri-amneziabox-android-arm64
           key: tauri-amneziabox-android-arm64-v2-${{ steps.and_epoch.outputs.key }}
 
-      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, amnezia-box, aria2c, asrx-p2p)
+      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, amnezia-box, asrx-p2p)
         shell: bash
         run: |
           set -euo pipefail
@@ -452,7 +432,7 @@ jobs:
             echo "### Sidecars Summary — Android arm64"
             echo "| Library | Status | Size |"
             echo "| --- | :---: | ---: |"
-            for so in libamneziabox.so libtorrserver.so libtor.so liblyrebird.so libaria2c.so libasrx_p2p.so librqbit_bin.so; do
+            for so in libamneziabox.so libtorrserver.so libtor.so liblyrebird.so libasrx_p2p.so librqbit_bin.so; do
               if [ -f "${JNI_DIR}/${so}" ]; then
                 echo "| \`${so}\` | OK | $(du -h "${JNI_DIR}/${so}" | cut -f1) |"
               else
@@ -696,18 +676,17 @@ jobs:
         shell: bash
         run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
 
-      - name: Install Homebrew aria2 & mpv (arm64)
+      - name: Install Homebrew mpv (arm64)
         shell: bash
         run: |
           set -euo pipefail
-          brew list aria2 >/dev/null 2>&1 || brew install aria2
           brew list mpv >/dev/null 2>&1 || brew install mpv
 
       - name: Cache macOS arm64 sidecars
         uses: actions/cache@v4
         with:
           path: src-tauri/sidecars
-          key: tauri-sidecars-macos-arm64-v5-${{ steps.mac_epoch.outputs.key }}
+          key: tauri-sidecars-macos-arm64-v6-${{ steps.mac_epoch.outputs.key }}
 
       - name: Build & prepare macOS arm64 resource sidecars
         shell: bash
@@ -782,7 +761,7 @@ jobs:
       - name: Build Tauri v2 macOS .app bundle
         run: npx --yes @tauri-apps/cli@^2 build --bundles app --config src-tauri/tauri.conf.json
 
-      - name: Bundle mpv, aria2c, Frameworks dylibs, sign & package DMG
+      - name: Bundle mpv, Frameworks dylibs, sign & package DMG
         shell: bash
         run: |
           set -euo pipefail
@@ -791,9 +770,6 @@ jobs:
             echo "::error::AsrX.app not found at ${APP_DIR}"
             exit 1
           fi
-          BREW_PFX="$(brew --prefix)"
-          python3 .github/scripts/bundle_macos_aria2.py bundle-arm64 \
-            --src "${BREW_PFX}/bin/aria2c" --app "${APP_DIR}" --brew-prefix "${BREW_PFX}"
           python3 .github/scripts/bundle_macos_mpv.py bundle-arm64-sonoma --app "${APP_DIR}"
 
           if [ -d /tmp/asrx-sidecars-arm64/Contents/Resources/data ]; then
@@ -818,7 +794,7 @@ jobs:
             echo "### Sidecars Summary — macOS arm64"
             echo "| Binary | Status | Location | Size |"
             echo "| --- | :---: | --- | ---: |"
-            for name in amnezia-box TorrServer-darwin-arm64 rqbit tor lyrebird yt-dlp gallery-dl asrx-p2p ffmpeg aria2c mpv; do
+            for name in amnezia-box TorrServer-darwin-arm64 rqbit tor lyrebird yt-dlp gallery-dl asrx-p2p ffmpeg mpv; do
               if [ -f "${APP_DIR}/Contents/MacOS/${name}" ]; then
                 echo "| \`${name}\` | OK | Contents/MacOS | $(du -h "${APP_DIR}/Contents/MacOS/${name}" | cut -f1) |"
               elif [ -f "${APP_DIR}/Contents/Resources/sidecars/${name}" ]; then
@@ -832,7 +808,7 @@ jobs:
           for req in amnezia-box TorrServer-darwin-arm64 rqbit tor lyrebird yt-dlp gallery-dl ffmpeg; do
             [ -f "${APP_DIR}/Contents/Resources/sidecars/${req}" ] || { echo "::error::Missing required macOS resource sidecar: ${req}"; exit 1; }
           done
-          for req in aria2c mpv; do
+          for req in mpv; do
             [ -f "${APP_DIR}/Contents/MacOS/${req}" ] || { echo "::error::Missing required macOS executable sidecar: ${req}"; exit 1; }
           done
           if [ ! -f "${APP_DIR}/Contents/Resources/sidecars/asrx-p2p" ]; then
@@ -841,7 +817,6 @@ jobs:
 
           echo "=== macOS Sidecar Smoke Tests ==="
           "${APP_DIR}/Contents/MacOS/mpv" --version | head -n 3
-          "${APP_DIR}/Contents/MacOS/aria2c" --version | head -n 3
           "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" -version | head -n 2
@@ -866,7 +841,7 @@ jobs:
                   print(f"{path}: minos=unknown")
           PY
           echo "=== Checking for leftover /opt/homebrew links ==="
-          for bin in "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/MacOS/aria2c" "${APP_DIR}/Contents/Resources/sidecars/tor"; do
+          for bin in "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/Resources/sidecars/tor"; do
             [ -f "${bin}" ] || continue
             if otool -L "${bin}" | grep -E '/opt/homebrew|/usr/local/opt'; then
               echo "::warning::Binary ${bin} still references Homebrew path!"

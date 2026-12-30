@@ -142,9 +142,7 @@ export function getCellRawValue(
     case 'engine':
       return row.offline_state === 'offline' || row.id.startsWith('rq-')
         ? 'rqbit'
-        : row.id.startsWith('aria-')
-          ? 'aria2c'
-          : 'MatriX';
+        : 'MatriX';
     case 'ram': return '—';
     case 'priority': return row.speed_dl_mb > 0 ? 'Высокий' : 'Обычный';
     case 'hash_status': return row.progress >= 100 ? 'OK' : '—';

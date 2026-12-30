@@ -218,28 +218,46 @@ export const modulesBridge = {
 
   // --- Module 4: Downloads & Lampa ---
   async loadDownloads(): Promise<DownloadSettingsConfig> {
+    let raw: Record<string, unknown>;
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<DownloadSettingsConfig>('load_downloads_config');
+        raw = await invokeTauri<Record<string, unknown>>('load_downloads_config');
       } catch {
-        return readLocal(K.downloads, DEFAULT_DOWNLOAD_SETTINGS);
+        raw = readLocal(K.downloads, DEFAULT_DOWNLOAD_SETTINGS) as unknown as Record<string, unknown>;
       }
+    } else {
+      raw = readLocal(K.downloads, DEFAULT_DOWNLOAD_SETTINGS) as unknown as Record<string, unknown>;
     }
-    return readLocal(K.downloads, DEFAULT_DOWNLOAD_SETTINGS);
+    const rawBackend = String(raw?.backend ?? 'rqbit').toLowerCase();
+    const backend: DownloadSettingsConfig['backend'] = rawBackend === 'matrix' ? 'matrix' : 'rqbit';
+    return {
+      ...DEFAULT_DOWNLOAD_SETTINGS,
+      ...(raw as Partial<DownloadSettingsConfig>),
+      backend,
+      upload_limit_mbps: Number(raw?.upload_limit_mbps ?? raw?.['aria2_upload_limit_mbps'] ?? DEFAULT_DOWNLOAD_SETTINGS.upload_limit_mbps),
+      parallel_downloads: Number(raw?.parallel_downloads ?? raw?.['aria2_parallel'] ?? DEFAULT_DOWNLOAD_SETTINGS.parallel_downloads),
+      seeding_mode: (raw?.seeding_mode ?? raw?.['aria2_seeding_mode'] ?? DEFAULT_DOWNLOAD_SETTINGS.seeding_mode) as DownloadSettingsConfig['seeding_mode'],
+      auto_pause_on_play: Boolean(raw?.auto_pause_on_play ?? raw?.['aria2_auto_pause_on_play'] ?? DEFAULT_DOWNLOAD_SETTINGS.auto_pause_on_play),
+      fallback_matrix: Boolean(raw?.fallback_matrix ?? raw?.['aria2_fallback_matrix'] ?? DEFAULT_DOWNLOAD_SETTINGS.fallback_matrix),
+    };
   },
 
   async saveDownloads(config: DownloadSettingsConfig): Promise<void> {
+    const clean: DownloadSettingsConfig = {
+      ...config,
+      backend: (config.backend as string) === 'matrix' ? 'matrix' : 'rqbit',
+    };
     if (isTauriRuntime()) {
-      await invokeTauri('save_downloads_config', { config });
+      await invokeTauri('save_downloads_config', { config: clean });
       return;
     }
-    writeLocal(K.downloads, config);
+    writeLocal(K.downloads, clean);
     pushMockActivity({
       trace_id: `tr-dl-${Date.now()}`,
       action_title: 'Сохранены настройки загрузок и Lampa',
       module: 'Загрузки',
       status: 'ok',
-      message: `Preview: ${config.backend} · LAN-мост :${config.lan_bridge_port}`,
+      message: `Preview: ${clean.backend} · LAN-мост :${clean.lan_bridge_port}`,
       source: 'localStorage',
       duration_ms: 4,
     });

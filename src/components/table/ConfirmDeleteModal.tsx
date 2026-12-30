@@ -16,7 +16,6 @@ export interface PendingDeleteRequest {
     | 'playlist_only'
     | 'rqbit_forget'
     | 'rqbit_delete'
-    | 'aria2_remove'
     | 'matrix_delete'
     | 'list_remove';
   activePlId?: string;

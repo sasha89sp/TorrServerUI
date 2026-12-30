@@ -141,7 +141,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   onTopPeriodChange,
   onlyMine = false,
   onToggleOnlyMine,
-  downloadBackend = 'hybrid',
+  downloadBackend = 'rqbit',
   onDownloadBackendChange,
   releasePlaylist = 'Все',
   onReleasePlaylistChange,
@@ -275,7 +275,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
       ? (qualityFilter !== 'Все' ? 1 : 0) +
         (searchTracker !== 'all' ? 1 : 0) +
         (searchPreset === 'music' && musicSourceFilter !== 'all' ? 1 : 0) +
-        (searchPreset === 'all_torrents' && downloadBackend !== 'hybrid' ? 1 : 0)
+        (searchPreset === 'all_torrents' && downloadBackend !== 'rqbit' ? 1 : 0)
       : 0);
 
   const renderFiltersPopover = (alignRight: boolean) => (
@@ -351,9 +351,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                 value={downloadBackend}
                 onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
                 options={[
-                  { value: 'hybrid', label: 'Гибрид' },
-                  { value: 'rqbit', label: 'librqbit' },
-                  { value: 'aria2', label: 'aria2c' },
+                  { value: 'rqbit', label: 'librqbit (встроен.)' },
                   { value: 'matrix', label: 'MatriX' },
                 ]}
               />
@@ -774,9 +772,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   else onToast(`Движок загрузок: ${next}`);
                 }}
                 options={[
-                  { value: 'hybrid', label: 'Гибрид (rqbit+aria2)' },
                   { value: 'rqbit', label: 'librqbit (встроен.)' },
-                  { value: 'aria2', label: 'aria2c' },
                   { value: 'matrix', label: 'MatriX' },
                 ]}
               />
@@ -976,9 +972,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                           value={downloadBackend}
                           onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
                           options={[
-                            { value: 'hybrid', label: 'Движок: Гибрид' },
                             { value: 'rqbit', label: 'Движок: librqbit' },
-                            { value: 'aria2', label: 'Движок: aria2c' },
                             { value: 'matrix', label: 'Движок: MatriX' },
                           ]}
                         />

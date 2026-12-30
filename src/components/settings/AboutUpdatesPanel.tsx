@@ -331,7 +331,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.54',
+    version: '1.6.55',
     build_number: null,
     changelog: '',
     credits: [],
@@ -544,7 +544,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
                 {bundle.build_number ? ` (сборка #${bundle.build_number})` : ''}
               </div>
               <div style={{ fontSize: 11.8, color: 'var(--text-muted)' }}>
-                Rust + Tauri v2 · MatriX · rqbit · aria2c · libmpv · AmneziaWG / Tor · WebDAV · SQLite WAL · asrx-p2p.
+                Rust + Tauri v2 · MatriX · rqbit · libmpv · AmneziaWG / Tor · WebDAV · SQLite WAL · asrx-p2p.
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                 <UiButton size="xs" onClick={() => setSubTab('guide')}>Открыть инструкцию</UiButton>

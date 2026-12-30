@@ -51,22 +51,7 @@ if [ ! -f "${SDIR}/rqbit" ]; then
   fi
 fi
 
-# 4. aria2c (static Linux x86_64)
-if [ ! -f "${SDIR}/aria2c" ]; then
-  A2_URL="$(curl -fsSL -H "${UA}" 'https://api.github.com/repos/q3aql/aria2-static-builds/releases/latest' | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if "linux" in a["name"].lower() and ("64bit" in a["name"].lower() or "x86_64" in a["name"].lower() or "amd64" in a["name"].lower()) and a["name"].endswith((".tar.bz2",".tar.gz",".zip"))), ""))' 2>/dev/null || true)"
-  if [ -n "${A2_URL}" ] && dl_file "${A2_URL}" "${TMP}/aria2-dl" 500000; then
-    mkdir -p "${TMP}/aria2-ext"
-    case "${A2_URL}" in
-      *.tar.bz2) tar -xjf "${TMP}/aria2-dl" -C "${TMP}/aria2-ext" ;;
-      *.tar.gz|*.tgz) tar -xzf "${TMP}/aria2-dl" -C "${TMP}/aria2-ext" ;;
-      *.zip) unzip -q "${TMP}/aria2-dl" -d "${TMP}/aria2-ext" ;;
-    esac
-    A2_BIN="$(find "${TMP}/aria2-ext" -type f -name 'aria2c' | head -n 1 || true)"
-    [ -n "${A2_BIN}" ] && cp "${A2_BIN}" "${SDIR}/aria2c" && chmod +x "${SDIR}/aria2c"
-  fi
-fi
-
-# 5. ffmpeg (static Linux x64)
+# 4. ffmpeg (static Linux x64)
 if [ ! -f "${SDIR}/ffmpeg" ]; then
   dl_file "https://github.com/eugeneware/ffmpeg-static/releases/latest/download/ffmpeg-linux-x64" "${SDIR}/ffmpeg" 10000000 \
     || echo "::warning::ffmpeg-linux-x64 download failed"
@@ -156,7 +141,7 @@ MISSING=0
   echo "### Sidecars Summary — Linux x86_64"
   echo "| Binary | Status | Size |"
   echo "| --- | :---: | ---: |"
-  for name in amnezia-box TorrServer-linux-amd64 rqbit aria2c ffmpeg yt-dlp gallery-dl tor lyrebird asrx-p2p mpv; do
+  for name in amnezia-box TorrServer-linux-amd64 rqbit ffmpeg yt-dlp gallery-dl tor lyrebird asrx-p2p mpv; do
     if [ -f "${SDIR}/${name}" ]; then
       echo "| \`${name}\` | OK | $(du -h "${SDIR}/${name}" | cut -f1) |"
       echo "[OK] ${name}" >&2

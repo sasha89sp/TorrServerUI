@@ -1,8 +1,11 @@
 project: AsrX
-version: "1.6.54"
+version: "1.6.55"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.55 (полностью удалён устаревший `aria2c` и режим `Hybrid` из Rust-бэкенда `src-tauri/`, UI/настроек
+  `src/` и CI/CD-скриптов Windows/macOS/Linux/Android, удалён `.github/scripts/bundle_macos_aria2.py`;
+  устаревшие конфиги `hybrid`/`aria2`/`aria2c` автоматически мигрируют на `rqbit` на стороне Rust и TS).
   v1.6.54 (в `bundle_macos_mpv.py` добавлена `bundle-arm64-sonoma` для загрузки Homebrew-bottle
   `arm64_sonoma` под macOS 14.8.9+, в `build-tauri.yml` `build-macos` переведён на неё и порог проверки
   `minos` ужесточён до `<= 14`; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица

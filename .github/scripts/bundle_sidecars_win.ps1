@@ -97,10 +97,7 @@ if (-not (Test-ValidBin $matrixPath 5000000)) {
     Save-ValidatedFile "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-windows-amd64.exe" $matrixPath 5000000 | Out-Null
 }
 
-# 2. aria2c
-Bundle-FromZipOrExe "aria2/aria2" "win-64bit.*\.zip$" "aria2c.exe" "aria2c.exe" 500000 | Out-Null
-
-# 3. rqbit (handles standalone exe, windows-x86_64, and Rust target triple x86_64-pc-windows-msvc; skips .msi)
+# 2. rqbit (handles standalone exe, windows-x86_64, and Rust target triple x86_64-pc-windows-msvc; skips .msi)
 $rqbitPath = Join-Path $Stage "rqbit.exe"
 if (-not (Test-ValidBin $rqbitPath 1000000)) {
     $rqbitPattern = '^rqbit.*\.(exe|zip|tar\.gz|tgz)$|(windows|win).*(x86_64|amd64|x64).*\.(zip|exe|tar\.gz|tgz)$|(x86_64|amd64|x64).*(windows|win).*\.(zip|exe|tar\.gz|tgz)$'

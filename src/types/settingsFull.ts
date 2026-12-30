@@ -90,7 +90,7 @@ export interface MetadataFullSettings {
 }
 
 export interface DownloadsFullSettings {
-  backend: 'rqbit' | 'aria2c' | 'hybrid' | 'matrix';
+  backend: 'rqbit' | 'matrix';
   seeding_enabled: boolean;
   seeding_wifi_only: boolean;
   seeding_stop_mode: 'manual' | 'ratio_1' | 'ratio_2' | 'time_2h' | 'app_open';
@@ -98,7 +98,6 @@ export interface DownloadsFullSettings {
   auto_pause_on_video: boolean;
   rqbit_upnp_enabled: boolean;
   rqbit_dht_pex_enabled: boolean;
-  aria2_file_alloc_trunc: boolean;
   lan_bridge_enabled: boolean;
   lan_bridge_expose_offline: boolean;
   lan_bridge_auto_mark_viewed: boolean;

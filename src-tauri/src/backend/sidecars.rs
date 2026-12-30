@@ -62,7 +62,6 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("matrix", "TorrServer MatriX", &["TorrServer-windows-amd64.exe", "TorrServer.exe"]),
             ("mpv", "Плеер libmpv / mpv", &["mpv.exe"]),
             ("rqbit", "Офлайн-загрузчик rqbit", &["rqbit.exe"]),
-            ("aria2c", "HTTP/Hybrid aria2c", &["aria2c.exe"]),
             ("tor", "Сеть Tor", &["tor.exe"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird.exe"]),
             ("amnezia_box", "VPN amnezia-box", &["amnezia-box.exe"]),
@@ -75,7 +74,6 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
         vec![
             ("matrix", "TorrServer MatriX", &["libtorrserver.so", "TorrServer"]),
             ("rqbit", "Офлайн-загрузчик rqbit", &["librqbit_bin.so", "rqbit"]),
-            ("aria2c", "HTTP/Hybrid aria2c", &["libaria2c.so", "aria2c"]),
             ("tor", "Сеть Tor", &["libtor.so", "tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
             ("amnezia_box", "VPN amnezia-box", &["libamneziabox.so", "amnezia-box"]),
@@ -86,7 +84,6 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("matrix", "TorrServer MatriX", &["TorrServer", "TorrServer-linux-amd64", "TorrServer-darwin-arm64", "TorrServer-darwin-amd64"]),
             ("mpv", "Плеер libmpv / mpv", &["mpv"]),
             ("rqbit", "Офлайн-загрузчик rqbit", &["rqbit"]),
-            ("aria2c", "HTTP/Hybrid aria2c", &["aria2c"]),
             ("tor", "Сеть Tor", &["tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["lyrebird"]),
             ("amnezia_box", "VPN amnezia-box", &["amnezia-box"]),

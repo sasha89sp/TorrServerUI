@@ -103,11 +103,9 @@ fn read_matrix_port(userdata_dir: &Path) -> u16 {
     8090
 }
 
-fn read_download_ports(userdata_dir: &Path) -> (u16, bool, u16, u16) {
+fn read_download_ports(userdata_dir: &Path) -> (u16, bool) {
     let mut rqbit_bt_port = 51513u16;
     let mut rqbit_upnp = true;
-    let mut aria2_rpc_port = 16800u16;
-    let mut aria2_bt_port = 51413u16;
     if let Ok(raw) = fs::read_to_string(userdata_dir.join("downloads_settings.json")) {
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
             if let Some(p) = val.get("rqbit_bt_port").and_then(|v| v.as_u64()) {
@@ -118,19 +116,9 @@ fn read_download_ports(userdata_dir: &Path) -> (u16, bool, u16, u16) {
             if let Some(b) = val.get("rqbit_upnp_enabled").and_then(|v| v.as_bool()) {
                 rqbit_upnp = b;
             }
-            if let Some(p) = val.get("aria2_rpc_port").and_then(|v| v.as_u64()) {
-                if (1024..=65535).contains(&p) {
-                    aria2_rpc_port = p as u16;
-                }
-            }
-            if let Some(p) = val.get("aria2_bt_port").and_then(|v| v.as_u64()) {
-                if (1024..=65535).contains(&p) {
-                    aria2_bt_port = p as u16;
-                }
-            }
         }
     }
-    (rqbit_bt_port, rqbit_upnp, aria2_rpc_port, aria2_bt_port)
+    (rqbit_bt_port, rqbit_upnp)
 }
 
 impl ProcessManager {
@@ -195,7 +183,6 @@ impl ProcessManager {
     }
 
     fn build_default_args(id: &str, userdata_dir: &Path) -> Vec<String> {
-        let (_, _, aria2_rpc_port, aria2_bt_port) = read_download_ports(userdata_dir);
         match id {
             "matrix" => {
                 let db_dir = userdata_dir.join("torrserver");
@@ -206,17 +193,6 @@ impl ProcessManager {
                     db_dir.to_string_lossy().to_string(),
                     "--port".to_string(),
                     port.to_string(),
-                ]
-            }
-            "aria2c" => {
-                let dl_dir = resolve_downloads_dir(userdata_dir);
-                vec![
-                    "--enable-rpc=true".to_string(),
-                    format!("--rpc-listen-port={aria2_rpc_port}"),
-                    "--rpc-listen-all=false".to_string(),
-                    format!("--listen-port={aria2_bt_port}"),
-                    format!("--dir={}", dl_dir.to_string_lossy()),
-                    "--quiet=true".to_string(),
                 ]
             }
             "rqbit" => {
@@ -378,7 +354,7 @@ impl ProcessManager {
             }
         }
         if id == "rqbit" {
-            let (rqbit_bt_port, rqbit_upnp, _, _) = read_download_ports(userdata_dir);
+            let (rqbit_bt_port, rqbit_upnp) = read_download_ports(userdata_dir);
             cmd.env("RQBIT_LISTEN_PORT", rqbit_bt_port.to_string())
                 .env("RQBIT_UPNP", if rqbit_upnp { "1" } else { "0" });
         }

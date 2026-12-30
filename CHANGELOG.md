@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.55] - 2026-12-30
+- **Полное удаление `aria2c` и режима `Hybrid`:**
+  - Из Rust-бэкенда (`src-tauri/`) удалены `aria2_client.rs`, RPC-команды `aria2_*`, мониторинг/перезапуск `aria2c` из `sidecars.rs`, `boot.rs`, `engine_restore.rs`, `process_mgr.rs`, `diagnostics_procs.rs`, `diagnostics_watch.rs`, `macos_power.rs`.
+  - В интерфейсе и настройках оставлены **встроенный `rqbit`** (офлайн-загрузки торрентов на диск) и **TorrServer `MatriX`** (потоковый просмотр и резерв); старые настройки со значением `hybrid`/`aria2`/`aria2c` автоматически мигрируют на `rqbit` в `load_downloads_config` и `modulesBridge.ts`.
+  - Из CI/CD (`.github/workflows/build-tauri.yml`, `bundle_sidecars_win.ps1`, `bundle_sidecars_linux.sh`, `bundle_sidecars_android.sh`) удалена загрузка/упаковка `aria2c` и удалён скрипт `.github/scripts/bundle_macos_aria2.py` (сборка macOS теперь не устанавливает Homebrew `aria2` и быстрее/компактнее).
+- **Версия (`1.6.54 → 1.6.55`):** синхронно повышена на `+0.01`.
+
 ## [1.6.54] - 2026-12-30
 - **macOS `mpv` совместим с macOS 14 Sonoma (`14.8.9`):**
   - В `.github/scripts/bundle_macos_mpv.py` добавлен подкоманда `bundle-arm64-sonoma`, загружающая Homebrew-bottle **`arm64_sonoma`** (fallback `arm64_ventura`/`arm64_monterey`/`arm64_sequoia`/`all`) с явным логированием выбранных тегов.

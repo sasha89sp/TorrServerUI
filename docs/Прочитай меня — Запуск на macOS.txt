@@ -7,7 +7,6 @@ AsrX для macOS (Apple Silicon M1 / M2 / M3 / M4) — Установка и з
 В образ AsrX-tauri-macos-arm64.dmg уже вшиты все модули и библиотеки:
 - TorrServer MatriX (потоковый торрент-сервер)
 - mpv + libmpv (встроенный видео- и аудиоплеер с трекингом позиции)
-- aria2c (многопоточный HTTP/magnet-загрузчик для LibreGet)
 - rqbit (встроенный офлайн торрент-клиент)
 - ffmpeg (транскод аудио для Smart TV, превью-кадры, слияние)
 - amnezia-box (AmneziaWG / WireGuard / VLESS / VMess / Trojan / Hy2 / SS)

@@ -53,7 +53,7 @@ if [ -n "${RQ_URL}" ]; then
     verify_and_install "${TMP}/rqbit-dl" "librqbit_bin.so" 1000000
   fi
 else
-  echo "::notice::No prebuilt Android arm64 asset in ikatson/rqbit; Android uses bundled MatriX and optional aria2c"
+  echo "::notice::No prebuilt Android arm64 asset in ikatson/rqbit; Android uses bundled MatriX"
 fi
 
 # 3. amnezia-box (libamneziabox.so built from amnezia-vpn/amnezia-box via Go + NDK)
@@ -70,22 +70,7 @@ else
   echo "::warning::Skipping libamneziabox.so (Go toolchain or NDK unavailable)"
 fi
 
-# 4. Optional static aria2c (arm64/aarch64 Linux static binary)
-ARIA_URL="$(curl -fsSL -H 'User-Agent: AsrX-CI/1.0' 'https://api.github.com/repos/q3aql/aria2-static-builds/releases/latest' | python3 -c 'import sys,json; d=json.load(sys.stdin); print(next((a["browser_download_url"] for a in d.get("assets",[]) if ("aarch64" in a["name"].lower() or "arm64" in a["name"].lower()) and ("android" in a["name"].lower() or "linux" in a["name"].lower())), ""))' 2>/dev/null)"
-if [ -n "${ARIA_URL}" ]; then
-  if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "${ARIA_URL}" -o "${TMP}/aria-dl"; then
-    mkdir -p "${TMP}/aria-ext"
-    case "${ARIA_URL}" in
-      *.tar.gz|*.tgz) tar -xzf "${TMP}/aria-dl" -C "${TMP}/aria-ext" >/dev/null 2>&1 ;;
-      *.tar.bz2) tar -xjf "${TMP}/aria-dl" -C "${TMP}/aria-ext" >/dev/null 2>&1 ;;
-      *.zip) unzip -q "${TMP}/aria-dl" -d "${TMP}/aria-ext" >/dev/null 2>&1 ;;
-    esac
-    ARIA_BIN="$(find "${TMP}/aria-ext" -type f -name 'aria2c' | head -n 1)"
-    [ -n "${ARIA_BIN}" ] && verify_and_install "${ARIA_BIN}" "libaria2c.so" 500000
-  fi
-fi
-
-# 5. Standalone asrx-p2p sidecar (Android arm64-v8a W^X binary from rolling release)
+# 4. Standalone asrx-p2p sidecar (Android arm64-v8a W^X binary from rolling release)
 P2P_URL="https://github.com/sasha89sp/TorrServerUI/releases/download/asrx-p2p-latest/libasrx_p2p.so"
 if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "${P2P_URL}" -o "${TMP}/libasrx_p2p.so"; then
   verify_and_install "${TMP}/libasrx_p2p.so" "libasrx_p2p.so" 500000

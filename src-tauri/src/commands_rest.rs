@@ -1,98 +1,16 @@
-//! Remaining Tauri IPC commands for full parity:
-//! aria2c JSON-RPC, ffmpeg Smart TV audio probe, WebDAV upload/download sync, and VPN/Tor proxy probe.
+//! Remaining Tauri IPC commands:
+//! ffmpeg Smart TV audio probe, WebDAV upload/download sync, and VPN/Tor proxy probe.
 
 use std::sync::Arc;
 
-use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::{emit_activity, emit_activity_detailed, read_log_source_lines};
-use crate::backend::aria2_client::{
-    add_aria2_uri, control_aria2, list_aria2_active, probe_aria2, set_aria2_speed_limit,
-};
 use crate::backend::mpv_ipc::{launch_mpv_with_ipc, query_mpv_status, MpvPlaybackStatus};
 use crate::backend::tv_remux::{probe_tv_audio_tracks, TvProbeResult};
 use crate::backend::vpn_check::{check_proxy_external_ip, probe_tcp_port, ProxyProbeResult};
 use crate::backend::webdav_sync::{webdav_download_profile, webdav_upload_profile, WebDavSyncReport};
 use crate::backend::BackendState;
-
-#[tauri::command]
-pub async fn aria2_probe(
-    backend: State<'_, Arc<BackendState>>,
-    port: Option<u16>,
-) -> Result<Option<String>, String> {
-    Ok(probe_aria2(&backend.http, port.unwrap_or(16800)).await)
-}
-
-#[tauri::command]
-pub async fn aria2_add_uri(
-    app: AppHandle,
-    backend: State<'_, Arc<BackendState>>,
-    uri: String,
-    port: Option<u16>,
-) -> Result<String, String> {
-    let p = port.unwrap_or(16800);
-    let mut autostarted = false;
-    if probe_aria2(&backend.http, p).await.is_none() {
-        autostarted = true;
-        if let Err(e) = backend.process_mgr.start(&backend.userdata_dir, "aria2c") {
-            let msg = format!("Не удалось запустить aria2c: {e}");
-            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Ошибка автозапуска aria2c", &msg, "ProcessMgr", 0, None);
-            return Err(msg);
-        }
-        let mut ready = false;
-        for _ in 0..24 {
-            if probe_aria2(&backend.http, p).await.is_some() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-        }
-        if !ready {
-            let msg = format!("aria2c запущен, но RPC 127.0.0.1:{p} не ответил за 6 с");
-            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Таймаут запуска aria2c", &msg, "JSON-RPC", 6000, None);
-            return Err(msg);
-        }
-    }
-    match add_aria2_uri(&backend.http, p, &uri).await {
-        Ok(gid) => {
-            let suffix = if autostarted { " (автозапуск aria2c)" } else { "" };
-            emit_activity(&app, &backend.userdata_dir, "aria2c", "ok", "Добавлено в aria2c", &format!("GID {gid}{suffix}"), "JSON-RPC", 20, None);
-            Ok(gid)
-        }
-        Err(err) => {
-            emit_activity(&app, &backend.userdata_dir, "aria2c", "error", "Ошибка добавления в aria2c", &err, "JSON-RPC", 0, None);
-            Err(err)
-        }
-    }
-}
-
-#[tauri::command]
-pub async fn aria2_list_active(
-    backend: State<'_, Arc<BackendState>>,
-    port: Option<u16>,
-) -> Result<Vec<Value>, String> {
-    list_aria2_active(&backend.http, port.unwrap_or(16800)).await
-}
-
-#[tauri::command]
-pub async fn aria2_control(
-    backend: State<'_, Arc<BackendState>>,
-    gid: String,
-    action: String,
-    port: Option<u16>,
-) -> Result<Value, String> {
-    control_aria2(&backend.http, port.unwrap_or(16800), &gid, &action).await
-}
-
-#[tauri::command]
-pub async fn aria2_set_speed_limit(
-    backend: State<'_, Arc<BackendState>>,
-    max_dl_mbps: u32,
-    port: Option<u16>,
-) -> Result<Value, String> {
-    set_aria2_speed_limit(&backend.http, port.unwrap_or(16800), max_dl_mbps).await
-}
 
 #[tauri::command]
 pub async fn tv_remux_probe_tracks(

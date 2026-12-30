@@ -57,7 +57,6 @@ fn module_for_sidecar(id: &str) -> &'static str {
         "amnezia_box" => "VPN",
         "matrix" => "MatriX",
         "rqbit" => "rqbit",
-        "aria2c" => "aria2c",
         "asrx_p2p" => "P2P",
         _ => "Система",
     }

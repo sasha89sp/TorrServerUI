@@ -79,8 +79,6 @@ fn classify_process_role(
         "MatriX".to_string()
     } else if low.contains("rqbit") {
         "rqbit".to_string()
-    } else if low.contains("aria2") {
-        "aria2c".to_string()
     } else if low.contains("amnezia") || low.contains("awg") {
         "VPN".to_string()
     } else if low.contains("lyrebird") {

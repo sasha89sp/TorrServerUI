@@ -131,9 +131,7 @@ export const SearchPresetBar: React.FC<SearchPresetBarProps> = ({
             value={downloadBackend}
             onChange={(v) => onDownloadBackendChange(v as DownloadBackendKind)}
             options={[
-              { value: 'hybrid', label: 'Движок: Гибрид' },
               { value: 'rqbit', label: 'Движок: librqbit' },
-              { value: 'aria2', label: 'Движок: aria2c' },
               { value: 'matrix', label: 'Движок: MatriX' },
             ]}
           />

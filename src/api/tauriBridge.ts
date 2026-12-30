@@ -274,7 +274,6 @@ const MOCK_SIDECARS: SidecarInfo[] = [
   { id: 'matrix', label: 'TorrServer MatriX', binary_name: 'TorrServer-windows-amd64.exe', found: true, source: 'Bundled', path: './TorrServer-windows-amd64.exe', size_mb: 58.4 },
   { id: 'mpv', label: 'Плеер libmpv / mpv', binary_name: 'mpv.exe', found: true, source: 'Bundled', path: './mpv.exe', size_mb: 44.2 },
   { id: 'rqbit', label: 'Офлайн-загрузчик rqbit', binary_name: 'rqbit.exe', found: true, source: 'Bundled', path: './rqbit.exe', size_mb: 19.8 },
-  { id: 'aria2c', label: 'HTTP/Hybrid aria2c', binary_name: 'aria2c.exe', found: true, source: 'Bundled', path: './aria2c.exe', size_mb: 5.6 },
   { id: 'tor', label: 'Сеть Tor', binary_name: 'tor.exe', found: true, source: 'UserData', path: './UserData/Bin/tor.exe', size_mb: 9.1 },
   { id: 'lyrebird', label: 'Tor obfs4 lyrebird', binary_name: 'lyrebird.exe', found: true, source: 'UserData', path: './UserData/Bin/lyrebird.exe', size_mb: 11.4 },
   { id: 'amnezia_box', label: 'VPN amnezia-box', binary_name: 'amnezia-box.exe', found: true, source: 'Bundled', path: './amnezia-box.exe', size_mb: 24.5 },
@@ -476,7 +475,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.54-tauri-preview',
+      version: '1.6.55-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1232,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.54 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.55 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.54',
-      latest_version: 'v1.6.54',
+      current_version: '1.6.55',
+      latest_version: 'v1.6.55',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1291,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.54',
-      changelog: '## [1.6.54]\n- **macOS `mpv` переведён на Homebrew-bottle `arm64_sonoma` (`minos <= 14.0`, совместимость с macOS 14.8.9 Sonoma / 15 Sequoia / 26 Tahoe) с проверкой `minos <= 14` в CI; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица `releases` («Фильмы → Все») выровнена по `releases::pl:mine` (кнопки действий сразу после названия, сортировка `added_at:desc`).**\n\n## [1.6.53]\n- **Исправлено падение встроенного `mpv` на macOS (`macos-15` + проверка `minos` в CI и `sidecars.rs`); снят лишний `pin: "left"` с `season_episodes` в `releases::pl:mine`; разделены подписи паузы плеера (`act_play`) и паузы загрузки (`act_pause`); добавлена защита от дубля применения пресета; увеличен таймаут обновления сидов до `6 с` без затирания кэша.**\n\n## [1.6.52]\n- **Пресеты раскладки теперь сохраняют и применяют сортировку по всем вкладкам и плейлистам; кнопка паузы в загрузках (`act_pause`) работает как переключатель `⏸ Пауза` ↔ `▶ Продолжить` (с явным флагом `paused` из `rqbit`); обновлён встроенный пресет «Лайт» (`asrx.lite_preset_sync_v4`).**',
+      version: '1.6.55',
+      changelog: '## [1.6.55]\n- **Полностью удалён устаревший движок `aria2c` и режим `Hybrid` из Rust-бэкенда, фронтенда, настроек, сайдкаров и сборочных скриптов Windows/macOS/Linux/Android (с автоматической миграцией старых конфигов на `rqbit`). Для офлайн-загрузок торрентов используется встроенный `rqbit`, для потокового просмотра — `MatriX`, для клипов/галерей — `LibreGet`.**\n\n## [1.6.54]\n- **macOS `mpv` переведён на Homebrew-bottle `arm64_sonoma` (`minos <= 14.0`, совместимость с macOS 14.8.9 Sonoma / 15 Sequoia / 26 Tahoe) с проверкой `minos <= 14` в CI; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица `releases` («Фильмы → Все») выровнена по `releases::pl:mine` (кнопки действий сразу после названия, сортировка `added_at:desc`).**\n\n## [1.6.53]\n- **Исправлено падение встроенного `mpv` на macOS (`macos-15` + проверка `minos` в CI и `sidecars.rs`); снят лишний `pin: "left"` с `season_episodes` в `releases::pl:mine`; разделены подписи паузы плеера (`act_play`) и паузы загрузки (`act_pause`); добавлена защита от дубля применения пресета; увеличен таймаут обновления сидов до `6 с` без затирания кэша.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

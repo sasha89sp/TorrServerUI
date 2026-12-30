@@ -162,11 +162,11 @@ export const ActiveSearchFilterChips: React.FC<{
       clear: () => onSearchTrackerChange('all'),
     });
   }
-  if (searchPreset === 'all_torrents' && downloadBackend !== 'hybrid') {
+  if (searchPreset === 'all_torrents' && downloadBackend !== 'rqbit') {
     chips.push({
       key: 'dlb',
-      label: downloadBackend === 'rqbit' ? 'librqbit' : downloadBackend,
-      clear: () => onDownloadBackendChange('hybrid'),
+      label: downloadBackend === 'matrix' ? 'MatriX' : downloadBackend,
+      clear: () => onDownloadBackendChange('rqbit'),
     });
   }
   if (chips.length === 0) return null;

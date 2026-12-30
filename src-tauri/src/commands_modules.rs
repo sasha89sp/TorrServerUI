@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
-use torrserver_core::downloads::DownloadSettings;
+use torrserver_core::downloads::{DownloadBackendKind, DownloadSettings};
 use torrserver_core::settings::{EngineMode, EngineSettings, PlayerSettings, SearchSettings};
 
 use crate::backend::activity::emit_activity;
@@ -215,15 +215,29 @@ pub async fn check_matrix_latest_release(
 
 #[tauri::command]
 pub fn load_downloads_config(backend: State<'_, Arc<BackendState>>) -> DownloadSettings {
-    load_section(&backend.userdata_dir, "downloads_settings.json", "downloads")
+    let mut cfg: DownloadSettings =
+        load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
+    if matches!(
+        cfg.backend,
+        DownloadBackendKind::Aria2 | DownloadBackendKind::Hybrid
+    ) {
+        cfg.backend = DownloadBackendKind::Rqbit;
+    }
+    cfg
 }
 
 #[tauri::command]
 pub async fn save_downloads_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: DownloadSettings,
+    mut config: DownloadSettings,
 ) -> Result<(), String> {
+    if matches!(
+        config.backend,
+        DownloadBackendKind::Aria2 | DownloadBackendKind::Hybrid
+    ) {
+        config.backend = DownloadBackendKind::Rqbit;
+    }
     save_section(&backend.userdata_dir, "downloads_settings.json", "downloads", &config)?;
     backend.lan_bridge.set_dlna_enabled(config.dlna_server_enabled);
     if config.lan_bridge_enabled && !backend.lan_bridge.is_running() {

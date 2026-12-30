@@ -190,9 +190,9 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     id: 'sys-sidecars',
     tabId: 'system',
     group: 'Сайдкары (исполняемые модули)',
-    title: 'Управление сайдкарами (TorrServer, rqbit, aria2c, mpv, ffmpeg, amnezia-box, lyrebird)',
+    title: 'Управление сайдкарами (TorrServer, rqbit, mpv, ffmpeg, amnezia-box, lyrebird)',
     subtitle: 'Статус, проверка, установка и обновление внешних бинарников',
-    keywords: 'sidecar binary ffmpeg mpv aria2 rqbit burr torrserver awg amnezia-box sing-box lyrebird macos homebrew',
+    keywords: 'sidecar binary ffmpeg mpv rqbit torrserver awg amnezia-box sing-box lyrebird macos homebrew',
   },
   {
     id: 'sys-autostart',
@@ -649,8 +649,8 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     tabId: 'downloads',
     group: 'Движок загрузок и расписание',
     title: 'Основной движок загрузок',
-    subtitle: 'Hybrid сочетает rqbit для торрентов и aria2c для HTTP',
-    keywords: 'download rqbit aria2 hybrid matrix скачивание',
+    subtitle: 'Встроенный rqbit для торрентов или TorrServer MatriX',
+    keywords: 'download rqbit matrix скачивание',
   },
   {
     id: 'dl-limits',
@@ -665,7 +665,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
     tabId: 'downloads',
     group: 'Раздача, DHT и порты',
     title: 'Помогать с раздачей скачанных файлов',
-    subtitle: 'Политика остановки раздачи, лимит отдачи, DHT/PEX/UPnP и порты rqbit/aria2',
+    subtitle: 'Политика остановки раздачи, лимит отдачи, DHT/PEX/UPnP и порт rqbit',
     keywords: 'seed upload dht pex upnp ports отдача сидирование порты',
   },
   {

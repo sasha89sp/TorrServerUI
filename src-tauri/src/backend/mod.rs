@@ -6,7 +6,6 @@ pub mod activity_store;
 pub mod activity_writer;
 pub mod amnezia_box_builder;
 pub mod amnezia_box_config;
-pub mod aria2_client;
 pub mod awg_config;
 pub mod boot;
 pub mod browser_bar;
@@ -154,7 +153,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.54 (Tauri v2)")
+            .user_agent("AsrX/1.6.55 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

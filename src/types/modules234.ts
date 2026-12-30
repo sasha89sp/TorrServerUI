@@ -114,27 +114,21 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsConfig = {
   custom_args: '',
 };
 
-export type DownloadBackendKind = 'rqbit' | 'aria2' | 'hybrid' | 'matrix';
+export type DownloadBackendKind = 'rqbit' | 'matrix';
 export type SeedingMode = 'off' | 'ratio1' | 'ratio2' | 'timed_hours' | 'until_exit';
 export type DownloadsOnCompleteAction = 'nothing' | 'stop_seeding' | 'sleep_pc';
 
 export interface DownloadSettingsConfig {
   backend: DownloadBackendKind;
   speed_limit_mbps: number;
-  aria2_upload_limit_mbps: number;
-  aria2_parallel: number;
+  upload_limit_mbps: number;
+  parallel_downloads: number;
   seeding_enabled: boolean;
   seeding_wifi_only: boolean;
   seeding_time_limit_mins: number;
-  aria2_seeding_mode: SeedingMode;
-  aria2_seed_time_zero: boolean;
-  aria2_file_alloc_trunc: boolean;
-  aria2_dht_pex: boolean;
-  aria2_auto_pause_on_play: boolean;
-  aria2_fallback_matrix: boolean;
-  aria2_custom_path: string;
-  aria2_rpc_port: number;
-  aria2_bt_port: number;
+  seeding_mode: SeedingMode;
+  auto_pause_on_play: boolean;
+  fallback_matrix: boolean;
   rqbit_bt_port: number;
   rqbit_upnp_enabled: boolean;
   rqbit_dht_pex_enabled: boolean;
@@ -157,22 +151,16 @@ export interface DownloadSettingsConfig {
 }
 
 export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettingsConfig = {
-  backend: 'hybrid',
+  backend: 'rqbit',
   speed_limit_mbps: 0,
-  aria2_upload_limit_mbps: 2,
-  aria2_parallel: 2,
+  upload_limit_mbps: 2,
+  parallel_downloads: 2,
   seeding_enabled: false,
   seeding_wifi_only: true,
   seeding_time_limit_mins: 120,
-  aria2_seeding_mode: 'ratio1',
-  aria2_seed_time_zero: false,
-  aria2_file_alloc_trunc: true,
-  aria2_dht_pex: true,
-  aria2_auto_pause_on_play: true,
-  aria2_fallback_matrix: true,
-  aria2_custom_path: '',
-  aria2_rpc_port: 16800,
-  aria2_bt_port: 51413,
+  seeding_mode: 'ratio1',
+  auto_pause_on_play: true,
+  fallback_matrix: true,
   rqbit_bt_port: 51513,
   rqbit_upnp_enabled: true,
   rqbit_dht_pex_enabled: true,

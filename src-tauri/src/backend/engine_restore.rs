@@ -19,7 +19,6 @@ pub const ENGINE_RESTORE_MODE_DEFAULTS: &str = "defaults";
 pub const TRACKED_SIDECARS: &[&str] = &[
     "matrix",
     "rqbit",
-    "aria2c",
     "tor",
     "asrx_p2p",
     "amnezia_box",

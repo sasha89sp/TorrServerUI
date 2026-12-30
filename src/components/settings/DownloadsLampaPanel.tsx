@@ -115,11 +115,6 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
     const next = { ...cfg, [key]: val };
     setCfg(next);
     void modulesBridge.saveDownloads(next);
-    if (key === 'speed_limit_mbps' && tauriBridge.isTauri()) {
-      void parityBridge
-        .aria2SetSpeedLimit(Number(val), cfg.aria2_rpc_port)
-        .catch(() => undefined);
-    }
     if (key === 'lan_bridge_enabled' && tauriBridge.isTauri()) {
       void (val ? parityBridge.startLanBridge() : parityBridge.stopLanBridge())
         .then((st) => {
@@ -136,7 +131,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <div className="set-group-head">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="download" size={14} />
-            Офлайн-загрузчик (rqbit / aria2c / Hybrid / MatriX)
+            Офлайн-загрузчик (rqbit / MatriX)
           </span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <ModuleVpnToggle module="rqbit" compact onToast={onToast} />
@@ -147,15 +142,13 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <UiSettingsRow
           icon="layers"
           title="Основной движок загрузок"
-          subtitle="Hybrid сочетает rqbit для торрентов и aria2c для HTTP"
+          subtitle="rqbit для быстрых офлайн-загрузок торрентов на диск, MatriX — последовательный резерв"
           statusNode={<UiBadge tone="emerald">{cfg.backend.toUpperCase()}</UiBadge>}
           controlNode={
             <UiSelect
               value={cfg.backend}
               options={[
-                { value: 'hybrid', label: 'Hybrid (rqbit + aria2c)' },
                 { value: 'rqbit', label: 'rqbit (чистый Rust BT)' },
-                { value: 'aria2', label: 'aria2c (RPC / HTTP)' },
                 { value: 'matrix', label: 'MatriX (последовательно)' },
               ]}
               onChange={(v) => {
@@ -186,13 +179,13 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         <UiSettingsRow
           icon="sliders"
           title="Параллельных загрузок"
-          subtitle="Для rqbit / aria2c (MatriX всегда 1)"
-          statusNode={<span className="mono tnum">{cfg.aria2_parallel}</span>}
+          subtitle="Для rqbit (MatriX всегда 1)"
+          statusNode={<span className="mono tnum">{cfg.parallel_downloads}</span>}
           controlNode={
             <UiSelect
-              value={String(cfg.aria2_parallel)}
+              value={String(cfg.parallel_downloads)}
               options={[1, 2, 3].map((n) => ({ value: String(n), label: `${n} поток(а)` }))}
-              onChange={(v) => patch('aria2_parallel', Number(v))}
+              onChange={(v) => patch('parallel_downloads', Number(v))}
             />
           }
         />
@@ -207,15 +200,15 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           icon="pause"
           title="Автопауза загрузок во время стрима"
           subtitle="Освобождает канал при просмотре видео в MatriX"
-          statusNode={<UiBadge tone={cfg.aria2_auto_pause_on_play ? 'emerald' : 'default'}>{cfg.aria2_auto_pause_on_play ? 'Вкл' : 'Выкл'}</UiBadge>}
-          controlNode={<UiSwitch checked={cfg.aria2_auto_pause_on_play} onChange={(v) => patch('aria2_auto_pause_on_play', v)} label="Вкл" />}
+          statusNode={<UiBadge tone={cfg.auto_pause_on_play ? 'emerald' : 'default'}>{cfg.auto_pause_on_play ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.auto_pause_on_play} onChange={(v) => patch('auto_pause_on_play', v)} label="Вкл" />}
         />
         <UiSettingsRow
           icon="refresh"
           title="Откат на MatriX при ошибке движка"
-          subtitle="Если rqbit или aria2c недоступен"
-          statusNode={<UiBadge tone={cfg.aria2_fallback_matrix ? 'emerald' : 'default'}>{cfg.aria2_fallback_matrix ? 'Вкл' : 'Выкл'}</UiBadge>}
-          controlNode={<UiSwitch checked={cfg.aria2_fallback_matrix} onChange={(v) => patch('aria2_fallback_matrix', v)} label="Вкл" />}
+          subtitle="Если rqbit недоступен"
+          statusNode={<UiBadge tone={cfg.fallback_matrix ? 'emerald' : 'default'}>{cfg.fallback_matrix ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.fallback_matrix} onChange={(v) => patch('fallback_matrix', v)} label="Вкл" />}
         />
         <UiSettingsRow
           icon="clock"
@@ -260,10 +253,10 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           icon="sliders"
           title="Политика остановки раздачи"
           subtitle="По рейтингу, времени или до выхода"
-          statusNode={<UiBadge>{cfg.aria2_seeding_mode}</UiBadge>}
+          statusNode={<UiBadge>{cfg.seeding_mode}</UiBadge>}
           controlNode={
             <UiSelect
-              value={cfg.aria2_seeding_mode}
+              value={cfg.seeding_mode}
               options={[
                 { value: 'off', label: 'Не раздавать (off)' },
                 { value: 'ratio1', label: 'До рейтинга 1.0' },
@@ -271,42 +264,37 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 { value: 'timed_hours', label: `По времени (${cfg.seeding_time_limit_mins} мин)` },
                 { value: 'until_exit', label: 'До закрытия AsrX' },
               ]}
-              onChange={(v) => patch('aria2_seeding_mode', v as SeedingMode)}
+              onChange={(v) => patch('seeding_mode', v as SeedingMode)}
             />
           }
         />
         <UiSettingsRow
           icon="activity"
           title="Лимит отдачи (МБ/с)"
-          subtitle="Общий лимит для rqbit и aria2c (0 = без лимита)"
-          statusNode={<span className="mono tnum">{cfg.aria2_upload_limit_mbps === 0 ? '∞' : `${cfg.aria2_upload_limit_mbps} МБ/с`}</span>}
+          subtitle="Общий лимит для rqbit (0 = без лимита)"
+          statusNode={<span className="mono tnum">{cfg.upload_limit_mbps === 0 ? '∞' : `${cfg.upload_limit_mbps} МБ/с`}</span>}
           controlNode={
             <UiSelect
-              value={String(cfg.aria2_upload_limit_mbps)}
+              value={String(cfg.upload_limit_mbps)}
               options={[0, 1, 2, 5, 10].map((n) => ({ value: String(n), label: n === 0 ? 'Без лимита' : `${n} МБ/с` }))}
-              onChange={(v) => patch('aria2_upload_limit_mbps', Number(v))}
+              onChange={(v) => patch('upload_limit_mbps', Number(v))}
             />
           }
         />
         <UiSettingsRow
           icon="globe"
-          title="DHT / PEX / UPnP (rqbit и aria2c)"
+          title="DHT / PEX / UPnP (rqbit)"
           subtitle="Поиск пиров без трекеров и автопроброс портов"
           statusNode={<UiBadge tone={cfg.rqbit_dht_pex_enabled ? 'emerald' : 'default'}>{cfg.rqbit_dht_pex_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
-          controlNode={<UiSwitch checked={cfg.rqbit_dht_pex_enabled} onChange={(v) => { patch('rqbit_dht_pex_enabled', v); patch('aria2_dht_pex', v); }} label="Вкл" />}
+          controlNode={<UiSwitch checked={cfg.rqbit_dht_pex_enabled} onChange={(v) => patch('rqbit_dht_pex_enabled', v)} label="Вкл" />}
         />
         <UiSettingsRow
           icon="hash"
-          title="Порты (aria2 RPC / aria2 BT / rqbit BT)"
-          subtitle="Изолированы от MatriX (8090)"
-          statusNode={<span className="mono tnum" style={{ fontSize: 10.6 }}>{cfg.aria2_rpc_port}/{cfg.aria2_bt_port}/{cfg.rqbit_bt_port}</span>}
-          wide
+          title="Порт BitTorrent (rqbit)"
+          subtitle="Изолирован от MatriX (8090)"
+          statusNode={<span className="mono tnum" style={{ fontSize: 10.6 }}>{cfg.rqbit_bt_port}</span>}
           controlNode={
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input type="number" className="argus-inp mono" value={cfg.aria2_rpc_port} onChange={(e) => patch('aria2_rpc_port', Number(e.target.value) || 16800)} style={{ width: 76, fontSize: 11 }} />
-              <input type="number" className="argus-inp mono" value={cfg.aria2_bt_port} onChange={(e) => patch('aria2_bt_port', Number(e.target.value) || 51413)} style={{ width: 76, fontSize: 11 }} />
-              <input type="number" className="argus-inp mono" value={cfg.rqbit_bt_port} onChange={(e) => patch('rqbit_bt_port', Number(e.target.value) || 51513)} style={{ width: 76, fontSize: 11 }} />
-            </div>
+            <input type="number" className="argus-inp mono" value={cfg.rqbit_bt_port} onChange={(e) => patch('rqbit_bt_port', Number(e.target.value) || 51513)} style={{ width: 92, fontSize: 11 }} />
           }
         />
       </section>
@@ -473,46 +461,6 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           subtitle="Уведомление о новых версиях TorrServer"
           statusNode={<UiBadge tone={cfg.check_matrix_releases_on_start ? 'emerald' : 'default'}>{cfg.check_matrix_releases_on_start ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={cfg.check_matrix_releases_on_start} onChange={(v) => patch('check_matrix_releases_on_start', v)} label="Вкл" />}
-        />
-        <UiSettingsRow
-          icon="download"
-          title="Бинарник aria2c"
-          subtitle="Используется для HTTP-загрузок и режима Hybrid"
-          statusNode={<UiBadge tone="emerald">aria2c</UiBadge>}
-          wide
-          controlNode={
-            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              <UiButton
-                size="xs"
-                onClick={() => void tauriBridge.openExternalUrl('https://github.com/aria2/aria2/releases/latest').then(() => onToast('Открыта страница релизов aria2c'))}
-              >
-                Скачать aria2c
-              </UiButton>
-              <UiButton
-                size="xs"
-                onClick={() => void tauriBridge.revealUserDataFolder().then((m) => onToast(`Поместите aria2c.exe рядом с AsrX.exe (${m})`))}
-              >
-                Указать
-              </UiButton>
-              <UiButton
-                size="xs"
-                onClick={async () => {
-                  if (!tauriBridge.isTauri()) {
-                    onToast('aria2c найден в UserData/Bin/aria2c.exe (preview)');
-                    return;
-                  }
-                  const ver = await parityBridge.aria2Probe(cfg.aria2_rpc_port);
-                  onToast(
-                    ver
-                      ? `aria2c RPC онлайн (v${ver}, порт ${cfg.aria2_rpc_port})`
-                      : `aria2c RPC не отвечает на 127.0.0.1:${cfg.aria2_rpc_port}`
-                  );
-                }}
-              >
-                Проверить RPC
-              </UiButton>
-            </div>
-          }
         />
         <UiSettingsRow
           icon="copy"

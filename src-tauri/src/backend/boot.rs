@@ -81,7 +81,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             should_autostart_awg(&boot_backend.userdata_dir).is_some()
         };
         let snap_sidecars: Vec<String> = if use_snapshot {
-            ["rqbit", "aria2c", "asrx_p2p", "lyrebird"]
+            ["rqbit", "asrx_p2p", "lyrebird"]
                 .iter()
                 .filter(|id| snap_set.contains(**id))
                 .map(|id| (*id).to_string())
@@ -128,7 +128,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             if rqbit_online {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
             }
-            for id in ["aria2c", "tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
+            for id in ["tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
             }
             for id in snap_sidecars {

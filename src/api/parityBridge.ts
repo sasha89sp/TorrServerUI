@@ -363,23 +363,6 @@ export const parityBridge = {
   async setWindowsAutostart(mode: 'off' | 'normal' | 'minimized'): Promise<void> {
     await invokeTauri('os_set_autostart', { mode });
   },
-  async aria2Probe(port = 16800): Promise<string | null> {
-    if (!isTauriRuntime()) return null;
-    return invokeTauri<string | null>('aria2_probe', { port });
-  },
-  async aria2AddUri(uri: string, port = 16800): Promise<string> {
-    return invokeTauri<string>('aria2_add_uri', { uri, port });
-  },
-  async aria2ListActive(port = 16800): Promise<unknown[]> {
-    if (!isTauriRuntime()) return [];
-    return invokeTauri<unknown[]>('aria2_list_active', { port });
-  },
-  async aria2Control(gid: string, action: 'pause' | 'unpause' | 'remove', port = 16800): Promise<unknown> {
-    return invokeTauri('aria2_control', { gid, action, port });
-  },
-  async aria2SetSpeedLimit(maxDlMbps: number, port = 16800): Promise<unknown> {
-    return invokeTauri('aria2_set_speed_limit', { maxDlMbps, port });
-  },
   async tvProbeAudioTracks(mediaUrl: string): Promise<{
     ffmpeg_found: boolean;
     ffmpeg_path: string;

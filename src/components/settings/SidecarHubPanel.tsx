@@ -13,7 +13,6 @@ interface SidecarHubPanelProps {
 const MANAGEABLE_SIDECARS = new Set([
   'matrix',
   'rqbit',
-  'aria2c',
   'tor',
   'amnezia_box',
   'asrx_p2p',
@@ -23,7 +22,6 @@ const SIDECAR_UPDATE_URLS: Record<string, string> = {
   matrix: 'https://github.com/YouROK/TorrServer/releases/latest',
   mpv: 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/latest',
   rqbit: 'https://github.com/ikatson/rqbit/releases/latest',
-  aria2c: 'https://github.com/aria2/aria2/releases/latest',
   tor: 'https://www.torproject.org/download/tor/',
   lyrebird: 'https://www.torproject.org/download/tor/',
   amnezia_box: 'https://github.com/amnezia-vpn/amnezia-box/releases',
@@ -38,7 +36,6 @@ const SIDECAR_ICONS: Record<string, string> = {
   matrix: 'bolt',
   mpv: 'play',
   rqbit: 'download',
-  aria2c: 'download',
   tor: 'shield',
   lyrebird: 'shield',
   amnezia_box: 'globe',

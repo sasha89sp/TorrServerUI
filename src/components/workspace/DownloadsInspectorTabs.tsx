@@ -332,12 +332,10 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <UiSelect
           compact
-          value={cfg?.backend ?? 'hybrid'}
+          value={cfg?.backend ?? 'rqbit'}
           onChange={(v) => patchCfg({ backend: v as DownloadBackendKind })}
           options={[
             { value: 'rqbit', label: 'librqbit (встроен.)' },
-            { value: 'aria2', label: 'aria2c' },
-            { value: 'hybrid', label: 'Гибрид (rqbit + aria2c)' },
             { value: 'matrix', label: 'MatriX' },
           ]}
         />
@@ -346,8 +344,8 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             <div style={{ fontSize: 10.2, color: 'var(--text-dim)', marginBottom: 3 }}>Потоки</div>
             <UiSelect
               compact
-              value={String(cfg?.aria2_parallel ?? 2)}
-              onChange={(v) => patchCfg({ aria2_parallel: Number(v) || 2 })}
+              value={String(cfg?.parallel_downloads ?? 2)}
+              onChange={(v) => patchCfg({ parallel_downloads: Number(v) || 2 })}
               options={['1', '2', '3', '4'].map((v) => ({ value: v, label: v }))}
             />
           </div>
@@ -359,9 +357,6 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
               onChange={(v) => {
                 const lim = Number(v) || 0;
                 patchCfg({ speed_limit_mbps: lim });
-                if (tauriBridge.isTauri()) {
-                  void parityBridge.aria2SetSpeedLimit(lim, cfg?.aria2_rpc_port ?? 16800).catch(() => undefined);
-                }
               }}
               options={[
                 { value: '0', label: '∞' },
@@ -372,27 +367,8 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             />
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          <UiButton
-            size="xs"
-            onClick={() => {
-              void parityBridge
-                .aria2Probe(cfg?.aria2_rpc_port ?? 16800)
-                .then((ver) => onToast(ver ? `aria2c RPC активен: v${ver}` : 'aria2c RPC не отвечает'))
-                .catch((err) => onToast(`aria2c: ${err instanceof Error ? err.message : String(err)}`));
-            }}
-          >
-            Проверить aria2c
-          </UiButton>
-          <UiButton
-            size="xs"
-            onClick={() => void tauriBridge.openExternalUrl('https://github.com/aria2/aria2/releases')}
-          >
-            Релизы aria2c
-          </UiButton>
-        </div>
         <UiSwitch checked={cfg?.seeding_enabled ?? false} onChange={(v) => patchCfg({ seeding_enabled: v })} label="Помогать раздаче" />
-        <UiSwitch checked={cfg?.aria2_auto_pause_on_play ?? true} onChange={(v) => patchCfg({ aria2_auto_pause_on_play: v })} label="Автопауза при стриме" />
+        <UiSwitch checked={cfg?.auto_pause_on_play ?? true} onChange={(v) => patchCfg({ auto_pause_on_play: v })} label="Автопауза при стриме" />
         <UiSwitch checked={cfg?.wake_lock_enabled ?? true} onChange={(v) => patchCfg({ wake_lock_enabled: v })} label="Wake Lock (не усыплять)" />
         <UiSwitch checked={cfg?.category_folders ?? true} onChange={(v) => patchCfg({ category_folders: v })} label="Сортировать по папкам категорий" />
         <UiSwitch checked={cfg?.quiet_schedule_enabled ?? false} onChange={(v) => patchCfg({ quiet_schedule_enabled: v })} label="Тихий режим днём" />

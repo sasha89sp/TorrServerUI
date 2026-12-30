@@ -490,7 +490,6 @@ export default function App() {
     path: '',
   });
   const [rqbitRows, setRqbitRows] = useState<MediaRow[]>([]);
-  const [aria2Rows, setAria2Rows] = useState<MediaRow[]>([]);
   const [tracePopOpen, setTracePopOpen] = useState(false);
   const [overlayInspOpen, setOverlayInspOpen] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
@@ -626,7 +625,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.54');
+  const [appVersion, setAppVersion] = useState<string>('1.6.55');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -959,7 +958,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.54',
+            version: '1.6.55',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1717,88 +1716,15 @@ export default function App() {
     };
   }, [activeTab, clipboardMonitor, isTauri, pushToast, releasePlaylist]);
 
-  const refreshAria2 = useCallback(async () => {
-    if (!tauriBridge.isTauri()) return;
-    const dlBackend = String(downloadCfg.backend || '').toLowerCase();
-    if (dlBackend !== 'aria2' && dlBackend !== 'aria2c' && dlBackend !== 'hybrid') {
-      setAria2Rows([]);
-      return;
-    }
-    try {
-      const items = await parityBridge.aria2ListActive(downloadCfg.aria2_rpc_port || 16800);
-      const mapped: MediaRow[] = items.map((raw) => {
-        const it = (raw || {}) as {
-          gid?: string;
-          status?: string;
-          totalLength?: string;
-          completedLength?: string;
-          downloadSpeed?: string;
-          uploadSpeed?: string;
-          files?: Array<{ path?: string }>;
-        };
-        const gid = String(it.gid || '');
-        const total = Number(it.totalLength || 0);
-        const done = Number(it.completedLength || 0);
-        const dl = Number(it.downloadSpeed || 0);
-        const ul = Number(it.uploadSpeed || 0);
-        const firstPath = it.files?.[0]?.path || '';
-        const title = firstPath ? firstPath.split(/[\\/]/).pop() || `aria2 #${gid}` : `aria2 #${gid}`;
-        const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 1000) / 10)) : 0;
-        const status = it.status === 'paused' ? 'Пауза' : it.status === 'error' ? 'Ошибка' : it.status === 'complete' ? 'Офлайн' : 'Загрузка';
-        return {
-          id: `a2-${gid}`,
-          title,
-          year: new Date().getFullYear(),
-          type: 'Фильм',
-          raw_name: firstPath || title,
-          studio: 'aria2c',
-          tracker: 'aria2c',
-          playlist: 'Офлайн',
-          quality: 'HTTP',
-          hdr: '—',
-          kp: null,
-          imdb: null,
-          seeds: 0,
-          leechers: 0,
-          peers: 0,
-          size_gb: Math.round((total / 1_073_741_824) * 100) / 100,
-          downloaded_gb: Math.round((done / 1_073_741_824) * 100) / 100,
-          speed_dl_mb: Math.round((dl / 1_048_576) * 10) / 10,
-          speed_ul_mb: Math.round((ul / 1_048_576) * 10) / 10,
-          progress: pct,
-          ratio: 0,
-          eta: status === 'Офлайн' ? 'Готово' : 'aria2c',
-          status,
-          date_ts: Date.now(),
-          in_lib: false,
-          watched: false,
-          resume: '—',
-          opens: 0,
-          poster_tint: '56, 189, 248',
-          poster_code: 'A2',
-          infohash: `a2-${gid}`,
-          note: '',
-          files: firstPath ? [firstPath] : [],
-          description: `HTTP-загрузка aria2c (GID ${gid})`,
-        };
-      });
-      setAria2Rows(mapped);
-    } catch {
-      setAria2Rows([]);
-    }
-  }, [downloadCfg.aria2_rpc_port, downloadCfg.backend]);
-
   useEffect(() => {
     if (!isTauri || activeTab !== 'offline_downloads') return;
     void refreshRqbit();
-    void refreshAria2();
     const timer = window.setInterval(() => {
       if (document.hidden) return;
       void refreshRqbit();
-      void refreshAria2();
     }, 8000);
     return () => window.clearInterval(timer);
-  }, [isTauri, activeTab, refreshRqbit, refreshAria2]);
+  }, [isTauri, activeTab, refreshRqbit]);
 
   // Auto-load Music charts / fallback wave when opening Music tab with an empty list.
   useEffect(() => {
@@ -3442,16 +3368,15 @@ export default function App() {
   const bpClass = numericWidth < 640 ? 'bp-xs' : numericWidth < 900 ? 'bp-sm' : '';
 
   const dlCombinedPool = useMemo(() => {
-    if (!isTauri || (rqbitRows.length === 0 && aria2Rows.length === 0)) return mediaRows;
+    if (!isTauri || rqbitRows.length === 0) return mediaRows;
     const rqHashes = new Set(rqbitRows.map((r) => r.infohash.toLowerCase()));
-    return [...rqbitRows, ...aria2Rows, ...mediaRows.filter((r) => !rqHashes.has(r.infohash.toLowerCase()))];
-  }, [aria2Rows, isTauri, mediaRows, rqbitRows]);
+    return [...rqbitRows, ...mediaRows.filter((r) => !rqHashes.has(r.infohash.toLowerCase()))];
+  }, [isTauri, mediaRows, rqbitRows]);
 
   const dlCounts = useMemo<Record<DlFilterKey, number>>(() => {
     const dlPool = dlCombinedPool.filter(
       (r) =>
         r.id.startsWith('rq-') ||
-        r.id.startsWith('a2-') ||
         (!r.not_in_matrix &&
           (r.status.includes('Офлайн') ||
             r.status.includes('Кэш') ||
@@ -3594,7 +3519,6 @@ export default function App() {
       if (activeTab === 'offline_downloads' && !downloadsInlineFeed) {
         const inDl =
           row.id.startsWith('rq-') ||
-          row.id.startsWith('a2-') ||
           (!row.not_in_matrix &&
             (row.status.includes('Офлайн') ||
               row.status.includes('Кэш') ||
@@ -5566,21 +5490,6 @@ export default function App() {
                 });
               break;
             }
-            if (dlBackend === 'aria2' || dlBackend === 'aria2c') {
-              const rpcPort = downloadCfg.aria2_rpc_port || 16800;
-              pushToast(`Добавление в aria2c: ${row.title}…`);
-              void parityBridge
-                .aria2AddUri(magnetLink, rpcPort)
-                .then((gid) => {
-                  pushToast(`Добавлено в aria2c (GID ${gid}): ${row.title}`);
-                })
-                .catch((err) => {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  logUiAction('aria2c', 'error', 'Ошибка добавления в aria2c', `${row.title}: ${msg}`);
-                  pushToast(`Ошибка aria2c: ${msg}`);
-                });
-              break;
-            }
             pushToast(`Добавление в rqbit: ${row.title}…`);
             void tauriBridge
               .rqbitAddTorrent(magnetLink)
@@ -5591,19 +5500,7 @@ export default function App() {
               .catch((err) => {
                 const msg = err instanceof Error ? err.message : String(err);
                 logUiAction('rqbit', 'error', 'Ошибка добавления в rqbit', `${row.title}: ${msg}`);
-                if (dlBackend === 'hybrid') {
-                  const rpcPort = downloadCfg.aria2_rpc_port || 16800;
-                  void parityBridge
-                    .aria2AddUri(magnetLink, rpcPort)
-                    .then((gid) => pushToast(`Откат на aria2c (GID ${gid}): ${row.title}`))
-                    .catch((e2) => {
-                      const m2 = e2 instanceof Error ? e2.message : String(e2);
-                      logUiAction('aria2c', 'error', 'Ошибка отката на aria2c', `${row.title}: ${m2}`);
-                      pushToast(`Ошибка rqbit (${msg}) и aria2c (${m2})`);
-                    });
-                } else {
-                  pushToast(`Ошибка rqbit: ${msg}`);
-                }
+                pushToast(`Ошибка rqbit: ${msg}`);
               });
             break;
           }
@@ -5687,31 +5584,6 @@ export default function App() {
         case 'act_pause': {
           const isRowPaused =
             row.paused === true || row.status === 'Пауза' || row.status === 'Ошибка';
-          if (isTauri && row.id.startsWith('a2-')) {
-            const act = isRowPaused ? 'unpause' : 'pause';
-            void parityBridge
-              .aria2Control(row.id.slice(3), act, downloadCfg.aria2_rpc_port || 16800)
-              .then(() => refreshAria2())
-              .then(() => {
-                logUiAction(
-                  'Загрузки',
-                  'ok',
-                  isRowPaused ? 'Продолжена загрузка (aria2c)' : 'Пауза загрузки (aria2c)',
-                  `${row.title} (${row.id})`
-                );
-                pushToast(`${isRowPaused ? 'Продолжено' : 'На паузе'} (aria2c): ${row.title}`);
-              })
-              .catch((err) => {
-                logUiAction(
-                  'Загрузки',
-                  'error',
-                  'Ошибка паузы/старта (aria2c)',
-                  `${row.title}: ${err instanceof Error ? err.message : String(err)}`
-                );
-                pushToast(`aria2c: ${err instanceof Error ? err.message : String(err)}`);
-              });
-            break;
-          }
           if (isTauri && row.id.startsWith('rq-')) {
             const nextAction = isRowPaused ? 'start' : 'pause';
             void tauriBridge
@@ -5758,15 +5630,6 @@ export default function App() {
           break;
         }
         case 'act_seed':
-          if (isTauri && row.id.startsWith('a2-')) {
-            const act = row.status === 'Пауза' ? 'unpause' : 'pause';
-            void parityBridge
-              .aria2Control(row.id.slice(3), act, downloadCfg.aria2_rpc_port || 16800)
-              .then(() => refreshAria2())
-              .then(() => pushToast(`${act === 'unpause' ? 'Запущено' : 'Пауза'} (aria2c): ${row.title}`))
-              .catch((err) => pushToast(`aria2c: ${err instanceof Error ? err.message : String(err)}`));
-            break;
-          }
           if (isTauri && row.id.startsWith('rq-')) {
             const nextAction = row.status === 'Загрузка' || row.status === 'Раздаётся' ? 'pause' : 'start';
             void tauriBridge
@@ -5979,19 +5842,6 @@ export default function App() {
             });
             break;
           }
-          if (row.id.startsWith('a2-')) {
-            const isDisk = actionId === 'act_delete_disk';
-            setPendingDelete({
-              actionId,
-              row,
-              title: isDisk ? 'Удалить задачу aria2c?' : 'Убрать из списка загрузок?',
-              description: 'Задача будет убрана из списка aria2c. Копия записи сохранится в Корзине.',
-              confirmLabel: isDisk ? 'Удалить задачу' : 'Убрать из списка',
-              variant: isDisk ? 'danger' : 'warn',
-              mode: 'aria2_remove',
-            });
-            break;
-          }
           if (actionId === 'act_delete_disk' && !row.not_in_matrix) {
             setPendingDelete({
               actionId,
@@ -6103,16 +5953,6 @@ export default function App() {
       pushToast(mode === 'rqbit_delete' ? `Удалено с диска (сохранено в Корзине): ${row.title}` : `Убрано из списка (файлы на диске сохранены): ${row.title}`);
       return;
     }
-    if (mode === 'aria2_remove') {
-      void sendRowsToTrash([row], activeTab, activePlId);
-      if (isTauri) {
-        void parityBridge
-          .aria2Control(row.id.slice(3), 'remove', downloadCfg.aria2_rpc_port || 16800)
-          .then(() => refreshAria2());
-      }
-      pushToast(`Убрано из aria2c (сохранено в Корзине): ${row.title}`);
-      return;
-    }
     // matrix_delete or list_remove
     void sendRowsToTrash([row], activeTab, activePlId);
     const prevMedia = mediaRows;
@@ -6134,7 +5974,7 @@ export default function App() {
         setUndoAction(null);
       });
     }
-  }, [activeTab, downloadCfg.aria2_rpc_port, handleRestoreTrashKeys, historyRows, isTauri, mediaRows, musicRows, pendingDelete, pushToast, refreshAria2, refreshPlaylists, refreshRqbit, refreshTrash, sendRowsToTrash, showUndo]);
+  }, [activeTab, handleRestoreTrashKeys, historyRows, isTauri, mediaRows, musicRows, pendingDelete, pushToast, refreshPlaylists, refreshRqbit, refreshTrash, sendRowsToTrash, showUndo]);
 
   const handleToggleInspector = useCallback(() => {
     if (inspectorOverlay) {
@@ -7954,14 +7794,7 @@ export default function App() {
                         const next = { ...downloadCfg, backend };
                         setDownloadCfg(next);
                         void modulesBridge.saveDownloads(next);
-                        const lbl =
-                          backend === 'hybrid'
-                            ? 'Гибрид (rqbit + aria2c)'
-                            : backend === 'rqbit'
-                              ? 'librqbit (встроен.)'
-                              : backend === 'aria2'
-                                ? 'aria2c'
-                                : 'TorrServer MatriX';
+                        const lbl = backend === 'rqbit' ? 'librqbit (встроен.)' : 'TorrServer MatriX';
                         pushToast(`Движок загрузок: ${lbl}`);
                       }}
                       releasePlaylist={releasePlaylist}
@@ -8213,16 +8046,10 @@ export default function App() {
                           void sendRowsToTrash(targets, 'offline_downloads');
                           if (isTauri) {
                             const rqIds = [...checkedIds].filter((id) => id.startsWith('rq-'));
-                            const a2Ids = [...checkedIds].filter((id) => id.startsWith('a2-'));
                             if (rqIds.length > 0) {
                               void Promise.all(
                                 rqIds.map((id) => tauriBridge.rqbitControlTorrent(id.slice(3), 'delete'))
                               ).then(() => refreshRqbit());
-                            }
-                            if (a2Ids.length > 0) {
-                              void Promise.all(
-                                a2Ids.map((id) => parityBridge.aria2Control(id.slice(3), 'remove', downloadCfg.aria2_rpc_port || 16800))
-                              ).then(() => refreshAria2());
                             }
                             setMediaRows((cur) => cur.filter((r) => !checkedIds.has(r.id)));
                             setCheckedIds(new Set());
