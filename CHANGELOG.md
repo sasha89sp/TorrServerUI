@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.56] - 2026-12-30
+- **Очистка проекта и ускорение релизной сборки:**
+  - Удалены временные вложения `public/assets/aistudio/` и избыточный шаг их удаления из `.github/workflows/build-tauri.yml` (каталог по-прежнему игнорируется в `.gitignore` и вычищается плагином `vite.config.ts`).
+  - Из корневого `Cargo.toml` удалены мёртвые Slint-зависимости (`slint`, `slint-build`, `tao`, `wry`, `rodio`, `lofty`, `souvlaki`, `librqbit`, `boringtun`, `smoltcp`, `reqwest`, `rfd`, `tray-icon`, `interprocess`, `winreg`, `jni`, `image`, `windows-sys` и др.) и устаревшие профили `torrserver-ui`/`infra`/`app` — оставлены только зависимости `crates/core` и `crates/asrx-p2p`.
+  - Из `crates/core` удалены 27 неиспользуемых модулей наследия Slint UI (31 файл: `activity_*`, `argus_themes`, `cli`, `design_config`, `diagnostics`, `events`, `header_registry`, `history`, `i18n/`, `layout_config*`, `modules`, `music_clean`, `music_playlists`, `player_models`, `power`, `search_advice`, `summary_registry`, `table_catalog_*`, `table_v2_*`, `zone_layout_state`) без потери ни одного типа, используемого `src-tauri` или `asrx-p2p`.
+  - В `src-tauri/Cargo.toml` профиль `[profile.release]` переведён на `codegen-units = 8` и `lto = false` (при `opt-level = "s"` и `strip = true`) для заметного ускорения компиляции и линковки в CI.
+- **Версия (`1.6.55 → 1.6.56`):** синхронно повышена на `+0.01`.
+
 ## [1.6.55] - 2026-12-30
 - **Полное удаление `aria2c` и режима `Hybrid`:**
   - Из Rust-бэкенда (`src-tauri/`) удалены `aria2_client.rs`, RPC-команды `aria2_*`, мониторинг/перезапуск `aria2c` из `sidecars.rs`, `boot.rs`, `engine_restore.rs`, `process_mgr.rs`, `diagnostics_procs.rs`, `diagnostics_watch.rs`, `macos_power.rs`.

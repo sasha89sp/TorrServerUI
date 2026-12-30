@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.55"
+version: "1.6.56"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.56 (очистка проекта и ускорение сборки: удалены временные файлы `public/assets/aistudio/` и шаг их
+  ручной зачистки в `build-tauri.yml`; из корневого `Cargo.toml` вычищены мёртвые Slint-зависимости и
+  несуществующие профили `torrserver-ui/infra/app`; из `crates/core` удалены 27 неиспользуемых модулей
+  наследия Slint UI без потери совместимости с `src-tauri` и `asrx-p2p`; в `src-tauri/Cargo.toml`
+  `[profile.release]` переведён на `codegen-units = 8` и `lto = false`).
   v1.6.55 (полностью удалён устаревший `aria2c` и режим `Hybrid` из Rust-бэкенда `src-tauri/`, UI/настроек
   `src/` и CI/CD-скриптов Windows/macOS/Linux/Android, удалён `.github/scripts/bundle_macos_aria2.py`;
   устаревшие конфиги `hybrid`/`aria2`/`aria2c` автоматически мигрируют на `rqbit` на стороне Rust и TS).

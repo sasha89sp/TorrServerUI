@@ -10,7 +10,7 @@
 - `HANDOFF.yaml` — статус этапов сборки и точный следующий шаг.
 - `BUGS.md` — известные ограничения ОС и среды.
 - `CHANGELOG.md` — история версий (встраивается в бинарник через `include_str!`).
-- `Cargo.toml` — корневой манифест Cargo workspace (7 крейтов: `core`, `infra`, `platform`, `rqbit`, `asrx-p2p`, `ui`, `app`; версия `1.5.0`, профиль `release` с `codegen-units = 16` для внешних зависимостей).
+- `Cargo.toml` — корневой манифест Cargo workspace (`crates/core`, `crates/asrx-p2p`; очищен от мёртвых Slint-зависимостей и профилей; версия `1.5.0`, профиль `release` с `codegen-units = 16`).
 - `docs/Прочитай меня — Запуск на macOS.txt` — русская инструкция для пользователей macOS (снятие карантина Gatekeeper `xattr -cr` и встроенные движки).
 - `.github/scripts/bundle_macos_mpv.py` — рекурсивная упаковка `mpv` и `libmpv.2.dylib` + зависимых Homebrew `.dylib` (`bundle-arm64-sonoma`, `bundle-arm64`, `bundle-x64` из GHCR, `merge-universal` через `lipo`) в `AsrX.app/Contents/{MacOS,Frameworks}/` с `@loader_path`/`@executable_path` и `codesign`.
 - `.github/scripts/bundle_sidecars_win.ps1` — предупаковка готовых sidecar-бинарников Windows x64 (`TorrServer`, `rqbit`, `wireproxy`, `tor`, `lyrebird`, `yt-dlp`, `asrx-p2p` из `asrx-p2p-latest`).
@@ -35,55 +35,21 @@
 - `.github/workflows/build-asrx-p2p.yml` — отдельная сборка sidecar-бинарника `asrx-p2p` с гейтом `test-p2p` (`cargo test -p asrx-p2p --lib`) для `windows-x64`, `macos-universal`, Android `arm64-v8a` (`max-page-size=16384` и `checksums.txt`) по триггеру `crates/asrx-p2p/**`, `Cargo.toml`, `Cargo.lock` или вручную, публикация скользящего релиза `asrx-p2p-latest` (`make_latest: "false"`).
 - `.github/workflows/release.yml` — единый релизный workflow по тегу `v*` (автоматически включает `use_lto: true` с `ThinLTO`), ветке `main` (`-rc-*` без LTO для быстрой проверки) и ручному запуску: скачивает артефакты только от успешно прошедших платформ, генерирует `checksums.txt` (SHA-256) и публикует в GitHub Releases.
 
-## Слой `core` (`crates/core` — 0% привязки к ОС)
+## Слой `core` (`crates/core` — 0% привязки к ОС; очищен от Slint-наследия)
 - `crates/core/Cargo.toml` — манифест крейта `torrserver-core`.
-- `crates/core/src/cli.rs` — переносимый парсер аргументов запуска `CliArgs` (`--data-dir`, `--minimized`/`-m`, `--after-update`, `--wait-pid`, `--internal-webview`, `--title`, `--harvest-cookies`).
-- `crates/core/src/lib.rs` — публичные реэкспорты доменного слоя.
-- `crates/core/src/player_models.rs` — доменные модели встроенного `libmpv` плеера (`PlayerRenderMode`, `PlayerTrackInfo`, `PlayerChapterInfo`, `PlayerAudioDevice`, `PlayerBookmark`, `PlayerPlaylistEntry`, `PlayerCacheRange`, `PlayerStatsSnapshot`, 10-полосный EQ, форматирование/парсинг таймкодов).
-- `crates/core/src/settings.rs` — `AppSettings` (`schema_version = 2`, `revision`, `extra`, `simple_mode`, `EngineSettings`, `PlayerSettings` включая `render_mode`/`remember_position`/`auto_hide_osd_secs`/`volume_boost_max`, `SearchSettings`, `WebDavSettings`, `WorkspaceSettings`, `AmneziaSettings`, `PlaylistSettings`, `DownloadSettings`, `MetadataSettings`, `SeriesTrackerSettings`, `update_repo`), валидация версии и слияние.
-- `crates/core/src/settings_tests.rs` — юнит-тесты `AppSettings` и политики `revision`.
-- `crates/core/src/series_tracker.rs` — настройки и парсер опционального трекера новых серий (`SeriesTrackerSettings`, `SeriesUpdateNotice`, `extract_max_episode_number`, `extract_season_number`, `format_series_update_badge`).
-- `crates/core/src/metadata_settings.rs` — настройки каскада метаданных (`MetadataSettings`: 8 переключателей провайдеров, флаги показа рейтингов/трейлера/источника, автозагрузка постеров и публикация в MatriX/Lampa).
-- `crates/core/src/models.rs` — доменные модели раздач, файлов, пиров, пресетов, `LayoutMode` и парсер тегов качества/кодеков.
-- `crates/core/src/torrents_logic.rs` — нормализация magnet/infohash, восстановление трекеров, извлечение magnet из буфера, фильтры, сортировка, форматы байтов/скорости.
-- `crates/core/src/title_clean.rs` — нормализация и разбор названий (`clean_media_title`, `normalize_yo`, `media_title_cache_key`, `split_media_title_variants`, `extract_release_year`, `is_valid_poster_url`, `detect_file_codec`) с фильтрацией стоп-токенов релизов.
-- `crates/core/src/metadata.rs` — модели каскада метаданных (`TorrentMetadata`, `MetadataSource::TmdbApi`, `trailer_url`, `kp_id`, `FrameItem`, `TorrentDetailsData`), генератор fallback-поиска трейлера на YouTube (`build_youtube_trailer_search_url`), 16-точечный буфер `SpeedHistory` и реэкспорт `title_clean`.
-- `crates/core/src/search.rs` — модели поиска (`SearchProvider`, `SearchTopPeriod`, `SearchResult`, фильтры качества/провайдера/жанра, сортировка включая `Seeds`/`RatingKp`/`RatingImdb` и режим «Лайт», `build_all_versions_query`), парсер размеров (`parse_human_size`) и дедупликация результатов.
-- `crates/core/src/genres.rs` — нормализация и фильтрация по жанрам (`SearchGenreFilter`, `ALL_SEARCH_GENRES`, `matches_genre_filter`) для поиска.
-- `crates/core/src/search_advice.rs` — классификатор результатов поиска (`analyze_search_result`, `SearchAdviceKind`: *«Оптимально»*, *«Большой файл»*, *«Нет источников»*).
-- `crates/core/src/history.rs` — доменная модель истории просмотров и избранного (`HistoryStore`, `HistoryEntry`, лимит 200 записей с сохранением избранных).
-- `crates/core/src/sync.rs` — модели WebDAV (`WebDavProvider`, `BackupSchedule`, `WebDavSettings`), Workspace (`WorkspaceSettings`, `WorkspaceLayoutPayload`, дефолтные пресеты), `SecretBundle` (включая `kinopoisk_api_key`, `tmdb_api_key`, `jacred_api_key` и `amnezia_configs_json`), `DbConflictResolution` и сравнение SemVer (`is_newer_version`).
-- `crates/core/src/table_types.rs`, `crates/core/src/table_config.rs` — доменная модель единой таблицы Argus (`TableColumnId` [20 столбцов], `TableActionId` [10 кнопок], `TableWidthMode`, `TableDensity`, `TablePreset`, `TableConfig`, `split_clean_title_and_release`, расчёт тепловой подсветки сидов и размера).
-- `crates/core/src/activity_log.rs`, `crates/core/src/activity_types.rs`, `crates/core/src/activity_query.rs`, `crates/core/src/activity_tests.rs` — единый кольцевой буфер `ActivityStore` (`MAX_ACTIVITY_EVENTS = 1000`, `MAX_ACTIVITY_TRACES = 200`, `update_key` upsert, `timestamp_ms`), модели статусов (`Warn = 5` / `! Предупр.`), цепочек `#trace_id`, проекции для статус-бара/поп-овера/таблицы, классификатор `AppLogger` и юнит-тесты.
-- `crates/core/src/argus_themes.rs` — 6 встроенных тем Argus (`argus_graphite` по умолчанию, `midnight_slate`, `warm_obsidian`, `deep_nord`, `pure_dark`, `light_mica`), семантика/тепловые подсветки, пресеты акцентов и валидатор hex.
-- `crates/core/src/design_config.rs` — блок `design.json` v2: 18 непрерывных px-ползунков с clamp-границами, `GridMode`, `CapsuleConfig`, `DecoratorConfig`, `hide_gear_buttons` и сброс к умолчанию.
-- `crates/core/src/layout_config.rs`, `crates/core/src/layout_config_tests.rs` — блок `layout.json` v2: 5 профилей устройств, 7 зон, 3-уровневый каскад, разреженные diff-переопределения вкладок, `ResolvedView` с флагом миграции `is_new`, `rescue_all_hidden()` и юнит-тесты.
-- `crates/core/src/settings_split.rs` — разбиение `settings.json` на `"portable"` и `"device_local"` с обратной совместимостью чтения старого плоского формата.
-- `crates/core/src/updates.rs` — нормализация `update_repo`, парсер `checksums.txt` (`parse_sha256_checksums`) и подбор релизного ассета ОС (`expected_os_asset_keywords`).
-- `crates/core/src/vpn.rs` — доменная логика AmneziaWG (`AmneziaMode`, `AmneziaConfigEntry`, парсер `.conf`/`vpn://...`, `TrackerFailCache` на 20 мин, прямые IPv4-адреса и помощники Cloudflare WARP `Endpoint`, реэкспорт `vpn_types`).
-- `crates/core/src/vpn_types.rs` — типы гибридного обхода блокировок (`VpnBackendKind::External`/`EmbeddedRust`/`Auto`, `TorSettings` с `bridge_lines()`, `VpnStatus`, детект параметров AWG 2.0+ `uses_awg_v2_extensions`).
-- `crates/core/src/vpn_traffic.rs` — счётчик трафика поиска через VPN (`VpnTrafficStats`, учёт байт `AmneziaWG` и `Tor` за сессию и месяц, без трафика стриминга/загрузок).
-- `crates/core/src/downloads_search.rs` — категории универсального поиска в разделе «Загрузки (Офлайн)» (`DownloadsSearchCategory`), фильтрация по типу контента и разграничение видео/не-видео релизов (`SearchKindFilter`, `is_likely_non_video_release`).
-- `crates/core/src/mirrors.rs` — парсер и резервные цепочки редактируемых зеркал трекеров (`parse_mirror_list`, `RUTRACKER_ONION_MIRROR`, `is_onion_host`, дефолтные зеркала RuTor / RuTracker / JacRed).
-- `crates/core/src/credits.rs` — структурированный реестр благодарностей `OPEN_SOURCE_CREDITS` (`OpenSourceCredit`: 9 Open Source проектов, авторы, лицензии, роли и URL).
-- `crates/core/src/downloads.rs` — доменные модели офлайн-загрузок (`DownloadBackendKind::Rqbit`/`Aria2`/`Hybrid`/`Matrix`, `SeedingMode::Off`/`Ratio1`/`Ratio2`/`TimedHours`/`UntilExit`, `DownloadStatus::Seeding`, `OfflineDownloadRecord` с `uploaded_bytes`/`ratio()`, `DownloadSettings`, `OfflineTrafficStats`, `StorageUsageSummary`) и точных позиций просмотра (`PlaybackPosition`, `format_mmss`).
-- `crates/core/src/downloads_ext.rs` — расширенные модели и контракты 4-зонного экрана загрузок: `DownloadSortKind`, `DownloadSecurityGate`, `DownloadPriority`, `DiskSpacePreflight`, `EcoDownloadPolicy`, селектор `only_files`.
-- `crates/core/src/storage_stats.rs` — расширяемый контракт статистики хранилища (`StorageCategoryStats`, трейт `StorageStatsProvider`, реестр `StorageStatsRegistry`) для экрана «Хранилище и очистка».
-- `crates/core/src/playlists.rs` — модели умных плейлистов (`Playlist`, экспорт JSON/M3U) и выбор следующей серии (`select_next_unwatched_file`, `extract_episode_code`) с реэкспортом моделей загрузок.
-- `crates/core/src/diagnostics.rs` — модели самопроверки (`SelfCheckItem`), профайлера (`ProfilerSample` с `matrix_rss_bytes`), анализатора узких мест (`SlowOpRecord`, `BottleneckLevel`, `BottleneckReport`, `analyze_bottlenecks`), статуса `crash.log`, обновлений (`AppUpdateInfo`), генератор Markdown-снимка без секретов (`build_ai_markdown_snapshot`) и фильтрация логов.
-- `crates/core/src/events.rs` — потокобезопасная шина событий `EventBus`.
-- `crates/core/src/modules.rs` — трейт `AppModule` и реестр модулей `ModuleRegistry` (встроенные + внешние `.exe`, включая `"music"`).
-- `crates/core/src/music.rs` — доменные модели «Моей волны (музыка)» (`MusicSettings` с флагами мини-плееров, `replay_gain_enabled`, `crossfade_enabled`, `shuffle_enabled`, `repeat_mode`, `ytdlp_enabled`; `MusicQualityPref`, `MusicDiscoveryLevel`, `MusicMood`, `MusicLanguageFilter`, `MusicEraFilter`, `MusicSearchFormat`, `MusicChartPeriod`, `MusicTrack` с `album`/`stream_url`/`source_provider`, `MusicChartItem`, `MusicReleaseItem`, `MusicTasteEntry`) и сводка вкусов.
-- `crates/core/src/music_ext.rs` — расширения «Моей волны»: `MusicRepeatMode`, `SleepTimerPreset`, `PinnedMusicPlaylist`, форматирование длительности (`format_music_duration`) и сводки вкусов.
-- `crates/core/src/music_providers.rs` — модели 9 музыкальных источников (`MusicProviderId`, `MusicProviderSettings`: вкл/выкл, `priority_order`, пользовательский `custom_url_template` с `{query}`, перемещение приоритета и сводка).
-- `crates/core/src/music_filter.rs` — фильтрация музыкальных торрентов и аудиофайлов (`is_rejected_music_torrent`, `is_acceptable_audio_file`), MIME-типы, парсер `Artist - Title` с защитой от служебных названий папок (вроде `Адрес`/`Downloads`/`Music`) и определение жанровых тегов (`parse_track_metadata`, `infer_genre_tags`).
-- `crates/core/src/music_match.rs` — очистка шумных названий треков/артистов (`strip_track_noise`, `clean_music_search_query`) и строгий скоринг совпадения трека (`music_track_match_score`), в том числе по токенам в заголовках YouTube.
-- `crates/core/src/music_query.rs` — умный планировщик запросов «Моей волны» (`pick_next_wave_query`) с учётом жанров/поджанров/языка/эпохи, полураспада давности вкусов, похожих исполнителей, антиповтора 30 треков и ограничения не более 2 треков одного артиста подряд.
-- `crates/core/src/music_playlists.rs` — модели пользовательских плейлистов музыки (`CustomMusicPlaylist`, `M3uParsedEntry`) и парсер `.m3u`/`.m3u8` (`parse_m3u_playlist`, `split_playlist_artist_title`).
-- `crates/core/src/power.rs` — модели таймера сна и автовыключения ПК (`PowerAction`, `PowerTrigger`, `POWER_COUNTDOWN_WARNING_SECS`, форматирование обратного отсчёта).
-- `crates/core/src/i18n/mod.rs` — определение `StringsBundle` и маршрутизатор локализации `strings_for`.
-- `crates/core/src/i18n/ru.rs` — русская локализация (`StringsBundle`, все этапы 0–8).
-- `crates/core/src/i18n/en.rs` — английская локализация (`StringsBundle`, все этапы 0–8).
+- `crates/core/src/lib.rs` — публичные реэкспорты доменного слоя, используемого `src-tauri`.
+- `crates/core/src/asrx_icon_geom.rs`, `crates/core/src/asrx_icon_render.rs`, `crates/core/src/asrx_icon_canvas.rs`, `crates/core/src/icon_config.rs` — чистый RGBA-рендерер монолитной иконки AsrX и её конфигурация.
+- `crates/core/src/settings.rs`, `crates/core/src/settings_tests.rs`, `crates/core/src/settings_merge.rs`, `crates/core/src/settings_split.rs` — `AppSettings` (`schema_version = 2`), слияние, тесты и разбиение `settings.json` на `portable`/`device_local` с обратной совместимостью.
+- `crates/core/src/series_tracker.rs` — настройки и парсер трекера новых серий.
+- `crates/core/src/metadata_settings.rs` — настройки каскада метаданных (`MetadataSettings`).
+- `crates/core/src/models.rs`, `crates/core/src/torrents_logic.rs`, `crates/core/src/title_clean.rs`, `crates/core/src/metadata.rs` — доменные модели раздач, пресетов, нормализация magnet/infohash, очистка и сопоставление названий.
+- `crates/core/src/search.rs`, `crates/core/src/genres.rs`, `crates/core/src/mirrors.rs` — модели поиска, жанровая фильтрация и резервные зеркала трекеров.
+- `crates/core/src/sync.rs`, `crates/core/src/updates.rs`, `crates/core/src/credits.rs` — модели WebDAV, `WorkspaceSettings`, `SecretBundle`, SemVer/SHA-256 обновлений и `OPEN_SOURCE_CREDITS`.
+- `crates/core/src/table_types.rs`, `crates/core/src/table_config.rs`, `crates/core/src/ui_appearance.rs` — типы конфигурации таблиц и внешнего вида, встроенные в `AppSettings`.
+- `crates/core/src/vpn.rs`, `crates/core/src/vpn_types.rs`, `crates/core/src/vpn_traffic.rs` — доменная логика AmneziaWG/Tor/прокси и учёт трафика.
+- `crates/core/src/downloads.rs`, `crates/core/src/downloads_ext.rs`, `crates/core/src/downloads_search.rs`, `crates/core/src/storage_stats.rs`, `crates/core/src/playlists.rs` — модели офлайн-загрузок, позиций просмотра, статистики хранилища и плейлистов.
+- `crates/core/src/p2p_settings.rs` — настройки `P2pSettings`.
+- `crates/core/src/music.rs`, `crates/core/src/music_ext.rs`, `crates/core/src/music_providers.rs`, `crates/core/src/music_filter.rs`, `crates/core/src/music_match.rs`, `crates/core/src/music_query.rs` — доменные модели «Моей волны», 9 провайдеров, фильтрация и скоринг треков.
 
 ## Слой `platform` (`crates/platform` — 100% ОС-абстракция)
 - `crates/platform/Cargo.toml` — манифест крейта `torrserver-platform`.

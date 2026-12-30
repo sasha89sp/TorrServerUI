@@ -3,7 +3,7 @@ members = ["."]
 resolver = "2"
 
 [workspace.package]
-version = "1.6.55"
+version = "1.6.56"
 edition = "2021"
 license = "GPL-3.0-or-later"
 
@@ -70,8 +70,8 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [profile.release]
-codegen-units = 1
-lto = "thin"
+codegen-units = 8
+lto = false
 opt-level = "s"
 panic = "abort"
 strip = true

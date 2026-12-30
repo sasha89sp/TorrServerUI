@@ -74,11 +74,6 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Strip unused chat attachments if present
-        shell: pwsh
-        run: |
-          if (Test-Path "public/assets/aistudio") { Remove-Item -Recurse -Force "public/assets/aistudio" }
-
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
 
