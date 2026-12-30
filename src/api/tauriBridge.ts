@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.49-tauri-preview',
+      version: '1.6.50-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.49 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.50 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.49',
-      latest_version: 'v1.6.49',
+      current_version: '1.6.50',
+      latest_version: 'v1.6.50',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.49',
-      changelog: '## [1.6.49]\n- **Переиспользован столбец `season_episodes` («Серии»): пусто для одиночных фильмов, кликабельная иконка со счётчиком серий для сериалов, по клику открывается `EpisodePickerPopover` (с отметкой «где остановились», `▶`, `На ТВ` и автоподгрузкой из MatriX); включён по умолчанию в `releases`, `basic_search_top`, `history_favorites` и в пресете `Лайт`. В пресете `Лайт` скрыты `Музыка` (`my_wave`) и `Сообщество (iroh P2P)` (оставлена `Музыка · hum`), включён нижний левый мини-плеер (`left_blocks.audio = true`); полные нижние аудиоплееры (`Hum`/`LibreAudio`/`MusicDeck`) теперь открываются только на своих вкладках. В `metadata_ratings.rs` ответы из кэша помечаются `from=cache`.**\n\n## [1.6.48]\n- **Автозагрузка файлов/серий, `<select>` серий в DLNA, фикс `701`, выравнивание `auto`-маршрутизации и дедуп клика Play в `Hum`.**',
+      version: '1.6.50',
+      changelog: '## [1.6.50]\n- **Упрощённая модель воспроизведения без путаницы: `Play` и двойной клик по строке строго равны — локальный системный плеер (с начала или с последнего места/серии, больше никогда не перехватывают DLNA). Кнопка `На ТВ` работает по той же логике (автопродолжение от 5 сек), но отправляет на DLNA ТВ. В `EpisodePickerPopover` (из столбца «Серии») напротив каждой серии — две аккуратные парные иконки `Play` и `На ТВ`. Убраны оба лишних селекта (`Двойной клик по строке` и `При нажатии Play на сериале`), стрелка `▾` у кнопки `Play` и дублирующий бейдж серий на постере в расширенном режиме.**\n\n## [1.6.49]\n- **Столбец `season_episodes` («Серии»), обновлённый пресет `Лайт` и отметка `from=cache` в рейтингах.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

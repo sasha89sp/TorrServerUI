@@ -6,7 +6,6 @@ import type {
   CheckboxShowMode,
   ColumnGroup,
   DateFormatKindV2,
-  SeriesPlayMode,
   TableV2Config,
 } from '../../types/tableV2';
 import { ArgusIcon } from '../ArgusIcon';
@@ -521,21 +520,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                     {groupableCols.map((c) => (
                       <option key={c.id} value={c.id}>{c.label}</option>
                     ))}
-                  </select>
-                </label>
-
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
-                  При нажатии Play на сериале
-                  <select
-                    className="argus-select"
-                    value={config.seriesPlayMode ?? 'picker'}
-                    onChange={(e) =>
-                      onUpdateConfig({ ...config, seriesPlayMode: e.target.value as SeriesPlayMode })
-                    }
-                  >
-                    <option value="picker">Открыть список серий (по умолчанию)</option>
-                    <option value="drawer">Раскрыть серии под строкой</option>
-                    <option value="resume_auto">Сразу продолжить последнюю + стрелка ▾</option>
                   </select>
                 </label>
               </div>

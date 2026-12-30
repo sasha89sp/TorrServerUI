@@ -154,7 +154,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const [expandedSeriesId, setExpandedSeriesId] = useState<string | null>(null);
   const [selectedSeasonMap, setSelectedSeasonMap] = useState<Record<string, number | 'all'>>({});
   const [pickerState, setPickerState] = useState<{ rowId: string; anchor: { x: number; y: number } } | null>(null);
-  const seriesPlayMode = config.seriesPlayMode ?? 'picker';
 
   const handleToggleSeries = useCallback(
     (r: MediaRow) => {
@@ -520,23 +519,11 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       } else if (aid === 'act_add_playlist' && onOpenPlaylistPicker) {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         onOpenPlaylistPicker(r, { x: rect.left, y: rect.bottom });
-      } else if (aid === 'act_play' && isLikelySeriesRow(r)) {
-        const eps = getEpisodeItems(r);
-        if (seriesPlayMode === 'drawer') {
-          handleToggleSeries(r);
-          logUiAction('Таблицы', 'ok', 'Play → раскрыты серии', `${r.title} (${eps.length})`);
-        } else if (seriesPlayMode === 'picker' && (eps.length > 1 || eps.length === 0)) {
-          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setPickerState({ rowId: r.id, anchor: { x: rect.left, y: rect.bottom } });
-          logUiAction('Таблицы', 'ok', 'Play → список серий', `${r.title} (${eps.length})`);
-        } else {
-          onRowAction(aid, r);
-        }
       } else {
         onRowAction(aid, r);
       }
     },
-    [handleToggleSeries, onOpenPlaylistPicker, onRowAction, seriesPlayMode]
+    [onOpenPlaylistPicker, onRowAction]
   );
 
   const renderEpisodeDrawerContent = (epRow: MediaRow, allEps: EpisodeItem[]) => {
@@ -1106,52 +1093,10 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
 
   const runPrimaryRowAction = useCallback(
     (row: MediaRow, trigger: 'dblclick' | 'enter') => {
-      const action = config.doubleClickAction ?? 'play_pause';
-      if (action === 'none') {
-        onSelect(row);
-        logUiAction('Таблицы', 'ok', trigger === 'dblclick' ? 'Двойной клик: нет действия' : 'Enter: нет действия', row.title);
-        return;
-      }
-      if (action === 'open_inspector') {
-        onSelect(row);
-        if (onInspectRow) onInspectRow(row);
-        logUiAction('Таблицы', 'ok', 'Двойной клик → инспектор', row.title);
-        return;
-      }
-      if (action === 'cast_tv') {
-        logUiAction('Таблицы', 'ok', 'Двойной клик → DLNA ТВ', row.title);
-        onRowAction('act_tv', row);
-        return;
-      }
-      if (action === 'toggle_series') {
-        const eps = getEpisodeItems(row);
-        if (eps.length > 0 || isLikelySeriesRow(row)) {
-          handleToggleSeries(row);
-          logUiAction('Таблицы', 'ok', 'Двойной клик → серии', `${row.title} (${eps.length})`);
-          return;
-        }
-      }
-      if (isLikelySeriesRow(row) && seriesPlayMode === 'drawer') {
-        handleToggleSeries(row);
-        logUiAction('Таблицы', 'ok', 'Enter/клик → раскрыты серии', row.title);
-        return;
-      }
-      if (isLikelySeriesRow(row) && seriesPlayMode === 'picker') {
-        const eps = getEpisodeItems(row);
-        if (eps.length > 1 || eps.length === 0) {
-          const el = rowRefs.current.get(row.id);
-          const rect = el?.getBoundingClientRect();
-          setPickerState({
-            rowId: row.id,
-            anchor: rect ? { x: rect.left + 80, y: rect.bottom } : { x: 160, y: 160 },
-          });
-          logUiAction('Таблицы', 'ok', 'Enter/клик → список серий', `${row.title} (${eps.length})`);
-          return;
-        }
-      }
+      logUiAction('Таблицы', 'ok', trigger === 'dblclick' ? 'Двойной клик → Play' : 'Enter → Play', row.title);
       onRowAction('act_play', row);
     },
-    [config.doubleClickAction, handleToggleSeries, onInspectRow, onRowAction, onSelect, seriesPlayMode]
+    [onRowAction]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -1505,7 +1450,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                   lanBaseUrl={lanBaseUrl}
                                   rowPlayState={rowPlayState}
                                   onRowAction={handleCellRowAction}
-                                  showSeriesBadge={!expandedShowDesc && (epItems.length > 1 || rowIsSeries)}
+                                  showSeriesBadge={false}
                                   seriesCount={epItems.length}
                                   seriesExpanded={expandedSeriesId === row.id}
                                   seriesLoading={loadingFilesId === row.id}
@@ -1528,6 +1473,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                   onToggleCheck={onToggleCheck}
                                   onRowAction={handleCellRowAction}
                                   rowPlayState={rowPlayState}
+                                  onOpenSeriesPicker={handleOpenSeriesPicker}
                                 />
                               )}
                             </td>
@@ -1571,7 +1517,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                 onToggleCheck={onToggleCheck}
                                 onRowAction={handleCellRowAction}
                                 rowPlayState={rowPlayState}
-                                showSeriesArrow={seriesPlayMode === 'resume_auto' && rowIsSeries}
                                 onOpenSeriesPicker={handleOpenSeriesPicker}
                               />
                               {showProg && !expandedShowDesc && spec.id === 'title' && (
@@ -1785,7 +1730,6 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               onToggleCheck={onToggleCheck}
                               onRowAction={handleCellRowAction}
                               rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
-                              showSeriesArrow={seriesPlayMode === 'resume_auto' && isLikelySeriesRow(row)}
                               onOpenSeriesPicker={handleOpenSeriesPicker}
                             />
                             {showProg && spec.id === 'title' && (

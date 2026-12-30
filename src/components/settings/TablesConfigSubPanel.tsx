@@ -12,8 +12,6 @@ import type {
   ColumnGroup,
   DateFormatKindV2,
   PerTabTableStore,
-  RowDoubleClickAction,
-  SeriesPlayMode,
   TableV2Config,
 } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
@@ -466,47 +464,6 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                   {groupableCols.map((c) => (
                     <option key={c.id} value={c.id}>{c.label}</option>
                   ))}
-                </select>
-              </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
-                Двойной клик по строке
-                <select
-                  className="argus-select"
-                  value={config.doubleClickAction ?? 'play_pause'}
-                  onChange={(e) => {
-                    const nextAct = e.target.value as RowDoubleClickAction;
-                    updateCfg({ ...config, doubleClickAction: nextAct });
-                    logUiAction('Таблицы', 'ok', 'Настройка двойного клика', `${tabMeta.label} -> ${nextAct}`);
-                  }}
-                >
-                  <option value="play_pause">Воспроизвести / Пауза (по умолчанию)</option>
-                  <option value="open_inspector">Открыть карточку / инспектор</option>
-                  <option value="toggle_series">Раскрыть серии / файлы</option>
-                  <option value="cast_tv">Отправить на ТВ (DLNA)</option>
-                  <option value="none">Ничего (только выделить)</option>
-                </select>
-              </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
-                При нажатии Play на сериале
-                <select
-                  className="argus-select"
-                  value={config.seriesPlayMode ?? 'picker'}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as SeriesPlayMode;
-                    updateCfg({ ...config, seriesPlayMode: nextMode });
-                    logUiAction(
-                      'Таблицы',
-                      'ok',
-                      'Режим Play для сериалов',
-                      `${perTabScopeEnabled ? tabMeta.label : 'Общая'} -> ${nextMode}`
-                    );
-                  }}
-                >
-                  <option value="picker">Открыть список серий (по умолчанию)</option>
-                  <option value="drawer">Раскрыть серии под строкой</option>
-                  <option value="resume_auto">Сразу продолжить последнюю + стрелка ▾</option>
                 </select>
               </label>
             </div>

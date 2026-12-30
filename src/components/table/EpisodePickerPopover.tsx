@@ -138,7 +138,7 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
               }}
               title={`Отправить ${primaryEp.label} на Smart TV`}
             >
-              <ArgusIcon name="cast" size={11} />
+              <ArgusIcon name="tv" size={11} />
               <span>На ТВ</span>
             </button>
           )}
@@ -215,7 +215,19 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
                     {isWatched && <span className="vt-ep-chip-check">✓</span>}
                     <span className="vt-ep-pop-badge mono">{ep.shortLabel}</span>
                     <span className="vt-ep-chip-label">{baseName}</span>
-                    <span style={{ color: 'var(--accent)', flexShrink: 0, marginLeft: 'auto' }}>▶</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="vt-ep-chip-cast vt-ep-icon-play"
+                    title={`Воспроизвести «${ep.label}» в системном плеере`}
+                    aria-label={`Play: ${ep.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPlayFile(row, ep.rawIdx);
+                      onClose();
+                    }}
+                  >
+                    <ArgusIcon name="play" size={11} />
                   </button>
                   {onCastFile && (
                     <button
@@ -229,7 +241,7 @@ export const EpisodePickerPopover: React.FC<EpisodePickerPopoverProps> = ({
                         onClose();
                       }}
                     >
-                      <ArgusIcon name="cast" size={11} />
+                      <ArgusIcon name="tv" size={11} />
                     </button>
                   )}
                 </div>

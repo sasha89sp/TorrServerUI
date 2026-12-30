@@ -1086,6 +1086,10 @@
   background: rgba(var(--accent-rgb), 0.12);
 }
 
+.vt-ep-icon-play {
+  color: var(--accent);
+}
+
 .vt-ep-empty {
   display: flex;
   flex-direction: column;

@@ -619,7 +619,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.49');
+  const [appVersion, setAppVersion] = useState<string>('1.6.50');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -951,7 +951,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.49',
+            version: '1.6.50',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4553,7 +4553,12 @@ export default function App() {
           return deck.isPlaying ? 'playing' : 'paused';
         }
       }
-      if (activeVideoPlayback && h && activeVideoPlayback.infohash === h) {
+      if (
+        activeVideoPlayback &&
+        activeVideoPlayback.source !== 'dlna' &&
+        h &&
+        activeVideoPlayback.infohash === h
+      ) {
         return activeVideoPlayback.paused ? 'paused' : 'playing';
       }
       return 'idle';
@@ -4592,44 +4597,6 @@ export default function App() {
             1
           : 1;
     if (explicitFileIndex === undefined && rowHashLow && activeVideoPlayback && activeVideoPlayback.infohash === rowHashLow) {
-      const nextPaused = !activeVideoPlayback.paused;
-      if (activeVideoPlayback.source === 'dlna' && activeVideoPlayback.controlUrl) {
-        const ctrlUrl = activeVideoPlayback.controlUrl;
-        void parityBridge
-          .controlTv(ctrlUrl, nextPaused ? 'pause' : 'play')
-          .then(() => {
-            setActiveVideoPlayback((prev) => (prev ? { ...prev, paused: nextPaused } : null));
-            logUiAction('DLNA', 'ok', nextPaused ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
-            pushToast(`${nextPaused ? 'Пауза' : 'Продолжение'} на ТВ: ${row.title}`);
-          })
-          .catch(async (err) => {
-            const msg = err instanceof Error ? err.message : String(err);
-            if (/701|Transition not available/i.test(msg)) {
-              try {
-                const pos = await parityBridge.dlnaGetPosition(ctrlUrl);
-                const realSt = (pos.transport_state || '').toUpperCase();
-                const isNowPaused = realSt.includes('PAUS') || realSt.includes('STOP');
-                const retryAction: 'play' | 'pause' = isNowPaused ? 'play' : 'pause';
-                await parityBridge.controlTv(ctrlUrl, retryAction);
-                setActiveVideoPlayback((prev) =>
-                  prev ? { ...prev, paused: retryAction === 'pause' } : null
-                );
-                logUiAction(
-                  'DLNA',
-                  'warn',
-                  `DLNA 701 → повтор ${retryAction}`,
-                  `${row.title}: state=${realSt || '?'}`
-                );
-                pushToast(`${retryAction === 'pause' ? 'Пауза' : 'Продолжение'} на ТВ: ${row.title}`);
-                return;
-              } catch {
-                // fall through to toast
-              }
-            }
-            pushToast(`Ошибка DLNA: ${msg}`);
-          });
-        return;
-      }
       if (isTauri && (activeVideoPlayback.source === 'mpv' || activeVideoPlayback.source === 'vlc')) {
         void parityBridge
           .toggleTrackedPlayerPause()
@@ -4679,15 +4646,6 @@ export default function App() {
     if (isTauri) {
       void (async () => {
         try {
-          const isMultiEpisode = (r: MediaRow, idx: number): boolean => {
-            if (r.type === 'Сериал') return true;
-            const epRe = /(?:^|[\s._\-[])(?:s\d{1,2}\s*e\d{1,3}|\d{1,2}x\d{1,3}|ep\.?\s*\d{1,3}|сери[яи]\s*\d{1,3})(?:[\s._\-/\]]|$)/i;
-            if (idx > 1 && epRe.test(r.title || '')) return true;
-            const files = r.files || [];
-            if (files.length <= 1) return false;
-            return files.filter((f) => epRe.test(f)).length > 1;
-          };
-
           const [playerCfg, autoResumeEnabled] = await Promise.all([
             modulesBridge.loadPlayer(),
             parityBridge.getPlayerAutoResume(),
@@ -4711,7 +4669,7 @@ export default function App() {
               ? rawCustomPath
               : undefined;
           const hash = (row.infohash || '').toLowerCase();
-          const multiEp = isMultiEpisode(row, fileIndex);
+          const multiEp = isLikelySeriesRow(row) || rowEpisodes.length > 1;
           const epIdx = multiEp ? fileIndex : 0;
           const epLabel = multiEp ? `С${fileIndex}` : '';
           const prevState = hash ? dbStatesRef.current[hash] : undefined;
@@ -5034,7 +4992,7 @@ export default function App() {
                 : undefined,
             isMovie: !dlnaMultiEp,
             autoResume: dlnaAutoResume,
-            savedPositionSecs: dlnaSavedPos >= 15 ? Math.floor(dlnaSavedPos) : 0,
+            savedPositionSecs: dlnaSavedPos >= 5 ? Math.floor(dlnaSavedPos) : 0,
           };
           if (mpvPollTimerRef.current !== null) {
             window.clearInterval(mpvPollTimerRef.current);
