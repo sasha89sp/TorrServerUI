@@ -119,6 +119,43 @@ fn detect_legacy_tv_model(name: &str, model: &str, manufacturer: &str) -> bool {
         || combo.contains("netcast")
 }
 
+fn decode_xml_entities(raw: &str) -> String {
+    let mut s = raw
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&#X27;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">");
+    if s.contains("&#") {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s.as_str();
+        while let Some(pos) = rest.find("&#") {
+            out.push_str(&rest[..pos]);
+            let after = &rest[pos + 2..];
+            if let Some(semi) = after.find(';') {
+                let code = &after[..semi];
+                let ch = if let Some(hex) = code.strip_prefix('x').or_else(|| code.strip_prefix('X')) {
+                    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+                } else {
+                    code.parse::<u32>().ok().and_then(char::from_u32)
+                };
+                if let Some(c) = ch {
+                    out.push(c);
+                    rest = &after[semi + 1..];
+                    continue;
+                }
+            }
+            out.push_str("&#");
+            rest = after;
+        }
+        out.push_str(rest);
+        s = out;
+    }
+    s.replace("&amp;", "&").trim().to_string()
+}
+
 fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(String, DlnaTvDevice)> {
     let ctrl_rel = find_service_control_url(xml, "avtransport")?;
     let url_base = extract_xml_tag_ci(xml, "URLBase").filter(|u| u.starts_with("http"));
@@ -128,9 +165,15 @@ fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(Strin
         .map(|rel| resolve_control_url(base_ref, &rel))
         .unwrap_or_default();
 
-    let name = extract_xml_tag_ci(xml, "friendlyName").unwrap_or_else(|| format!("Smart TV ({peer_ip})"));
-    let model = extract_xml_tag_ci(xml, "modelName").unwrap_or_default();
-    let manufacturer = extract_xml_tag_ci(xml, "manufacturer").unwrap_or_default();
+    let name = extract_xml_tag_ci(xml, "friendlyName")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_else(|| format!("Smart TV ({peer_ip})"));
+    let model = extract_xml_tag_ci(xml, "modelName")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_default();
+    let manufacturer = extract_xml_tag_ci(xml, "manufacturer")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_default();
     let udn = extract_xml_tag_ci(xml, "UDN").unwrap_or_default();
     let host_ip = url::Url::parse(location)
         .ok()

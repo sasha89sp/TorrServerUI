@@ -393,7 +393,27 @@ pub fn copy_session_screenshots_to_clipboard(
 
     let shots = list_session_screenshots(since_ms);
     if shots.is_empty() {
-        return Err("За текущую сессию ещё нет скриншотов (нажмите F9)".to_string());
+        let msg = "За текущую сессию ещё нет скриншотов (нажмите F9)".to_string();
+        emit_activity_detailed(
+            app,
+            userdata_dir,
+            "Скриншот",
+            "info",
+            "Скриншотов сессии пока нет",
+            &msg,
+            "Clipboard",
+            0,
+            None,
+            None,
+            None,
+        );
+        return Ok(ScreenshotCopyResult {
+            count: 0,
+            width: 0,
+            height: 0,
+            stitched: false,
+            message: msg,
+        });
     }
 
     let mut frames: Vec<(String, u32, u32, Vec<u8>)> = Vec::with_capacity(shots.len());

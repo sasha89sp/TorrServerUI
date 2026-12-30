@@ -369,6 +369,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         ? `${row.artist || 'Неизвестный'} · ${row.album || row.source || row.tracker}`
                         : `${resolvedMeta?.year || row.year || '—'} · ${row.type} · ${row.tracker}`}
                     </div>
+                    {!isMusicRow && row.files && row.files.length > 0 && (() => {
+                      const primaryFile =
+                        row.files.find((f) => /\.(mkv|mp4|avi|mov|m4v|ts|m2ts)$/i.test(f)) || row.files[0];
+                      const base = (primaryFile || '').split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || '';
+                      const norm = (s: string) => s.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '');
+                      const nb = norm(base);
+                      const nt = norm(row.title);
+                      if (!base || !nb || (nt && nb.includes(nt.slice(0, Math.min(8, nt.length))))) return null;
+                      return (
+                        <div
+                          className="mono"
+                          style={{
+                            fontSize: 10.1,
+                            color: 'var(--text-dim)',
+                            marginTop: 2,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={`Файл в раздаче: ${primaryFile}`}
+                        >
+                          Файл: {base}
+                        </div>
+                      );
+                    })()}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 7 }}>
                       {metaCfg.show_ratings_overview && (row.kp || resolvedMeta?.kp_rating) && (
                         <UiBadge tone="amber">КП {(row.kp || resolvedMeta?.kp_rating)!.toFixed(1)}</UiBadge>

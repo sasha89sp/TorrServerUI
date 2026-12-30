@@ -26,6 +26,8 @@ interface TableCellRendererProps {
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
   rowPlayState?: 'playing' | 'paused' | 'idle';
+  showSeriesArrow?: boolean;
+  onOpenSeriesPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
 }
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
@@ -129,6 +131,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   onToggleCheck,
   onRowAction,
   rowPlayState = 'idle',
+  showSeriesArrow = false,
+  onOpenSeriesPicker,
 }) => {
   if (spec.id === 'select_cb') {
     const alwaysCls =
@@ -182,6 +186,38 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           : spec.id === 'act_add_playlist'
             ? 'Добавить в плейлист'
             : spec.label;
+    if (isPlayAct && showSeriesArrow && onOpenSeriesPicker) {
+      return (
+        <span className="vt-play-split">
+          <button
+            type="button"
+            className={`vt-act-btn${isPlayingNow || isPausedNow ? ' active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRowAction(spec.id, row, e);
+            }}
+            title={title}
+            aria-label={`${title}: ${row.title}`}
+            aria-pressed={isPlayingNow}
+          >
+            <ArgusIcon name={glyph} size={13} />
+          </button>
+          <button
+            type="button"
+            className="vt-act-btn vt-play-caret"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              onOpenSeriesPicker(row, { x: rect.left, y: rect.bottom });
+            }}
+            title="Выбрать серию"
+            aria-label={`Выбрать серию: ${row.title}`}
+          >
+            ▾
+          </button>
+        </span>
+      );
+    }
     return (
       <button
         type="button"

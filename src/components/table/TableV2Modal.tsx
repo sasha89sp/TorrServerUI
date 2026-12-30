@@ -6,6 +6,7 @@ import type {
   CheckboxShowMode,
   ColumnGroup,
   DateFormatKindV2,
+  SeriesPlayMode,
   TableV2Config,
 } from '../../types/tableV2';
 import { ArgusIcon } from '../ArgusIcon';
@@ -212,6 +213,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           expandedPosterPx: config.expandedPosterPx,
           expandedHeaderScalePct: config.expandedHeaderScalePct,
           expandedShowDesc: config.expandedShowDesc,
+          doubleClickAction: config.doubleClickAction ?? 'play_pause',
+          seriesPlayMode: config.seriesPlayMode ?? 'picker',
         },
       },
     });
@@ -400,6 +403,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedPosterPx: custom.expandedPosterPx ?? config.expandedPosterPx,
                           expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
                           expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
+                          doubleClickAction: custom.doubleClickAction ?? config.doubleClickAction ?? 'play_pause',
+                          seriesPlayMode: custom.seriesPlayMode ?? config.seriesPlayMode ?? 'picker',
                         });
                       } else {
                         const fresh = buildTableV2Preset(pid, config.rowViewMode);
@@ -411,6 +416,8 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedPosterPx: config.expandedPosterPx,
                           expandedHeaderScalePct: config.expandedHeaderScalePct,
                           expandedShowDesc: config.expandedShowDesc,
+                          doubleClickAction: config.doubleClickAction ?? 'play_pause',
+                          seriesPlayMode: config.seriesPlayMode ?? 'picker',
                           customPresets: config.customPresets,
                         });
                       }
@@ -514,6 +521,21 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                     {groupableCols.map((c) => (
                       <option key={c.id} value={c.id}>{c.label}</option>
                     ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  При нажатии Play на сериале
+                  <select
+                    className="argus-select"
+                    value={config.seriesPlayMode ?? 'picker'}
+                    onChange={(e) =>
+                      onUpdateConfig({ ...config, seriesPlayMode: e.target.value as SeriesPlayMode })
+                    }
+                  >
+                    <option value="picker">Открыть список серий (по умолчанию)</option>
+                    <option value="drawer">Раскрыть серии под строкой</option>
+                    <option value="resume_auto">Сразу продолжить последнюю + стрелка ▾</option>
                   </select>
                 </label>
               </div>

@@ -596,7 +596,16 @@ pub fn toggle_tracked_player_pause() -> Result<bool, String> {
     match snapshot {
         ActiveTrackedBackend::Vlc { port, password } => toggle_vlc_http_pause(port, &password),
         ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
-            crate::backend::mpv_ipc::toggle_mpv_pause()
+            let res = crate::backend::mpv_ipc::toggle_mpv_pause();
+            if let Err(ref err) = res {
+                let low = err.to_ascii_lowercase();
+                if low.contains("os error 2") || low.contains("не подключ") || low.contains("pipe") {
+                    if let Ok(mut g) = active_backend().lock() {
+                        *g = ActiveTrackedBackend::None;
+                    }
+                }
+            }
+            res
         }
     }
 }

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.46-tauri-preview',
+      version: '1.6.47-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.46 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.47 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.46',
-      latest_version: 'v1.6.46',
+      current_version: '1.6.47',
+      latest_version: 'v1.6.47',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.46',
-      changelog: '## [1.6.46]\n- **Гибридный режим сериалов в расширенной таблице (`Серии` всегда доступны для сериалов, автоподгрузка файлов из MatriX, точный `rawIdx`, вкладки сезонов, подсветка последней серии, отметка просмотренных, `▶` и `На ТВ` на каждой серии), выбор серии `‹ [С1·Е3 из N ▾] ›` и кнопка «След. серия →» в пульте DLNA, а также исправление всех багов из лога `v1.6.45` (`isSeries`, `1920x1080` → `yearHint=1920`, `mr3`/`МР3`/`JPG`, `tid` без пробела, `save_ui_state` в `spawn_blocking`, кэш `tv_remux_probe_tracks`, отмена `hum_resolve_stream` при паузе, TTL `META_RECENT_CACHE` 5 мин, fallback `hq720_custom` YouTube).**\n\n## [1.6.45]\n- **Статус-бары Lampa TV всегда показывают активный ТВ-плейлист с `(откат)` и оптимистичным обновлением, подсказка про порт `:8091`, кнопка «Дублировать» у пресетов с фиксацией `nav_order`, единый не-видео фильтр, фикс IMDb suggest, дедуп `resolve_media_metadata`, компактный AI-формат сессии.**',
+      version: '1.6.47',
+      changelog: '## [1.6.47]\n- **Все 3 режима кнопки Play на сериале (`Открыть список серий`, `Раскрыть серии под строкой`, `Сразу продолжить последнюю + стрелка ▾`) в настройках таблицы (`Общая` / `Своя`) с работой в компактном и расширенном видах; всегда доступное раскрываемое меню `Серии ▾` с именами файлов и автоподгрузкой из MatriX в пульте DLNA; исправление всех ошибок и предупреждений из лога `v1.6.46` (мёртвый pipe `mpv`, отмена 60с таймера при переходе на ТВ, `copy_session_screenshots_clipboard` без ERROR, `isLikelySeriesRow` в `MetaQueue`, `LanBridge` вместо `AudioProxy`, декодирование `&quot;` в имени ТВ, точный статус `AWG`, debounce `save_ui_state`, имя файла в инспекторе, точный лог области пресетов).**\n\n## [1.6.46]\n- **Гибридный режим сериалов в расширенной таблице, переключатель серий и «След. серия →» в пульте DLNA, исправления по логу `v1.6.45`.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

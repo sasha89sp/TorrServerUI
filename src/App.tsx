@@ -618,7 +618,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.46');
+  const [appVersion, setAppVersion] = useState<string>('1.6.47');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -950,7 +950,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.46',
+            version: '1.6.47',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2194,7 +2194,7 @@ export default function App() {
           const res = await metadataBridge.resolveMediaMetadata(
             item.raw_name || item.title,
             item.year > 1900 ? item.year : null,
-            item.type === 'Сериал',
+            isLikelySeriesRow(item),
             forceThis,
             item.infohash,
             topicUrl
@@ -3927,7 +3927,13 @@ export default function App() {
               : deck.currentTrack
                 ? `wave:pause@${Math.round(deck.progressSec)}s`
                 : undefined,
-    net: `AWG:${telemetry.awg_mode === 'on' ? 'вкл' : telemetry.awg_mode === 'auto' ? 'авто' : 'выкл'} Tor:${telemetry.tor_on ? 'вкл' : 'выкл'} MatriX:${telemetry.online ? 'онл' : 'офф'}`,
+    net: `AWG:${
+      runningSidecars.includes('amnezia_box') || telemetry.awg_mode === 'on'
+        ? 'вкл'
+        : telemetry.awg_mode === 'auto'
+          ? 'авто'
+          : 'выкл'
+    } Tor:${telemetry.tor_on ? 'вкл' : 'выкл'} MatriX:${telemetry.online ? 'онл' : 'офф'}`,
   };
 
   useEffect(() => {
@@ -4393,7 +4399,7 @@ export default function App() {
     [activeVideoPlayback, deck.currentTrack, deck.isPlaying]
   );
 
-  const handlePlayRow = (row: MediaRow, fileIndex = 1) => {
+  const handlePlayRow = (row: MediaRow, explicitFileIndex?: number) => {
     const isHexHash = /^[0-9a-f]{32,40}$/i.test(row.infohash || '');
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || (row.type === 'Альбом' && !isHexHash))) {
       const cur = deck.currentTrack;
@@ -4412,7 +4418,18 @@ export default function App() {
       pushToast(`Воспроизведение: ${row.title}`);
       return;
     }
-    if (fileIndex === 1 && row.infohash && activeVideoPlayback && activeVideoPlayback.infohash === row.infohash.toLowerCase()) {
+    const rowEpisodes = getEpisodeItems(row);
+    const rowHashLow = (row.infohash || '').toLowerCase();
+    const savedEpIdxForRow = rowHashLow ? dbStatesRef.current[rowHashLow]?.episode_idx ?? 0 : 0;
+    const fileIndex =
+      explicitFileIndex && explicitFileIndex >= 1
+        ? explicitFileIndex
+        : isLikelySeriesRow(row)
+          ? parseSavedEpisodeRawIdx(row.resume, rowEpisodes, savedEpIdxForRow) ??
+            rowEpisodes[0]?.rawIdx ??
+            1
+          : 1;
+    if (explicitFileIndex === undefined && rowHashLow && activeVideoPlayback && activeVideoPlayback.infohash === rowHashLow) {
       const nextPaused = !activeVideoPlayback.paused;
       if (activeVideoPlayback.source === 'dlna' && activeVideoPlayback.controlUrl) {
         void parityBridge
@@ -4436,8 +4453,15 @@ export default function App() {
             pushToast(`${pausedNow ? 'Пауза' : 'Продолжение'}: ${row.title}`);
           })
           .catch((err) => {
-            pushToast(`Плеер не ответил: ${err instanceof Error ? err.message : String(err)}`);
+            const msg = err instanceof Error ? err.message : String(err);
             setActiveVideoPlayback(null);
+            if (/os error 2|не подключ|pipe/i.test(msg)) {
+              logUiAction('Плеер', 'warn', 'Плеер уже закрыт — перезапускаю', row.title);
+              pushToast(`Плеер был закрыт — запускаю заново: ${row.title}`);
+              handlePlayRow(row, fileIndex);
+            } else {
+              pushToast(`Плеер не ответил: ${msg}`);
+            }
           });
         return;
       }
@@ -4814,7 +4838,7 @@ export default function App() {
             episodeIdx: dlnaMultiEp ? inferredRawIdx : 0,
             episodeLabel: dlnaMultiEp ? chosenLabel : '',
             episodes:
-              episodes.length > 1
+              episodes.length > 0
                 ? episodes.map((e) => ({
                     rawIdx: e.rawIdx,
                     label: e.label,
@@ -4826,6 +4850,10 @@ export default function App() {
             autoResume: dlnaAutoResume,
             savedPositionSecs: dlnaSavedPos >= 15 ? Math.floor(dlnaSavedPos) : 0,
           };
+          if (mpvPollTimerRef.current !== null) {
+            window.clearInterval(mpvPollTimerRef.current);
+            mpvPollTimerRef.current = null;
+          }
           if (isTauri) {
             if (savedCtrl) {
               try {
@@ -4993,6 +5021,39 @@ export default function App() {
     },
     [dlnaSession, pushToast]
   );
+
+  const handleDlnaLoadEpisodes = useCallback(async () => {
+    if (!dlnaSession) return;
+    if (!isTauri) {
+      pushToast('Подгрузка файлов (preview)');
+      return;
+    }
+    const key = dlnaSession.targetKey || dlnaSession.infohash || '';
+    if (!key) return;
+    try {
+      const link = key.startsWith('magnet:') ? key : `magnet:?xt=urn:btih:${key}`;
+      const added = await tauriBridge.addMatrixTorrent({
+        link,
+        title: dlnaSession.title,
+        category: dlnaSession.isMovie ? 'Поиск' : 'Сериалы',
+      });
+      const hLow = added.infohash.toLowerCase();
+      setMediaRows((prev) => [
+        added,
+        ...prev.filter((x) => x.infohash.toLowerCase() !== hLow),
+      ]);
+      const eps = getEpisodeItems(added).map((e) => ({
+        rawIdx: e.rawIdx,
+        label: e.label,
+        shortLabel: e.shortLabel,
+        fileName: e.fileName,
+      }));
+      setDlnaSession((prev) => (prev ? { ...prev, episodes: eps } : prev));
+      pushToast(`Загружено серий/файлов для ТВ: ${eps.length}`);
+    } catch (err) {
+      pushToast(`Не удалось загрузить файлы из MatriX: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [dlnaSession, isTauri, pushToast]);
 
   const handleCastUrlToTv = useCallback(
     async (url: string, title: string, posterUrl?: string) => {
@@ -6381,7 +6442,7 @@ export default function App() {
                     onCloseOverlay={() => setOverlayInspOpen(false)}
                     onHidePanel={hideRightPanel}
                     onOpenZoneModal={(z) => openSettingsAt('layout', { focusZone: z })}
-                    onPlayRow={(r) => handlePlayRow(r, 1)}
+                    onPlayRow={(r) => handlePlayRow(r)}
                     onPlayFile={(r, idx) => handlePlayRow(r, idx)}
                     playState={selectedRow ? getRowPlayState(selectedRow) : 'idle'}
                     onOpenTrailer={(r) => {
@@ -6587,6 +6648,7 @@ export default function App() {
                   }}
                   onToast={pushToast}
                   onSwitchEpisode={handleDlnaSwitchEpisode}
+                  onLoadEpisodes={handleDlnaLoadEpisodes}
                 />
               )}
               {(() => {

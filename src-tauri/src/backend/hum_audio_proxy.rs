@@ -55,6 +55,7 @@ pub fn get_relay_app_handle() -> Option<AppHandle> {
 
 pub fn log_module_event(module: &str, status: &str, title: &str, message: &str, details: Option<String>) {
     if let Some(ctx) = RELAY_LOG.get() {
+        let source = if module == "Smart TV" { "LanBridge" } else { "AudioProxy" };
         emit_activity_detailed(
             &ctx.app,
             &ctx.userdata_dir,
@@ -62,7 +63,7 @@ pub fn log_module_event(module: &str, status: &str, title: &str, message: &str, 
             status,
             title,
             message,
-            "AudioProxy",
+            source,
             0,
             None,
             details,

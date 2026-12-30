@@ -141,8 +141,13 @@ pub async fn sample_telemetry_bundle(
     };
 
     let free_disk_gb = get_cached_free_disk_gb(backend);
-    let tor_on = backend.process_mgr.is_running("tor");
-    let awg_on = backend.process_mgr.is_running("amnezia_box");
+    let (awg_px, tor_px) = crate::backend::search_smart::resolve_active_proxies(
+        &backend.userdata_dir,
+        &backend.process_mgr,
+        "",
+    );
+    let tor_on = backend.process_mgr.is_running("tor") || tor_px.is_some();
+    let awg_on = backend.process_mgr.is_running("amnezia_box") || awg_px.is_some();
     let webdav_rev = get_cached_playlist_revisions(backend);
 
     let payload = LiveTelemetryPayload {

@@ -37,7 +37,7 @@ export function mirrorUiStateKey(key: string, jsonValue: string): void {
   ensureListeners();
   pendingPatch.set(key, jsonValue);
   if (flushTimer !== null) window.clearTimeout(flushTimer);
-  flushTimer = window.setTimeout(dispatchFlush, 400);
+  flushTimer = window.setTimeout(dispatchFlush, 1200);
 }
 
 export async function initPortableUiState(): Promise<void> {

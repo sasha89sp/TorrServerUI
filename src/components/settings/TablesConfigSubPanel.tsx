@@ -13,6 +13,7 @@ import type {
   DateFormatKindV2,
   PerTabTableStore,
   RowDoubleClickAction,
+  SeriesPlayMode,
   TableV2Config,
 } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
@@ -226,6 +227,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
           expandedHeaderScalePct: config.expandedHeaderScalePct,
           expandedShowDesc: config.expandedShowDesc,
           doubleClickAction: config.doubleClickAction ?? 'play_pause',
+          seriesPlayMode: config.seriesPlayMode ?? 'picker',
         },
       },
     });
@@ -330,6 +332,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
                         expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
                         doubleClickAction: custom.doubleClickAction ?? config.doubleClickAction ?? 'play_pause',
+                        seriesPlayMode: custom.seriesPlayMode ?? config.seriesPlayMode ?? 'picker',
                       });
                     } else {
                       const fresh = buildTableV2Preset(pid, config.rowViewMode);
@@ -342,10 +345,16 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         expandedHeaderScalePct: config.expandedHeaderScalePct,
                         expandedShowDesc: config.expandedShowDesc,
                         doubleClickAction: config.doubleClickAction ?? 'play_pause',
+                        seriesPlayMode: config.seriesPlayMode ?? 'picker',
                         customPresets: config.customPresets,
                       });
                     }
-                    logUiAction('Таблицы', 'ok', 'Настройки таблицы: применён пресет', `${tabMeta.label} -> ${pid}`);
+                    logUiAction(
+                      'Таблицы',
+                      'ok',
+                      'Настройки таблицы: применён пресет',
+                      `${perTabScopeEnabled ? tabMeta.label : 'Общая'} -> ${pid}`
+                    );
                   }}
                 >
                   {BUILTIN_PRESETS.map((p) => (
@@ -476,6 +485,28 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                   <option value="toggle_series">Раскрыть серии / файлы</option>
                   <option value="cast_tv">Отправить на ТВ (DLNA)</option>
                   <option value="none">Ничего (только выделить)</option>
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                При нажатии Play на сериале
+                <select
+                  className="argus-select"
+                  value={config.seriesPlayMode ?? 'picker'}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as SeriesPlayMode;
+                    updateCfg({ ...config, seriesPlayMode: nextMode });
+                    logUiAction(
+                      'Таблицы',
+                      'ok',
+                      'Режим Play для сериалов',
+                      `${perTabScopeEnabled ? tabMeta.label : 'Общая'} -> ${nextMode}`
+                    );
+                  }}
+                >
+                  <option value="picker">Открыть список серий (по умолчанию)</option>
+                  <option value="drawer">Раскрыть серии под строкой</option>
+                  <option value="resume_auto">Сразу продолжить последнюю + стрелка ▾</option>
                 </select>
               </label>
             </div>
