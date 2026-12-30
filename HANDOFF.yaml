@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.53"
+version: "1.6.54"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.54 (в `bundle_macos_mpv.py` добавлена `bundle-arm64-sonoma` для загрузки Homebrew-bottle
+  `arm64_sonoma` под macOS 14.8.9+, в `build-tauri.yml` `build-macos` переведён на неё и порог проверки
+  `minos` ужесточён до `<= 14`; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица
+  `releases` («Фильмы → Все») синхронизирована с `releases::pl:mine` — кнопки действий сразу после названия
+  и сортировка `added_at:desc`).
+  Следующий шаг: пересобрать macOS DMG в GitHub Actions, убедиться что `mpv` проходит `minos <= 14`, и
+  проверить на macOS 14.8.9 запуск встроенного `mpv` и порядок столбцов в «Лайт → Фильмы → Все».
   v1.6.53 (исправлено падение встроенного `mpv` на macOS — `SIGABRT dyld` из-за `macos-latest` (macOS 26):
   `build-macos` в `build-tauri.yml` и `build-asrx-p2p.yml` переведён на `macos-15`, добавлена проверка `minos`
   в CI и `bundle_macos_mpv.py` + pure-Rust проверка Mach-O `LC_BUILD_VERSION` в `sidecars.rs`; в встроенном

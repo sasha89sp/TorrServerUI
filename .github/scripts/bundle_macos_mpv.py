@@ -3,6 +3,7 @@
 
 Supports:
   - bundle-arm64: bundles native Homebrew arm64 libmpv.2.dylib + mpv binary into an arm64 .app
+  - bundle-arm64-sonoma: fetches macOS 14 Sonoma-compatible arm64 Homebrew bottles for mpv + deps
   - bundle-x64: fetches macOS x86_64 Homebrew bottles for mpv + transitive deps and bundles into an x64 .app
   - merge-universal: lipo-merges arm64 + x86_64 mpv binaries and dylibs into a universal .app
 """
@@ -333,7 +334,7 @@ def download_file(url, dest, headers=None):
         shutil.copyfileobj(resp, out)
 
 
-def fetch_x64_mpv_from_homebrew(work_dir):
+def fetch_mpv_from_homebrew(work_dir, preferred_tags, arch_label):
     os.makedirs(work_dir, exist_ok=True)
     deps_out = run(["brew", "deps", "--union", "mpv"])
     pkgs = ["mpv"] + [line.strip() for line in deps_out.splitlines() if line.strip()]
@@ -342,27 +343,22 @@ def fetch_x64_mpv_from_homebrew(work_dir):
         if p not in seen:
             seen.append(p)
 
-    preferred_tags = [
-        "sequoia",
-        "sonoma",
-        "ventura",
-        "monterey",
-        "tahoe",
-        "x86_64_sequoia",
-        "x86_64_sonoma",
-        "x86_64_ventura",
-        "all",
-    ]
+    tag_counts = collections.Counter()
     for pkg in seen:
         meta = fetch_json(f"https://formulae.brew.sh/api/formula/{pkg}.json")
         files = meta.get("bottle", {}).get("stable", {}).get("files", {})
         chosen = None
+        chosen_tag = None
         for tag in preferred_tags:
             if tag in files:
                 chosen = files[tag]
+                chosen_tag = tag
                 break
         if not chosen:
-            raise RuntimeError(f"No x86_64 macOS bottle found for formula {pkg}")
+            raise RuntimeError(f"No {arch_label} macOS bottle found for formula {pkg} (available: {list(files.keys())})")
+        tag_counts[chosen_tag] += 1
+        if pkg == "mpv" or chosen_tag not in ("arm64_sonoma", "sequoia", "sonoma", "all"):
+            print(f"Bottle [{arch_label}] {pkg}: {chosen_tag}")
 
         url = chosen["url"]
         if "/v2/" in url and "/blobs/" in url:
@@ -378,6 +374,7 @@ def fetch_x64_mpv_from_homebrew(work_dir):
             tf.extractall(work_dir)
         os.remove(tgz)
 
+    print(f"Fetched {len(seen)} {arch_label} bottles: {dict(tag_counts)}")
     src_dylib = None
     src_bin = None
     for dirpath, _, filenames in os.walk(work_dir):
@@ -390,8 +387,34 @@ def fetch_x64_mpv_from_homebrew(work_dir):
             if os.path.isfile(cand):
                 src_bin = cand
     if not src_dylib:
-        raise RuntimeError("libmpv.2.dylib not found in unpacked x86_64 Homebrew bottles")
+        raise RuntimeError(f"libmpv.2.dylib not found in unpacked {arch_label} Homebrew bottles")
     return src_dylib, src_bin
+
+
+def fetch_x64_mpv_from_homebrew(work_dir):
+    preferred_tags = [
+        "sonoma",
+        "ventura",
+        "monterey",
+        "sequoia",
+        "tahoe",
+        "x86_64_sonoma",
+        "x86_64_ventura",
+        "x86_64_sequoia",
+        "all",
+    ]
+    return fetch_mpv_from_homebrew(work_dir, preferred_tags, "x86_64")
+
+
+def fetch_arm64_sonoma_mpv_from_homebrew(work_dir):
+    preferred_tags = [
+        "arm64_sonoma",
+        "arm64_ventura",
+        "arm64_monterey",
+        "arm64_sequoia",
+        "all",
+    ]
+    return fetch_mpv_from_homebrew(work_dir, preferred_tags, "arm64-sonoma")
 
 
 def lipo_or_copy(arm_file, x64_file, dst_file):
@@ -440,7 +463,7 @@ def merge_universal(arm_app, x64_app, uni_app):
         lipo_or_copy(arm_f, x64_f, dst)
 
 
-def report_macho_minos(app_dir, max_major=15):
+def report_macho_minos(app_dir, max_major=14):
     import re
     for rel in (
         os.path.join("Contents", "MacOS", "mpv"),
@@ -476,6 +499,10 @@ def main():
     p_arm.add_argument("--brew-prefix", required=True)
     p_arm.add_argument("--bin-src", required=False, default=None)
 
+    p_arm_sonoma = sub.add_parser("bundle-arm64-sonoma")
+    p_arm_sonoma.add_argument("--app", required=True)
+    p_arm_sonoma.add_argument("--work-dir", default="/tmp/brew-mpv-arm64-sonoma")
+
     p_x64 = sub.add_parser("bundle-x64")
     p_x64.add_argument("--app", required=True)
     p_x64.add_argument("--work-dir", default="/tmp/brew-mpv-x64")
@@ -494,6 +521,13 @@ def main():
         ]
         bundle_mpv(args.src, args.app, roots, args.bin_src)
         report_macho_minos(args.app)
+    elif args.cmd == "bundle-arm64-sonoma":
+        if os.path.exists(args.work_dir):
+            shutil.rmtree(args.work_dir)
+        src_dylib, src_bin = fetch_arm64_sonoma_mpv_from_homebrew(args.work_dir)
+        bundle_mpv(src_dylib, args.app, [args.work_dir], src_bin)
+        report_macho_minos(args.app)
+        shutil.rmtree(args.work_dir, ignore_errors=True)
     elif args.cmd == "bundle-x64":
         if os.path.exists(args.work_dir):
             shutil.rmtree(args.work_dir)

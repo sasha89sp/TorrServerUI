@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.53-tauri-preview',
+      version: '1.6.54-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.53 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.54 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.53',
-      latest_version: 'v1.6.53',
+      current_version: '1.6.54',
+      latest_version: 'v1.6.54',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.53',
-      changelog: '## [1.6.53]\n- **Исправлено падение встроенного `mpv` на macOS (`SIGABRT dyld` — сборка `build-macos` переведена с `macos-latest` на `macos-15` + проверка `minos` в CI и `sidecars.rs`); снят лишний `pin: "left"` с `season_episodes` в `releases::pl:mine` пресета «Лайт» (`asrx.lite_preset_sync_v5`); разделены подписи паузы плеера (`act_play`) и паузы загрузки (`act_pause`); добавлена защита от дубля применения пресета; увеличен таймаут обновления сидов до `6 с` без затирания кэша.**\n\n## [1.6.52]\n- **Пресеты раскладки теперь сохраняют и применяют сортировку по всем вкладкам и плейлистам; кнопка паузы в загрузках (`act_pause`) работает как переключатель `⏸ Пауза` ↔ `▶ Продолжить` (с явным флагом `paused` из `rqbit`); обновлён встроенный пресет «Лайт» (`asrx.lite_preset_sync_v4`) по вашему JSON; исправлена ошибка `LibreGet` (`yt-dlp`) `[Errno 22] Invalid argument` на Windows.**\n\n## [1.6.51]\n- **Две отдельные кнопки удаления (`act_remove_list` / `act_delete_disk`) с встроенным окном подтверждения `ConfirmDeleteModal` (без нативного `window.confirm`) и разделением логики плейлистов/загрузок/MatriX/корзины; прямая загрузка `.torrent` с `d.rutor.info` + опрос MatriX DHT с живым статусом в `EpisodePickerPopover`.**',
+      version: '1.6.54',
+      changelog: '## [1.6.54]\n- **macOS `mpv` переведён на Homebrew-bottle `arm64_sonoma` (`minos <= 14.0`, совместимость с macOS 14.8.9 Sonoma / 15 Sequoia / 26 Tahoe) с проверкой `minos <= 14` в CI; в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`) базовая таблица `releases` («Фильмы → Все») выровнена по `releases::pl:mine` (кнопки действий сразу после названия, сортировка `added_at:desc`).**\n\n## [1.6.53]\n- **Исправлено падение встроенного `mpv` на macOS (`macos-15` + проверка `minos` в CI и `sidecars.rs`); снят лишний `pin: "left"` с `season_episodes` в `releases::pl:mine`; разделены подписи паузы плеера (`act_play`) и паузы загрузки (`act_pause`); добавлена защита от дубля применения пресета; увеличен таймаут обновления сидов до `6 с` без затирания кэша.**\n\n## [1.6.52]\n- **Пресеты раскладки теперь сохраняют и применяют сортировку по всем вкладкам и плейлистам; кнопка паузы в загрузках (`act_pause`) работает как переключатель `⏸ Пауза` ↔ `▶ Продолжить` (с явным флагом `paused` из `rqbit`); обновлён встроенный пресет «Лайт» (`asrx.lite_preset_sync_v4`).**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

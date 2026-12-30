@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.54] - 2026-12-30
+- **macOS `mpv` совместим с macOS 14 Sonoma (`14.8.9`):**
+  - В `.github/scripts/bundle_macos_mpv.py` добавлен подкоманда `bundle-arm64-sonoma`, загружающая Homebrew-bottle **`arm64_sonoma`** (fallback `arm64_ventura`/`arm64_monterey`/`arm64_sequoia`/`all`) с явным логированием выбранных тегов.
+  - В `.github/workflows/build-tauri.yml` сборка `mpv` переведена на `bundle-arm64-sonoma`, а проверка `minos` в CI ужесточена с `> 15` до **`> 14`** (гарантия запуска на macOS 14.x / 15.x / 26.x).
+- **Таблица «Фильмы → Все» (`releases`) в встроенном пресете «Лайт» (`asrx.lite_preset_sync_v6`):**
+  - Колонки и сортировка `releases` синхронизированы с `releases::pl:mine` (`poster, title, act_play, act_tv, act_download, act_favorite, act_add_playlist, act_share, act_delete_disk, seeds, size, kp, imdb, quality, added_at, ...`, `sort=added_at:desc`, без закрепления `season_episodes`).
+- **Версия (`1.6.53 → 1.6.54`):** синхронно повышена на `+0.01`.
+
 ## [1.6.53] - 2026-12-30
 - **Исправлено падение встроенного `mpv` на macOS (`SIGABRT` / `dyld` symbol not found):**
   - В `.github/workflows/build-tauri.yml` и `build-asrx-p2p.yml` раннер `build-macos` переведён с `macos-latest` (macOS 26 Tahoe) на `macos-15` (Sequoia), чтобы Homebrew `mpv` / `libmpv.2.dylib` и `asrx-p2p` были совместимы с macOS 15 и ниже.

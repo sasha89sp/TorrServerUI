@@ -794,13 +794,7 @@ jobs:
           BREW_PFX="$(brew --prefix)"
           python3 .github/scripts/bundle_macos_aria2.py bundle-arm64 \
             --src "${BREW_PFX}/bin/aria2c" --app "${APP_DIR}" --brew-prefix "${BREW_PFX}"
-          MPV_DYLIB="$(find "${BREW_PFX}/opt/mpv/lib" "${BREW_PFX}/lib" "${BREW_PFX}/Cellar/mpv" -maxdepth 3 -name 'libmpv*.dylib' 2>/dev/null | head -n 1 || true)"
-          if [ -z "${MPV_DYLIB}" ]; then
-            echo "::error::libmpv*.dylib not found under ${BREW_PFX}"
-            exit 1
-          fi
-          python3 .github/scripts/bundle_macos_mpv.py bundle-arm64 \
-            --src "${MPV_DYLIB}" --app "${APP_DIR}" --brew-prefix "${BREW_PFX}" --bin-src "${BREW_PFX}/bin/mpv"
+          python3 .github/scripts/bundle_macos_mpv.py bundle-arm64-sonoma --app "${APP_DIR}"
 
           if [ -d /tmp/asrx-sidecars-arm64/Contents/Resources/data ]; then
             mkdir -p "${APP_DIR}/Contents/Resources/data"
@@ -865,8 +859,8 @@ jobs:
                   ver = m.group(1)
                   major = int(ver.split(".")[0])
                   print(f"{path}: minos={ver}")
-                  if major > 15:
-                      print(f"::error::{path} built with minos={ver} (> macOS 15) — will SIGABRT on older macOS!")
+                  if major > 14:
+                      print(f"::error::{path} built with minos={ver} (> macOS 14 Sonoma) — will SIGABRT on macOS 14.x!")
                       sys.exit(1)
               else:
                   print(f"{path}: minos=unknown")

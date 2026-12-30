@@ -626,7 +626,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.53');
+  const [appVersion, setAppVersion] = useState<string>('1.6.54');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -959,7 +959,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.53',
+            version: '1.6.54',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1036,8 +1036,8 @@ export default function App() {
             nextLayout = { ...nextLayout, bottom_status_widgets: arr };
             layoutMigrated = true;
           }
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v5') !== '1') {
-            window.localStorage.setItem('asrx.lite_preset_sync_v5', '1');
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v6') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v6', '1');
             const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
             if (builtinLite && nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0) {
               const hasLite = nextLayout.workspace_presets.some((p) => p.id === 'lite');
@@ -1046,7 +1046,7 @@ export default function App() {
                 : [...nextLayout.workspace_presets, builtinLite];
               nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
               layoutMigrated = true;
-              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v5)', 'unpinned season_episodes in releases::pl:mine · sortTabs=16');
+              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v6)', 'releases synced with releases::pl:mine · sort=added_at:desc · sortTabs=16');
             }
           }
           if (window.localStorage.getItem('asrx.top_lampa_tv_v1') !== '1') {
