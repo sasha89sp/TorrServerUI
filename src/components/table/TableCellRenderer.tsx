@@ -186,13 +186,13 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
         ? 'play'
         : spec.actionGlyph || 'more';
     const title = isPlayingNow
-      ? 'Пауза'
+      ? 'Пауза плеера'
       : isPausedNow
-        ? 'Продолжить'
+        ? 'Продолжить просмотр'
         : isPauseAct
           ? isRowPaused
-            ? 'Продолжить'
-            : 'Пауза'
+            ? 'Продолжить загрузку'
+            : 'Пауза загрузки'
           : isInPl
             ? `${spec.label} (в плейлисте · не «Библ.»)`
             : spec.id === 'act_add_playlist'

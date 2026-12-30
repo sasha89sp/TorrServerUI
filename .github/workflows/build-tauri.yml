@@ -663,7 +663,7 @@ jobs:
 
   build-macos:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.platforms == 'all' || inputs.platforms == 'macos') }}
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       CARGO_TERM_COLOR: always
       ASRX_BUILD_NUMBER: ${{ github.run_number }}
@@ -851,6 +851,26 @@ jobs:
           "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" -version | head -n 2
+          echo "=== macOS Deployment Target (minos) Check ==="
+          python3 - <<'PY' "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/Frameworks/libmpv.2.dylib"
+          import re, subprocess, sys
+          for path in sys.argv[1:]:
+              try:
+                  out = subprocess.check_output(["otool", "-l", path], text=True, stderr=subprocess.STDOUT)
+              except Exception as e:
+                  print(f"::warning::Failed to inspect minos for {path}: {e}")
+                  continue
+              m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+              if m:
+                  ver = m.group(1)
+                  major = int(ver.split(".")[0])
+                  print(f"{path}: minos={ver}")
+                  if major > 15:
+                      print(f"::error::{path} built with minos={ver} (> macOS 15) — will SIGABRT on older macOS!")
+                      sys.exit(1)
+              else:
+                  print(f"{path}: minos=unknown")
+          PY
           echo "=== Checking for leftover /opt/homebrew links ==="
           for bin in "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/MacOS/aria2c" "${APP_DIR}/Contents/Resources/sidecars/tor"; do
             [ -f "${bin}" ] || continue

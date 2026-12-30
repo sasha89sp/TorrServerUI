@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.52-tauri-preview',
+      version: '1.6.53-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.52 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.53 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.52',
-      latest_version: 'v1.6.52',
+      current_version: '1.6.53',
+      latest_version: 'v1.6.53',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.52',
-      changelog: '## [1.6.52]\n- **Пресеты раскладки теперь сохраняют и применяют сортировку по всем вкладкам и плейлистам; кнопка паузы в загрузках (`act_pause`) работает как переключатель `⏸ Пауза` ↔ `▶ Продолжить` (с явным флагом `paused` из `rqbit`); обновлён встроенный пресет «Лайт» (`asrx.lite_preset_sync_v4`) по вашему JSON; исправлена ошибка `LibreGet` (`yt-dlp`) `[Errno 22] Invalid argument` на Windows.**\n\n## [1.6.51]\n- **Две отдельные кнопки удаления (`act_remove_list` / `act_delete_disk`) с встроенным окном подтверждения `ConfirmDeleteModal` (без нативного `window.confirm`) и разделением логики плейлистов/загрузок/MatriX/корзины; прямая загрузка `.torrent` с `d.rutor.info` + опрос MatriX DHT с живым статусом в `EpisodePickerPopover`; фиксы ошибок `v1.6.50` (`mpv` на недокачанных `rqbit` файлах теперь идёт по HTTP-стриму, `RuTracker HTTP 403` больше не роняет пустой поиск, `rqbit pause/start HTTP 400` обрабатывается мягко с автообновлением) и чистка устаревшего кода серий/play-режимов.**\n\n## [1.6.50]\n- **Упрощённая модель воспроизведения без путаницы: `Play` и двойной клик/Enter строго равны — локальный системный плеер.**',
+      version: '1.6.53',
+      changelog: '## [1.6.53]\n- **Исправлено падение встроенного `mpv` на macOS (`SIGABRT dyld` — сборка `build-macos` переведена с `macos-latest` на `macos-15` + проверка `minos` в CI и `sidecars.rs`); снят лишний `pin: "left"` с `season_episodes` в `releases::pl:mine` пресета «Лайт» (`asrx.lite_preset_sync_v5`); разделены подписи паузы плеера (`act_play`) и паузы загрузки (`act_pause`); добавлена защита от дубля применения пресета; увеличен таймаут обновления сидов до `6 с` без затирания кэша.**\n\n## [1.6.52]\n- **Пресеты раскладки теперь сохраняют и применяют сортировку по всем вкладкам и плейлистам; кнопка паузы в загрузках (`act_pause`) работает как переключатель `⏸ Пауза` ↔ `▶ Продолжить` (с явным флагом `paused` из `rqbit`); обновлён встроенный пресет «Лайт» (`asrx.lite_preset_sync_v4`) по вашему JSON; исправлена ошибка `LibreGet` (`yt-dlp`) `[Errno 22] Invalid argument` на Windows.**\n\n## [1.6.51]\n- **Две отдельные кнопки удаления (`act_remove_list` / `act_delete_disk`) с встроенным окном подтверждения `ConfirmDeleteModal` (без нативного `window.confirm`) и разделением логики плейлистов/загрузок/MatriX/корзины; прямая загрузка `.torrent` с `d.rutor.info` + опрос MatriX DHT с живым статусом в `EpisodePickerPopover`.**',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

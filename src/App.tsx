@@ -626,13 +626,14 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.52');
+  const [appVersion, setAppVersion] = useState<string>('1.6.53');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
   const metaQueueLogSigRef = useRef<string>('');
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
+  const lastPresetApplyRef = useRef<{ id: string; ts: number }>({ id: '', ts: 0 });
   const eventsRef = useRef(events);
   eventsRef.current = events;
   const screenshotCtxRef = useRef({
@@ -958,7 +959,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.52',
+            version: '1.6.53',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1035,8 +1036,8 @@ export default function App() {
             nextLayout = { ...nextLayout, bottom_status_widgets: arr };
             layoutMigrated = true;
           }
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v4') !== '1') {
-            window.localStorage.setItem('asrx.lite_preset_sync_v4', '1');
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v5') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v5', '1');
             const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
             if (builtinLite && nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0) {
               const hasLite = nextLayout.workspace_presets.some((p) => p.id === 'lite');
@@ -1045,7 +1046,7 @@ export default function App() {
                 : [...nextLayout.workspace_presets, builtinLite];
               nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
               layoutMigrated = true;
-              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v4)', 'left_blocks.audio=true · hidden=my_wave,community · sortTabs=16');
+              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v5)', 'unpinned season_episodes in releases::pl:mine · sortTabs=16');
             }
           }
           if (window.localStorage.getItem('asrx.top_lampa_tv_v1') !== '1') {
@@ -4378,6 +4379,15 @@ export default function App() {
       preset: WorkspacePreset,
       extra?: { workspace_presets?: WorkspacePreset[] }
     ) => {
+      const nowMs = Date.now();
+      if (
+        !extra?.workspace_presets &&
+        lastPresetApplyRef.current.id === preset.id &&
+        nowMs - lastPresetApplyRef.current.ts < 250
+      ) {
+        return;
+      }
+      lastPresetApplyRef.current = { id: preset.id, ts: nowMs };
       const baseLayout = extra?.workspace_presets
         ? { ...layout, workspace_presets: extra.workspace_presets }
         : layout;
@@ -4603,7 +4613,7 @@ export default function App() {
             row.infohash.toLowerCase() === cur!.infohash.toLowerCase()));
       if (sameTrack) {
         deck.togglePlay();
-        logUiAction('Аудио', 'ok', deck.isPlaying ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
+        logUiAction('Аудио', 'ok', deck.isPlaying ? 'Пауза плеера (таблица)' : 'Продолжить просмотр (таблица)', row.title);
         return;
       }
       deck.playTrack(row);
@@ -4627,8 +4637,8 @@ export default function App() {
           .toggleTrackedPlayerPause()
           .then((pausedNow) => {
             setActiveVideoPlayback((prev) => (prev ? { ...prev, paused: pausedNow } : null));
-            logUiAction('Плеер', 'ok', pausedNow ? 'Пауза (таблица)' : 'Продолжить (таблица)', row.title);
-            pushToast(`${pausedNow ? 'Пауза' : 'Продолжение'}: ${row.title}`);
+            logUiAction('Плеер', 'ok', pausedNow ? 'Пауза плеера (таблица)' : 'Продолжить просмотр (таблица)', row.title);
+            pushToast(`${pausedNow ? 'Пауза плеера' : 'Продолжение просмотра'}: ${row.title}`);
           })
           .catch((err) => {
             const msg = err instanceof Error ? err.message : String(err);

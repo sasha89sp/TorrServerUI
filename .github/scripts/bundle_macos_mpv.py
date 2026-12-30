@@ -440,6 +440,32 @@ def merge_universal(arm_app, x64_app, uni_app):
         lipo_or_copy(arm_f, x64_f, dst)
 
 
+def report_macho_minos(app_dir, max_major=15):
+    import re
+    for rel in (
+        os.path.join("Contents", "MacOS", "mpv"),
+        os.path.join("Contents", "Frameworks", "libmpv.2.dylib"),
+    ):
+        path = os.path.join(app_dir, rel)
+        if not os.path.isfile(path):
+            continue
+        try:
+            out = run(["otool", "-l", path])
+        except Exception as exc:
+            print(f"WARN: failed to inspect minos for {path}: {exc}")
+            continue
+        m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+        if not m:
+            print(f"INFO: {rel} minos=unknown")
+            continue
+        ver = m.group(1)
+        major = int(ver.split(".")[0])
+        if major > max_major:
+            print(f"WARN: {rel} minos={ver} (> macOS {max_major}; may fail to launch on older macOS)")
+        else:
+            print(f"OK: {rel} minos={ver}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -467,11 +493,13 @@ def main():
             os.path.join(args.brew_prefix, "Cellar"),
         ]
         bundle_mpv(args.src, args.app, roots, args.bin_src)
+        report_macho_minos(args.app)
     elif args.cmd == "bundle-x64":
         if os.path.exists(args.work_dir):
             shutil.rmtree(args.work_dir)
         src_dylib, src_bin = fetch_x64_mpv_from_homebrew(args.work_dir)
         bundle_mpv(src_dylib, args.app, [args.work_dir], src_bin)
+        report_macho_minos(args.app)
         shutil.rmtree(args.work_dir, ignore_errors=True)
     elif args.cmd == "merge-universal":
         merge_universal(args.arm_app, args.x64_app, args.uni_app)

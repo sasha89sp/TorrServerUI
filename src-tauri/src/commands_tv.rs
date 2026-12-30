@@ -454,7 +454,7 @@ pub async fn refresh_torrent_seeds(
             } else if !found && !title.is_empty() {
                 did_search = true;
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(3),
+                    std::time::Duration::from_secs(6),
                     crate::backend::search::run_search(
                         &http,
                         &title,
@@ -516,7 +516,7 @@ pub async fn refresh_torrent_seeds(
                     updated_at: now,
                 },
             );
-        } else {
+        } else if !timed_out {
             let _ = backend.db.upsert_seeds_cache(&hash, 0, 0);
             out.insert(
                 hash,

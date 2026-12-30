@@ -1,8 +1,17 @@
 project: AsrX
-version: "1.6.52"
+version: "1.6.53"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.53 (исправлено падение встроенного `mpv` на macOS — `SIGABRT dyld` из-за `macos-latest` (macOS 26):
+  `build-macos` в `build-tauri.yml` и `build-asrx-p2p.yml` переведён на `macos-15`, добавлена проверка `minos`
+  в CI и `bundle_macos_mpv.py` + pure-Rust проверка Mach-O `LC_BUILD_VERSION` в `sidecars.rs`; в встроенном
+  пресете «Лайт» (`asrx.lite_preset_sync_v5`) снят случайный `pin: "left"` с `season_episodes` в
+  `releases::pl:mine`; разведены подписи и логи `act_play` («Пауза плеера / Продолжить просмотр») и
+  `act_pause` («Пауза загрузки / Продолжить загрузку»); добавлен 250ms debounce на `handleApplyWorkspacePreset`;
+  в `commands_tv.rs` таймаут `refresh_torrent_seeds` увеличен с 3с до 6с без затирания кэша на таймауте).
+  Следующий шаг: пересобрать macOS DMG в GitHub Actions (`macos-15`), проверить запуск встроенного `mpv`,
+  порядок колонок «Моей библиотеки» в «Лайт» и кнопки паузы в «Оффлайн загрузках».
   v1.6.52 (сохранение и применение сортировки `sortStack` и `tab_sort_overrides` в пресетах раскладки с
   синхронизацией `releaseSort` и логом `sortTabs=N`; кнопка `act_pause` в загрузках переведена в истинный
   переключатель `⏸ Пауза` ↔ `▶ Продолжить` с явным флагом `paused` из `rqbit_client.rs` и логами в Монитор;

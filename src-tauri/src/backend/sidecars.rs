@@ -169,12 +169,72 @@ pub fn find_binary_on_disk(userdata_dir: &Path, names: &[&str]) -> Option<(PathB
     None
 }
 
+#[cfg(target_os = "macos")]
+fn read_macho_minos(path: &Path) -> Option<(u32, u32)> {
+    let mut f = File::open(path).ok()?;
+    let mut hdr = [0u8; 32];
+    f.read_exact(&mut hdr).ok()?;
+    let magic = u32::from_le_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]);
+    if magic != 0xfeed_facf {
+        return None;
+    }
+    let ncmds = u32::from_le_bytes([hdr[16], hdr[17], hdr[18], hdr[19]]) as usize;
+    let sizeofcmds = u32::from_le_bytes([hdr[20], hdr[21], hdr[22], hdr[23]]) as usize;
+    if sizeofcmds > 1024 * 1024 {
+        return None;
+    }
+    let mut cmds = vec![0u8; sizeofcmds];
+    f.read_exact(&mut cmds).ok()?;
+    let mut off = 0usize;
+    for _ in 0..ncmds {
+        if off + 8 > cmds.len() { break; }
+        let cmd = u32::from_le_bytes([cmds[off], cmds[off + 1], cmds[off + 2], cmds[off + 3]]);
+        let cmdsize = u32::from_le_bytes([cmds[off + 4], cmds[off + 5], cmds[off + 6], cmds[off + 7]]) as usize;
+        if cmdsize < 8 || off + cmdsize > cmds.len() { break; }
+        if cmd == 0x32 && cmdsize >= 16 {
+            let minos = u32::from_le_bytes([cmds[off + 12], cmds[off + 13], cmds[off + 14], cmds[off + 15]]);
+            return Some((minos >> 16, (minos >> 8) & 0xff));
+        }
+        off += cmdsize;
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn macos_mpv_incompatible_reason(path: &Path) -> Option<String> {
+    let req_ver = read_macho_minos(path)?;
+    let os_out = Command::new("sw_vers").arg("-productVersion").output().ok()?;
+    if !os_out.status.success() { return None; }
+    let os_str = String::from_utf8_lossy(&os_out.stdout).trim().to_string();
+    let mut it = os_str.split('.');
+    let os_ver = (it.next()?.parse::<u32>().ok()?, it.next().and_then(|s| s.parse().ok()).unwrap_or(0));
+    if req_ver > os_ver {
+        Some(format!("Несовместим (macOS {}.{}, ОС {os_str})", req_ver.0, req_ver.1))
+    } else {
+        None
+    }
+}
+
 pub fn inspect_all_sidecars(userdata_dir: &Path) -> Vec<SidecarInfo> {
     sidecar_specs()
         .into_iter()
         .map(|(id, label, names)| {
             if let Some((path, source)) = find_binary_on_disk(userdata_dir, names) {
                 let bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                #[cfg(target_os = "macos")]
+                if id == "mpv" {
+                    if let Some(reason) = macos_mpv_incompatible_reason(&path) {
+                        return SidecarInfo {
+                            id: id.to_string(),
+                            label: label.to_string(),
+                            binary_name: names[0].to_string(),
+                            found: false,
+                            source: reason,
+                            path: path.to_string_lossy().to_string(),
+                            size_mb: ((bytes as f64 / (1024.0 * 1024.0)) * 10.0).round() / 10.0,
+                        };
+                    }
+                }
                 SidecarInfo {
                     id: id.to_string(),
                     label: label.to_string(),
