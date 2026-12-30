@@ -49,6 +49,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Speed up Windows I/O (Defender exclusions for runner workspace)
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.cargo", "$env:LOCALAPPDATA\Temp" -ErrorAction SilentlyContinue
+            Write-Host "Added Windows Defender exclusions for CI workspace and Cargo cache"
+          } catch {
+            Write-Host "Defender exclusion skipped: $($_.Exception.Message)"
+          }
+
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -65,14 +75,58 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - name: Compute Rust dependency cache key (ignores version bumps)
+        id: win_rust_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          WEEK="$( [ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V )"
+          RUST_VER="$(rustc -V)"
+          DEPS_HASH="$(
+            {
+              echo "${RUST_VER}"
+              grep -vE '^(version|crate-type)\s*=' src-tauri/Cargo.toml
+              cat crates/core/Cargo.toml
+            } | sha256sum | cut -c1-16
+          )"
+          echo "week=${WEEK}" >> "$GITHUB_OUTPUT"
+          echo "key=win-x64-${WEEK}-${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo dependencies and target
+        uses: actions/cache@v4
         with:
-          workspaces: "src-tauri -> target"
-          key: tauri-v2-win-x64
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            src-tauri/target/release/.fingerprint
+            src-tauri/target/release/build
+            src-tauri/target/release/deps
+          key: tauri-v2-rust-${{ steps.win_rust_key.outputs.key }}
+          restore-keys: |
+            tauri-v2-rust-win-x64-${{ steps.win_rust_key.outputs.week }}-
+            tauri-v2-rust-win-x64-
+
+      - name: Cache npm dependencies
+        id: win_npm_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.npm
+          key: tauri-v2-npm-win-${{ hashFiles('package.json') }}
 
       - name: Install frontend dependencies
+        if: steps.win_npm_cache.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
+
+      - name: Use rlib-only crate-type for desktop build
+        shell: pwsh
+        run: |
+          $p = "src-tauri/Cargo.toml"
+          $c = Get-Content $p -Raw -Encoding UTF8
+          $c = $c.Replace('crate-type = ["cdylib", "rlib"]', 'crate-type = ["rlib"]')
+          Set-Content $p -Value $c -Encoding UTF8 -NoNewline
 
       - name: Build Tauri v2 Windows portable executable
         run: npx --yes @tauri-apps/cli@^2 build --no-bundle --config src-tauri/tauri.conf.json
@@ -660,11 +714,41 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - name: Compute Rust dependency cache key (ignores version bumps)
+        id: mac_rust_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          WEEK="$( [ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V )"
+          RUST_VER="$(rustc -V)"
+          DEPS_HASH="$(python3 - <<'PY' "${RUST_VER}"
+          import hashlib, pathlib, re, sys
+          h = hashlib.sha256()
+          h.update(sys.argv[1].encode())
+          for line in pathlib.Path("src-tauri/Cargo.toml").read_text(encoding="utf-8").splitlines():
+              if not re.match(r"^(version|crate-type)\s*=", line):
+                  h.update((line + "\n").encode())
+          h.update(pathlib.Path("crates/core/Cargo.toml").read_bytes())
+          print(h.hexdigest()[:16])
+          PY
+          )"
+          echo "week=${WEEK}" >> "$GITHUB_OUTPUT"
+          echo "key=macos-${WEEK}-${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo dependencies and target
+        uses: actions/cache@v4
         with:
-          workspaces: "src-tauri -> target"
-          key: tauri-v2-macos
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            src-tauri/target/release/.fingerprint
+            src-tauri/target/release/build
+            src-tauri/target/release/deps
+          key: tauri-v2-rust-${{ steps.mac_rust_key.outputs.key }}
+          restore-keys: |
+            tauri-v2-rust-macos-${{ steps.mac_rust_key.outputs.week }}-
+            tauri-v2-rust-macos-
 
       - name: Compute sidecar cache epoch (weekly rotation)
         id: mac_epoch
@@ -750,8 +834,27 @@ jobs:
             ls -lh src-tauri/icons/icon.icns
           fi
 
+      - name: Cache npm dependencies
+        id: mac_npm_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.npm
+          key: tauri-v2-npm-macos-${{ hashFiles('package.json') }}
+
       - name: Install frontend dependencies
+        if: steps.mac_npm_cache.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
+
+      - name: Use rlib-only crate-type for desktop build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("src-tauri/Cargo.toml")
+          p.write_text(p.read_text(encoding="utf-8").replace('crate-type = ["cdylib", "rlib"]', 'crate-type = ["rlib"]'), encoding="utf-8")
+          PY
 
       - name: Build Tauri v2 macOS .app bundle
         run: npx --yes @tauri-apps/cli@^2 build --bundles app --config src-tauri/tauri.conf.json
@@ -912,11 +1015,37 @@ jobs:
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      - name: Compute Rust dependency cache key (ignores version bumps)
+        id: lin_rust_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          WEEK="$( [ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V )"
+          RUST_VER="$(rustc -V)"
+          DEPS_HASH="$(
+            {
+              echo "${RUST_VER}"
+              grep -vE '^(version|crate-type)\s*=' src-tauri/Cargo.toml
+              cat crates/core/Cargo.toml
+            } | sha256sum | cut -c1-16
+          )"
+          echo "week=${WEEK}" >> "$GITHUB_OUTPUT"
+          echo "key=linux-${WEEK}-${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo dependencies and target
+        uses: actions/cache@v4
         with:
-          workspaces: "src-tauri -> target"
-          key: tauri-v2-linux
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            src-tauri/target/release/.fingerprint
+            src-tauri/target/release/build
+            src-tauri/target/release/deps
+          key: tauri-v2-rust-${{ steps.lin_rust_key.outputs.key }}
+          restore-keys: |
+            tauri-v2-rust-linux-${{ steps.lin_rust_key.outputs.week }}-
+            tauri-v2-rust-linux-
 
       - name: Compute sidecar cache epoch (weekly rotation)
         id: lin_epoch
@@ -946,8 +1075,27 @@ jobs:
           p.write_text(json.dumps(d, indent=2), encoding="utf-8")
           PY
 
+      - name: Cache npm dependencies
+        id: lin_npm_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.npm
+          key: tauri-v2-npm-linux-${{ hashFiles('package.json') }}
+
       - name: Install frontend dependencies
+        if: steps.lin_npm_cache.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
+
+      - name: Use rlib-only crate-type for desktop build
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("src-tauri/Cargo.toml")
+          p.write_text(p.read_text(encoding="utf-8").replace('crate-type = ["cdylib", "rlib"]', 'crate-type = ["rlib"]'), encoding="utf-8")
+          PY
 
       - name: Build Tauri v2 Linux AppImage
         run: npx --yes @tauri-apps/cli@^2 build --bundles appimage --config src-tauri/tauri.conf.json
