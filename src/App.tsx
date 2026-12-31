@@ -710,11 +710,12 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.86');
+  const [appVersion, setAppVersion] = useState<string>('1.6.87');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
+  const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
   const metaQueueLogSigRef = useRef<string>('');
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
@@ -1054,7 +1055,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.86',
+            version: '1.6.87',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1132,6 +1133,19 @@ export default function App() {
             const actIdx = arr.indexOf('activity');
             const insertAt = webdavIdx >= 0 ? webdavIdx + 1 : actIdx >= 0 ? actIdx : arr.length;
             arr.splice(insertAt, 0, 'lampa_tv');
+            nextLayout = { ...nextLayout, bottom_status_widgets: arr };
+            layoutMigrated = true;
+          }
+          if (
+            nextLayout.bottom_status_widgets &&
+            nextLayout.bottom_status_widgets.length > 0 &&
+            window.localStorage.getItem('asrx.bottom_status_extras_v1') !== '1'
+          ) {
+            window.localStorage.setItem('asrx.bottom_status_extras_v1', '1');
+            const arr = [...nextLayout.bottom_status_widgets];
+            for (const wid of ['services', 'power', 'mini_player'] as const) {
+              if (!arr.includes(wid)) arr.push(wid);
+            }
             nextLayout = { ...nextLayout, bottom_status_widgets: arr };
             layoutMigrated = true;
           }
@@ -7567,6 +7581,105 @@ export default function App() {
               ? (design.capsules.enabled ? design.capsules.style : 'off')
               : layout.zones.inspector.capsules;
 
+          const sharedPowerModes: boolean[] = [
+            telemetry.online || runningSidecars.includes('matrix'),
+            telemetry.offline_count > 0 || runningSidecars.includes('rqbit'),
+            telemetry.tor_on || runningSidecars.includes('tor'),
+            runningSidecars.includes('asrx_p2p'),
+            lanBridgeRunning,
+            telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box'),
+          ];
+          const sharedMiniAudio = (() => {
+            const lgMini = buildLibreGetMiniAudio(libreAudioPlayer, () => setActiveTab('libreget'), 'LG');
+            const humMini = buildHumMiniAudio(humPlayer, () => setActiveTab('hum'), pushToast, { sourceLabel: 'Hum', exclusive: true });
+            const waveMini = deck.currentTrack
+              ? {
+                  title: deck.currentTrack.title,
+                  subtitle: deck.currentTrack.artist,
+                  source: 'Волна',
+                  coverUrl: deck.currentTrack.poster_url || undefined,
+                  isPlaying: deck.isPlaying,
+                  isResolving: deck.isResolving,
+                  progressSec: deck.progressSec,
+                  durationSec: deck.durationSec,
+                  muted: deck.muted,
+                  liked: Boolean(deck.currentTrack.liked),
+                  onTogglePlay: () => {
+                    if (!deck.isPlaying) {
+                      window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
+                    }
+                    deck.togglePlay();
+                  },
+                  onStop: deck.stop,
+                  onPrev: () => deck.prevTrack(),
+                  onNext: () => deck.nextTrack(),
+                  onSeek: (sec: number) => deck.setProgressSec(sec),
+                  onToggleMute: () => deck.toggleMute(),
+                  onToggleLike: () => {
+                    if (deck.currentTrack) handleRowAction('act_like', deck.currentTrack);
+                  },
+                  onOpenSource: () => setActiveTab('my_wave'),
+                }
+              : null;
+            if (lastAudioOwner === 'hum' && humMini) return humMini;
+            if (lastAudioOwner === 'music' && waveMini) return waveMini;
+            if (lastAudioOwner === 'libreget' && lgMini) return lgMini;
+            return lgMini || humMini || waveMini || null;
+          })();
+          const handleSharedTogglePower = (idx: number, lbl: string) => {
+            if (idx === 4) {
+              if (!isTauri) {
+                setLanBridgeRunning((v) => !v);
+                pushToast(`Lampa LAN-мост: ${!lanBridgeRunning ? 'вкл' : 'выкл'} (preview)`);
+                return;
+              }
+              void (lanBridgeRunning ? parityBridge.stopLanBridge() : parityBridge.startLanBridge())
+                .then((st) => {
+                  setLanBridgeRunning(st.running);
+                  pushToast(st.running ? `Lampa LAN-мост запущен: ${st.base_url}` : 'Lampa LAN-мост остановлен');
+                })
+                .catch((err) => pushToast(`Lampa LAN: ${err instanceof Error ? err.message : String(err)}`));
+              return;
+            }
+            const idMap: Record<number, string> = {
+              0: 'matrix',
+              1: 'rqbit',
+              2: 'tor',
+              3: 'asrx_p2p',
+              5: 'amnezia_box',
+            };
+            const sid = idMap[idx];
+            if (!sid) return;
+            const currentlyOn =
+              idx === 0
+                ? telemetry.online || runningSidecars.includes('matrix')
+                : idx === 1
+                  ? runningSidecars.includes('rqbit') || telemetry.offline_count > 0
+                  : idx === 2
+                    ? telemetry.tor_on || runningSidecars.includes('tor')
+                    : idx === 5
+                      ? telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box')
+                      : runningSidecars.includes(sid);
+            if (!isTauri) {
+              pushToast(`${lbl}: ${currentlyOn ? 'выкл' : 'вкл'} (в предпросмотре)`);
+              return;
+            }
+            void (async () => {
+              try {
+                if (currentlyOn) {
+                  await tauriBridge.stopSidecar(sid);
+                  pushToast(`${lbl} остановлен`);
+                } else {
+                  await tauriBridge.startSidecar(sid);
+                  pushToast(`${lbl} запущен`);
+                }
+                await refreshRunningSidecars();
+              } catch (err) {
+                pushToast(`${lbl}: ${err instanceof Error ? err.message : String(err)}`);
+              }
+            })();
+          };
+
           const leftNode = (
             <>
               {swapped && showLeftSplitter && (
@@ -7642,6 +7755,9 @@ export default function App() {
                 onRefreshService={handleRefreshService}
                 winProxyPorts={winProxyPorts}
                 winProxyEnabled={winProxyEnabled}
+                winProxyTarget={winProxyTarget}
+                onChangeWinProxyEnabled={setWinProxyEnabled}
+                onChangeWinProxyTarget={setWinProxyTarget}
                 hasRunningTask={hasRunningTask}
                 editMode={editMode}
                 narrowHide={narrowHideLeft}
@@ -7650,105 +7766,10 @@ export default function App() {
                 trashCount={trashRows.length}
                 onRight={swapped}
                 onSwapSides={handleSwapPanels}
-                powerModes={[
-                  telemetry.online || runningSidecars.includes('matrix'),
-                  telemetry.offline_count > 0 || runningSidecars.includes('rqbit'),
-                  telemetry.tor_on || runningSidecars.includes('tor'),
-                  runningSidecars.includes('asrx_p2p'),
-                  lanBridgeRunning,
-                  telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box'),
-                ]}
+                powerModes={sharedPowerModes}
                 onToast={pushToast}
-                miniAudio={(() => {
-                  const lgMini = buildLibreGetMiniAudio(libreAudioPlayer, () => setActiveTab('libreget'), 'LG');
-                  const humMini = buildHumMiniAudio(humPlayer, () => setActiveTab('hum'), pushToast, { sourceLabel: 'Hum', exclusive: true });
-                  const waveMini = deck.currentTrack
-                    ? {
-                        title: deck.currentTrack.title,
-                        subtitle: deck.currentTrack.artist,
-                        source: 'Волна',
-                        coverUrl: deck.currentTrack.poster_url || undefined,
-                        isPlaying: deck.isPlaying,
-                        isResolving: deck.isResolving,
-                        progressSec: deck.progressSec,
-                        durationSec: deck.durationSec,
-                        muted: deck.muted,
-                        liked: Boolean(deck.currentTrack.liked),
-                        onTogglePlay: () => {
-                          if (!deck.isPlaying) {
-                            window.dispatchEvent(new CustomEvent('asrx:audio-exclusive', { detail: { owner: 'music' } }));
-                          }
-                          deck.togglePlay();
-                        },
-                        onStop: deck.stop,
-                        onPrev: () => deck.prevTrack(),
-                        onNext: () => deck.nextTrack(),
-                        onSeek: (sec: number) => deck.setProgressSec(sec),
-                        onToggleMute: () => deck.toggleMute(),
-                        onToggleLike: () => {
-                          if (deck.currentTrack) handleRowAction('act_like', deck.currentTrack);
-                        },
-                        onOpenSource: () => setActiveTab('my_wave'),
-                      }
-                    : null;
-                  if (lastAudioOwner === 'hum' && humMini) return humMini;
-                  if (lastAudioOwner === 'music' && waveMini) return waveMini;
-                  if (lastAudioOwner === 'libreget' && lgMini) return lgMini;
-                  return lgMini || humMini || waveMini || null;
-                })()}
-                onTogglePower={(idx, lbl) => {
-                  if (idx === 4) {
-                    if (!isTauri) {
-                      setLanBridgeRunning((v) => !v);
-                      pushToast(`Lampa LAN-мост: ${!lanBridgeRunning ? 'вкл' : 'выкл'} (preview)`);
-                      return;
-                    }
-                    void (lanBridgeRunning ? parityBridge.stopLanBridge() : parityBridge.startLanBridge())
-                      .then((st) => {
-                        setLanBridgeRunning(st.running);
-                        pushToast(st.running ? `Lampa LAN-мост запущен: ${st.base_url}` : 'Lampa LAN-мост остановлен');
-                      })
-                      .catch((err) => pushToast(`Lampa LAN: ${err instanceof Error ? err.message : String(err)}`));
-                    return;
-                  }
-                  const idMap: Record<number, string> = {
-                    0: 'matrix',
-                    1: 'rqbit',
-                    2: 'tor',
-                    3: 'asrx_p2p',
-                    5: 'amnezia_box',
-                  };
-                  const sid = idMap[idx];
-                  if (!sid) return;
-                  const currentlyOn =
-                    idx === 0
-                      ? telemetry.online || runningSidecars.includes('matrix')
-                      : idx === 1
-                        ? runningSidecars.includes('rqbit') || telemetry.offline_count > 0
-                        : idx === 2
-                          ? telemetry.tor_on || runningSidecars.includes('tor')
-                          : idx === 5
-                            ? telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box')
-                            : runningSidecars.includes(sid);
-                  if (!isTauri) {
-                    pushToast(`${lbl}: ${currentlyOn ? 'выкл' : 'вкл'} (в предпросмотре)`);
-                    return;
-                  }
-                  void (async () => {
-                    try {
-                      if (currentlyOn) {
-                        await tauriBridge.stopSidecar(sid);
-                        pushToast(`${lbl} остановлен`);
-                      } else {
-                        await tauriBridge.startSidecar(sid);
-                        pushToast(`${lbl} запущен`);
-                      }
-                      await refreshRunningSidecars();
-                    } catch (err) {
-                      pushToast(`${lbl}: ${err instanceof Error ? err.message : String(err)}`);
-                    }
-                  })();
-                }}
+                miniAudio={sharedMiniAudio}
+                onTogglePower={handleSharedTogglePower}
               />
               {!swapped && showLeftSplitter && (
                 <PanelSplitter
@@ -8492,6 +8513,20 @@ export default function App() {
                 layout={layout}
                 events={events}
                 lampaSortStatus={lampaSortStatus}
+                services={liveServices}
+                onServiceAction={handleServiceAction}
+                onRefreshService={handleRefreshService}
+                powerModes={sharedPowerModes}
+                onTogglePower={handleSharedTogglePower}
+                winProxyEnabled={winProxyEnabled}
+                winProxyTarget={winProxyTarget}
+                winProxyPorts={winProxyPorts}
+                onChangeWinProxyEnabled={setWinProxyEnabled}
+                onChangeWinProxyTarget={setWinProxyTarget}
+                miniAudio={sharedMiniAudio}
+                onReorderWidgets={(nextIds) => {
+                  updateLayout({ ...layout, bottom_status_widgets: nextIds });
+                }}
                 onToggleTracePopover={() => setTracePopOpen((v) => !v)}
                 onToast={pushToast}
                 onApplyPreset={handleApplyWorkspacePreset}

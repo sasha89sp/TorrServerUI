@@ -6,20 +6,31 @@ import type {
   DesignConfig,
   LayoutConfig,
   LiveTelemetry,
+  ServiceItem,
   WorkspacePreset,
 } from '../types/argus';
 import { buildFullSessionLogText, copyTextToClipboard, hasActiveRunningTask } from '../utils/activityFormat';
+import { logUiAction } from '../utils/activityLogger';
 import { ArgusIcon } from './ArgusIcon';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
 import { VersionUpdateButton } from './VersionUpdateButton';
+import {
+  BottomMiniPlayerWidget,
+  BottomPowerWidget,
+  BottomServicesWidget,
+} from './workspace/QuickStatusPopovers';
+import type { MiniAudioProps } from './workspace/SidebarMiniPlayer';
 
 export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
   'online',
+  'services',
+  'power',
   'awg',
   'tor',
   'webdav',
   'lampa_tv',
+  'mini_player',
   'activity',
   'cpu_ram',
   'profile',
@@ -45,6 +56,18 @@ interface BottomStatusBarProps {
   layout: LayoutConfig;
   events: ActivityEvent[];
   lampaSortStatus?: LampaSortStatusBadge;
+  services?: ServiceItem[];
+  onServiceAction?: (svc: ServiceItem) => void;
+  onRefreshService?: (svc: ServiceItem) => void;
+  powerModes?: boolean[];
+  onTogglePower?: (index: number, label: string) => void;
+  winProxyEnabled?: boolean;
+  winProxyTarget?: 'AWG' | 'Tor';
+  winProxyPorts?: { awg: number; tor: number };
+  onChangeWinProxyEnabled?: (next: boolean) => void;
+  onChangeWinProxyTarget?: (next: 'AWG' | 'Tor') => void;
+  miniAudio?: MiniAudioProps | null;
+  onReorderWidgets?: (nextIds: BottomStatusWidgetId[]) => void;
   onToggleTracePopover: () => void;
   onApplyPreset: (preset: WorkspacePreset) => void;
   onOpenLayoutPresets?: () => void;
@@ -65,13 +88,25 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.86',
+  appVersion = '1.6.87',
   telemetry,
   speedHistory,
   design,
   layout,
   events,
   lampaSortStatus,
+  services = [],
+  onServiceAction,
+  onRefreshService,
+  powerModes = [true, true, false, false, true, true],
+  onTogglePower,
+  winProxyEnabled = false,
+  winProxyTarget = 'AWG',
+  winProxyPorts,
+  onChangeWinProxyEnabled,
+  onChangeWinProxyTarget,
+  miniAudio = null,
+  onReorderWidgets,
   onToggleTracePopover,
   onApplyPreset,
   onOpenLayoutPresets,
@@ -93,9 +128,21 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   const presetBtnRef = useRef<HTMLButtonElement | null>(null);
   const presetMenuRef = useRef<HTMLDivElement | null>(null);
 
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [draggingId, setDraggingId] = useState<BottomStatusWidgetId | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: BottomStatusWidgetId; side: 'before' | 'after' } | null>(null);
+  const dragStateRef = useRef<{
+    id: BottomStatusWidgetId;
+    startX: number;
+    active: boolean;
+    drop: { id: BottomStatusWidgetId; side: 'before' | 'after' } | null;
+  } | null>(null);
+  const suppressClickUntilRef = useRef(0);
+
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      dragStateRef.current = null;
     };
   }, []);
 
@@ -161,6 +208,10 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
     layout.bottom_status_widgets && layout.bottom_status_widgets.length > 0
       ? layout.bottom_status_widgets
       : DEFAULT_BOTTOM_WIDGETS;
+  const activeWidgetsRef = useRef(activeWidgets);
+  activeWidgetsRef.current = activeWidgets;
+  const onReorderRef = useRef(onReorderWidgets);
+  onReorderRef.current = onReorderWidgets;
 
   const latest = events[events.length - 1];
   const hasRunning = useMemo(() => hasActiveRunningTask(events), [events]);
@@ -168,12 +219,102 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
     ? `${latest.action_title} · ${latest.duration_ms} мс`
     : 'Ожидание операций';
 
+  const handleWidgetPointerDown = (id: BottomStatusWidgetId, e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onReorderRef.current) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+
+    dragStateRef.current = {
+      id,
+      startX: e.clientX,
+      active: false,
+      drop: null,
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = dragStateRef.current;
+      if (!cur) return;
+      if (!cur.active) {
+        if (Math.abs(ev.clientX - cur.startX) < 6) return;
+        cur.active = true;
+        setDraggingId(cur.id);
+      }
+      const container = barRef.current;
+      if (!container) return;
+      const items = Array.from(container.querySelectorAll<HTMLElement>('[data-bottom-widget-id]')).filter(
+        (el) => el.dataset.bottomWidgetId !== cur.id
+      );
+      if (items.length === 0) {
+        cur.drop = null;
+        setDropTarget(null);
+        return;
+      }
+      let nextDrop: { id: BottomStatusWidgetId; side: 'before' | 'after' } = {
+        id: items[items.length - 1].dataset.bottomWidgetId as BottomStatusWidgetId,
+        side: 'after',
+      };
+      for (const el of items) {
+        const rect = el.getBoundingClientRect();
+        if (ev.clientX < rect.left + rect.width / 2) {
+          nextDrop = { id: el.dataset.bottomWidgetId as BottomStatusWidgetId, side: 'before' };
+          break;
+        }
+      }
+      cur.drop = nextDrop;
+      setDropTarget((prev) =>
+        prev && prev.id === nextDrop.id && prev.side === nextDrop.side ? prev : nextDrop
+      );
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', cleanup);
+      dragStateRef.current = null;
+      setDraggingId(null);
+      setDropTarget(null);
+    };
+
+    const onUp = () => {
+      const cur = dragStateRef.current;
+      cleanup();
+      if (!cur || !cur.active) return;
+      suppressClickUntilRef.current = Date.now() + 180;
+      if (!cur.drop) return;
+      const list = activeWidgetsRef.current;
+      if (!list.includes(cur.id)) return;
+      const without = list.filter((x) => x !== cur.id);
+      const targetIdx = without.indexOf(cur.drop.id);
+      if (targetIdx < 0) return;
+      const insertAt = cur.drop.side === 'before' ? targetIdx : targetIdx + 1;
+      const next = [...without];
+      next.splice(insertAt, 0, cur.id);
+      if (next.every((v, i) => v === list[i])) return;
+      logUiAction(
+        'Виджеты',
+        'ok',
+        'Переставлен виджет нижнего статус-бара',
+        `${cur.id} → ${cur.drop.side}:${cur.drop.id} (pos ${insertAt})`
+      );
+      onReorderRef.current?.(next);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', cleanup);
+  };
+
+  const handleWidgetClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   const renderWidget = (id: BottomStatusWidgetId) => {
     switch (id) {
       case 'online':
         return (
           <UiStatusWidget
-            key={id}
             dot
             tone={isTauri ? (telemetry.online ? 'emerald' : 'amber') : 'amber'}
             value={
@@ -192,10 +333,34 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
             }
           />
         );
+      case 'services':
+        if (!onServiceAction) return null;
+        return (
+          <BottomServicesWidget
+            services={services}
+            onServiceAction={onServiceAction}
+            onRefreshService={onRefreshService}
+          />
+        );
+      case 'power':
+        if (!onTogglePower) return null;
+        return (
+          <BottomPowerWidget
+            powerModes={powerModes}
+            onTogglePower={onTogglePower}
+            winProxyOn={winProxyEnabled}
+            winProxyTarget={winProxyTarget}
+            winProxyPorts={winProxyPorts}
+            onChangeWinProxyOn={(next) => onChangeWinProxyEnabled?.(next)}
+            onChangeWinProxyTarget={(next) => onChangeWinProxyTarget?.(next)}
+            onToast={onToast}
+          />
+        );
+      case 'mini_player':
+        return <BottomMiniPlayerWidget miniAudio={miniAudio} />;
       case 'awg':
         return (
           <UiStatusWidget
-            key={id}
             label="AWG"
             value={telemetry.awg_mode === 'on' ? 'Вкл' : telemetry.awg_mode === 'auto' ? 'Авто' : 'Выкл'}
             tone={telemetry.awg_mode === 'off' ? 'default' : 'accent'}
@@ -205,7 +370,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       case 'tor':
         return (
           <UiStatusWidget
-            key={id}
             label="Tor"
             value={telemetry.tor_on ? 'Вкл' : 'Выкл'}
             tone={telemetry.tor_on ? 'emerald' : 'default'}
@@ -214,7 +378,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       case 'webdav':
         return (
           <UiStatusWidget
-            key={id}
             label="WebDAV"
             value={`rev. ${telemetry.webdav_rev}`}
             className="sb-hide-xs"
@@ -229,7 +392,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.';
         return (
           <button
-            key={id}
             type="button"
             className="sb-chip clickable"
             onClick={onOpenLampaSettings ?? onOpenSettings}
@@ -251,7 +413,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         const bars = speedHistory.slice(-8);
         const maxVal = Math.max(1, ...bars);
         return (
-          <div key={id} className="sb-chip sb-hide-xs" style={{ gap: 6 }}>
+          <div className="sb-chip sb-hide-xs" style={{ gap: 6 }}>
             <span className="tstrip-spark" style={{ height: 12 }}>
               {bars.map((v, i) => (
                 <span
@@ -274,7 +436,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       }
       case 'activity':
         return (
-          <div key={id} className="sb-chip" style={{ padding: 0, gap: 0 }}>
+          <div className="sb-chip" style={{ padding: 0, gap: 0 }}>
             <UiStatusWidget
               dot
               pulse={hasRunning}
@@ -339,7 +501,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       case 'cpu_ram':
         return (
           <UiStatusWidget
-            key={id}
             value={
               telemetry.ping_ms > 0
                 ? `CPU ${telemetry.cpu_pct}% · RAM ${telemetry.ram_mb} MB · пинг ${telemetry.ping_ms} мс`
@@ -351,7 +512,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         );
       case 'profile':
         return (
-          <div key={id} className="sb-chip" style={{ padding: '0 4px' }}>
+          <div className="sb-chip" style={{ padding: '0 4px' }}>
             <button
               ref={presetBtnRef}
               type="button"
@@ -378,7 +539,6 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       case 'version':
         return (
           <VersionUpdateButton
-            key={id}
             isTauri={isTauri}
             appVersion={appVersion}
             onToast={onToast}
@@ -467,21 +627,60 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
         </div>
       )}
 
-      <UiSurface as="footer" className="z7-bar" gridMode={gridMode} editable={editMode}>
-        {activeWidgets.map((id, idx) => (
-          <React.Fragment key={id}>
-            {idx === Math.min(4, Math.max(1, activeWidgets.length - 3)) && (
-              <div style={{ flex: 1, minWidth: 4 }} />
-            )}
-            {renderWidget(id)}
-          </React.Fragment>
-        ))}
+      <UiSurface
+        as="footer"
+        className={`z7-bar${draggingId ? ' is-reordering-widgets' : ''}`}
+        gridMode={gridMode}
+        editable={editMode}
+      >
+        <div
+          ref={barRef}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            height: '100%',
+            flexShrink: 0,
+          }}
+        >
+          {activeWidgets.map((id) => {
+            const node = renderWidget(id);
+            if (!node) return null;
+            const isDragging = draggingId === id;
+            const dropBefore = dropTarget?.id === id && dropTarget.side === 'before';
+            const dropAfter = dropTarget?.id === id && dropTarget.side === 'after';
+            return (
+              <div
+                key={id}
+                data-bottom-widget-id={id}
+                className={`top-widget-drag-item${isDragging ? ' dragging' : ''}${
+                  dropBefore ? ' drop-before' : ''
+                }${dropAfter ? ' drop-after' : ''}`}
+                style={{ height: '100%' }}
+                onPointerDown={(e) => handleWidgetPointerDown(id, e)}
+                onClickCapture={handleWidgetClickCapture}
+              >
+                {node}
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ flex: 1, minWidth: 0 }} />
 
         {onOpenSettings && (
           <button
             type="button"
             className="sb-chip clickable gear-btn"
-            style={{ borderRight: 'none', padding: '0 7px' }}
+            style={{
+              position: 'sticky',
+              right: 0,
+              borderRight: 'none',
+              padding: '0 7px',
+              background: 'var(--bg-chrome)',
+              boxShadow: '-8px 0 10px var(--bg-chrome)',
+              zIndex: 4,
+              flexShrink: 0,
+            }}
             onClick={onOpenSettings}
             title="Настроить статус-бар в Настройках"
           >

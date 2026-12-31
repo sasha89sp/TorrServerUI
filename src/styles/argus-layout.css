@@ -432,6 +432,13 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   display: flex;
   align-items: center;
   font-size: 11px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.z7-bar.is-reordering-widgets {
+  user-select: none;
+  cursor: grabbing;
+}
   color: var(--text-muted);
   flex-shrink: 0;
   overflow-x: auto;

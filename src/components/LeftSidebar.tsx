@@ -24,6 +24,9 @@ interface LeftSidebarProps {
   onRefreshService?: (svc: ServiceItem) => void;
   winProxyPorts?: { awg: number; tor: number };
   winProxyEnabled?: boolean;
+  winProxyTarget?: 'AWG' | 'Tor';
+  onChangeWinProxyEnabled?: (next: boolean) => void;
+  onChangeWinProxyTarget?: (next: 'AWG' | 'Tor') => void;
   hasRunningTask: boolean;
   editMode: boolean;
   narrowHide: boolean;
@@ -56,6 +59,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onRefreshService,
   winProxyPorts,
   winProxyEnabled,
+  winProxyTarget: winProxyTargetProp,
+  onChangeWinProxyEnabled,
+  onChangeWinProxyTarget,
   hasRunningTask,
   editMode,
   narrowHide,
@@ -79,8 +85,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   });
   const [powerModesLocal, setPowerModesLocal] = useState<boolean[]>([true, true, false, false, true, true]);
   const powerModes = powerModesProp ?? powerModesLocal;
-  const [winProxyOn, setWinProxyOn] = useState(Boolean(winProxyEnabled));
-  const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
+  const [winProxyOnLocal, setWinProxyOnLocal] = useState(Boolean(winProxyEnabled));
+  const [winProxyTargetLocal, setWinProxyTargetLocal] = useState<'AWG' | 'Tor'>('AWG');
+  const winProxyOn = typeof winProxyEnabled === 'boolean' ? winProxyEnabled : winProxyOnLocal;
+  const winProxyTarget = winProxyTargetProp ?? winProxyTargetLocal;
+  const setWinProxyOn = (next: boolean) => {
+    setWinProxyOnLocal(next);
+    onChangeWinProxyEnabled?.(next);
+  };
+  const setWinProxyTarget = (next: 'AWG' | 'Tor') => {
+    setWinProxyTargetLocal(next);
+    onChangeWinProxyTarget?.(next);
+  };
   const [treeMode, setTreeMode] = useState<boolean>(() => loadNavTreeMode());
 
   useEffect(() => {
@@ -93,7 +109,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   useEffect(() => {
     if (typeof winProxyEnabled === 'boolean') {
-      setWinProxyOn(winProxyEnabled);
+      setWinProxyOnLocal(winProxyEnabled);
     }
   }, [winProxyEnabled]);
   const [copiedId, setCopiedId] = useState<string | null>(null);

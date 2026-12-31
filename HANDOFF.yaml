@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.86"
+version: "1.6.87"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.87 (нижний статус-бар: DnD без распорки, «Службы», «Питание» и мини-аудиоплеер):
+  1) `BottomStatusBar.tsx`, `argus-layout.css` — удалена внутренняя распорка (`flex: 1`), добавлен pointer-drag для всех виджетов с маркером вставки, `180 мс` suppressClick и логом в Монитор; шестерёнка закреплена справа, `overflow-x: auto` на узких экранах.
+  2) `QuickStatusPopovers.tsx` — портальные вверх виджеты `services`, `power` (3×2 + `Win Прокси`) и `mini_player` (`◀/▶/▶|` + поповер с обложкой, перемоткой, лайком, звуком, текстом и стопом).
+  3) `argus.ts`, `BarsConfigSubPanel.tsx`, `LeftSidebar.tsx`, `App.tsx`, `litePresetSnapshot.ts` — общие `sharedPowerModes`, `sharedMiniAudio`, `handleSharedTogglePower`, `winProxyTarget`, миграция `asrx.bottom_status_extras_v1`.
+  4) `AboutUpdatesPanel.tsx` (`bottom_bar_dnd_power_services_miniplayer_v87`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.86 → 1.6.87`.
+  Следующий шаг: запушить `v1.6.87` в GitHub и дождаться CI-сборки.
   v1.6.86 (улучшения стабильности DLNA и Smart TV):
   1) `dlna_remote.rs` — параллельные `GetPositionInfo` + `GetTransportInfo` (`tokio::join!`).
   2) `dlna_server.rs` — перевход в SSDP multicast при смене `lan_ip` (после сна/смены Wi-Fi/VPN) и повторный бинд при ошибке старта.
