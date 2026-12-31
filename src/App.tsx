@@ -701,7 +701,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.81');
+  const [appVersion, setAppVersion] = useState<string>('1.6.82');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1045,7 +1045,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.81',
+            version: '1.6.82',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1125,19 +1125,6 @@ export default function App() {
             arr.splice(insertAt, 0, 'lampa_tv');
             nextLayout = { ...nextLayout, bottom_status_widgets: arr };
             layoutMigrated = true;
-          }
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v6') !== '1') {
-            window.localStorage.setItem('asrx.lite_preset_sync_v6', '1');
-            const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
-            if (builtinLite && nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0) {
-              const hasLite = nextLayout.workspace_presets.some((p) => p.id === 'lite');
-              const updatedPresets = hasLite
-                ? nextLayout.workspace_presets.map((p) => (p.id === 'lite' ? builtinLite : p))
-                : [...nextLayout.workspace_presets, builtinLite];
-              nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
-              layoutMigrated = true;
-              logUiAction('Раскладка', 'ok', 'Обновлён пресет Лайт (v6)', 'releases synced with releases::pl:mine · sort=added_at:desc · sortTabs=16');
-            }
           }
           if (window.localStorage.getItem('asrx.top_lampa_tv_v1') !== '1') {
             window.localStorage.setItem('asrx.top_lampa_tv_v1', '1');
@@ -1381,15 +1368,100 @@ export default function App() {
             }
           }
         }
-        if (normalized) {
-          setTableStore(normalized);
-          const rawVer = (tStore as { schemaVersion?: number }).schemaVersion;
-          if (typeof rawVer !== 'number' || rawVer < 3) {
-            void tauriBridge.saveTableTabs(normalized).catch(() => undefined);
+        let appliedLiteV7 = false;
+        let finalTableStore = normalized;
+        let finalHeaderConfig =
+          hCfg && typeof hCfg === 'object' ? normalizeHeaderConfig(hCfg) : null;
+        try {
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v7') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v7', '1');
+            const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
+            if (builtinLite) {
+              const basePresets =
+                nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0
+                  ? nextLayout.workspace_presets
+                  : DEFAULT_WORKSPACE_PRESETS;
+              const hasLite = basePresets.some((p) => p.id === 'lite');
+              const updatedPresets = hasLite
+                ? basePresets.map((p) => (p.id === 'lite' ? builtinLite : p))
+                : [...basePresets, builtinLite];
+              const isLiteActive =
+                (nextLayout.active_workspace_preset_id || 'lite') === 'lite';
+              let syncedLayout: LayoutConfig = {
+                ...nextLayout,
+                workspace_presets: updatedPresets,
+              };
+              if (isLiteActive) {
+                const applied = applyWorkspacePresetToState(
+                  builtinLite,
+                  syncedLayout,
+                  normalized ?? createDefaultPerTabStore(),
+                  {
+                    design: d,
+                    headerConfig: finalHeaderConfig ?? buildHeaderPreset('compact'),
+                    topStatusConfig: loadTopStatusConfig(),
+                  }
+                );
+                syncedLayout = {
+                  ...applied.nextLayout,
+                  workspace_presets: updatedPresets,
+                };
+                if (applied.nextTableStore) {
+                  finalTableStore = applied.nextTableStore;
+                  void tauriBridge.saveTableTabs(applied.nextTableStore).catch(() => undefined);
+                }
+                if (applied.nextDesign) {
+                  setDesign(applied.nextDesign);
+                  void tauriBridge.saveDesign(applied.nextDesign).catch(() => undefined);
+                }
+                if (applied.nextHeaderConfig) {
+                  finalHeaderConfig = applied.nextHeaderConfig;
+                  void tauriBridge.saveHeaderConfig(applied.nextHeaderConfig).catch(() => undefined);
+                }
+                if (applied.nextTopStatusConfig) {
+                  setTopStatusConfig(applied.nextTopStatusConfig);
+                  saveTopStatusConfig(applied.nextTopStatusConfig);
+                }
+                if (typeof builtinLite.nav_collapsed === 'boolean') {
+                  setLeftCollapsed(builtinLite.nav_collapsed);
+                }
+                appliedLiteV7 = true;
+              }
+              nextLayout = syncedLayout;
+              setLayout(syncedLayout);
+              void tauriBridge.saveLayout(syncedLayout).catch(() => undefined);
+              logUiAction(
+                'Раскладка',
+                'ok',
+                'Обновлён пресет Лайт (v7)',
+                `applied=${appliedLiteV7} · default=lite · cb_off=all · sort=added_at:desc · active_playlist=5 · settings.widgets=false`
+              );
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+        if (finalTableStore) {
+          setTableStore(finalTableStore);
+          const rawVer = (tStore as { schemaVersion?: number } | null | undefined)?.schemaVersion;
+          const rawHadCbOrAlways = Boolean(
+            tStore &&
+              typeof tStore === 'object' &&
+              'perTab' in tStore &&
+              Object.values(
+                ((tStore as { perTab?: Record<string, { checkboxMode?: string; columns?: { id?: string; visible?: boolean }[] }> }).perTab) || {}
+              ).some(
+                (cfg) =>
+                  cfg?.checkboxMode === 'always' ||
+                  cfg?.columns?.some((c) => c.id === 'select_cb' && c.visible)
+              )
+          );
+          if (!appliedLiteV7 && (typeof rawVer !== 'number' || rawVer < 3 || rawHadCbOrAlways)) {
+            void tauriBridge.saveTableTabs(finalTableStore).catch(() => undefined);
           }
         }
-        if (hCfg && typeof hCfg === 'object') {
-          setHeaderConfig(normalizeHeaderConfig(hCfg));
+        if (finalHeaderConfig) {
+          setHeaderConfig(finalHeaderConfig);
         }
         void tauriBridge
           .listProfileSnapshotsMeta()

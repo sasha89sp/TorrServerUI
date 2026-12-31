@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.81"
+version: "1.6.82"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.82 (пресет «Лайт» по умолчанию + перенос пользовательского снимка + автоприменение v7 + очистка чекбоксов):
+  1) `litePresetSnapshot.ts` — перенесён пользовательский пресет «Лайт» (17 `perTab`, вкл. `releases::pl:favorites`, `active_playlist` во всех 5 разделах, `tab_center_slots.settings.widgets=false`, `offline_downloads.quick_1/2=false`, `act_pick_files` + `season_episodes:left` в `releases::pl:mine`, порядок кнопок `history`), с очисткой `select_cb=false`, `checkboxMode="hover"`, удалением `doubleClickAction`, `releases.sortStack=added_at:desc`, `kp/imdb>=62`, нормальными ширинами в `releases::feed`/`releases::pl:favorites`/`offline_downloads`.
+  2) `argusCatalog.ts` (`active_workspace_preset_id: 'lite'`, `skipOneTimeMigrations=true`), `tablePresets.ts` (`asrx.hide_table_cb_v3` скрывает `select_cb` и сбрасывает `checkboxMode="always"→"hover"`), `App.tsx` (`asrx.lite_preset_sync_v7` обновляет пресет и сразу применяет его, если активен `lite`, с логом в Монитор и сохранением `rawHadCbOrAlways`).
+  3) `AboutUpdatesPanel.tsx` (`lite_default_preset_v82`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.81 → 1.6.82`.
+  Следующий шаг: запушить `v1.6.82` в GitHub и дождаться CI-сборки.
   v1.6.81 (все исправления по логу v1.6.80 и пресету Лайт):
   1) `RightInspector.tsx`, `App.tsx`, `TableCellRenderer.tsx` — дедуп `resolve_media_metadata` по `infohash`, `inflight`/30с cooldown для `refresh_torrent_seeds`, пауза воркера очереди метаданных при переходе на `settings`, `FAILED_POSTER_URLS` для 404 постеров.
   2) `commands_media.rs`, `music_providers.rs`, `dlna_ssdp.rs`, `commands_tv.rs` — таймаут MatriX `1200 мс` в `inspect_torrent_files`, персистентный `music_provider_cooldowns.json` (15 мин), счётчики `sockets/probes/udp/locs/xml` в логе `DLNA::SSDP`.

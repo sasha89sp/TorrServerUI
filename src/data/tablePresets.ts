@@ -401,34 +401,39 @@ export function normalizeTableConfig(
   };
 }
 
-export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
+export function normalizePerTabTableStore(
+  raw: unknown,
+  skipOneTimeMigrations = false
+): PerTabTableStore {
   const fallback = createDefaultPerTabStore();
   if (!raw || typeof raw !== 'object') return fallback;
   const src = raw as Partial<PerTabTableStore>;
   const migrateAutoToFull = typeof src.schemaVersion !== 'number' || src.schemaVersion < 3;
   let migrateHideDupPeers = false;
-  try {
-    if (
-      typeof window !== 'undefined' &&
-      window.localStorage.getItem('asrx.hide_dup_peers_v1') !== '1'
-    ) {
-      migrateHideDupPeers = true;
-      window.localStorage.setItem('asrx.hide_dup_peers_v1', '1');
-    }
-  } catch {
-    migrateHideDupPeers = false;
-  }
   let migrateHideTableCb = false;
-  try {
-    if (
-      typeof window !== 'undefined' &&
-      window.localStorage.getItem('asrx.hide_table_cb_v2') !== '1'
-    ) {
-      migrateHideTableCb = true;
-      window.localStorage.setItem('asrx.hide_table_cb_v2', '1');
+  if (!skipOneTimeMigrations) {
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('asrx.hide_dup_peers_v1') !== '1'
+      ) {
+        migrateHideDupPeers = true;
+        window.localStorage.setItem('asrx.hide_dup_peers_v1', '1');
+      }
+    } catch {
+      migrateHideDupPeers = false;
     }
-  } catch {
-    migrateHideTableCb = false;
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('asrx.hide_table_cb_v3') !== '1'
+      ) {
+        migrateHideTableCb = true;
+        window.localStorage.setItem('asrx.hide_table_cb_v3', '1');
+      }
+    } catch {
+      migrateHideTableCb = false;
+    }
   }
   const perTab: Record<string, TableV2Config> = {};
   if (src.perTab && typeof src.perTab === 'object') {
@@ -459,13 +464,27 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
             col.visible = false;
           }
         }
+        if (normalized.checkboxMode === 'always') {
+          normalized.checkboxMode = 'hover';
+        }
       }
       perTab[key] = normalized;
     }
   }
+  const sharedNorm = normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull);
+  if (migrateHideTableCb) {
+    for (const col of sharedNorm.columns) {
+      if (col.id === 'select_cb' && col.visible) {
+        col.visible = false;
+      }
+    }
+    if (sharedNorm.checkboxMode === 'always') {
+      sharedNorm.checkboxMode = 'hover';
+    }
+  }
   return {
     schemaVersion: 3,
-    shared: normalizeTableConfig(src.shared, 'search_and_top', migrateAutoToFull),
+    shared: sharedNorm,
     perTab: Object.keys(perTab).length ? perTab : fallback.perTab,
     activeReleasePlaylist:
       typeof src.activeReleasePlaylist === 'string' && src.activeReleasePlaylist.trim()

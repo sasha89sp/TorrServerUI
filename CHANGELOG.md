@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.82] - 2026-12-31
+- **Пресет «Лайт» по умолчанию, перенос пользовательского снимка и очистка чекбоксов:**
+  - **`litePresetSnapshot.ts`:** перенесён актуальный снимок «Лайт» (все 17 `perTab`, вкл. `releases::pl:favorites`, `active_playlist` во всех 5 разделах `top_status_config`, `tab_center_slots.settings.widgets = false`, восстановлен `tab_center_slots.offline_downloads`, `act_pick_files` + `season_episodes` left в `releases::pl:mine`, порядок кнопок в `history`).
+  - **Очистка и нормализация снимка:** выключен `select_cb` и сброшен `checkboxMode: "always" → "hover"` во всех вкладках (`libreget`, `my_tracks`, `offline_downloads` и др.), удалено неиспользуемое поле `doubleClickAction`, в `releases` возвращена сортировка `added_at:desc`, `kp`/`imdb` подняты до `62 px`, расширены узкие колонки в `releases::feed`/`releases::pl:favorites` (`title: 268`, `season_episodes: 68`, `seeds: 80`, `size: 98`, `quality: 98`) и `offline_downloads` (`poster: 44`, `title: 209`, `progress: 92`, `speed_dl: 108`, `seeds: 80`, `playlist: 108`).
+  - **По умолчанию `Лайт` (`argusCatalog.ts`, `tablePresets.ts`, `App.tsx`):** `DEFAULT_LAYOUT.active_workspace_preset_id` переключён на `'lite'`; добавлен `skipOneTimeMigrations` в `normalizePerTabTableStore` (снимок «Лайт» не искажается разовыми миграциями); добавлена миграция `asrx.hide_table_cb_v3` (сбрасывает `select_cb` и `checkboxMode: "always" → "hover"`); миграция `asrx.lite_preset_sync_v7` обновляет пресет «Лайт» и сразу применяет его на экран, если сейчас выбран `lite` (с сохранением `layout`, `design`, `table_store`, `header_config`, `top_status_config` и логом в «Реальный монитор»).
+- **Версия (`1.6.81 → 1.6.82`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `lite_default_preset_v82`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.81] - 2026-12-31
 - **Исправления по логу `v1.6.80` и пресету `Лайт`:**
   - **Без дублей метаданных (`RightInspector.tsx`):** ключ сессии переведён строго на `infohash` (убран тройной параллельный вызов `resolve_media_metadata` при «Обновить инфо»).

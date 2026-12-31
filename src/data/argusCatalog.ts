@@ -164,7 +164,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   hover_freeze: true,
   left_blocks: { nav: true, audio: true, quick_panel: true },
   show_slot_restore_bar: true,
-  active_workspace_preset_id: 'main',
+  active_workspace_preset_id: 'lite',
   zones: {
     left_nav: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
     quick_settings: { visible: true, collapsed: false, grid: 'inherit', capsules: 'inherit', scope: 'global' },
@@ -249,7 +249,7 @@ function enableSeasonEpisodesAfterTitle(
 function buildBuiltinLitePreset(): WorkspacePreset {
   const parsed = JSON.parse(LITE_PRESET_RAW_JSON) as WorkspacePreset;
   const rawStore = parsed.table_store
-    ? normalizePerTabTableStore(parsed.table_store)
+    ? normalizePerTabTableStore(parsed.table_store, true)
     : createDefaultPerTabStore();
   const nextPerTab = { ...rawStore.perTab };
   for (const tabKey of ['releases', 'history', 'favorites'] as const) {
