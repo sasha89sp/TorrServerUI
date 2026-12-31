@@ -198,7 +198,6 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
     let size_gb = (size_bytes as f64) / (1024.0 * 1024.0 * 1024.0);
     let seeds = item
         .get("connected_seeders")
-        .or_else(|| item.get("total_peers"))
         .or_else(|| item.get("seeders"))
         .or_else(|| item.get("seeds"))
         .and_then(|v| v.as_u64())

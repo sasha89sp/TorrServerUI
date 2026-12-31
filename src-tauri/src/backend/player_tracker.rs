@@ -249,6 +249,30 @@ fn set_active_backend(next: ActiveTrackedBackend) {
     }
 }
 
+fn vlc_last_log_path(userdata_dir: &Path) -> PathBuf {
+    userdata_dir.join("Logs").join("vlc-last.log")
+}
+
+fn read_vlc_log_tail(userdata_dir: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(vlc_last_log_path(userdata_dir)).ok()?;
+    let trimmed = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .rev()
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.chars().take(220).collect())
+    }
+}
+
 fn launch_vlc_with_http(
     userdata_dir: &Path,
     vlc_path: &Path,
@@ -259,6 +283,13 @@ fn launch_vlc_with_http(
 ) -> Result<(u32, u16, String), String> {
     let port = pick_ephemeral_port()?;
     let password = generate_ephemeral_password();
+    let log_path = vlc_last_log_path(userdata_dir);
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let stderr_cfg = std::fs::File::create(&log_path)
+        .map(Stdio::from)
+        .unwrap_or_else(|_| Stdio::null());
     let mut cmd = Command::new(vlc_path);
     cmd.arg("--extraintf=http")
         .arg("--http-host=127.0.0.1")
@@ -274,10 +305,17 @@ fn launch_vlc_with_http(
     cmd.arg(media_url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let child = cmd
+        .stderr(stderr_cfg);
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить VLC {}: {e}", vlc_path.display()))?;
+    std::thread::sleep(Duration::from_millis(180));
+    if let Ok(Some(status)) = child.try_wait() {
+        let tail = read_vlc_log_tail(userdata_dir)
+            .map(|t| format!(": {t}"))
+            .unwrap_or_default();
+        return Err(format!("VLC завершился сразу ({status}){tail}"));
+    }
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "vlc_player", pid);
@@ -424,7 +462,27 @@ pub fn launch_tracked_player(
     let mut mpv_err_note: Option<String> = None;
     if use_embedded {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
-        if let Some((mpv_path, mpv_source)) = find_binary_on_disk(userdata_dir, mpv_names) {
+        let mut chosen_mpv: Option<(PathBuf, &'static str)> = find_binary_on_disk(userdata_dir, mpv_names);
+        #[cfg(target_os = "macos")]
+        if let Some((ref cand, src)) = chosen_mpv {
+            if let Some(reason) = crate::backend::sidecars::macos_mpv_incompatible_reason(cand) {
+                mpv_err_note = Some(format!(
+                    "встроенный mpv [{src}] пропущен ({reason}): {}",
+                    cand.display()
+                ));
+                chosen_mpv = None;
+                for sys_p in ["/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/usr/bin/mpv"] {
+                    let sp = PathBuf::from(sys_p);
+                    if sp.is_file()
+                        && crate::backend::sidecars::macos_mpv_incompatible_reason(&sp).is_none()
+                    {
+                        chosen_mpv = Some((sp, "System/Brew"));
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some((mpv_path, mpv_source)) = chosen_mpv {
             match launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args) {
                 Ok(pid) => {
                     set_active_backend(ActiveTrackedBackend::Mpv);
@@ -445,7 +503,7 @@ pub fn launch_tracked_player(
                     mpv_err_note = Some(format!("встроенный mpv [{mpv_source}] ({}) упал ({err})", mpv_path.display()));
                 }
             }
-        } else {
+        } else if mpv_err_note.is_none() {
             mpv_err_note = Some("встроенный mpv не найден на диске".to_string());
         }
     }
@@ -517,6 +575,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
             duration_secs: 0.0,
             paused: false,
             backend: "vlc".to_string(),
+            error_hint: Some("vlc_http:write_failed".to_string()),
         };
     }
     let mut raw = Vec::with_capacity(4096);
@@ -527,6 +586,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
             duration_secs: 0.0,
             paused: false,
             backend: "vlc".to_string(),
+            error_hint: Some("vlc_http:empty_response".to_string()),
         };
     }
     let text = String::from_utf8_lossy(&raw);
@@ -537,6 +597,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
             duration_secs: 0.0,
             paused: false,
             backend: "vlc".to_string(),
+            error_hint: Some("vlc_http:bad_http".to_string()),
         };
     };
     let Ok(val) = serde_json::from_str::<Value>(body.trim()) else {
@@ -546,6 +607,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
             duration_secs: 0.0,
             paused: false,
             backend: "vlc".to_string(),
+            error_hint: Some("vlc_http:bad_json".to_string()),
         };
     };
     let state = val
@@ -564,13 +626,18 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
                 .map(|p| (p.clamp(0.0, 1.0)) * length)
                 .unwrap_or(0.0)
         });
+    let error_hint = if state == "stopped" || state == "error" {
+        Some(format!("vlc_state={state}"))
+    } else {
+        None
+    };
     TrackedPlayerStatus {
         connected: true,
         position_secs: time,
         duration_secs: length,
         paused: state == "paused",
         backend: "vlc".to_string(),
-        error_hint: None,
+        error_hint,
     }
 }
 

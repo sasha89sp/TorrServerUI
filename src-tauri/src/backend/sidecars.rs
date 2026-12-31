@@ -199,7 +199,7 @@ fn read_macho_minos(path: &Path) -> Option<(u32, u32)> {
 }
 
 #[cfg(target_os = "macos")]
-fn macos_mpv_incompatible_reason(path: &Path) -> Option<String> {
+pub(crate) fn macos_mpv_incompatible_reason(path: &Path) -> Option<String> {
     let req_ver = read_macho_minos(path)?;
     let os_out = Command::new("sw_vers").arg("-productVersion").output().ok()?;
     if !os_out.status.success() { return None; }

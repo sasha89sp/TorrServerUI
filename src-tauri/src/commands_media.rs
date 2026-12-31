@@ -249,6 +249,22 @@ pub async fn inspect_torrent_files(
 
     // 2. Direct RuTor `.torrent` download + public cache lookup (zero MatriX pollution).
     if allow_cache.unwrap_or(true) {
+        let t_url = topic_url.as_deref().unwrap_or("").trim();
+        let miss_cache = {
+            use std::collections::HashMap;
+            use std::sync::{Mutex, OnceLock};
+            static CACHE: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+            CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+        };
+        if t_url.is_empty() {
+            if let Ok(guard) = miss_cache.lock() {
+                if let Some(at) = guard.get(&hash) {
+                    if at.elapsed() < std::time::Duration::from_secs(15 * 60) {
+                        return Ok(json!({ "files": [], "source": "miss_cached" }));
+                    }
+                }
+            }
+        }
         let (clients, _) = crate::backend::hum_ytm::resolve_module_clients(
             &backend.userdata_dir,
             &backend.process_mgr,
@@ -256,7 +272,6 @@ pub async fn inspect_torrent_files(
             "search",
             "https://rutor.info",
         );
-        let t_url = topic_url.as_deref().unwrap_or("").trim();
         let fetched = if !t_url.is_empty() {
             crate::backend::playlist_restore::fetch_rutor_direct_torrent_bytes(&clients, t_url).await
         } else {
@@ -264,7 +279,13 @@ pub async fn inspect_torrent_files(
         };
         let fetched = match fetched {
             Some(hit) => Some(hit),
-            None => crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash).await,
+            None => tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash),
+            )
+            .await
+            .ok()
+            .flatten(),
         };
         if let Some((bytes, client_lbl, src_name)) = fetched {
             if let Some(parsed) = crate::backend::torrent_bencode::parse_torrent_bytes(&bytes) {
@@ -288,6 +309,14 @@ pub async fn inspect_torrent_files(
                 }
             }
         }
+        if t_url.is_empty() {
+            if let Ok(mut guard) = miss_cache.lock() {
+                if guard.len() > 1000 {
+                    guard.retain(|_, at| at.elapsed() < std::time::Duration::from_secs(15 * 60));
+                }
+                guard.insert(hash.clone(), Instant::now());
+            }
+        }
         let elapsed_ms = t0.elapsed().as_millis() as u64;
         if elapsed_ms >= 2500 {
             emit_activity(
@@ -307,7 +336,7 @@ pub async fn inspect_torrent_files(
     Ok(json!({ "files": [], "source": "empty" }))
 }
 
-fn build_search_run_config(
+pub(crate) fn build_search_run_config(
     backend: &BackendState,
     mirror_override: Option<String>,
     matrix_url: String,

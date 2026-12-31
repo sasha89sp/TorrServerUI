@@ -2,6 +2,18 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.63] - 2026-12-31
+- **Плеер macOS 14 и диагностика VLC (`player_tracker.rs`, `sidecars.rs`, `.github/scripts/bundle_macos_mpv.py`, `.github/workflows/build-tauri.yml`):**
+  - Исправлена ошибка компиляции в `query_vlc_http_status`: добавлено поле `error_hint` во все 4 ранних возврата (`vlc_http:write_failed`, `empty_response`, `bad_http`, `bad_json`) и диагностика `vlc_state=stopped`/`error`.
+  - На macOS перед запуском встроенного `mpv` проверяется совместимость `minos` с текущей версией ОС (`macos_mpv_incompatible_reason`): несовместимый бандл пропускается без краша `SIGABRT`, пробуется системный/Homebrew `mpv`, а при его отсутствии — прямой переход на VLC HTTP.
+  - Вывод `stderr` VLC перенаправляется в `UserData/Logs/vlc-last.log` с проверкой мгновенного выхода (`180 ms`).
+  - Из `fetch_arm64_sonoma_mpv_from_homebrew` удалена бутылка `arm64_sequoia`; проверка `minos <= 14` в скрипте сборки и CI расширена на `Contents/MacOS/mpv` и все `Contents/Frameworks/*.dylib`.
+- **Точность сидов и маршрутизация обновления (`matrix.rs`, `commands_tv.rs`, `commands_media.rs`):**
+  - Убрана подстановка `total_peers` в `seeds` (`matrix.rs`) и `peers` в `leechers` (`commands_tv.rs`); `refresh_torrent_seeds` теперь использует `build_search_run_config` + `run_search_full` (с учётом AWG/Tor, зеркал, `api_key`, `rutracker_cookie`), чистит двуязычные названия через `clean_media_title` и **не перезаписывает** кэш SQLite нулями `(0, 0)` при промахе поиска. В `SeedRefresh` логируются `не найдено=...` и активный маршрут (`сеть=...`).
+- **Негативный кэш проб файлов (`commands_media.rs`):**
+  - При пустом `topic_url` в `inspect_torrent_files` добавлен 15-минутный in-memory кэш промахов (`source: "miss_cached"`, лимит 1000 записей) и таймаут `5 s` для `fetch_torrent_cache_bytes`.
+- **Версия (`1.6.62 → 1.6.63`):** синхронно повышена на `+0.01`.
+
 ## [1.6.62] - 2026-12-31
 - **Компактная кнопка «Поиск и сортировка» рядом с поиском (`SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `argus.ts`, `tauriBridge.ts`, `App.tsx`, `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `search_presets.rs`, `commands_media.rs`):**
   - Внутрь строки поиска справа (без перекрытия поля ввода, крестика и `Ctrl+F`) добавлена аккуратная кнопка-ползунки (`sliders`), **выключенная по умолчанию** и автоматически подсвечивающаяся при сложных запросах (кавычки, `4+` слов) или активных параметрах.

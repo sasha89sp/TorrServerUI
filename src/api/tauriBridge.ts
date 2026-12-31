@@ -482,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.62-tauri-preview',
+      version: '1.6.63-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1272,13 +1272,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.62 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.63 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.62',
-      latest_version: 'v1.6.62',
+      current_version: '1.6.63',
+      latest_version: 'v1.6.63',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1331,8 +1331,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.62',
-      changelog: '## [1.6.62]\n- **Компактная кнопка «Поиск и сортировка» рядом с поиском (`SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `commands_media.rs`):** аккуратная кнопка-ползунки внутри строки поиска, выключенная по умолчанию и подсвечивающаяся при сложных запросах (кавычки, 4+ слов) или активных параметрах. В поповере доступны режим совпадения (По умолчанию / Фразу полностью / Все слова / Любое слово), область поиска (В названии / В названии и описании), категория и сортировка (Сиды / Дата / Размер / Название, ↑/↓), объединённые с параметрами фильтрации. Параметры передаются напрямую в RuTor (`/search/0/{cat}/{mode}/{sort}/...`) и единообразно применяются ко всем трекерам.\n- **Безопасное сжатие ОЗУ `TorrServer` в простое (`webview_suspend.rs`, `webview_trim.rs`, `matrix.rs`):** при уходе окна в сон и на периодическом контроле в фоне сжимается Working Set процесса `TorrServer-windows-amd64.exe` строго при отсутствии активного плеера (`mpv`) и нулевой активности MatriX (`is_matrix_idle`), с записью результата в «Реальный монитор».\n\n## [1.6.61]\n- **Защита сна WebView2 на заставке (`webview_suspend.rs`):** таймер усыпления больше не взводится во время показа стартового сплэша.\n- **Фикс таймаута трекера `mpv` (`mpv_ipc.rs`, `player_tracker.rs`, `App.tsx`):** готовность IPC определяется по свойству `pause` вместо `time-pos` (устраняет ложный таймаут 60 с при буферизации MatriX), а в предупреждение добавлен `error_hint` с ошибкой канала и хвостом лога `mpv`.\n- **Синхронизация старта с движками и дедупликация инспектора (`boot.rs`, `mod.rs`, `commands.rs`, `App.tsx`, `RightInspector.tsx`):** добавлен флаг `engines_booted`; `MetaQueue` и фоновая загрузка чартов музыки ждут запуска движков/VPN (таймаут 9.5 с), а `RightInspector` не повторяет `cache_first` запросы при переключении вкладок.\n- **Точность метаданных, постеры и музыка (`metadata_cascade.rs`, `metadata_ratings.rs`, `metadata_open_ratings.rs`, `metadata_wikidata.rs`, `ExpandedMediaCard.tsx`, `music_resolve.rs`, `music_providers.rs`, `commands_music.rs`):** строгий фильтр года `±2` от `year_hint`, TVMaze только для сериалов, кэш метаданных повышен до `v8`, проверка `is_wikidata_cooling_down` по каждому маршруту, удалён `loading="lazy"` и добавлена проверка размеров картинки в карточках; улучшен поиск SoundCloud `client_id`, добавлено зеркало Audius, убран медленный холодный `yt-dlp` из загрузки чартов.\n\n## [1.6.60]\n- **Полный захват и сжатие всех процессов WebView2 (`webview_trim.rs`, `webview_suspend.rs`, `diagnostics_procs.rs`):** поиск процессов `msedgewebview2.exe` дополнен анализом командной строки (`--webview-exe-name`, `WEBVIEW2_USER_DATA_FOLDER`, `UserData/WebView2`) и обходом всех дочерних ветвей, чтобы гарантированно находить и сжимать все 7 процессов WebView2 (Диспетчер, GPU, Renderer, Network, Storage, Audio, Crashpad), даже когда их `ParentProcessId` оторван от `AsrX.exe`. Добавлены периодический контроль и повторное сжатие раз в 60 с во сне, пауза фоновых таймеров и `AsrxIconCanvas` по классу `asrx-webview-sleeping`, а также диагностика запуска таймера сна в «Реальный монитор».',
+      version: '1.6.63',
+      changelog: '## [1.6.63]\n- **Фикс плеера на macOS 14 и `query_vlc_http_status` (`player_tracker.rs`, `sidecars.rs`, `bundle_macos_mpv.py`, `build-tauri.yml`):** добавлены недостающие поля `error_hint` в `query_vlc_http_status` (исправляет ошибку компиляции Rust), `launch_tracked_player` теперь заранее пропускает несовместимый по `minos` бандловый `mpv` (с поиском совместимого системного `mpv` или прямым откатом на VLC), `launch_vlc_with_http` пишет `stderr` в `Logs/vlc-last.log` и выявляет ранний выход/состояние `stopped`/`error`. В `bundle_macos_mpv.py` убран приоритет `arm64_sequoia` для macOS 14, а CI теперь проверяет `minos <= 14` по **всем** `.dylib` в `Contents/Frameworks/`.\n- **Исправление подсчёта сидов (`commands_tv.rs`, `commands_media.rs`, `matrix.rs`):** `refresh_torrent_seeds` переведён на актуальный `SearchRunConfig` (`AWG`/`Tor`/зеркала/`api_key`) и очищенное название релиза, убрана подмена `seeds` на `total_peers` и `leechers` на `peers`, а неудачный поиск больше не перезаписывает кэш сидов нулём.\n- **Кэш пустых проб файлов (`commands_media.rs`):** `inspect_torrent_files` кэширует пустые ответы без `topic_url` на 15 мин и ограничивает ожидание публичных кэшей 5 с.\n\n## [1.6.62]\n- **Компактная кнопка «Поиск и сортировка» рядом с поиском (`SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `commands_media.rs`):** аккуратная кнопка-ползунки внутри строки поиска, выключенная по умолчанию и подсвечивающаяся при сложных запросах (кавычки, 4+ слов) или активных параметрах. В поповере доступны режим совпадения, область поиска, категория и сортировка, объединённые с фильтрами.\n- **Безопасное сжатие ОЗУ `TorrServer` в простое (`webview_suspend.rs`, `webview_trim.rs`, `matrix.rs`):** при уходе окна в сон и на периодическом контроле в фоне сжимается Working Set процесса `TorrServer` строго при простое (`!player_active && is_matrix_idle`).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

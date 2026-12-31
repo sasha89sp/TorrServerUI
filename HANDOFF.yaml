@@ -1,8 +1,20 @@
 project: AsrX
-version: "1.6.62"
+version: "1.6.63"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.63 (фикс плеера macOS 14, точности сидов и кэша проб файлов по разбору лога v1.6.53:
+  1) `player_tracker.rs`, `sidecars.rs` — добавлены недостающие поля `error_hint` в `query_vlc_http_status`,
+  `vlc_state=stopped`/`error`, запись `stderr` VLC в `UserData/Logs/vlc-last.log` с проверкой раннего выхода,
+  пропуск несовместимого по `minos` бандла `mpv` на macOS и откат на системный/Homebrew `mpv` или VLC HTTP;
+  2) `.github/scripts/bundle_macos_mpv.py`, `.github/workflows/build-tauri.yml` — удалён `arm64_sequoia`,
+  проверка `minos <= 14` расширена на `Contents/MacOS/mpv` и все `Contents/Frameworks/*.dylib`;
+  3) `matrix.rs`, `commands_tv.rs`, `commands_media.rs` — убрана подмена `seeds`/`leechers` на `total_peers`/`peers`,
+  `refresh_torrent_seeds` переведён на `build_search_run_config` + `run_search_full` (с учётом AWG/Tor/зеркал/куки)
+  и чистку заголовков, промахи не затирают кэш SQLite нулями `(0, 0)`, добавлены `не найдено=...` и `сеть=...`;
+  4) `commands_media.rs` — 15-минутный негативный кэш (`miss_cached`) и таймаут 5 с для пустого `topic_url` в `inspect_torrent_files`).
+  Следующий шаг: собрать macOS/Windows в GitHub Actions, обновить Mac с устаревшей `v1.6.53` до `v1.6.63`
+  и проверить по «Копировать сессию» отсутствие краша `mpv`, лог `vlc-last.log`, обновление сидов и `miss_cached`.
   v1.6.62 (компактная кнопка «Поиск и сортировка» в строке поиска + безопасное сжатие RAM TorrServer в простое:
   1) `SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `argus.ts`, `tauriBridge.ts`,
   `App.tsx` — тихая кнопка-ползунки справа внутри поиска (подсвечивается на сложных запросах/кавычках/4+ слов

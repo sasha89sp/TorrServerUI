@@ -959,10 +959,20 @@ jobs:
           "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/ffmpeg" -version | head -n 2
-          echo "=== macOS Deployment Target (minos) Check ==="
-          python3 - <<'PY' "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/Frameworks/libmpv.2.dylib"
-          import re, subprocess, sys
-          for path in sys.argv[1:]:
+          echo "=== macOS Deployment Target (minos) Check (mpv + all Frameworks dylibs) ==="
+          python3 - <<'PY' "${APP_DIR}"
+          import os, re, subprocess, sys
+          app_dir = sys.argv[1]
+          targets = [os.path.join(app_dir, "Contents", "MacOS", "mpv")]
+          fw_dir = os.path.join(app_dir, "Contents", "Frameworks")
+          if os.path.isdir(fw_dir):
+              for name in sorted(os.listdir(fw_dir)):
+                  if name.endswith(".dylib") or ".dylib." in name:
+                      targets.append(os.path.join(fw_dir, name))
+          bad = []
+          for path in targets:
+              if not os.path.isfile(path):
+                  continue
               try:
                   out = subprocess.check_output(["otool", "-l", path], text=True, stderr=subprocess.STDOUT)
               except Exception as e:
@@ -972,12 +982,12 @@ jobs:
               if m:
                   ver = m.group(1)
                   major = int(ver.split(".")[0])
-                  print(f"{path}: minos={ver}")
                   if major > 14:
+                      bad.append((path, ver))
                       print(f"::error::{path} built with minos={ver} (> macOS 14 Sonoma) — will SIGABRT on macOS 14.x!")
-                      sys.exit(1)
-              else:
-                  print(f"{path}: minos=unknown")
+          print(f"Checked {len(targets)} Mach-O files; incompatible={len(bad)}")
+          if bad:
+              sys.exit(1)
           PY
           echo "=== Checking for leftover /opt/homebrew links ==="
           for bin in "${APP_DIR}/Contents/MacOS/mpv" "${APP_DIR}/Contents/Resources/sidecars/tor"; do

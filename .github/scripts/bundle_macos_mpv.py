@@ -411,7 +411,6 @@ def fetch_arm64_sonoma_mpv_from_homebrew(work_dir):
         "arm64_sonoma",
         "arm64_ventura",
         "arm64_monterey",
-        "arm64_sequoia",
         "all",
     ]
     return fetch_mpv_from_homebrew(work_dir, preferred_tags, "arm64-sonoma")
@@ -465,13 +464,19 @@ def merge_universal(arm_app, x64_app, uni_app):
 
 def report_macho_minos(app_dir, max_major=14):
     import re
-    for rel in (
-        os.path.join("Contents", "MacOS", "mpv"),
-        os.path.join("Contents", "Frameworks", "libmpv.2.dylib"),
-    ):
+    targets = [os.path.join("Contents", "MacOS", "mpv")]
+    fw_dir = os.path.join(app_dir, "Contents", "Frameworks")
+    if os.path.isdir(fw_dir):
+        for name in sorted(os.listdir(fw_dir)):
+            if name.endswith(".dylib") or ".dylib." in name:
+                targets.append(os.path.join("Contents", "Frameworks", name))
+    bad = []
+    checked = 0
+    for rel in targets:
         path = os.path.join(app_dir, rel)
         if not os.path.isfile(path):
             continue
+        checked += 1
         try:
             out = run(["otool", "-l", path])
         except Exception as exc:
@@ -479,14 +484,13 @@ def report_macho_minos(app_dir, max_major=14):
             continue
         m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
         if not m:
-            print(f"INFO: {rel} minos=unknown")
             continue
         ver = m.group(1)
         major = int(ver.split(".")[0])
         if major > max_major:
+            bad.append((rel, ver))
             print(f"WARN: {rel} minos={ver} (> macOS {max_major}; may fail to launch on older macOS)")
-        else:
-            print(f"OK: {rel} minos={ver}")
+    print(f"INFO: minos check scanned {checked} Mach-O files, incompatible={len(bad)}")
 
 
 def main():

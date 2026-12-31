@@ -392,10 +392,18 @@ pub async fn refresh_torrent_seeds(
 ) -> Result<std::collections::HashMap<String, SeedCacheEntry>, String> {
     let t0 = std::time::Instant::now();
     let matrix_url = backend.matrix_url.read().await.clone();
+    let search_cfg = crate::commands_media::build_search_run_config(&backend, None, matrix_url.clone());
+    let route_lbl = match (search_cfg.vpn_proxy.is_some(), search_cfg.tor_proxy.is_some()) {
+        (true, true) => "AWG+Tor",
+        (true, false) => "AWG",
+        (false, true) => "Tor",
+        (false, false) => "Прямое",
+    };
     let now = chrono::Utc::now().timestamp();
     let mut out = std::collections::HashMap::new();
     let total_req = items.len().min(20);
     let mut found_cnt = 0usize;
+    let mut not_found_cnt = 0usize;
     let mut skipped_raw_hash_cnt = 0usize;
     let mut fallback_search_cnt = 0usize;
     let mut fallback_timeout_cnt = 0usize;
@@ -410,6 +418,7 @@ pub async fn refresh_torrent_seeds(
         }
         let http = backend.http.clone();
         let mtx = matrix_url.clone();
+        let cfg = search_cfg.clone();
         let sem_c = sem.clone();
         let title = item.title.trim().to_string();
 
@@ -424,9 +433,9 @@ pub async fn refresh_torrent_seeds(
 
             if let Ok(info) = crate::backend::matrix::get_torrent_info(&http, &mtx, &hash).await {
                 let s = info
-                    .get("seeds")
-                    .or_else(|| info.get("connected_seeders"))
+                    .get("connected_seeders")
                     .or_else(|| info.get("seeders"))
+                    .or_else(|| info.get("seeds"))
                     .and_then(|v| v.as_u64())
                     .unwrap_or(0);
                 let p = info
@@ -439,7 +448,7 @@ pub async fn refresh_torrent_seeds(
                     .get("leechers")
                     .and_then(|v| v.as_u64())
                     .unwrap_or_else(|| p.saturating_sub(s));
-                if s > 0 || p > 0 || l > 0 {
+                if s > 0 {
                     seeds = s;
                     leechers = l;
                     found = true;
@@ -453,15 +462,15 @@ pub async fn refresh_torrent_seeds(
                 skipped_raw = true;
             } else if !found && !title.is_empty() {
                 did_search = true;
+                let (cleaned, _) = torrserver_core::clean_media_title(&title);
+                let q = if cleaned.chars().count() >= 3 {
+                    cleaned.as_str()
+                } else {
+                    title.as_str()
+                };
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(6),
-                    crate::backend::search::run_search(
-                        &http,
-                        &title,
-                        None,
-                        None,
-                        Some(&mtx),
-                    ),
+                    std::time::Duration::from_secs(7),
+                    crate::backend::search::run_search_full(&http, q, &cfg),
                 )
                 .await
                 {
@@ -474,13 +483,18 @@ pub async fn refresh_torrent_seeds(
                                 .unwrap_or(false)
                         });
                         if let Some(p) = exact {
-                            let s = p.get("seeds").or_else(|| p.get("seeders")).and_then(|v| v.as_u64()).unwrap_or(0);
-                            let l = p.get("leechers").or_else(|| p.get("peers")).and_then(|v| v.as_u64()).unwrap_or(0);
-                            if s > 0 || l > 0 {
-                                seeds = s;
-                                leechers = l;
-                                found = true;
-                            }
+                            let s = p
+                                .get("seeds")
+                                .or_else(|| p.get("seeders"))
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            let l = p
+                                .get("leechers")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            seeds = s;
+                            leechers = l;
+                            found = true;
                         }
                     }
                     Err(_) => {
@@ -516,22 +530,13 @@ pub async fn refresh_torrent_seeds(
                     updated_at: now,
                 },
             );
-        } else if !timed_out {
-            let _ = backend.db.upsert_seeds_cache(&hash, 0, 0);
-            out.insert(
-                hash,
-                SeedCacheEntry {
-                    seeds: 0,
-                    leechers: 0,
-                    peers: 0,
-                    updated_at: now,
-                },
-            );
+        } else if !timed_out && !skipped_raw {
+            not_found_cnt += 1;
         }
     }
 
     let elapsed_ms = t0.elapsed().as_millis() as u64;
-    if skipped_raw_hash_cnt > 0 || fallback_timeout_cnt > 0 || elapsed_ms >= 800 {
+    if skipped_raw_hash_cnt > 0 || fallback_timeout_cnt > 0 || not_found_cnt > 0 || elapsed_ms >= 800 {
         emit_activity(
             &app,
             &backend.userdata_dir,
@@ -539,7 +544,7 @@ pub async fn refresh_torrent_seeds(
             if fallback_timeout_cnt > 0 { "warn" } else { "ok" },
             "Обновление сидов (пакет)",
             &format!(
-                "Обработано {total_req}: найдено={found_cnt}, пропущено infohash={skipped_raw_hash_cnt}, поиск={fallback_search_cnt}, таймауты={fallback_timeout_cnt} ({elapsed_ms} мс)"
+                "Обработано {total_req}: найдено={found_cnt}, не найдено={not_found_cnt}, пропущено infohash={skipped_raw_hash_cnt}, поиск={fallback_search_cnt}, таймауты={fallback_timeout_cnt}, сеть={route_lbl} ({elapsed_ms} мс)"
             ),
             "SeedRefresh",
             elapsed_ms,
