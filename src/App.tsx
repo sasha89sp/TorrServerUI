@@ -138,6 +138,8 @@ import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar, type LampaSortStatusBadge } from './components/BottomStatusBar';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import type { ActivePlaylistControl } from './components/workspace/ActivePlaylistWidget';
+import type { ActiveTopFeedControl } from './components/workspace/ActiveTopFeedWidget';
+import { EdgeRestoreHandle } from './components/workspace/EdgeRestoreHandle';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PanelSplitter } from './components/PanelSplitter';
 import { RightInspector } from './components/RightInspector';
@@ -175,7 +177,12 @@ import { HumLyricsPanel } from './components/workspace/HumLyricsPanel';
 import { HumPlayerBar } from './components/workspace/HumPlayerBar';
 import { LibreGetPlayerBar } from './components/workspace/LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './components/workspace/LibreGetRightPanel';
-import { MoviesTopBar, type MoviesTopFeedId } from './components/workspace/MoviesTopBar';
+import {
+  LIBREGET_AUDIO_PRESETS,
+  LIBREGET_VIDEO_PRESETS,
+  MOVIES_TOP_ITEMS,
+  type MoviesTopFeedId,
+} from './data/topFeedsCatalog';
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
@@ -543,6 +550,7 @@ export default function App() {
   const [rqbitRows, setRqbitRows] = useState<MediaRow[]>([]);
   const [tracePopOpen, setTracePopOpen] = useState(false);
   const [overlayInspOpen, setOverlayInspOpen] = useState(false);
+  const [rightClosePreview, setRightClosePreview] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
   const [stressMode, setStressMode] = useState(false);
   const [undoAction, setUndoAction] = useState<TableUndoAction | null>(null);
@@ -701,7 +709,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.82');
+  const [appVersion, setAppVersion] = useState<string>('1.6.83');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1045,7 +1053,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.82',
+            version: '1.6.83',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -6049,8 +6057,18 @@ export default function App() {
         currentId: curOpt.id,
         currentName: curOpt.name,
         currentCount: curOpt.count,
+        dimmed: isRelFeedActive,
+        dimmedHint: 'Сейчас открыт топ / поиск — выберите плейлист, чтобы вернуться к библиотеке',
         options,
-        onSelect: (id) => handleChangeReleasePlaylist(id),
+        onSelect: (id) => {
+          setInlineTabFeed((prev) => {
+            if (!prev.releases) return prev;
+            const next = { ...prev };
+            delete next.releases;
+            return next;
+          });
+          handleChangeReleasePlaylist(id);
+        },
         onManage,
       };
     }
@@ -6152,6 +6170,7 @@ export default function App() {
     dlPlaylistsState.playlists,
     handleChangeReleasePlaylist,
     humWs,
+    isRelFeedActive,
     libreWs,
     mediaRows.length,
     musicPlaylistLinks,
@@ -6162,6 +6181,109 @@ export default function App() {
     releasePlaylist,
     selectedMusicPlaylistId,
   ]);
+
+  const moviesTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
+    if (activeTab !== 'releases') return undefined;
+    const feed = inlineTabFeed.releases;
+    const mode = feed?.mode ?? 'library';
+    const topMatch = MOVIES_TOP_ITEMS.find((it) => it.id === mode);
+    const isQuery = mode === 'query';
+    const isActiveFeed = mode !== 'library';
+    const label = isQuery
+      ? `Поиск: «${(feed?.query || '').slice(0, 18)}»`
+      : topMatch?.label || 'Моя библиотека';
+    return {
+      eyebrow: 'Топы',
+      menuTitle: 'Топы и подборки (Фильмы)',
+      currentId: mode,
+      currentLabel: label,
+      currentIcon: isQuery ? 'search' : topMatch?.icon || 'layers',
+      isActiveFeed,
+      busy: moviesTopBusy || searchBusy,
+      count: isActiveFeed ? feed?.rows.length : undefined,
+      resetId: 'library',
+      resetLabel: 'Моя библиотека',
+      resetIcon: 'layers',
+      resetTitle: 'Вернуться к вашей библиотеке и плейлистам MatriX',
+      options: MOVIES_TOP_ITEMS.map((it) => ({
+        id: it.id,
+        label: it.label,
+        icon: it.icon,
+        title: it.title,
+      })),
+      onSelect: (id) => {
+        void handleSelectMoviesTop(id as MoviesTopFeedId);
+      },
+      onReset: () => {
+        setInlineTabFeed((prev) => {
+          if (!prev.releases) return prev;
+          const next = { ...prev };
+          delete next.releases;
+          return next;
+        });
+      },
+    };
+  }, [activeTab, handleSelectMoviesTop, inlineTabFeed.releases, moviesTopBusy, searchBusy]);
+
+  const libreGetTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
+    if (activeTab !== 'libreget') return undefined;
+    const presets = libreWs.viewMode === 'audio' ? LIBREGET_AUDIO_PRESETS : LIBREGET_VIDEO_PRESETS;
+    const matched = presets.find(
+      (p) => Boolean(p.query) && libreWs.lastSearchQuery === p.query
+    );
+    const isActiveFeed = Boolean(libreWs.lastSearchQuery);
+    return {
+      eyebrow: libreWs.viewMode === 'audio' ? 'Подборки' : 'Топ клипов',
+      menuTitle: libreWs.viewMode === 'audio' ? 'Аудио-подборки (LibreGet)' : 'Топ клипов (LibreGet)',
+      currentId: matched?.id || (isActiveFeed ? 'query' : 'all'),
+      currentLabel: matched?.label || (isActiveFeed ? `«${libreWs.lastSearchQuery.slice(0, 18)}»` : 'Все'),
+      currentIcon: matched?.icon || (isActiveFeed ? 'search' : 'layers'),
+      isActiveFeed,
+      busy: libreWs.isSearching,
+      count: isActiveFeed ? libreWs.searchResults.length : undefined,
+      resetId: 'all',
+      resetLabel: 'Все категории',
+      resetIcon: 'layers',
+      resetTitle: 'Сбросить подборку и показать все категории',
+      options: presets.map((p) => ({
+        id: p.id,
+        label: p.label,
+        icon: p.icon,
+        title: p.title,
+      })),
+      onSelect: (id) => {
+        const preset = presets.find((p) => p.id === id);
+        if (!preset) return;
+        libreWs.setMediaCategory(preset.cat);
+        libreWs.setInputMode('search');
+        if (preset.query) {
+          libreWs.setUrlInput(preset.query);
+          void libreWs.handleSearch(preset.query, preset.cat);
+        } else if (libreWs.urlInput.trim() && !/^https?:\/\//i.test(libreWs.urlInput.trim())) {
+          void libreWs.handleSearch(libreWs.urlInput, preset.cat);
+        }
+      },
+      onReset: () => {
+        libreWs.setMediaCategory('all');
+        libreWs.setUrlInput('');
+        void libreWs.handleSearch('', 'all');
+      },
+    };
+  }, [activeTab, libreWs]);
+
+  const handleReorderTopWidgets = useCallback(
+    (section: keyof TopStatusConfig['perSection'], nextIds: string[]) => {
+      setTopStatusConfig((prev) => {
+        const next: TopStatusConfig = {
+          ...prev,
+          perSection: { ...prev.perSection, [section]: nextIds },
+        };
+        saveTopStatusConfig(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const [lastAudioOwner, setLastAudioOwner] = useState<AudioOwnerId | null>(() =>
     readLastAudioOwner()
@@ -7643,20 +7765,42 @@ export default function App() {
                   side="right"
                   getInitialWidth={() => designRef.current.sizes.inspector_px}
                   onResizeDelta={(directed, initW) => {
-                    const nextW = clampRightW(initW + directed);
+                    const rawW = initW + directed;
+                    if (rawW < 140) {
+                      setRightClosePreview(true);
+                      return;
+                    }
+                    setRightClosePreview(false);
+                    const nextW = clampRightW(rawW);
                     setDesign((prev) => ({
                       ...prev,
                       sizes: { ...prev.sizes, inspector_px: nextW },
                     }));
                   }}
                   onResizeCommit={(finalW) => {
+                    setRightClosePreview(false);
+                    if (finalW < 140) {
+                      logUiAction('Интерфейс', 'ok', 'Правая панель скрыта перетаскиванием до края', `rawW=${Math.round(finalW)}px`);
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          inspector: { ...layout.zones.inspector, visible: false },
+                        },
+                      });
+                      return;
+                    }
                     const nextW = clampRightW(finalW);
                     updateDesign({
                       ...designRef.current,
                       sizes: { ...designRef.current.sizes, inspector_px: nextW },
                     });
                   }}
-                  title="Потяните, чтобы изменить ширину правой панели"
+                  onDoubleClick={() => {
+                    logUiAction('Интерфейс', 'ok', 'Двойной клик по разделителю правой панели', 'toggle_inspector');
+                    handleToggleInspector();
+                  }}
+                  title="Потяните, чтобы изменить ширину (до края — скрыть, двойной клик — свернуть)"
                 />
               )}
               {inspectorOverlay && overlayInspOpen && (
@@ -7664,7 +7808,7 @@ export default function App() {
               )}
               <UiSurface
                 as="aside"
-                className={`right-panel${inspectorOverlay ? ' overlay' : ''}${swapped ? ' on-left' : ''}`}
+                className={`right-panel${inspectorOverlay ? ' overlay' : ''}${swapped ? ' on-left' : ''}${rightClosePreview ? ' closing-preview' : ''}`}
                 gridMode={inspGrid}
                 capsuleStyle={inspCaps}
                 editable={editMode}
@@ -7983,20 +8127,42 @@ export default function App() {
                   side="left"
                   getInitialWidth={() => designRef.current.sizes.inspector_px}
                   onResizeDelta={(directed, initW) => {
-                    const nextW = clampRightW(initW + directed);
+                    const rawW = initW + directed;
+                    if (rawW < 140) {
+                      setRightClosePreview(true);
+                      return;
+                    }
+                    setRightClosePreview(false);
+                    const nextW = clampRightW(rawW);
                     setDesign((prev) => ({
                       ...prev,
                       sizes: { ...prev.sizes, inspector_px: nextW },
                     }));
                   }}
                   onResizeCommit={(finalW) => {
+                    setRightClosePreview(false);
+                    if (finalW < 140) {
+                      logUiAction('Интерфейс', 'ok', 'Правая панель скрыта перетаскиванием до края', `rawW=${Math.round(finalW)}px (swapped)`);
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          inspector: { ...layout.zones.inspector, visible: false },
+                        },
+                      });
+                      return;
+                    }
                     const nextW = clampRightW(finalW);
                     updateDesign({
                       ...designRef.current,
                       sizes: { ...designRef.current.sizes, inspector_px: nextW },
                     });
                   }}
-                  title="Потяните, чтобы изменить ширину правой панели"
+                  onDoubleClick={() => {
+                    logUiAction('Интерфейс', 'ok', 'Двойной клик по разделителю правой панели', 'toggle_inspector (swapped)');
+                    handleToggleInspector();
+                  }}
+                  title="Потяните, чтобы изменить ширину (до края — скрыть, двойной клик — свернуть)"
                 />
               )}
             </>
@@ -8342,68 +8508,83 @@ export default function App() {
                   lampaSortStatus={lampaSortStatus}
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
                   activePlaylistControl={activePlaylistControl}
-                  humExtras={
-                    activeTab === 'hum' ? (
-                      <>
-                        <UiStatusWidget
-                          label="Сеть"
-                          value={humWs.proxyInfo.label}
-                          tone={humWs.proxyInfo.mode === 'direct' ? 'default' : 'accent'}
-                        />
-                        <UiStatusWidget
-                          label="Движок"
-                          value={humPlayer.engineMode === 'mpv' ? 'mpv' : 'WebAudio'}
-                          tone="accent"
-                          onClick={() =>
-                            humPlayer.setEngineMode(humPlayer.engineMode === 'mpv' ? 'webaudio' : 'mpv')
-                          }
-                          title="Переключить аудиодвижок Hum (mpv / WebAudio)"
-                        />
-                        <UiStatusWidget
-                          label="Буфер"
-                          value={humPlayer.prefetchedVideoId ? 'Предзагр.' : 'Авто'}
-                          tone={humPlayer.prefetchedVideoId ? 'emerald' : 'default'}
-                        />
-                      </>
-                    ) : undefined
+                  moviesTopControl={moviesTopControl}
+                  libreGetTopControl={libreGetTopControl}
+                  onReorderWidgets={handleReorderTopWidgets}
+                  humWidgetNodes={
+                    activeTab === 'hum'
+                      ? {
+                          proxy: (
+                            <UiStatusWidget
+                              label="Сеть"
+                              value={humWs.proxyInfo.label}
+                              tone={humWs.proxyInfo.mode === 'direct' ? 'default' : 'accent'}
+                            />
+                          ),
+                          engine: (
+                            <UiStatusWidget
+                              label="Движок"
+                              value={humPlayer.engineMode === 'mpv' ? 'mpv' : 'WebAudio'}
+                              tone="accent"
+                              onClick={() =>
+                                humPlayer.setEngineMode(humPlayer.engineMode === 'mpv' ? 'webaudio' : 'mpv')
+                              }
+                              title="Переключить аудиодвижок Hum (mpv / WebAudio)"
+                            />
+                          ),
+                          buffer: (
+                            <UiStatusWidget
+                              label="Буфер"
+                              value={humPlayer.prefetchedVideoId ? 'Предзагр.' : 'Авто'}
+                              tone={humPlayer.prefetchedVideoId ? 'emerald' : 'default'}
+                            />
+                          ),
+                        }
+                      : undefined
                   }
-                  libreGetExtras={
-                    activeTab === 'libreget' ? (
-                      <>
-                        <UiStatusWidget
-                          label="Очередь"
-                          value={`${libreWs.counts.active} акт · ${libreWs.counts.done} гот`}
-                          tone={libreWs.counts.active > 0 ? 'accent' : 'default'}
-                        />
-                        <UiStatusWidget
-                          label="yt-dlp"
-                          value={libreWs.tools?.ytdlp_found ? 'OK' : 'Нет'}
-                          tone={libreWs.tools?.ytdlp_found ? 'emerald' : 'amber'}
-                          onClick={() => {
-                            libreWs.setRightTab('bridge');
-                            if (inspectorOverlay) setOverlayInspOpen(true);
-                            else if (!layout.zones.inspector.visible) {
-                              updateLayout({
-                                ...layout,
-                                zones: {
-                                  ...layout.zones,
-                                  inspector: { ...layout.zones.inspector, visible: true },
-                                },
-                              });
-                            }
-                          }}
-                          title="Открыть инструменты и мост LibreGet"
-                        />
-                        <UiStatusWidget
-                          label="Мост"
-                          value={libreWs.bridge?.running ? 'Вкл' : 'Выкл'}
-                          tone={libreWs.bridge?.running ? 'emerald' : 'default'}
-                          dot
-                          onClick={() => void libreWs.handleToggleBridge()}
-                          title="Включить/выключить мост расширений браузера"
-                        />
-                      </>
-                    ) : undefined
+                  libreGetWidgetNodes={
+                    activeTab === 'libreget'
+                      ? {
+                          queue: (
+                            <UiStatusWidget
+                              label="Очередь"
+                              value={`${libreWs.counts.active} акт · ${libreWs.counts.done} гот`}
+                              tone={libreWs.counts.active > 0 ? 'accent' : 'default'}
+                            />
+                          ),
+                          ytdlp: (
+                            <UiStatusWidget
+                              label="yt-dlp"
+                              value={libreWs.tools?.ytdlp_found ? 'OK' : 'Нет'}
+                              tone={libreWs.tools?.ytdlp_found ? 'emerald' : 'amber'}
+                              onClick={() => {
+                                libreWs.setRightTab('bridge');
+                                if (inspectorOverlay) setOverlayInspOpen(true);
+                                else if (!layout.zones.inspector.visible) {
+                                  updateLayout({
+                                    ...layout,
+                                    zones: {
+                                      ...layout.zones,
+                                      inspector: { ...layout.zones.inspector, visible: true },
+                                    },
+                                  });
+                                }
+                              }}
+                              title="Открыть инструменты и мост LibreGet"
+                            />
+                          ),
+                          bridge: (
+                            <UiStatusWidget
+                              label="Мост"
+                              value={libreWs.bridge?.running ? 'Вкл' : 'Выкл'}
+                              tone={libreWs.bridge?.running ? 'emerald' : 'default'}
+                              dot
+                              onClick={() => void libreWs.handleToggleBridge()}
+                              title="Включить/выключить мост расширений браузера"
+                            />
+                          ),
+                        }
+                      : undefined
                   }
                   editMode={editMode}
                   searchFeedMode={searchFeedMode}
@@ -8421,7 +8602,9 @@ export default function App() {
                     { key: 'quick_1', label: 'Команды 1' },
                     { key: 'quick_2', label: 'Команды 2' },
                     { key: 'playlists', label: 'Плейлисты' },
-                    { key: 'albums', label: activeTab === 'releases' ? 'Топы / подборки' : 'Альбомы' },
+                    ...(activeTab === 'releases' || activeTab === 'libreget'
+                      ? []
+                      : [{ key: 'albums' as CenterSlotKey, label: 'Альбомы' }]),
                   ];
                   if (layout.show_slot_restore_bar === false && !editMode) return null;
                   const hiddenSlots = slotDefs.filter((s) => !getCenterSlotVisible(activeTab, s.key));
@@ -8641,7 +8824,6 @@ export default function App() {
                       editMode={editMode}
                       skeletonMode={skeletonMode}
                       showSearchSlot={getCenterSlotVisible(activeTab, 'search')}
-                      showAlbumsSlot={getCenterSlotVisible(activeTab, 'albums')}
                       showQuick1Slot={getCenterSlotVisible(activeTab, 'quick_1')}
                       showQuick2Slot={getCenterSlotVisible(activeTab, 'quick_2')}
                       searchInputRef={searchRef}
@@ -8740,28 +8922,6 @@ export default function App() {
                       showQuick1Slot={getCenterSlotVisible(activeTab, 'quick_1')}
                       showQuick2Slot={getCenterSlotVisible(activeTab, 'quick_2')}
                       onHideCenterSlot={(slot) => setCenterSlotVisible(activeTab, slot, false)}
-                      belowSearchSlot={
-                        activeTab === 'releases' && getCenterSlotVisible('releases', 'albums') ? (
-                          <MoviesTopBar
-                            activeFeed={inlineTabFeed.releases?.mode ?? 'library'}
-                            queryLabel={inlineTabFeed.releases?.query}
-                            resultCount={inlineTabFeed.releases?.rows.length}
-                            busy={moviesTopBusy || searchBusy}
-                            onSelectLibrary={() => {
-                              setInlineTabFeed((prev) => {
-                                if (!prev.releases) return prev;
-                                const next = { ...prev };
-                                delete next.releases;
-                                return next;
-                              });
-                            }}
-                            onSelectTop={(id) => {
-                              void handleSelectMoviesTop(id);
-                            }}
-                            onHideSlot={() => setCenterSlotVisible('releases', 'albums', false)}
-                          />
-                        ) : undefined
-                      }
                       onOpenHeaderModal={() =>
                         openSettingsAt('tables_panels', {
                           tablesPanelsFocus: { sub: 'header', tabId: activeTab },
@@ -9898,25 +10058,24 @@ export default function App() {
 
               {swapped ? leftNode : rightNode}
 
-              {!showRightPanel &&
-                !inspectorOverlay &&
-                !(isSearchTabScreen && !showSearchInspector) && (
-                <button
-                  type="button"
-                  className={`panel-edge-restore${swapped ? ' left' : ' right'}`}
-                  onClick={() =>
-                    updateLayout({
-                      ...layout,
-                      zones: {
-                        ...layout.zones,
-                        inspector: { ...layout.zones.inspector, visible: true },
-                      },
-                    })
-                  }
-                  title="Показать правую панель"
-                >
-                  <ArgusIcon name={swapped ? 'chevron-right' : 'chevron-left'} size={13} />
-                </button>
+              {!rightVisible && !(isSearchTabScreen && !showSearchInspector) && (
+                <EdgeRestoreHandle
+                  edge={swapped ? 'left' : 'right'}
+                  onOpen={() => {
+                    logUiAction('Интерфейс', 'ok', 'Правая панель открыта (язычок)', 'edge_restore_handle');
+                    if (inspectorOverlay) {
+                      setOverlayInspOpen(true);
+                    } else {
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          inspector: { ...layout.zones.inspector, visible: true },
+                        },
+                      });
+                    }
+                  }}
+                />
               )}
             </div>
             </>

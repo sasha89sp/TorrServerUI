@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.82"
+version: "1.6.83"
 current_stage: 8
-last_updated: "2026-12-31"
+last_updated: "2027-01-01"
 next_action: >
+  v1.6.83 (DnD всех верхних виджетов, выпадающие «Топы» в Фильмах и LibreGet, удаление полос MoviesTopBar/LibreGetTopBar, закрытие правой панели до края + язычок возврата):
+  1) `HeaderStatusBar.tsx`, `topStatusRegistry.ts`, `litePresetSnapshot.ts` — все виджеты (вкл. `module_vpn`, `theme_toggle`, `context_status`, `hum_*`, `lg_*`, `movies_top`, `libreget_top`) в едином массиве `perSection[section]` с pointer-drag (порог 6 px, линия вставки, защита от случайного клика) и миграцией `asrx.top_status_drag_all_v1`.
+  2) `ActiveTopFeedWidget.tsx`, `topFeedsCatalog.ts`, `ActivePlaylistWidget.tsx`, `App.tsx`, `LibreGetView.tsx` — удалены `MoviesTopBar.tsx` и `LibreGetTopBar.tsx`; добавлены раскрывающиеся виджеты «Топы» (Фильмы) и «Топ клипов»/«Подборки» (LibreGet).
+  3) `EdgeRestoreHandle.tsx`, `PanelSplitter.tsx`, `ArgusIcon.tsx` (`chevron-left`), `argus-layout.css`, `App.tsx` — закрытие правой панели при `rawW < 140 px` с сохранением `inspector_px`, двойной клик по разделителю, язычок возврата посередине края (клик + вытягивание к центру, включая `swapped` и `overlay`).
+  4) `AboutUpdatesPanel.tsx` (`top_bars_dnd_and_edge_handle_v83`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.82 → 1.6.83`.
+  Следующий шаг: запушить `v1.6.83` в GitHub и дождаться CI-сборки.
   v1.6.82 (пресет «Лайт» по умолчанию + перенос пользовательского снимка + автоприменение v7 + очистка чекбоксов):
   1) `litePresetSnapshot.ts` — перенесён пользовательский пресет «Лайт» (17 `perTab`, вкл. `releases::pl:favorites`, `active_playlist` во всех 5 разделах, `tab_center_slots.settings.widgets=false`, `offline_downloads.quick_1/2=false`, `act_pick_files` + `season_episodes:left` в `releases::pl:mine`, порядок кнопок `history`), с очисткой `select_cb=false`, `checkboxMode="hover"`, удалением `doubleClickAction`, `releases.sortStack=added_at:desc`, `kp/imdb>=62`, нормальными ширинами в `releases::feed`/`releases::pl:favorites`/`offline_downloads`.
   2) `argusCatalog.ts` (`active_workspace_preset_id: 'lite'`, `skipOneTimeMigrations=true`), `tablePresets.ts` (`asrx.hide_table_cb_v3` скрывает `select_cb` и сбрасывает `checkboxMode="always"→"hover"`), `App.tsx` (`asrx.lite_preset_sync_v7` обновляет пресет и сразу применяет его, если активен `lite`, с логом в Монитор и сохранением `rawHadCbOrAlways`).

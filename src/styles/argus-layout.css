@@ -1004,3 +1004,90 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
 .opt-panel-depth.is-light .z3-header {
   background: var(--bg-chrome);
 }
+
+/* Drag-and-drop reorderable widgets inside HeaderStatusBar */
+.z4-bar.is-reordering-widgets {
+  user-select: none;
+  cursor: grabbing;
+}
+.top-widget-drag-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  cursor: grab;
+  transition: opacity 0.12s ease;
+}
+.top-widget-drag-item.dragging {
+  opacity: 0.42;
+  cursor: grabbing;
+}
+.top-widget-drag-item.drop-before::before,
+.top-widget-drag-item.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.7);
+  pointer-events: none;
+  z-index: 6;
+}
+.top-widget-drag-item.drop-before::before {
+  left: -4px;
+}
+.top-widget-drag-item.drop-after::after {
+  right: -4px;
+}
+
+/* Right panel drag-to-edge close preview & middle edge restore handle */
+.right-panel.closing-preview {
+  opacity: 0.42;
+  transition: opacity 0.12s ease;
+}
+.edge-restore-handle {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 62px;
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: ew-resize;
+  z-index: 44;
+  box-shadow: -3px 0 12px rgba(0, 0, 0, 0.35);
+  transition: width 0.14s ease, background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  touch-action: none;
+}
+.edge-restore-handle.on-left {
+  right: auto;
+  left: 0;
+  border-right: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  box-shadow: 3px 0 12px rgba(0, 0, 0, 0.35);
+}
+.edge-restore-handle:hover,
+.edge-restore-handle:focus-visible {
+  width: 20px;
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent);
+  outline: none;
+}
+@media (max-width: 640px) {
+  .edge-restore-handle {
+    width: 18px;
+    height: 70px;
+  }
+}

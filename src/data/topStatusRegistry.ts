@@ -26,7 +26,18 @@ export const TOP_CHART_WIDGETS: TopStatusWidgetMeta[] = [
 export const TOP_STATUS_CATALOG: TopStatusWidgetMeta[] = [
   ...TOP_CHART_WIDGETS,
   { id: 'active_playlist', label: 'Активный плейлист (переключатель)', isChart: false },
+  { id: 'movies_top', label: 'Топы и подборки (Фильмы)', isChart: false },
+  { id: 'libreget_top', label: 'Топы и подборки (LibreGet)', isChart: false },
   { id: 'lampa_tv', label: 'Lampa TV (статус сортировки)', isChart: false },
+  { id: 'module_vpn', label: 'Сеть модуля (AWG / Прямой)', isChart: false },
+  { id: 'theme_toggle', label: 'Быстрое переключение темы', isChart: false },
+  { id: 'context_status', label: 'Контекст вкладки (мини-лог)', isChart: false },
+  { id: 'hum_proxy', label: 'Hum: сеть / прокси', isChart: false },
+  { id: 'hum_engine', label: 'Hum: аудиодвижок (mpv / WebAudio)', isChart: false },
+  { id: 'hum_buffer', label: 'Hum: буфер предзагрузки', isChart: false },
+  { id: 'lg_queue', label: 'LibreGet: очередь (акт / гот)', isChart: false },
+  { id: 'lg_ytdlp', label: 'LibreGet: статус yt-dlp', isChart: false },
+  { id: 'lg_bridge', label: 'LibreGet: мост браузера', isChart: false },
   ...SUMMARY_METRICS.map((m) => ({ id: m.key, label: m.label, isChart: false })),
 ];
 
@@ -43,19 +54,20 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
 };
 
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
-  my_wave: ['active_playlist', 'format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy'],
-  offline_downloads: ['active_playlist', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode'],
-  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'lampa_tv'],
-  search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library'],
-  history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration'],
-  trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy'],
-  hum: ['active_playlist', 'format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy'],
-  libreget: ['active_playlist', 'speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy'],
-  settings: ['active_engine_proxy', 'disk_gauge', 'ram_gauge', 'speed_chart'],
+  my_wave: ['active_playlist', 'format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
+  offline_downloads: ['active_playlist', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode', 'module_vpn', 'theme_toggle', 'context_status'],
+  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'movies_top', 'lampa_tv', 'module_vpn', 'theme_toggle', 'context_status'],
+  search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library', 'module_vpn', 'theme_toggle', 'context_status'],
+  history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration', 'module_vpn', 'theme_toggle', 'context_status'],
+  trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
+  hum: ['hum_proxy', 'hum_engine', 'hum_buffer', 'active_playlist', 'format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
+  libreget: ['lg_queue', 'lg_ytdlp', 'lg_bridge', 'active_playlist', 'libreget_top', 'speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
+  settings: ['active_engine_proxy', 'disk_gauge', 'ram_gauge', 'speed_chart', 'module_vpn', 'theme_toggle', 'context_status'],
 };
 
 const STORAGE_KEY = 'asrx.top_status_config.v1';
 const MIGRATE_ACTIVE_PL_KEY = 'asrx.top_status_add_active_pl_v1';
+const MIGRATE_DRAG_ALL_KEY = 'asrx.top_status_drag_all_v1';
 
 export function buildDefaultTopStatusConfig(): TopStatusConfig {
   return {
@@ -134,6 +146,7 @@ export function loadTopStatusConfig(): TopStatusConfig {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return def;
     const cfg = normalizeTopStatusConfig(JSON.parse(raw));
+    let changed = false;
     if (!localStorage.getItem(MIGRATE_ACTIVE_PL_KEY)) {
       localStorage.setItem(MIGRATE_ACTIVE_PL_KEY, '1');
       const insertPl = (list: string[], beforeId?: string) => {
@@ -153,8 +166,54 @@ export function loadTopStatusConfig(): TopStatusConfig {
       cfg.perSection.my_wave = insertPl(cfg.perSection.my_wave);
       cfg.perSection.hum = insertPl(cfg.perSection.hum);
       cfg.perSection.libreget = insertPl(cfg.perSection.libreget);
-      saveTopStatusConfig(cfg);
+      changed = true;
     }
+    if (!localStorage.getItem(MIGRATE_DRAG_ALL_KEY)) {
+      localStorage.setItem(MIGRATE_DRAG_ALL_KEY, '1');
+      const insertAfter = (list: string[], id: string, afterId?: string) => {
+        if (list.includes(id)) return list;
+        const next = [...list];
+        if (afterId) {
+          const idx = next.indexOf(afterId);
+          if (idx >= 0) {
+            next.splice(idx + 1, 0, id);
+            return next;
+          }
+        }
+        return [id, ...next];
+      };
+      const appendMissing = (list: string[], ids: string[]) => {
+        const next = [...list];
+        for (const id of ids) {
+          if (!next.includes(id)) next.push(id);
+        }
+        return next;
+      };
+      cfg.perSection.releases = insertAfter(cfg.perSection.releases, 'movies_top', 'active_playlist');
+      cfg.perSection.libreget = insertAfter(cfg.perSection.libreget, 'libreget_top', 'active_playlist');
+      cfg.perSection.hum = appendMissing(
+        cfg.perSection.hum.includes('hum_proxy')
+          ? cfg.perSection.hum
+          : ['hum_proxy', 'hum_engine', 'hum_buffer', ...cfg.perSection.hum],
+        ['hum_proxy', 'hum_engine', 'hum_buffer']
+      );
+      cfg.perSection.libreget = appendMissing(
+        cfg.perSection.libreget.includes('lg_queue')
+          ? cfg.perSection.libreget
+          : ['lg_queue', 'lg_ytdlp', 'lg_bridge', ...cfg.perSection.libreget],
+        ['lg_queue', 'lg_ytdlp', 'lg_bridge']
+      );
+      const secKeys = Object.keys(cfg.perSection) as TopStatusSection[];
+      for (const k of secKeys) {
+        cfg.perSection[k] = appendMissing(cfg.perSection[k], [
+          'module_vpn',
+          'theme_toggle',
+          'context_status',
+        ]);
+      }
+      changed = true;
+    }
+    if (changed) saveTopStatusConfig(cfg);
     return cfg;
   } catch {
     return def;

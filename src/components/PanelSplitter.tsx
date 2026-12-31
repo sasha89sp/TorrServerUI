@@ -5,6 +5,7 @@ interface PanelSplitterProps {
   onResizeDelta: (deltaX: number, initialWidth: number) => void;
   /** Called once when drag finishes so the parent can persist settings. */
   onResizeCommit?: (finalWidth: number) => void;
+  onDoubleClick?: () => void;
   getInitialWidth: () => number;
   side: 'left' | 'right';
   title?: string;
@@ -13,6 +14,7 @@ interface PanelSplitterProps {
 export const PanelSplitter: React.FC<PanelSplitterProps> = ({
   onResizeDelta,
   onResizeCommit,
+  onDoubleClick,
   getInitialWidth,
   side,
   title = 'Потяните, чтобы изменить ширину панели',
@@ -59,6 +61,7 @@ export const PanelSplitter: React.FC<PanelSplitterProps> = ({
       aria-orientation="vertical"
       className={`panel-splitter${dragging ? ' dragging' : ''}`}
       onPointerDown={handlePointerDown}
+      onDoubleClick={onDoubleClick}
       title={title}
     />
   );

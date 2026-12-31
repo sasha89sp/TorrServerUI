@@ -1,12 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { computeSummaryChips, formatGb } from '../data/summaryRegistry';
 import { headerContextRu } from '../data/tablePresets';
 import {
   resolveTopStatusSection,
   type TopStatusConfig,
+  type TopStatusSection,
 } from '../data/topStatusRegistry';
 import type { DesignConfig, LayoutConfig, LiveTelemetry, MediaRow, TabId } from '../types/argus';
 import type { TableV2Config } from '../types/tableV2';
+import { logUiAction } from '../utils/activityLogger';
 import { ArgusIcon } from './ArgusIcon';
 import type { LampaSortStatusBadge } from './BottomStatusBar';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
@@ -15,6 +17,10 @@ import {
   ActivePlaylistWidget,
   type ActivePlaylistControl,
 } from './workspace/ActivePlaylistWidget';
+import {
+  ActiveTopFeedWidget,
+  type ActiveTopFeedControl,
+} from './workspace/ActiveTopFeedWidget';
 import {
   FormatMixTile,
   GaugeTile,
@@ -43,8 +49,16 @@ interface HeaderStatusBarProps {
   onOpenTracePopover: () => void;
   onHideSlot?: () => void;
   forceHidden?: boolean;
-  humExtras?: React.ReactNode;
-  libreGetExtras?: React.ReactNode;
+  humWidgetNodes?: {
+    proxy?: React.ReactNode;
+    engine?: React.ReactNode;
+    buffer?: React.ReactNode;
+  };
+  libreGetWidgetNodes?: {
+    queue?: React.ReactNode;
+    ytdlp?: React.ReactNode;
+    bridge?: React.ReactNode;
+  };
   editMode: boolean;
   searchFeedMode?: 'top24' | 'query';
   searchQuery?: string;
@@ -53,6 +67,9 @@ interface HeaderStatusBarProps {
   lampaSortStatus?: LampaSortStatusBadge;
   onOpenLampaSettings?: () => void;
   activePlaylistControl?: ActivePlaylistControl;
+  moviesTopControl?: ActiveTopFeedControl;
+  libreGetTopControl?: ActiveTopFeedControl;
+  onReorderWidgets?: (section: TopStatusSection, nextIds: string[]) => void;
 }
 
 const SEMANTIC_TONE: Record<number, 'default' | 'emerald' | 'accent' | 'amber' | 'rose'> = {
@@ -80,8 +97,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onOpenTracePopover,
   onHideSlot,
   forceHidden = false,
-  humExtras,
-  libreGetExtras,
+  humWidgetNodes,
+  libreGetWidgetNodes,
   editMode,
   searchFeedMode,
   searchQuery,
@@ -90,9 +107,23 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   lampaSortStatus,
   onOpenLampaSettings,
   activePlaylistControl,
+  moviesTopControl,
+  libreGetTopControl,
+  onReorderWidgets,
 }) => {
   const section = resolveTopStatusSection(activeTab) ?? 'settings';
   const vpnModule = resolveModuleVpnKeyFromTab(activeTab) ?? 'movies';
+
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
+  const dragStateRef = useRef<{
+    id: string;
+    startX: number;
+    active: boolean;
+    drop: { id: string; side: 'before' | 'after' } | null;
+  } | null>(null);
+  const suppressClickUntilRef = useRef(0);
 
   const stats = useMemo(() => {
     let flacCnt = 0;
@@ -129,6 +160,18 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   }, [rows]);
 
   const activeIds = topStatusConfig.perSection[section] ?? [];
+  const activeIdsRef = useRef(activeIds);
+  activeIdsRef.current = activeIds;
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const onReorderRef = useRef(onReorderWidgets);
+  onReorderRef.current = onReorderWidgets;
+
+  useEffect(() => {
+    return () => {
+      dragStateRef.current = null;
+    };
+  }, []);
 
   const chipMap = useMemo(() => {
     const computed = computeSummaryChips(
@@ -176,9 +219,275 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   const diskPct = Math.min(100, (diskFree / Math.max(100, diskFree + 50)) * 100);
   const isCards = topStatusConfig.mode === 'cards';
 
+  const handleWidgetPointerDown = (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onReorderRef.current) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+
+    const state = {
+      id,
+      startX: e.clientX,
+      active: false,
+      drop: null as { id: string; side: 'before' | 'after' } | null,
+    };
+    dragStateRef.current = state;
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = dragStateRef.current;
+      if (!cur) return;
+      if (!cur.active) {
+        if (Math.abs(ev.clientX - cur.startX) < 6) return;
+        cur.active = true;
+        setDraggingId(cur.id);
+      }
+      const container = barRef.current;
+      if (!container) return;
+      const items = Array.from(container.querySelectorAll<HTMLElement>('[data-top-widget-id]')).filter(
+        (el) => el.dataset.topWidgetId !== cur.id
+      );
+      if (items.length === 0) {
+        cur.drop = null;
+        setDropTarget(null);
+        return;
+      }
+      let nextDrop: { id: string; side: 'before' | 'after' } = {
+        id: items[items.length - 1].dataset.topWidgetId!,
+        side: 'after',
+      };
+      for (const el of items) {
+        const rect = el.getBoundingClientRect();
+        const midX = rect.left + rect.width / 2;
+        if (ev.clientX < midX) {
+          nextDrop = { id: el.dataset.topWidgetId!, side: 'before' };
+          break;
+        }
+      }
+      cur.drop = nextDrop;
+      setDropTarget((prev) =>
+        prev && prev.id === nextDrop.id && prev.side === nextDrop.side ? prev : nextDrop
+      );
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', cleanup);
+      dragStateRef.current = null;
+      setDraggingId(null);
+      setDropTarget(null);
+    };
+
+    const onUp = () => {
+      const cur = dragStateRef.current;
+      cleanup();
+      if (!cur || !cur.active) return;
+      suppressClickUntilRef.current = Date.now() + 180;
+      if (!cur.drop) return;
+      const list = activeIdsRef.current;
+      const fromIdx = list.indexOf(cur.id);
+      if (fromIdx < 0) return;
+      const without = list.filter((x) => x !== cur.id);
+      const targetIdx = without.indexOf(cur.drop.id);
+      if (targetIdx < 0) return;
+      const insertAt = cur.drop.side === 'before' ? targetIdx : targetIdx + 1;
+      const next = [...without];
+      next.splice(insertAt, 0, cur.id);
+      if (next.every((v, i) => v === list[i])) return;
+      logUiAction(
+        'Виджеты',
+        'ok',
+        'Переставлен виджет верхнего статус-бара',
+        `${sectionRef.current}: ${cur.id} → ${cur.drop.side}:${cur.drop.id} (pos ${insertAt})`
+      );
+      onReorderRef.current?.(sectionRef.current, next);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', cleanup);
+  };
+
+  const handleWidgetClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const renderWidget = (id: string): React.ReactNode => {
+    if (id === 'active_playlist') {
+      if (!activePlaylistControl) return null;
+      return <ActivePlaylistWidget control={activePlaylistControl} variant={isCards ? 'card' : 'chip'} />;
+    }
+    if (id === 'movies_top') {
+      if (!moviesTopControl) return null;
+      return (
+        <ActiveTopFeedWidget
+          control={moviesTopControl}
+          variant={isCards ? 'card' : 'chip'}
+          logAction="Топы и подборки фильмов (верхний статус-бар)"
+        />
+      );
+    }
+    if (id === 'libreget_top') {
+      if (!libreGetTopControl) return null;
+      return (
+        <ActiveTopFeedWidget
+          control={libreGetTopControl}
+          variant={isCards ? 'card' : 'chip'}
+          logAction="Топы и подборки LibreGet (верхний статус-бар)"
+        />
+      );
+    }
+    if (id === 'module_vpn') {
+      return <ModuleVpnToggle module={vpnModule} variant={isCards ? 'card' : 'chip'} onToast={onToast} />;
+    }
+    if (id === 'theme_toggle') {
+      if (!onUpdateDesign) return null;
+      return (
+        <ThemeQuickToggle
+          design={design}
+          variant={isCards ? 'card' : 'chip'}
+          onUpdateDesign={onUpdateDesign}
+          onToast={onToast}
+        />
+      );
+    }
+    if (id === 'context_status') {
+      return (
+        <UiStatusWidget
+          dot
+          tone={telemetry.online ? 'emerald' : 'amber'}
+          value={headerContextRu(activeTab, rows.length, searchFeedMode, searchQuery)}
+          onClick={onOpenTracePopover}
+          title="Открыть мини-лог операций"
+        />
+      );
+    }
+    if (id === 'hum_proxy') return humWidgetNodes?.proxy ?? null;
+    if (id === 'hum_engine') return humWidgetNodes?.engine ?? null;
+    if (id === 'hum_buffer') return humWidgetNodes?.buffer ?? null;
+    if (id === 'lg_queue') return libreGetWidgetNodes?.queue ?? null;
+    if (id === 'lg_ytdlp') return libreGetWidgetNodes?.ytdlp ?? null;
+    if (id === 'lg_bridge') return libreGetWidgetNodes?.bridge ?? null;
+
+    if (isCards) {
+      if (id === 'speed_chart') {
+        return (
+          <SpeedSparkTile
+            speedHistory={speedHistory}
+            dlBps={telemetry.dl_bps}
+            ulBps={telemetry.ul_bps}
+            pingMs={telemetry.ping_ms}
+          />
+        );
+      }
+      if (id === 'disk_gauge') {
+        return <GaugeTile label="Свободно" value={formatGb(diskFree)} pct={diskPct} color="var(--emerald)" />;
+      }
+      if (id === 'ram_gauge') {
+        return <GaugeTile label="Кэш RAM" value={`${ramMb.toFixed(0)} МБ`} pct={ramPct} color="var(--accent)" />;
+      }
+      if (id === 'progress_bar') {
+        return (
+          <GaugeTile
+            label="Прогресс"
+            value={`${Math.round(stats.avgProgress)}%`}
+            pct={stats.avgProgress}
+            color="var(--accent)"
+          />
+        );
+      }
+      if (id === 'format_mix') {
+        return <FormatMixTile flacCnt={stats.flacCnt} mp3Cnt={stats.mp3Cnt} otherCnt={stats.otherCnt} />;
+      }
+      if (id === 'ratings_spark') {
+        return <RatingsTile kpAvg={stats.kpAvg} imdbAvg={stats.imdbAvg} />;
+      }
+      if (id === 'lampa_tv') {
+        return (
+          <LampaTvTile
+            shortValue={lampaSortStatus?.shortValue ?? 'Все · Новые ↓'}
+            isFallback={Boolean(lampaSortStatus?.isFallback)}
+            detailText={
+              lampaSortStatus?.detailText ||
+              'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.'
+            }
+            onClick={onOpenLampaSettings}
+          />
+        );
+      }
+      const c = chipMap.get(id);
+      if (!c) return null;
+      return <MetricTile label={c.label} value={c.value} tone={SEMANTIC_TONE[c.semantic] || 'default'} />;
+    }
+
+    // Slim mode (~26 px)
+    if (id === 'speed_chart') {
+      const fmt = (b: number) =>
+        b >= 1e6 ? `${(b / 1e6).toFixed(1)} МБ/с` : b >= 1e3 ? `${Math.round(b / 1e3)} КБ/с` : `${b} Б/с`;
+      return (
+        <UiStatusWidget
+          label="Скорость"
+          value={`↓ ${fmt(telemetry.dl_bps)} · ↑ ${fmt(telemetry.ul_bps)}`}
+          tone="accent"
+        />
+      );
+    }
+    if (id === 'disk_gauge') {
+      return <UiStatusWidget label="Диск" value={formatGb(diskFree)} tone="emerald" />;
+    }
+    if (id === 'ram_gauge') {
+      return <UiStatusWidget label="Кэш RAM" value={`${ramMb.toFixed(0)} МБ`} tone="accent" />;
+    }
+    if (id === 'progress_bar') {
+      return <UiStatusWidget label="Прогресс" value={`${Math.round(stats.avgProgress)}%`} tone="accent" />;
+    }
+    if (id === 'format_mix') {
+      return <UiStatusWidget label="Форматы" value={`FLAC ${stats.flacCnt} · MP3 ${stats.mp3Cnt}`} />;
+    }
+    if (id === 'ratings_spark') {
+      return (
+        <UiStatusWidget
+          label="КП / IMDb"
+          value={`${stats.kpAvg ? stats.kpAvg.toFixed(1) : '—'} / ${stats.imdbAvg ? stats.imdbAvg.toFixed(1) : '—'}`}
+          tone="amber"
+        />
+      );
+    }
+    if (id === 'lampa_tv') {
+      const val = lampaSortStatus?.shortValue ?? 'Все · Новые ↓';
+      const isFb = Boolean(lampaSortStatus?.isFallback);
+      const toneColor = isFb ? 'var(--amber)' : 'var(--accent)';
+      const tip =
+        lampaSortStatus?.detailText ||
+        'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.';
+      return (
+        <button
+          type="button"
+          className="sb-chip clickable"
+          onClick={onOpenLampaSettings}
+          title={tip}
+          data-log-action="Статус Lampa TV (верхний статус-бар)"
+          style={{ gap: 5 }}
+        >
+          <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
+            <ArgusIcon name="tv" size={12} />
+          </span>
+          <span>Lampa:</span>
+          <strong className="tnum" style={{ color: toneColor }}>
+            {val}
+          </strong>
+        </button>
+      );
+    }
+    const c = chipMap.get(id);
+    if (!c) return null;
+    return <UiStatusWidget label={c.label} value={c.value} tone={SEMANTIC_TONE[c.semantic] || 'default'} />;
+  };
+
   return (
     <UiSurface
-      className="z4-bar"
+      className={`z4-bar${draggingId ? ' is-reordering-widgets' : ''}`}
       gridMode={gridMode}
       editable={editMode}
       style={
@@ -195,231 +504,61 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           : undefined
       }
     >
-      {topStatusConfig.showHeaderBtn && (
-        <button
-          type="button"
-          className="sb-chip clickable gear-btn"
-          onClick={onOpenHeaderModal}
-          title="Настроить шапку и панели в Настройках"
-        >
-          <ArgusIcon name="gear" size={12} />
-          <span>Шапка</span>
-        </button>
-      )}
-      {topStatusConfig.showTableBtn && (
-        <button
-          type="button"
-          className="sb-chip clickable gear-btn"
-          onClick={onOpenTableModal}
-          title="Настроить таблицу в Настройках"
-        >
-          <ArgusIcon name="table" size={12} />
-          <span>Таблица</span>
-        </button>
-      )}
+      <div
+        ref={barRef}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        {topStatusConfig.showHeaderBtn && (
+          <button
+            type="button"
+            className="sb-chip clickable gear-btn"
+            onClick={onOpenHeaderModal}
+            title="Настроить шапку и панели в Настройках"
+          >
+            <ArgusIcon name="gear" size={12} />
+            <span>Шапка</span>
+          </button>
+        )}
+        {topStatusConfig.showTableBtn && (
+          <button
+            type="button"
+            className="sb-chip clickable gear-btn"
+            onClick={onOpenTableModal}
+            title="Настроить таблицу в Настройках"
+          >
+            <ArgusIcon name="table" size={12} />
+            <span>Таблица</span>
+          </button>
+        )}
 
-      {humExtras}
-      {libreGetExtras}
-
-      {activeIds.map((id) => {
-        if (isCards) {
-          if (id === 'speed_chart') {
-            return (
-              <SpeedSparkTile
-                key={id}
-                speedHistory={speedHistory}
-                dlBps={telemetry.dl_bps}
-                ulBps={telemetry.ul_bps}
-                pingMs={telemetry.ping_ms}
-              />
-            );
-          }
-          if (id === 'disk_gauge') {
-            return (
-              <GaugeTile
-                key={id}
-                label="Свободно"
-                value={formatGb(diskFree)}
-                pct={diskPct}
-                color="var(--emerald)"
-              />
-            );
-          }
-          if (id === 'ram_gauge') {
-            return (
-              <GaugeTile
-                key={id}
-                label="Кэш RAM"
-                value={`${ramMb.toFixed(0)} МБ`}
-                pct={ramPct}
-                color="var(--accent)"
-              />
-            );
-          }
-          if (id === 'progress_bar') {
-            return (
-              <GaugeTile
-                key={id}
-                label="Прогресс"
-                value={`${Math.round(stats.avgProgress)}%`}
-                pct={stats.avgProgress}
-                color="var(--accent)"
-              />
-            );
-          }
-          if (id === 'format_mix') {
-            return (
-              <FormatMixTile
-                key={id}
-                flacCnt={stats.flacCnt}
-                mp3Cnt={stats.mp3Cnt}
-                otherCnt={stats.otherCnt}
-              />
-            );
-          }
-          if (id === 'ratings_spark') {
-            return <RatingsTile key={id} kpAvg={stats.kpAvg} imdbAvg={stats.imdbAvg} />;
-          }
-          if (id === 'active_playlist') {
-            if (!activePlaylistControl) return null;
-            return (
-              <ActivePlaylistWidget
-                key={id}
-                control={activePlaylistControl}
-                variant="card"
-              />
-            );
-          }
-          if (id === 'lampa_tv') {
-            return (
-              <LampaTvTile
-                key={id}
-                shortValue={lampaSortStatus?.shortValue ?? 'Все · Новые ↓'}
-                isFallback={Boolean(lampaSortStatus?.isFallback)}
-                detailText={
-                  lampaSortStatus?.detailText ||
-                  'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.'
-                }
-                onClick={onOpenLampaSettings}
-              />
-            );
-          }
-          const c = chipMap.get(id);
-          if (!c) return null;
+        {activeIds.map((id) => {
+          const node = renderWidget(id);
+          if (!node) return null;
+          const isDragging = draggingId === id;
+          const dropBefore = dropTarget?.id === id && dropTarget.side === 'before';
+          const dropAfter = dropTarget?.id === id && dropTarget.side === 'after';
           return (
-            <MetricTile
-              key={c.key}
-              label={c.label}
-              value={c.value}
-              tone={SEMANTIC_TONE[c.semantic] || 'default'}
-            />
-          );
-        }
-
-        // Slim mode (~26 px)
-        if (id === 'speed_chart') {
-          const fmt = (b: number) => b >= 1e6 ? `${(b / 1e6).toFixed(1)} МБ/с` : b >= 1e3 ? `${Math.round(b / 1e3)} КБ/с` : `${b} Б/с`;
-          return (
-            <UiStatusWidget
+            <div
               key={id}
-              label="Скорость"
-              value={`↓ ${fmt(telemetry.dl_bps)} · ↑ ${fmt(telemetry.ul_bps)}`}
-              tone="accent"
-            />
-          );
-        }
-        if (id === 'disk_gauge') {
-          return <UiStatusWidget key={id} label="Диск" value={formatGb(diskFree)} tone="emerald" />;
-        }
-        if (id === 'ram_gauge') {
-          return <UiStatusWidget key={id} label="Кэш RAM" value={`${ramMb.toFixed(0)} МБ`} tone="accent" />;
-        }
-        if (id === 'progress_bar') {
-          return <UiStatusWidget key={id} label="Прогресс" value={`${Math.round(stats.avgProgress)}%`} tone="accent" />;
-        }
-        if (id === 'format_mix') {
-          return <UiStatusWidget key={id} label="Форматы" value={`FLAC ${stats.flacCnt} · MP3 ${stats.mp3Cnt}`} />;
-        }
-        if (id === 'ratings_spark') {
-          return (
-            <UiStatusWidget
-              key={id}
-              label="КП / IMDb"
-              value={`${stats.kpAvg ? stats.kpAvg.toFixed(1) : '—'} / ${stats.imdbAvg ? stats.imdbAvg.toFixed(1) : '—'}`}
-              tone="amber"
-            />
-          );
-        }
-        if (id === 'active_playlist') {
-          if (!activePlaylistControl) return null;
-          return (
-            <ActivePlaylistWidget
-              key={id}
-              control={activePlaylistControl}
-              variant="chip"
-            />
-          );
-        }
-        if (id === 'lampa_tv') {
-          const val = lampaSortStatus?.shortValue ?? 'Все · Новые ↓';
-          const isFb = Boolean(lampaSortStatus?.isFallback);
-          const toneColor = isFb ? 'var(--amber)' : 'var(--accent)';
-          const tip =
-            lampaSortStatus?.detailText ||
-            'Сортировка Lampa TV (:8091): Все раздачи · По дате (новые → старые). Аудио-раздачи скрываются на ТВ автоматически. Нажмите для настроек.';
-          return (
-            <button
-              key={id}
-              type="button"
-              className="sb-chip clickable"
-              onClick={onOpenLampaSettings}
-              title={tip}
-              data-log-action="Статус Lampa TV (верхний статус-бар)"
-              style={{ gap: 5 }}
+              data-top-widget-id={id}
+              className={`top-widget-drag-item${isDragging ? ' dragging' : ''}${
+                dropBefore ? ' drop-before' : ''
+              }${dropAfter ? ' drop-after' : ''}`}
+              onPointerDown={(e) => handleWidgetPointerDown(id, e)}
+              onClickCapture={handleWidgetClickCapture}
             >
-              <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
-                <ArgusIcon name="tv" size={12} />
-              </span>
-              <span>Lampa:</span>
-              <strong className="tnum" style={{ color: toneColor }}>
-                {val}
-              </strong>
-            </button>
+              {node}
+            </div>
           );
-        }
-        const c = chipMap.get(id);
-        if (!c) return null;
-        return (
-          <UiStatusWidget
-            key={c.key}
-            label={c.label}
-            value={c.value}
-            tone={SEMANTIC_TONE[c.semantic] || 'default'}
-          />
-        );
-      })}
+        })}
+      </div>
 
-      <div style={{ flex: 1, minWidth: 8 }} />
-      <ModuleVpnToggle
-        module={vpnModule}
-        variant={isCards ? 'card' : 'chip'}
-        onToast={onToast}
-      />
-      {onUpdateDesign && (
-        <ThemeQuickToggle
-          design={design}
-          variant={isCards ? 'card' : 'chip'}
-          onUpdateDesign={onUpdateDesign}
-          onToast={onToast}
-        />
-      )}
-      <UiStatusWidget
-        dot
-        tone={telemetry.online ? 'emerald' : 'amber'}
-        value={headerContextRu(activeTab, rows.length, searchFeedMode, searchQuery)}
-        onClick={onOpenTracePopover}
-        title="Открыть мини-лог операций"
-      />
       <div
         style={{
           position: 'sticky',

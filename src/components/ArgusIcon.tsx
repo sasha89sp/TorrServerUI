@@ -13,6 +13,7 @@ import {
   Check,
   CheckSquare,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ChevronUp,
   Clock,
@@ -135,6 +136,7 @@ export const ArgusIcon: React.FC<ArgusIconProps> = ({ name, size = 15, className
     case 'check': return <Check {...props} />;
     case 'check-square': return <CheckSquare {...props} />;
     case 'chevron-down': return <ChevronDown {...props} />;
+    case 'chevron-left': return <ChevronLeft {...props} />;
     case 'chevron-right': return <ChevronRight {...props} />;
     case 'chevron-up': return <ChevronUp {...props} />;
     case 'rotate-ccw': return <RotateCcw {...props} />;

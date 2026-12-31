@@ -14,6 +14,8 @@ export interface ActivePlaylistControl {
   currentId: string;
   currentName: string;
   currentCount?: number;
+  dimmed?: boolean;
+  dimmedHint?: string;
   options: ActivePlaylistOption[];
   onSelect: (id: string) => void;
   onManage?: () => void;
@@ -95,8 +97,10 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
   const countSuffix = typeof control.currentCount === 'number' ? ` (${control.currentCount})` : '';
   const displayValue = `${control.currentName || 'Все'}${countSuffix}`;
   const isFav = control.currentName.includes('★');
-  const toneColor = isFav ? 'var(--amber)' : 'var(--accent)';
-  const tip = `Текущий плейлист: ${displayValue}\nНажмите, чтобы выбрать другой плейлист`;
+  const toneColor = control.dimmed ? 'var(--text-muted)' : isFav ? 'var(--amber)' : 'var(--accent)';
+  const tip = control.dimmed && control.dimmedHint
+    ? `${control.dimmedHint}\nТекущий плейлист: ${displayValue}\nНажмите, чтобы вернуться к плейлисту`
+    : `Текущий плейлист: ${displayValue}\nНажмите, чтобы выбрать другой плейлист`;
 
   const handleToggle = () => {
     if (!open) updatePos();
@@ -105,7 +109,7 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
 
   const handlePick = (opt: ActivePlaylistOption) => {
     setOpen(false);
-    if (opt.id !== control.currentId) {
+    if (opt.id !== control.currentId || control.dimmed) {
       logUiAction('Плейлисты', 'ok', 'Смена плейлиста (верхний виджет)', `${control.currentName} → ${opt.name}`);
       control.onSelect(opt.id);
     }

@@ -13,7 +13,6 @@ import { ArgusIcon } from '../ArgusIcon';
 import { PlaylistPickerPopover } from '../table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
-import { LibreGetTopBar } from './LibreGetTopBar';
 import type { LibreGetRightTab } from './LibreGetRightPanel';
 
 const QUALITY_OPTIONS: { id: LibreGetQualityPreset; label: string }[] = [
@@ -67,7 +66,6 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   editMode,
   skeletonMode = false,
   showSearchSlot = true,
-  showAlbumsSlot = true,
   showQuick1Slot = true,
   showQuick2Slot = true,
   searchInputRef,
@@ -183,28 +181,6 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
               Скрыть
             </button>
           }
-        />
-      )}
-
-      {/* Выделенная укрупнённая строка подборок (сразу под поиском, как в Фильмах) */}
-      {showAlbumsSlot && (
-        <LibreGetTopBar
-          viewMode={ws.viewMode}
-          lastSearchQuery={ws.lastSearchQuery}
-          mediaCategory={ws.mediaCategory}
-          busy={ws.isSearching}
-          resultCount={ws.searchResults.length}
-          onSelectPreset={(preset) => {
-            ws.setMediaCategory(preset.cat);
-            ws.setInputMode('search');
-            if (preset.query) {
-              ws.setUrlInput(preset.query);
-              void ws.handleSearch(preset.query, preset.cat);
-            } else if (ws.urlInput.trim() && !/^https?:\/\//i.test(ws.urlInput.trim())) {
-              void ws.handleSearch(ws.urlInput, preset.cat);
-            }
-          }}
-          onHideSlot={() => onHideCenterSlot('albums')}
         />
       )}
 
