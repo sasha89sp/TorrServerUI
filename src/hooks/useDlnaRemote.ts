@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  getLegacyTvAudioMode,
-  getLegacyTvEncoderMode,
-  getLegacyTvRemuxMode,
-  getLegacyTvVideoMode,
-  inferDlnaTvFlags,
+  getEffectiveDlnaCompat,
   parityBridge,
   saveDlnaPosition,
   getSavedDlnaPosition,
@@ -46,10 +42,11 @@ export function fmtDlnaTime(sec: number): string {
 export function useDlnaRemote(
   session: DlnaRemoteSession,
   onToast: (msg: string) => void,
-  onStateChange?: (state: string) => void
+  onStateChange?: (state: string) => void,
+  onRemoteEnded?: (reason: string) => void
 ) {
   const [posSecs, setPosSecs] = useState(0);
-  const [durSecs, setDurSecs] = useState(0);
+  const [durSecs, setDurSecs] = useState(Math.max(0, Math.floor(session.initialDurationSecs ?? 0)));
   const [transportState, setTransportState] = useState('PLAYING');
   const [seeking, setSeekingState] = useState<number | null>(null);
   const [volSupported, setVolSupported] = useState(false);
@@ -88,16 +85,19 @@ export function useDlnaRemote(
   } | null>(null);
   const regressGuardUntilRef = useRef(0);
   const seekingRef = useRef<number | null>(null);
-  const durSecsRef = useRef(0);
+  const durSecsRef = useRef(Math.max(0, Math.floor(session.initialDurationSecs ?? 0)));
   const lastEffectivePosRef = useRef(0);
   const lastConfirmedVolRef = useRef(50);
   const lastConfirmedMuteRef = useRef(false);
   const volWarnShownRef = useRef(false);
   const videoInfoRef = useRef<DlnaVideoStreamInfo | null>(null);
+  const remoteEndedSentRef = useRef(false);
   const onToastRef = useRef(onToast);
   const onStateChangeRef = useRef(onStateChange);
+  const onRemoteEndedRef = useRef(onRemoteEnded);
   onToastRef.current = onToast;
   onStateChangeRef.current = onStateChange;
+  onRemoteEndedRef.current = onRemoteEnded;
 
   const setSeeking = (val: number | null) => {
     seekingRef.current = val;
@@ -147,9 +147,11 @@ export function useDlnaRemote(
   useEffect(() => {
     const initRemux = Boolean(session.initialRemuxActive);
     const initOffset = Math.max(0, Math.floor(session.initialOffsetSecs ?? 0));
+    const initDur = Math.max(0, Math.floor(session.initialDurationSecs ?? 0));
     setPosSecs(initOffset);
-    setDurSecs(0);
-    durSecsRef.current = 0;
+    setDurSecs(initDur);
+    durSecsRef.current = initDur;
+    remoteEndedSentRef.current = false;
     setSelectedAudio(0);
     setSelectedSub(null);
     setAspectMode('fit');
@@ -188,6 +190,10 @@ export function useDlnaRemote(
       .then((res) => {
         if (cancelled || !res.ffmpeg_found) return;
         videoInfoRef.current = res.video || null;
+        if (res.duration_secs && res.duration_secs > 0 && durSecsRef.current === 0) {
+          durSecsRef.current = res.duration_secs;
+          setDurSecs(res.duration_secs);
+        }
         setAudioTracks(
           (res.tracks || []).map((t) => ({
             index: t.index,
@@ -242,6 +248,7 @@ export function useDlnaRemote(
     mediaKey,
     rememberPosition,
     session.autoResume,
+    session.initialDurationSecs,
     session.initialOffsetSecs,
     session.initialRemuxActive,
     session.mediaUrl,
@@ -315,11 +322,33 @@ export function useDlnaRemote(
           wasPlayingRef.current = true;
           setNextEpPrompt((prev) => (prev ? false : prev));
         }
+
+        // Detect when the user exits media playback on the TV remote or switches to another input/app.
+        const uriChangedOutside =
+          wasPlayingRef.current &&
+          p.track_uri &&
+          !p.track_uri.includes('/tv-remux/') &&
+          !p.track_uri.includes(session.infohash ? session.infohash.toLowerCase() : '___nohash___') &&
+          p.track_uri !== session.mediaUrl;
+        if (
+          !remoteEndedSentRef.current &&
+          ((wasPlayingRef.current && stUpper === 'NO_MEDIA_PRESENT') || uriChangedOutside)
+        ) {
+          remoteEndedSentRef.current = true;
+          const reason = uriChangedOutside
+            ? 'На ТВ запущен другой источник — пульт закрыт'
+            : 'Воспроизведение на ТВ завершено — пульт закрыт';
+          logUiAction('Smart TV', 'info', 'DLNA пульт завершён (ТВ)', `${session.tvName}: state=${stUpper} · uri=${p.track_uri || '-'}`);
+          onRemoteEndedRef.current?.(reason);
+          return;
+        }
+
+        const effectiveDur = p.duration_secs > 0 ? p.duration_secs : durSecsRef.current;
         if (
           stUpper.includes('STOP') &&
           wasPlayingRef.current &&
-          p.duration_secs > 60 &&
-          maxPosSeenRef.current >= Math.max(p.duration_secs * 0.9, p.duration_secs - 35)
+          effectiveDur > 60 &&
+          maxPosSeenRef.current >= Math.max(effectiveDur * 0.9, effectiveDur - 35)
         ) {
           const eps = session.episodes || [];
           const curIdx = eps.findIndex((e) => e.rawIdx === session.episodeIdx);
@@ -376,10 +405,11 @@ export function useDlnaRemote(
 
         // In remux mode before TV actually ticks forward (>= 5s), avoid overwriting SQLite with offset-only snapshot.
         const minSaveAllowed = remuxActiveRef.current ? p.rel_time_secs >= 5 : effectivePos >= 5;
+        const persistDur = p.duration_secs > 0 ? p.duration_secs : durSecsRef.current;
         if (stUpper.includes('PAUS') && minSaveAllowed) {
-          persistDlnaPosition(effectivePos, p.duration_secs, effectivePos !== lastSavedRef.current);
+          persistDlnaPosition(effectivePos, persistDur, effectivePos !== lastSavedRef.current);
         } else if (minSaveAllowed) {
-          persistDlnaPosition(effectivePos, p.duration_secs, false);
+          persistDlnaPosition(effectivePos, persistDur, false);
         }
       } catch (err) {
         if (!alive) return;
@@ -391,6 +421,11 @@ export function useDlnaRemote(
             'DLNA GetPositionInfo ошибка',
             `${session.title} (#${pollErrCountRef.current}): ${err instanceof Error ? err.message : String(err)}`
           );
+        }
+        if (pollErrCountRef.current >= 8 && !remoteEndedSentRef.current) {
+          remoteEndedSentRef.current = true;
+          logUiAction('Smart TV', 'info', 'DLNA пульт закрыт (ТВ недоступен)', `${session.tvName}: ${pollErrCountRef.current} ошибок подряд`);
+          onRemoteEndedRef.current?.('ТВ перестал отвечать — пульт закрыт');
         }
       } finally {
         pollInflightRef.current = false;
@@ -484,30 +519,29 @@ export function useDlnaRemote(
       : undefined;
     const sCodecHint = sTrack?.codec;
 
-    const tvFlags = inferDlnaTvFlags({
+    const tvCompat = getEffectiveDlnaCompat(session.controlUrl, {
       name: session.tvName,
       is_legacy_tv: session.isLegacyTv,
       is_samsung: session.isSamsung,
     });
-    const videoMode = getLegacyTvVideoMode();
-    const audioMode = getLegacyTvAudioMode();
-    const encoderMode = getLegacyTvEncoderMode();
+    const videoMode = tvCompat.videoMode;
+    const audioMode = tvCompat.audioMode;
+    const encoderMode = tvCompat.encoderMode;
     const vInfo = videoInfoRef.current;
     const videoH264 =
       videoMode === 'always'
         ? Boolean(vInfo?.needs_legacy_transcode)
         : videoMode === 'auto'
-          ? Boolean(tvFlags.isLegacyTv && vInfo?.needs_legacy_transcode)
+          ? Boolean(tvCompat.isLegacyTv && vInfo?.needs_legacy_transcode)
           : false;
 
     if (videoH264 && vInfo?.is_hdr) {
-      onToastRef.current('HDR10 → SDR 8-bit без tone-mapping: цвета могут быть чуть блёклыми');
-      logUiAction('Smart TV', 'warn', 'DLNA HDR10→SDR без tone-mapping', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
+      logUiAction('Smart TV', 'info', 'DLNA HDR10→SDR (проверка tone-mapping)', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
     }
 
     if (sIdx !== null && isImageSubCodec(sCodecHint) && !isDvbSubCodec(sCodecHint)) {
       onToastRef.current(`Субтитры #${sIdx + 1} (${sCodecHint?.split(' ')[0]}) — графические; DLNA на ТВ их не подгрузит как SRT`);
-    } else if (sIdx !== null && !tvFlags.isSamsung && !isDvbSubCodec(sCodecHint)) {
+    } else if (sIdx !== null && !tvCompat.isSamsung && !isDvbSubCodec(sCodecHint)) {
       onToastRef.current(`Внешние SRT-субтитры (CaptionInfoEx) работают только на Samsung; на ${session.tvName} субтитры скрыты`);
     }
 
@@ -529,7 +563,8 @@ export function useDlnaRemote(
         videoH264,
         audioMode,
         encoderMode,
-        isSamsung: tvFlags.isSamsung,
+        isSamsung: tvCompat.isSamsung,
+        isHdr: Boolean(vInfo?.is_hdr),
       });
       if (myRemuxSeq !== remuxSeqRef.current) return;
       remuxActiveRef.current = true;
@@ -587,7 +622,12 @@ export function useDlnaRemote(
       const msg = err instanceof Error ? err.message : String(err);
       const is701 = /701|Transition not available/i.test(msg);
       const isSteadyReject = /\[state=(PLAYING|PAUSED|STOPPED)/i.test(msg);
-      const remuxAllowed = getLegacyTvRemuxMode() !== 'off';
+      const remuxAllowed =
+        getEffectiveDlnaCompat(session.controlUrl, {
+          name: session.tvName,
+          is_legacy_tv: session.isLegacyTv,
+          is_samsung: session.isSamsung,
+        }).remuxMode !== 'off';
 
       if (is701 && !isSteadyReject) {
         // TV is still TRANSITIONING from a previous scrub — wait briefly instead of corrupting a direct stream into remux.

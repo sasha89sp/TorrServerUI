@@ -3,6 +3,7 @@ import { libregetBridge } from '../../api/libregetBridge';
 import { modulesBridge } from '../../api/modulesBridge';
 import {
   getDlnaRemoteEnabled,
+  getDlnaTvProfile,
   getLegacyTvAudioMode,
   getLegacyTvEncoderMode,
   getLegacyTvRemuxMode,
@@ -10,12 +11,14 @@ import {
   getPreferredDlnaTv,
   parityBridge,
   setDlnaRemoteEnabled,
+  setDlnaTvProfile,
   setLegacyTvAudioMode,
   setLegacyTvEncoderMode,
   setLegacyTvRemuxMode,
   setLegacyTvVideoMode,
   setPreferredDlnaTv,
   type DlnaTvDevice,
+  type DlnaTvProfile,
   type LanBridgeStatus,
   type LegacyTvAudioMode,
   type LegacyTvEncoderMode,
@@ -49,6 +52,10 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [lanStatus, setLanStatus] = useState<LanBridgeStatus | null>(null);
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
   const [selectedTvUrl, setSelectedTvUrl] = useState(() => getPreferredDlnaTv() || 'auto');
+  const [tvProfile, setTvProfileState] = useState<DlnaTvProfile>(() => {
+    const cur = getPreferredDlnaTv() || 'auto';
+    return (cur !== 'auto' ? getDlnaTvProfile(cur) : null) ?? {};
+  });
   const [legacyMode, setLegacyMode] = useState<LegacyTvRemuxMode>(() => getLegacyTvRemuxMode());
   const [legacyVideoMode, setLegacyVideoMode] = useState<LegacyTvVideoMode>(() => getLegacyTvVideoMode());
   const [legacyAudioMode, setLegacyAudioMode] = useState<LegacyTvAudioMode>(() => getLegacyTvAudioMode());
@@ -611,6 +618,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 onChange={(v) => {
                   setSelectedTvUrl(v);
                   setPreferredDlnaTv(v, tvs.find((t) => t.control_url === v));
+                  setTvProfileState((v !== 'auto' ? getDlnaTvProfile(v) : null) ?? {});
                   onToast('Целевой телевизор сохранён');
                 }}
               />
@@ -628,6 +636,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     if (found.length > 0) {
                       setSelectedTvUrl(found[0].control_url);
                       setPreferredDlnaTv(found[0].control_url, found[0]);
+                      setTvProfileState(getDlnaTvProfile(found[0].control_url) ?? {});
                     }
                     onToast(
                       found.length > 0
@@ -662,6 +671,122 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             </div>
           }
         />
+        {selectedTvUrl !== 'auto' && (
+          <UiSettingsRow
+            icon="sliders"
+            title="Индивидуальный профиль выбранного ТВ"
+            subtitle="Переопределяет общие настройки Remux / H.264 / звука только для этого телевизора (удобно при старом + новом 4K ТВ)"
+            statusNode={
+              <UiBadge
+                tone={
+                  tvProfile.remuxMode ||
+                  tvProfile.videoMode ||
+                  tvProfile.audioMode ||
+                  tvProfile.encoderMode ||
+                  (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
+                    ? 'accent'
+                    : 'default'
+                }
+              >
+                {tvProfile.remuxMode ||
+                tvProfile.videoMode ||
+                tvProfile.audioMode ||
+                tvProfile.encoderMode ||
+                (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
+                  ? 'Свой профиль'
+                  : 'Как общие'}
+              </UiBadge>
+            }
+            wide
+            controlNode={
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <UiSelect
+                  value={tvProfile.legacyOverride || 'auto'}
+                  options={[
+                    { value: 'auto', label: 'Тип: авто' },
+                    { value: 'no', label: 'Тип: новый 4K ТВ' },
+                    { value: 'yes', label: 'Тип: старый ТВ' },
+                  ]}
+                  onChange={(v) => {
+                    const next: DlnaTvProfile = {
+                      ...tvProfile,
+                      legacyOverride: v === 'yes' || v === 'no' ? v : 'auto',
+                    };
+                    setTvProfileState(next);
+                    setDlnaTvProfile(selectedTvUrl, next);
+                    onToast('Тип выбранного ТВ сохранён');
+                  }}
+                />
+                <UiSelect
+                  value={tvProfile.remuxMode || ''}
+                  options={[
+                    { value: '', label: 'Remux: общий' },
+                    { value: 'auto', label: 'Remux: авто' },
+                    { value: 'always', label: 'Remux: всегда TS' },
+                    { value: 'off', label: 'Remux: выкл' },
+                  ]}
+                  onChange={(v) => {
+                    const next: DlnaTvProfile = {
+                      ...tvProfile,
+                      remuxMode: v === 'auto' || v === 'always' || v === 'off' ? v : undefined,
+                    };
+                    setTvProfileState(next);
+                    setDlnaTvProfile(selectedTvUrl, next);
+                    onToast('Режим Remux для ТВ сохранён');
+                  }}
+                />
+                <UiSelect
+                  value={tvProfile.videoMode || ''}
+                  options={[
+                    { value: '', label: 'H.264: общий' },
+                    { value: 'auto', label: 'H.264: авто' },
+                    { value: 'always', label: 'H.264: всегда' },
+                    { value: 'off', label: 'H.264: выкл' },
+                  ]}
+                  onChange={(v) => {
+                    const next: DlnaTvProfile = {
+                      ...tvProfile,
+                      videoMode: v === 'auto' || v === 'always' || v === 'off' ? v : undefined,
+                    };
+                    setTvProfileState(next);
+                    setDlnaTvProfile(selectedTvUrl, next);
+                    onToast('Видео-профиль ТВ сохранён');
+                  }}
+                />
+                <UiSelect
+                  value={tvProfile.audioMode || ''}
+                  options={[
+                    { value: '', label: 'Аудио: общий' },
+                    { value: 'auto', label: 'Аудио: авто' },
+                    { value: 'ac3', label: 'Аудио: AC3 5.1' },
+                    { value: 'aac', label: 'Аудио: AAC 2.0' },
+                    { value: 'copy', label: 'Аудио: copy' },
+                  ]}
+                  onChange={(v) => {
+                    const next: DlnaTvProfile = {
+                      ...tvProfile,
+                      audioMode:
+                        v === 'auto' || v === 'ac3' || v === 'aac' || v === 'copy' ? v : undefined,
+                    };
+                    setTvProfileState(next);
+                    setDlnaTvProfile(selectedTvUrl, next);
+                    onToast('Аудио-профиль ТВ сохранён');
+                  }}
+                />
+                <UiButton
+                  size="xs"
+                  onClick={() => {
+                    setTvProfileState({});
+                    setDlnaTvProfile(selectedTvUrl, null);
+                    onToast('Профиль ТВ сброшен к общим настройкам');
+                  }}
+                >
+                  Сброс
+                </UiButton>
+              </div>
+            }
+          />
+        )}
         <LampaSyncGuideCard
           baseUrl={lanStatus?.base_url || 'http://127.0.0.1:8091'}
           pluginUrl={lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'}

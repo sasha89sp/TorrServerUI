@@ -1,0 +1,283 @@
+//! Non-blocking multi-NIC SSDP MediaRenderer discovery & legacy TV model detection.
+
+use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
+use std::net::Ipv4Addr;
+use std::time::{Duration, Instant};
+
+use reqwest::Client;
+use tokio::task::JoinSet;
+
+use crate::backend::dlna_cast::DlnaTvDevice;
+use crate::backend::dlna_server::extract_xml_tag_ci;
+use crate::backend::net_lan::{bind_ssdp_search_socket, detect_all_lan_ipv4s};
+
+/// Detects pre-2016 Smart TVs safely without false positives on substrings like "ue"/"un"/"ps"
+/// or modern 4K Tizen/Android/Google TV sets.
+pub fn detect_legacy_tv_model(name: &str, model: &str, manufacturer: &str) -> bool {
+    let combo = format!("{name} {model} {manufacturer}").to_ascii_lowercase();
+    if [
+        "allshare",
+        "orsay",
+        "nettv",
+        "netcast",
+        "saphi",
+        "dlna 1.0",
+    ]
+    .iter()
+    .any(|tok| combo.contains(tok))
+    {
+        return true;
+    }
+    // Classic Samsung model tokens like UE40H6400, UN55F6300, UE48JU6400, PS51E550:
+    // require exact prefix + 2 digits + pre-2016 series letter (B/C/D/E/F/H/J).
+    for raw in combo.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let rest = raw
+            .strip_prefix("ue")
+            .or_else(|| raw.strip_prefix("un"))
+            .or_else(|| raw.strip_prefix("ps"));
+        if let Some(after) = rest {
+            let bytes = after.as_bytes();
+            if bytes.len() >= 4
+                && bytes[0].is_ascii_digit()
+                && bytes[1].is_ascii_digit()
+                && matches!(bytes[2], b'b' | b'c' | b'd' | b'e' | b'f' | b'h' | b'j')
+                && (bytes[3].is_ascii_digit() || matches!(bytes[3], b'u' | b's'))
+            {
+                return true;
+            }
+        }
+    }
+    // Classic Philips TVs from ~2010-2016: e.g. 42PFL6008, 49PUS6501, 32PFH4100.
+    for raw in combo.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if raw.len() >= 6 && raw.as_bytes()[0].is_ascii_digit() && raw.as_bytes()[1].is_ascii_digit() {
+            let tail = &raw[2..];
+            if tail.starts_with("pfl") || tail.starts_with("pfh") || tail.starts_with("pft") || tail.starts_with("pfk") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn find_service_control_url(xml: &str, service_token: &str) -> Option<String> {
+    let low = xml.to_ascii_lowercase();
+    let needle = service_token.to_ascii_lowercase();
+    let mut offset = 0usize;
+    while let Some(rel_start) = low[offset..].find("<service") {
+        let start = offset + rel_start;
+        let Some(rel_end) = low[start..].find("</service>") else {
+            break;
+        };
+        let block = &xml[start..start + rel_end + 10];
+        if block.to_ascii_lowercase().contains(&needle) {
+            if let Some(ctrl) = extract_xml_tag_ci(block, "controlURL") {
+                if !ctrl.trim().is_empty() {
+                    return Some(ctrl.trim().to_string());
+                }
+            }
+        }
+        offset = start + rel_end + 10;
+    }
+    None
+}
+
+fn resolve_control_url(base_url: &str, ctrl: &str) -> String {
+    let c = ctrl.trim();
+    if c.starts_with("http://") || c.starts_with("https://") {
+        return c.to_string();
+    }
+    if let Ok(base) = url::Url::parse(base_url) {
+        if let Ok(joined) = base.join(c) {
+            return joined.to_string();
+        }
+    }
+    c.to_string()
+}
+
+pub fn decode_xml_entities(raw: &str) -> String {
+    let mut s = raw
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&#X27;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">");
+    if s.contains("&#") {
+        let mut out = String::with_capacity(s.len());
+        let mut rest = s.as_str();
+        while let Some(pos) = rest.find("&#") {
+            out.push_str(&rest[..pos]);
+            let after = &rest[pos + 2..];
+            if let Some(semi) = after.find(';') {
+                let code = &after[..semi];
+                let ch = if let Some(hex) = code.strip_prefix('x').or_else(|| code.strip_prefix('X')) {
+                    u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+                } else {
+                    code.parse::<u32>().ok().and_then(char::from_u32)
+                };
+                if let Some(c) = ch {
+                    out.push(c);
+                    rest = &after[semi + 1..];
+                    continue;
+                }
+            }
+            out.push_str("&#");
+            rest = after;
+        }
+        out.push_str(rest);
+        s = out;
+    }
+    s.replace("&amp;", "&").trim().to_string()
+}
+
+pub fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(String, DlnaTvDevice)> {
+    let ctrl_rel = find_service_control_url(xml, "avtransport")?;
+    let url_base = extract_xml_tag_ci(xml, "URLBase").filter(|u| u.starts_with("http"));
+    let base_ref = url_base.as_deref().unwrap_or(location);
+    let control_url = resolve_control_url(base_ref, &ctrl_rel);
+    let rendering_control_url = find_service_control_url(xml, "renderingcontrol")
+        .map(|rel| resolve_control_url(base_ref, &rel))
+        .unwrap_or_default();
+
+    let name = extract_xml_tag_ci(xml, "friendlyName")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_else(|| format!("Smart TV ({peer_ip})"));
+    let model = extract_xml_tag_ci(xml, "modelName")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_default();
+    let manufacturer = extract_xml_tag_ci(xml, "manufacturer")
+        .map(|s| decode_xml_entities(&s))
+        .unwrap_or_default();
+    let udn = extract_xml_tag_ci(xml, "UDN").unwrap_or_default();
+    let host_ip = url::Url::parse(location)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| peer_ip.to_string());
+    let is_legacy_tv = detect_legacy_tv_model(&name, &model, &manufacturer);
+    let is_samsung = crate::backend::tv_remux_video::is_samsung_tv_identity(&name, &model, &manufacturer);
+
+    let dedup = if udn.is_empty() { control_url.clone() } else { udn };
+    Some((
+        dedup,
+        DlnaTvDevice {
+            name,
+            model,
+            manufacturer,
+            host_ip,
+            location: location.to_string(),
+            control_url,
+            rendering_control_url,
+            is_legacy_tv,
+            is_samsung,
+        },
+    ))
+}
+
+/// Discovers UPnP MediaRenderer devices across all LAN NICs using non-blocking UDP reads
+/// and parallel HTTP XML description fetches.
+pub async fn discover_tvs_fast(client: &Client, timeout_ms: u64) -> Result<Vec<DlnaTvDevice>, String> {
+    let locations: HashMap<String, String> = tokio::task::spawn_blocking(move || {
+        let mut ifaces = detect_all_lan_ipv4s();
+        if !ifaces.contains(&Ipv4Addr::UNSPECIFIED) {
+            ifaces.push(Ipv4Addr::UNSPECIFIED);
+        }
+        let sockets: Vec<std::net::UdpSocket> = ifaces
+            .into_iter()
+            .filter_map(|ip| {
+                let sock = bind_ssdp_search_socket(ip)?;
+                let _ = sock.set_nonblocking(true);
+                Some(sock)
+            })
+            .collect();
+        if sockets.is_empty() {
+            return HashMap::new();
+        }
+
+        let probes = [
+            "urn:schemas-upnp-org:device:MediaRenderer:1",
+            "urn:schemas-upnp-org:service:AVTransport:1",
+            "upnp:rootdevice",
+            "ssdp:all",
+        ];
+
+        let mut found: HashMap<String, String> = HashMap::new();
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(900, 5000));
+        let second_pass_at = Instant::now() + Duration::from_millis(160);
+        let mut sent_second = false;
+        let send_probes = || {
+            for sock in &sockets {
+                for st in &probes {
+                    let msg = format!(
+                        "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {st}\r\n\r\n"
+                    );
+                    let _ = sock.send_to(msg.as_bytes(), "239.255.255.250:1900");
+                }
+            }
+        };
+        send_probes();
+
+        let mut buf = [0u8; 2048];
+        while Instant::now() < deadline {
+            if !sent_second && Instant::now() >= second_pass_at {
+                send_probes();
+                sent_second = true;
+            }
+            let mut got_any = false;
+            for sock in &sockets {
+                loop {
+                    match sock.recv_from(&mut buf) {
+                        Ok((n, peer)) => {
+                            got_any = true;
+                            let text = String::from_utf8_lossy(&buf[..n]);
+                            if let Some(loc) = text.lines().find_map(|l| {
+                                l.split_once(':')
+                                    .filter(|(k, _)| k.trim().eq_ignore_ascii_case("location"))
+                                    .map(|(_, v)| v.trim().to_string())
+                            }) {
+                                if loc.starts_with("http://") || loc.starts_with("https://") {
+                                    found.entry(loc).or_insert_with(|| peer.ip().to_string());
+                                }
+                            }
+                        }
+                        Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                        Err(_) => break,
+                    }
+                }
+            }
+            if !got_any {
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+        found
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let mut join_set = JoinSet::new();
+    for (loc, peer_ip) in locations {
+        let cli = client.clone();
+        join_set.spawn(async move {
+            let resp = cli.get(&loc).timeout(Duration::from_millis(2400)).send().await.ok()?;
+            if !resp.status().is_success() {
+                return None;
+            }
+            let xml = resp.text().await.ok()?;
+            parse_renderer_xml(&loc, &peer_ip, &xml)
+        });
+    }
+
+    let mut devices = Vec::new();
+    let mut seen_keys = HashSet::new();
+    while let Some(res) = join_set.join_next().await {
+        if let Ok(Some((dedup_key, dev))) = res {
+            if seen_keys.insert(dedup_key) {
+                devices.push(dev);
+            }
+        }
+    }
+
+    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(devices)
+}

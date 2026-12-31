@@ -25,6 +25,7 @@ pub mod diagnostics_watch;
 pub mod dlna_cast;
 pub mod dlna_remote;
 pub mod dlna_server;
+pub mod dlna_ssdp;
 pub mod engine_restore;
 pub mod hum_audio_chunk;
 pub mod hum_audio_proxy;
@@ -99,6 +100,7 @@ pub mod telemetry;
 pub mod tor_config;
 pub mod torrent_bencode;
 pub mod tv_remux;
+pub mod tv_remux_srt;
 pub mod tv_remux_video;
 pub mod updater;
 pub mod updater_apply;
@@ -159,7 +161,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.72 (Tauri v2)")
+            .user_agent("AsrX/1.6.73 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

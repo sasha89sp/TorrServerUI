@@ -192,12 +192,8 @@ import { modulesExtBridge } from './api/modulesExtBridge';
 import {
   getCachedDlnaTv,
   getDlnaRemoteEnabled,
-  getLegacyTvAudioMode,
-  getLegacyTvEncoderMode,
-  getLegacyTvRemuxMode,
-  getLegacyTvVideoMode,
+  getEffectiveDlnaCompat,
   getPreferredDlnaTv,
-  inferDlnaTvFlags,
   parityBridge,
   type DlnaRemoteSession,
   type LampaTvPrefs,
@@ -700,7 +696,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.72');
+  const [appVersion, setAppVersion] = useState<string>('1.6.73');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1044,7 +1040,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.72',
+            version: '1.6.73',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5460,15 +5456,15 @@ export default function App() {
           const chosenEp = episodes.find((e) => e.rawIdx === inferredRawIdx);
           const fileName = chosenEp?.fileName || effectiveRow.files?.[inferredRawIdx - 1] || effectiveRow.files?.[0];
           const url = await tauriBridge.getLanStreamUrl(targetKey, inferredRawIdx, fileName);
-          const remuxMode = getLegacyTvRemuxMode();
-          const remuxLegacy = remuxMode === 'always';
-          const videoMode = getLegacyTvVideoMode();
-          const audioMode = getLegacyTvAudioMode();
-          const encoderMode = getLegacyTvEncoderMode();
           const cachedPreferred = preferredControlUrl || getPreferredDlnaTv();
           const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
-          const cachedFlags = inferDlnaTvFlags(freshCachedTv);
           const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
+          const cachedCompat = getEffectiveDlnaCompat(savedCtrl, freshCachedTv);
+          const remuxMode = cachedCompat.remuxMode;
+          const remuxLegacy = remuxMode === 'always';
+          const videoMode = cachedCompat.videoMode;
+          const audioMode = cachedCompat.audioMode;
+          const encoderMode = cachedCompat.encoderMode;
           const [playerCfg, dlnaAutoResumeRaw] = isTauri
             ? await Promise.all([
                 modulesBridge.loadPlayer().catch(() => ({ remember_position: true })),
@@ -5531,8 +5527,8 @@ export default function App() {
                   videoMode,
                   audioMode,
                   encoderMode,
-                  isLegacyTv: cachedFlags.isLegacyTv,
-                  isSamsung: cachedFlags.isSamsung,
+                  isLegacyTv: cachedCompat.isLegacyTv,
+                  isSamsung: cachedCompat.isSamsung,
                   startSecs: dlnaStartSecs,
                 });
                 if (effectiveRow.infohash) {
@@ -5554,10 +5550,11 @@ export default function App() {
                     title: effectiveRow.title,
                     infohash: effectiveRow.infohash,
                     posterUrl: effectiveRow.poster_url,
-                    isLegacyTv: cachedFlags.isLegacyTv,
-                    isSamsung: cachedFlags.isSamsung,
+                    isLegacyTv: cachedCompat.isLegacyTv,
+                    isSamsung: cachedCompat.isSamsung,
                     initialRemuxActive: Boolean(castRes?.remux_active),
                     initialOffsetSecs: castRes?.start_secs ?? 0,
+                    initialDurationSecs: castRes?.duration_secs ?? 0,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
                   });
@@ -5589,16 +5586,16 @@ export default function App() {
             }
             const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
             if (tvs.length > 0) {
-              const tvFlags = inferDlnaTvFlags(tvs[0]);
+              const tvCompat = getEffectiveDlnaCompat(tvs[0].control_url, tvs[0]);
               const castRes = await parityBridge.castUrlToTv(tvs[0].control_url, url, castTitle, {
                 posterUrl: effectiveRow.poster_url,
-                remuxLegacy,
-                remuxMode,
-                videoMode,
-                audioMode,
-                encoderMode,
-                isLegacyTv: tvFlags.isLegacyTv,
-                isSamsung: tvFlags.isSamsung,
+                remuxLegacy: tvCompat.remuxMode === 'always',
+                remuxMode: tvCompat.remuxMode,
+                videoMode: tvCompat.videoMode,
+                audioMode: tvCompat.audioMode,
+                encoderMode: tvCompat.encoderMode,
+                isLegacyTv: tvCompat.isLegacyTv,
+                isSamsung: tvCompat.isSamsung,
                 startSecs: dlnaStartSecs,
               });
               if (effectiveRow.infohash) {
@@ -5620,10 +5617,11 @@ export default function App() {
                   title: effectiveRow.title,
                   infohash: effectiveRow.infohash,
                   posterUrl: effectiveRow.poster_url,
-                  isLegacyTv: tvFlags.isLegacyTv,
-                  isSamsung: tvFlags.isSamsung,
+                  isLegacyTv: tvCompat.isLegacyTv,
+                  isSamsung: tvCompat.isSamsung,
                   initialRemuxActive: Boolean(castRes?.remux_active),
                   initialOffsetSecs: castRes?.start_secs ?? 0,
+                  initialDurationSecs: castRes?.duration_secs ?? 0,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
                 });
@@ -5672,13 +5670,13 @@ export default function App() {
       try {
         const epOpt = dlnaSession.episodes?.find((e) => e.rawIdx === rawIdx);
         const url = await tauriBridge.getLanStreamUrl(targetKey, rawIdx, epOpt?.fileName);
-        const remuxMode = getLegacyTvRemuxMode();
-        const remuxLegacy = remuxMode === 'always';
-        const epFlags = inferDlnaTvFlags({
+        const epCompat = getEffectiveDlnaCompat(dlnaSession.controlUrl, {
           name: dlnaSession.tvName,
           is_legacy_tv: dlnaSession.isLegacyTv,
           is_samsung: dlnaSession.isSamsung,
         });
+        const remuxMode = epCompat.remuxMode;
+        const remuxLegacy = remuxMode === 'always';
         const rememberEp = dlnaSession.rememberPosition !== false;
         let epSavedSecs = 0;
         if (rememberEp && dlnaSession.infohash) {
@@ -5692,11 +5690,11 @@ export default function App() {
           posterUrl: dlnaSession.posterUrl,
           remuxLegacy,
           remuxMode,
-          videoMode: getLegacyTvVideoMode(),
-          audioMode: getLegacyTvAudioMode(),
-          encoderMode: getLegacyTvEncoderMode(),
-          isLegacyTv: epFlags.isLegacyTv,
-          isSamsung: epFlags.isSamsung,
+          videoMode: epCompat.videoMode,
+          audioMode: epCompat.audioMode,
+          encoderMode: epCompat.encoderMode,
+          isLegacyTv: epCompat.isLegacyTv,
+          isSamsung: epCompat.isSamsung,
           startSecs: dlnaSession.autoResume && rememberEp && epSavedSecs >= 5 ? epSavedSecs : undefined,
         });
         setDlnaSession((prev) =>
@@ -5710,6 +5708,7 @@ export default function App() {
                 savedPositionSecs: epSavedSecs,
                 initialRemuxActive: Boolean(castRes?.remux_active),
                 initialOffsetSecs: castRes?.start_secs ?? 0,
+                initialDurationSecs: castRes?.duration_secs ?? 0,
                 startedAt: Date.now(),
               }
             : prev
@@ -5785,27 +5784,22 @@ export default function App() {
   const handleCastUrlToTv = useCallback(
     async (url: string, title: string, posterUrl?: string) => {
       try {
-        const remuxMode = getLegacyTvRemuxMode();
-        const remuxLegacy = remuxMode === 'always';
-        const videoMode = getLegacyTvVideoMode();
-        const audioMode = getLegacyTvAudioMode();
-        const encoderMode = getLegacyTvEncoderMode();
         const preferredCtrl = getPreferredDlnaTv();
         const cachedTv = preferredCtrl ? getCachedDlnaTv(preferredCtrl, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
-        const cachedFlags = inferDlnaTvFlags(cachedTv);
         const savedCtrl = preferredCtrl || cachedTv?.control_url || '';
+        const cachedCompat = getEffectiveDlnaCompat(savedCtrl, cachedTv);
         if (isTauri) {
           if (savedCtrl) {
             try {
               const castRes = await parityBridge.castUrlToTv(savedCtrl, url, title, {
                 posterUrl,
-                remuxLegacy,
-                remuxMode,
-                videoMode,
-                audioMode,
-                encoderMode,
-                isLegacyTv: cachedFlags.isLegacyTv,
-                isSamsung: cachedFlags.isSamsung,
+                remuxLegacy: cachedCompat.remuxMode === 'always',
+                remuxMode: cachedCompat.remuxMode,
+                videoMode: cachedCompat.videoMode,
+                audioMode: cachedCompat.audioMode,
+                encoderMode: cachedCompat.encoderMode,
+                isLegacyTv: cachedCompat.isLegacyTv,
+                isSamsung: cachedCompat.isSamsung,
               });
               if (dlnaRemoteEnabled) {
                 setDlnaSession({
@@ -5815,10 +5809,11 @@ export default function App() {
                   mediaUrl: url,
                   title,
                   posterUrl,
-                  isLegacyTv: cachedFlags.isLegacyTv,
-                  isSamsung: cachedFlags.isSamsung,
+                  isLegacyTv: cachedCompat.isLegacyTv,
+                  isSamsung: cachedCompat.isSamsung,
                   initialRemuxActive: Boolean(castRes?.remux_active),
                   initialOffsetSecs: castRes?.start_secs ?? 0,
+                  initialDurationSecs: castRes?.duration_secs ?? 0,
                   startedAt: Date.now(),
                 });
               }
@@ -5830,16 +5825,16 @@ export default function App() {
           }
           const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
           if (tvs.length > 0) {
-            const tvFlags = inferDlnaTvFlags(tvs[0]);
+            const tvCompat = getEffectiveDlnaCompat(tvs[0].control_url, tvs[0]);
             const castRes = await parityBridge.castUrlToTv(tvs[0].control_url, url, title, {
               posterUrl,
-              remuxLegacy,
-              remuxMode,
-              videoMode,
-              audioMode,
-              encoderMode,
-              isLegacyTv: tvFlags.isLegacyTv,
-              isSamsung: tvFlags.isSamsung,
+              remuxLegacy: tvCompat.remuxMode === 'always',
+              remuxMode: tvCompat.remuxMode,
+              videoMode: tvCompat.videoMode,
+              audioMode: tvCompat.audioMode,
+              encoderMode: tvCompat.encoderMode,
+              isLegacyTv: tvCompat.isLegacyTv,
+              isSamsung: tvCompat.isSamsung,
             });
             if (dlnaRemoteEnabled) {
               setDlnaSession({
@@ -5849,10 +5844,11 @@ export default function App() {
                 mediaUrl: url,
                 title,
                 posterUrl,
-                isLegacyTv: tvFlags.isLegacyTv,
-                isSamsung: tvFlags.isSamsung,
+                isLegacyTv: tvCompat.isLegacyTv,
+                isSamsung: tvCompat.isSamsung,
                 initialRemuxActive: Boolean(castRes?.remux_active),
                 initialOffsetSecs: castRes?.start_secs ?? 0,
+                initialDurationSecs: castRes?.duration_secs ?? 0,
                 startedAt: Date.now(),
               });
             }
@@ -7757,6 +7753,11 @@ export default function App() {
                         ? { ...prev, paused: isPausedNow }
                         : prev
                     );
+                  }}
+                  onRemoteEnded={(reason) => {
+                    setDlnaSession(null);
+                    setActiveVideoPlayback((prev) => (prev?.source === 'dlna' ? null : prev));
+                    pushToast(reason);
                   }}
                 />
               )}

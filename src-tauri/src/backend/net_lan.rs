@@ -235,7 +235,7 @@ pub fn detect_lan_ip_fast() -> String {
         .ok()
         .map(|g| (g.0.elapsed(), g.1.first().copied()));
     if let Some((age, first_opt)) = cached {
-        if age >= Duration::from_secs(30) || first_opt.is_none() {
+        if age >= Duration::from_secs(15) || first_opt.is_none() {
             if !LAN_REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 std::thread::spawn(|| {
                     let _ = refresh_all_lan_ipv4s();

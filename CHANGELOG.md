@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.73] - 2026-12-31
+- **Комплексная доработка DLNA / Smart TV (14 исправлений):**
+  - **Точное определение старых ТВ (`dlna_ssdp.rs`, `parityBridge.ts`):** убраны ложные подстроки `ue`/`un`/`ps` и автоматическое причисление всех новых 4K Samsung/Philips/Sony к `is_legacy_tv`; проверяются только явные legacy-токены (`AllShare`/`Orsay`/`NetTV`/`NetCast`/`Saphi`/до-2016 серии `UE..[B-J]`, `PFL/PFH/PFT/PFK`).
+  - **Неблокирующий мульти-NIC SSDP-поиск (`dlna_ssdp.rs`):** UDP-сокеты переведены в non-blocking режим с параллельной загрузкой XML-описаний (`JoinSet`) и нейтральной сортировкой ТВ по имени.
+  - **Таймаут, реальная длительность и HDR tone-mapping (`tv_remux.rs`, `tv_remux_video.rs`, `lan_bridge.rs`, `dlna_cast.rs`):** в `probe_tv_audio_tracks` добавлен жёсткий таймаут `12 с` с чтением `stderr` в отдельном потоке и парсингом `Duration` (`duration_secs` пробрасывается в `DlnaCastResult` и пульт для шкалы, `≥90%` и следующей серии в `remux`); добавлен опциональный HDR10→SDR `zscale+tonemap` с проверкой фильтров и откатом; кэш кодировщиков/фильтров `ffmpeg` переведён с вечного `OnceLock` на TTL 10 мин.
+  - **Кэш `.srt` со сдвигом таймкодов (`tv_remux_srt.rs`):** полная дорожка извлекается один раз на `media_url|sub={idx}`, а смещение `&ss=` пересчитывается в Rust без повторного запуска `ffmpeg`.
+  - **Стабильность DLNA MediaServer и LAN-моста (`dlna_server.rs`, `lan_bridge.rs`, `lan_bridge_http.rs`, `commands_tv.rs`, `net_lan.rs`):** динамический `SystemUpdateID`/`UpdateID` (раздельные отпечатки offline/matrix), реальный `childCount` для `matrix`, `collect_offline_media` вынесен в `spawn_blocking`, `detect_lan_ip_fast()` с окном 15 с, резервный подбор порта `8091–8096`, нормализация absolute-form HTTP URI, честные `Accept-Ranges`/`DLNA_FLAGS_SEEKABLE`, явный пропуск `remux` для внешних HTTPS-ссылок (без скрытого `403`), обработка ошибки старта моста в `dlna_recast_remux` и троттлинг лога `GetVolume`.
+  - **Индивидуальные профили ТВ и автозакрытие пульта (`DownloadsLampaPanel.tsx`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`, `App.tsx`):** добавлен override-профиль для каждого ТВ (`Тип`, `Remux`, `H.264`, `Аудио`, `Сброс`); пульт автоматически закрывается при `NO_MEDIA_PRESENT`, смене `track_uri` на другой источник или 8 подряд ошибках соединения.
+- **Версия (`1.6.72 → 1.6.73`):** синхронно повышена на `+0.01`, обновлены QA-чеклист (`dlna_hardening_v73`), `SPEC.md` и `ATLAS.md`.
+
 ## [1.6.72] - 2026-12-31
 - **Массовый выбор и перенос между плейлистами во всех 5 медиа-вкладках (`Фильмы`, `Офлайн загрузки`, `Муз. плейлисты`, `Hum`, `LibreGet`):**
   - Включена колонка выбора `select_cb` с режимом `checkboxMode: "selection"` по умолчанию (`tablePresets.ts`, миграция `asrx.enable_playlist_cb_v1`, сенсорная доступность `.vt-hover-cb` в `argus-table.css`): чекбоксы не перегружают таблицу в покое, но появляются при наведении/выделении и позволяют отметить несколько строк или нажать **«Выбрать все»** в шапке таблицы.

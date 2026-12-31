@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.72"
+version: "1.6.73"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.73 (комплексная доработка DLNA / Smart TV — все 14 пунктов аудита):
+  1) `dlna_ssdp.rs`, `dlna_cast.rs`, `parityBridge.ts` — убраны ложные срабатывания `is_legacy_tv` (`ue`/`un`/`ps`/новые 4K ТВ), неблокирующий мульти-NIC SSDP с параллельной загрузкой XML, сортировка по имени, явный обход `remux` для внешних HTTPS-ссылок (без скрытого `403`).
+  2) `tv_remux.rs`, `tv_remux_srt.rs`, `tv_remux_video.rs` — 12 с таймаут и парсинг `Duration` в `ffmpeg probe`, кэш кодировщиков/фильтров с TTL 10 мин, HDR10→SDR `zscale+tonemap` с проверкой и безопасным откатом, однократное извлечение `.srt` со сдвигом таймкодов в Rust.
+  3) `dlna_server.rs`, `lan_bridge.rs`, `lan_bridge_http.rs`, `commands_tv.rs`, `net_lan.rs` — реальные `SystemUpdateID`/`UpdateID` (раздельные отпечатки offline/matrix) и `childCount`, `spawn_blocking` для дискового скана, `detect_lan_ip_fast()` (15 с), резервный порт `8091–8096`, нормализация absolute-form HTTP URI, честные `Accept-Ranges`/`DLNA_FLAGS_SEEKABLE`, обработка ошибки старта моста и троттлинг `GetVolume`.
+  4) `DownloadsLampaPanel.tsx`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`, `App.tsx`, `AboutUpdatesPanel.tsx` — индивидуальные профили совместимости на каждый ТВ, передача `initialDurationSecs`/`duration_secs` в пульт, автозакрытие пульта при `NO_MEDIA_PRESENT`/смене `track_uri`/недоступности ТВ, QA-чеклист `dlna_hardening_v73`.
+  Следующий шаг: запушить `v1.6.73` в GitHub, дождаться сборки в GitHub Actions и проверить DLNA на реальных Smart TV (новом 4K и старом Philips/Samsung).
   v1.6.72 (массовый выбор и перенос между плейлистами во всех 5 медиа-вкладках):
   1) `tablePresets.ts`, `argus-table.css`, `tabPlaylistsStore.ts` — включена колонка `select_cb` с `checkboxMode: "selection"` (миграция `asrx.enable_playlist_cb_v1`, тач-поддержка `.vt-hover-cb`), добавлены пакетные `toggleLocalTabPlaylistItems` и `moveLocalTabPlaylistItems`.
   2) `BulkPlaylistMovePopover.tsx`, `ReleasesControlBar.tsx`, `DownloadsControlBar.tsx` — создан единый адаптивный поповер массового переноса/копирования/создания плейлиста и кнопки `Перенести…`/`В плейлист…`/`Убрать` в панелях.

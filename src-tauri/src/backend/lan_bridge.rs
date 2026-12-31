@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -21,10 +21,10 @@ use crate::backend::lan_bridge_http::{
     build_offline_url, collect_offline_media, percent_decode_basic, proxy_matrix_stream,
     read_http_request, stream_local_file, write_simple_response, ParsedHttpRequest,
 };
-use crate::backend::net_lan::detect_lan_ip as detect_lan_ip_smart;
+use crate::backend::net_lan::detect_lan_ip_fast;
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::tv_remux::{
-    build_legacy_tv_remux_args_v3, extract_srt_subtitle, is_text_subtitle_codec,
+    build_legacy_tv_remux_args_v4, extract_srt_subtitle, is_text_subtitle_codec,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,7 +43,7 @@ pub struct LanBridgeStatus {
 pub struct LanBridgeState {
     running: AtomicBool,
     dlna_enabled: Arc<AtomicBool>,
-    port: u16,
+    port: AtomicU16,
     shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     ssdp_shutdown_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
@@ -53,7 +53,7 @@ impl Default for LanBridgeState {
         Self {
             running: AtomicBool::new(false),
             dlna_enabled: Arc::new(AtomicBool::new(true)),
-            port: 8091,
+            port: AtomicU16::new(8091),
             shutdown_tx: Mutex::new(None),
             ssdp_shutdown_tx: Mutex::new(None),
         }
@@ -61,7 +61,7 @@ impl Default for LanBridgeState {
 }
 
 pub fn detect_lan_ip() -> String {
-    detect_lan_ip_smart()
+    detect_lan_ip_fast()
 }
 
 impl LanBridgeState {
@@ -73,12 +73,17 @@ impl LanBridgeState {
         self.running.load(Ordering::Relaxed)
     }
 
+    pub fn active_port(&self) -> u16 {
+        self.port.load(Ordering::Relaxed)
+    }
+
     pub fn status(&self) -> LanBridgeStatus {
-        let ip = crate::backend::net_lan::detect_lan_ip_fast();
-        let base = format!("http://{ip}:{}", self.port);
+        let ip = detect_lan_ip_fast();
+        let port = self.port.load(Ordering::Relaxed);
+        let base = format!("http://{ip}:{port}");
         LanBridgeStatus {
             running: self.running.load(Ordering::Relaxed),
-            port: self.port,
+            port,
             lan_ip: ip,
             m3u_url: format!("{base}/all.m3u"),
             msx_url: format!("{base}/msx/start.json"),
@@ -99,15 +104,38 @@ impl LanBridgeState {
         if self.running.load(Ordering::Relaxed) {
             return Ok(self.status());
         }
-        let listener = TcpListener::bind(("0.0.0.0", self.port))
-            .await
-            .map_err(|e| format!("Не удалось открыть порт {}: {e}", self.port))?;
+        let mut bound: Option<(u16, TcpListener)> = None;
+        let mut last_err = String::new();
+        for cand_port in 8091u16..=8096 {
+            match TcpListener::bind(("0.0.0.0", cand_port)).await {
+                Ok(l) => {
+                    bound = Some((cand_port, l));
+                    break;
+                }
+                Err(e) => {
+                    last_err = format!("{e}");
+                }
+            }
+        }
+        let Some((port, listener)) = bound else {
+            return Err(format!("Не удалось открыть порт 8091–8096: {last_err}"));
+        };
+        if port != 8091 {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "LAN-мост",
+                "warn",
+                "Порт 8091 занят — выбран резервный",
+                &format!("Используется порт :{port} (обновите URL в Lampa, если был закреплён :8091)"),
+                None,
+            );
+        }
+        self.port.store(port, Ordering::Relaxed);
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
         *self.shutdown_tx.lock().await = Some(tx);
 
         let (ssdp_tx, ssdp_rx) = tokio::sync::oneshot::channel::<()>();
         *self.ssdp_shutdown_tx.lock().await = Some(ssdp_tx);
-        spawn_ssdp_responder(self.dlna_enabled.clone(), self.port, ssdp_rx);
+        spawn_ssdp_responder(self.dlna_enabled.clone(), port, ssdp_rx);
 
         self.running.store(true, Ordering::Relaxed);
         let me = self.clone();
@@ -127,10 +155,10 @@ impl LanBridgeState {
                         let udir = userdata_dir.clone();
                         let cli = http.clone();
                         let dlna_flag = me.dlna_enabled.clone();
-                        let port = me.port;
+                        let active_port = port;
                         tokio::spawn(async move {
                             let mtx = mtx_lock.read().await.clone();
-                            let _ = handle_conn(stream, &mtx, &udir, &cli, port, dlna_flag).await;
+                            let _ = handle_conn(stream, &mtx, &udir, &cli, active_port, dlna_flag).await;
                         });
                     }
                 }
@@ -266,6 +294,7 @@ async fn stream_ffmpeg_remux(
     let mut sub_codec = String::new();
     let mut aspect_mode = "fit".to_string();
     let mut force_h264_1080p = false;
+    let mut tonemap_hdr = false;
     let mut audio_mode = "auto".to_string();
     let mut encoder_mode = "auto".to_string();
     let mut is_samsung = false;
@@ -286,6 +315,7 @@ async fn stream_ffmpeg_remux(
                     };
                 }
                 "vh264" => force_h264_1080p = matches!(v.as_ref(), "1" | "true"),
+                "tm" => tonemap_hdr = matches!(v.as_ref(), "1" | "true"),
                 "amode" => audio_mode = crate::backend::tv_remux_video::parse_audio_mode(&v).to_string(),
                 "enc" => encoder_mode = crate::backend::tv_remux_video::parse_encoder_mode(&v).to_string(),
                 "samsung" => is_samsung = matches!(v.as_ref(), "1" | "true"),
@@ -352,19 +382,37 @@ async fn stream_ffmpeg_remux(
     };
 
     let transcodes_video = force_h264_1080p || aspect_mode != "fit";
-    let primary_enc = if transcodes_video {
-        crate::backend::tv_remux_video::select_h264_encoder(&bin_path, &encoder_mode)
+    let (primary_enc, can_tonemap) = if transcodes_video {
+        let bin_c = bin_path.clone();
+        let enc_m = encoder_mode.clone();
+        let want_tm = tonemap_hdr;
+        tokio::task::spawn_blocking(move || {
+            let enc = crate::backend::tv_remux_video::select_h264_encoder(&bin_c, &enc_m);
+            let tm = want_tm && crate::backend::tv_remux_video::supports_hdr_tonemap(&bin_c);
+            (enc, tm)
+        })
+        .await
+        .unwrap_or(("libx264", false))
     } else {
-        "copy"
+        ("copy", false)
     };
-    let encoder_plan: Vec<&'static str> = if transcodes_video && primary_enc != "libx264" {
-        vec![primary_enc, "libx264"]
+    let mut encoder_plan: Vec<(&'static str, bool)> = Vec::new();
+    if transcodes_video && can_tonemap {
+        encoder_plan.push((primary_enc, true));
+        if primary_enc != "libx264" {
+            encoder_plan.push(("libx264", true));
+        }
+        encoder_plan.push(("libx264", false));
+    } else if transcodes_video && primary_enc != "libx264" {
+        encoder_plan.push((primary_enc, false));
+        encoder_plan.push(("libx264", false));
     } else {
-        vec![primary_enc]
-    };
+        encoder_plan.push((primary_enc, false));
+    }
 
-    for (attempt, encoder) in encoder_plan.iter().enumerate() {
-        let args = build_legacy_tv_remux_args_v3(
+    for (attempt, (encoder, use_tm)) in encoder_plan.iter().enumerate() {
+        let enc_str: &str = if *encoder == "copy" { "libx264" } else { *encoder };
+        let args = build_legacy_tv_remux_args_v4(
             &media_url,
             seek_secs,
             audio_idx,
@@ -375,7 +423,8 @@ async fn stream_ffmpeg_remux(
             force_h264_1080p,
             &audio_mode,
             is_samsung,
-            if *encoder == "copy" { "libx264" } else { encoder },
+            enc_str,
+            *use_tm,
         );
         let mut cmd = Command::new(&bin_path);
         cmd.args(args)
@@ -470,8 +519,8 @@ async fn stream_ffmpeg_remux(
             crate::backend::hum_audio_proxy::log_module_event(
                 "Smart TV",
                 "warn",
-                "Аппаратный кодировщик недоступен — откат на libx264",
-                &format!("enc={encoder} · ss={seek_secs}s · {elapsed_ms}ms"),
+                "Откат кодировщика / фильтра ffmpeg remux",
+                &format!("enc={encoder} · tm={use_tm} · ss={seek_secs}s · {elapsed_ms}ms"),
                 if tail_str.is_empty() { None } else { Some(tail_str) },
             );
             continue;
@@ -484,7 +533,7 @@ async fn stream_ffmpeg_remux(
                 if non_zero || bytes_sent == 0 { "warn" } else { "info" },
                 "ffmpeg remux завершён",
                 &format!(
-                    "ss={seek_secs}s · video={encoder} · audio={audio_idx}({}→{audio_plan}) · sub={sub_idx:?}({}) · samsung={is_samsung} · aspect={aspect_mode} · bytes={bytes_sent} · {elapsed_ms}ms · closed={client_closed}",
+                    "ss={seek_secs}s · video={encoder} · tm={use_tm} · audio={audio_idx}({}→{audio_plan}) · sub={sub_idx:?}({}) · samsung={is_samsung} · aspect={aspect_mode} · bytes={bytes_sent} · {elapsed_ms}ms · closed={client_closed}",
                     if audio_codec.is_empty() { "-" } else { &audio_codec },
                     if sub_codec.is_empty() { "-" } else { &sub_codec },
                 ),
@@ -525,7 +574,10 @@ async fn handle_conn(
     if let Some(rest) = req.path.strip_prefix("/offline/") {
         let id_raw = rest.split('/').next().unwrap_or("");
         let req_id = percent_decode_basic(id_raw);
-        let offline = collect_offline_media(userdata_dir);
+        let dir_clone = userdata_dir.to_path_buf();
+        let offline = tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+            .await
+            .unwrap_or_default();
         if let Some(item) = offline.into_iter().find(|it| it.id == req_id) {
             let range = req.headers.get("range").map(String::as_str);
             return stream_local_file(&mut stream, &item.path, range, head_only).await;
@@ -667,7 +719,11 @@ async fn handle_conn(
 
     if req.path == "/all.m3u" {
         let mut m3u = String::from("#EXTM3U\n");
-        for off in collect_offline_media(userdata_dir) {
+        let dir_clone = userdata_dir.to_path_buf();
+        let off_items = tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+            .await
+            .unwrap_or_default();
+        for off in off_items {
             if off.mime.starts_with("audio/") {
                 continue;
             }
@@ -691,7 +747,11 @@ async fn handle_conn(
 
     if req.path == "/offline.m3u" {
         let mut m3u = String::from("#EXTM3U\n");
-        for off in collect_offline_media(userdata_dir) {
+        let dir_clone = userdata_dir.to_path_buf();
+        let off_items = tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+            .await
+            .unwrap_or_default();
+        for off in off_items {
             m3u.push_str(&format!("#EXTINF:-1,{}\n{}\n", off.title, build_offline_url(&base, &off)));
         }
         return write_simple_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes(), head_only).await;
@@ -819,7 +879,11 @@ async fn handle_msx_routes(
         return Ok(true);
     }
     if req.path == "/msx/offline.json" {
-        let items: Vec<_> = collect_offline_media(userdata_dir)
+        let dir_clone = userdata_dir.to_path_buf();
+        let off_items = tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+            .await
+            .unwrap_or_default();
+        let items: Vec<_> = off_items
             .into_iter()
             .map(|e| {
                 serde_json::json!({

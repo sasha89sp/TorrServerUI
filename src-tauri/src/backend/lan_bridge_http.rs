@@ -72,7 +72,20 @@ pub async fn read_http_request(stream: &mut TcpStream) -> Option<ParsedHttpReque
     let first = lines.next()?;
     let mut parts = first.split_whitespace();
     let method = parts.next()?.to_ascii_uppercase();
-    let target = parts.next()?.to_string();
+    let raw_target = parts.next()?.to_string();
+    // Normalize absolute-form HTTP targets (e.g. `GET http://192.168.1.10:8091/stream/...`) sent by older TVs.
+    let target = if raw_target.starts_with("http://") || raw_target.starts_with("https://") {
+        if let Ok(u) = url::Url::parse(&raw_target) {
+            match u.query() {
+                Some(q) if !q.is_empty() => format!("{}?{q}", u.path()),
+                _ => u.path().to_string(),
+            }
+        } else {
+            raw_target
+        }
+    } else {
+        raw_target
+    };
 
     let (path, query) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), q.to_string()),
@@ -412,17 +425,35 @@ pub async fn proxy_matrix_stream(
         .filter(|s| !s.is_empty() && !s.contains("octet-stream"))
         .unwrap_or_else(|| guess_mime_from_url(&req.path));
 
+    let upstream_accept_ranges = resp
+        .headers()
+        .get("accept-ranges")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.eq_ignore_ascii_case("bytes"))
+        .unwrap_or(false);
+    let upstream_cl = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let is_seekable = code.as_u16() == 206 || upstream_accept_ranges || upstream_cl.is_some();
+    let dlna_flags = if is_seekable {
+        DLNA_FLAGS_SEEKABLE
+    } else {
+        "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+    };
+
     let mut hdr = format!(
         "HTTP/1.1 {status_line}\r\n\
          Content-Type: {resp_mime}\r\n\
-         Accept-Ranges: bytes\r\n\
-         transferMode.dlna.org: Streaming\r\n\
-         contentFeatures.dlna.org: {DLNA_FLAGS_SEEKABLE}\r\n\
+         {}transferMode.dlna.org: Streaming\r\n\
+         contentFeatures.dlna.org: {dlna_flags}\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Access-Control-Allow-Private-Network: true\r\n\
-         Connection: close\r\n"
+         Connection: close\r\n",
+        if is_seekable { "Accept-Ranges: bytes\r\n" } else { "" }
     );
-    if let Some(cl) = resp.headers().get("content-length").and_then(|v| v.to_str().ok()) {
+    if let Some(cl) = upstream_cl {
         hdr.push_str(&format!("Content-Length: {cl}\r\n"));
     }
     if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {

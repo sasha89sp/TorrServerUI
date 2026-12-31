@@ -5,7 +5,7 @@ use torrserver_core::percent_encode_basic;
 
 use crate::backend::dlna_cast::{is_dlna_transition_701, send_set_uri_and_play, soap_call};
 use crate::backend::dlna_server::extract_xml_tag_ci;
-use crate::backend::net_lan::{detect_lan_ip, rewrite_loopback_to_lan};
+use crate::backend::net_lan::{detect_lan_ip_fast, rewrite_loopback_to_lan};
 
 const AVT_URN: &str = "urn:schemas-upnp-org:service:AVTransport:1";
 const RC_URN: &str = "urn:schemas-upnp-org:service:RenderingControl:1";
@@ -202,9 +202,13 @@ pub async fn recast_with_remux(
     audio_mode: &str,
     encoder_mode: &str,
     is_samsung: bool,
+    tonemap_hdr: bool,
 ) -> Result<String, String> {
-    let lan_ip = detect_lan_ip();
+    let lan_ip = detect_lan_ip_fast();
     let effective_url = rewrite_loopback_to_lan(media_url, &lan_ip);
+    if !crate::backend::lan_security::is_allowed_remux_url(&effective_url) {
+        return Err("Внешняя ссылка HTTPS не перепаковывается через локальный LAN remux".to_string());
+    }
     let safe_amode = crate::backend::tv_remux_video::parse_audio_mode(audio_mode);
     let safe_enc = crate::backend::tv_remux_video::parse_encoder_mode(encoder_mode);
     let mut qs = format!(
@@ -214,6 +218,9 @@ pub async fn recast_with_remux(
     );
     if video_h264 {
         qs.push_str("&vh264=1");
+    }
+    if video_h264 && tonemap_hdr {
+        qs.push_str("&tm=1");
     }
     if let Some(ac) = audio_codec.map(str::trim).filter(|s| !s.is_empty()) {
         qs.push_str(&format!("&acodec={}", percent_encode_basic(ac)));

@@ -11,6 +11,7 @@ interface DlnaRemoteBarProps {
   onSwitchEpisode?: (rawIdx: number, label: string) => void | Promise<void>;
   onLoadEpisodes?: () => Promise<void> | void;
   onStateChange?: (state: string) => void;
+  onRemoteEnded?: (reason: string) => void;
 }
 
 function shortEpFileLabel(fileName: string | undefined, fallback: string, shortLabel: string): string {
@@ -28,8 +29,9 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
   onSwitchEpisode,
   onLoadEpisodes,
   onStateChange,
+  onRemoteEnded,
 }) => {
-  const remote = useDlnaRemote(session, onToast, onStateChange);
+  const remote = useDlnaRemote(session, onToast, onStateChange, onRemoteEnded);
   const [epLoading, setEpLoading] = React.useState(false);
   const autoLoadedKeyRef = React.useRef('');
   const lastSeekCommitRef = React.useRef<{ at: number; val: number }>({ at: 0, val: -1 });

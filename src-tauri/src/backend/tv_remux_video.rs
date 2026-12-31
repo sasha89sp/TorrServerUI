@@ -1,9 +1,11 @@
 //! Video stream probing, H.264 1080p compatibility rules, encoder selection (HW → CPU fallback),
 //! and per-TV audio codec planning for legacy DLNA Smart TVs (Philips / Samsung / Sony / LG).
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -207,27 +209,81 @@ pub fn scale_cap_1080p_filter() -> &'static str {
     "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2"
 }
 
-fn query_available_encoders(bin_path: &Path) -> &'static str {
-    static ENCODERS_LIST: OnceLock<String> = OnceLock::new();
-    ENCODERS_LIST
-        .get_or_init(|| {
-            let mut cmd = Command::new(bin_path);
-            cmd.args(["-hide_banner", "-encoders"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null());
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                cmd.creation_flags(CREATE_NO_WINDOW);
+pub fn hdr_tonemap_filter() -> &'static str {
+    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+}
+
+fn bin_cache_key(bin_path: &Path) -> String {
+    let meta = std::fs::metadata(bin_path).ok();
+    let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+    let mtime = meta
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{}|{len}|{mtime}", bin_path.to_string_lossy())
+}
+
+fn run_ffmpeg_query(bin_path: &Path, flag: &str) -> String {
+    let mut cmd = Command::new(bin_path);
+    cmd.args(["-hide_banner", flag])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    match cmd.output() {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).to_ascii_lowercase(),
+        Err(_) => String::new(),
+    }
+}
+
+fn query_available_encoders(bin_path: &Path) -> String {
+    static ENCODERS_CACHE: OnceLock<Mutex<HashMap<String, (Instant, String)>>> = OnceLock::new();
+    let key = bin_cache_key(bin_path);
+    let cache = ENCODERS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(g) = cache.lock() {
+        if let Some((at, list)) = g.get(&key) {
+            if at.elapsed() < Duration::from_secs(600) {
+                return list.clone();
             }
-            match cmd.output() {
-                Ok(out) => String::from_utf8_lossy(&out.stdout).to_ascii_lowercase(),
-                Err(_) => String::new(),
+        }
+    }
+    let list = run_ffmpeg_query(bin_path, "-encoders");
+    if let Ok(mut g) = cache.lock() {
+        if g.len() > 8 {
+            g.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(600));
+        }
+        g.insert(key, (Instant::now(), list.clone()));
+    }
+    list
+}
+
+/// Returns true if this ffmpeg binary provides both `zscale` and `tonemap` filters (TTL-cached 10 min).
+pub fn supports_hdr_tonemap(bin_path: &Path) -> bool {
+    static FILTERS_CACHE: OnceLock<Mutex<HashMap<String, (Instant, bool)>>> = OnceLock::new();
+    let key = bin_cache_key(bin_path);
+    let cache = FILTERS_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(g) = cache.lock() {
+        if let Some((at, ok)) = g.get(&key) {
+            if at.elapsed() < Duration::from_secs(600) {
+                return *ok;
             }
-        })
-        .as_str()
+        }
+    }
+    let filters = run_ffmpeg_query(bin_path, "-filters");
+    let ok = filters.contains(" zscale ") && filters.contains(" tonemap ");
+    if let Ok(mut g) = cache.lock() {
+        if g.len() > 8 {
+            g.retain(|_, (at, _)| at.elapsed() < Duration::from_secs(600));
+        }
+        g.insert(key, (Instant::now(), ok));
+    }
+    ok
 }
 
 pub fn select_h264_encoder(bin_path: &Path, encoder_mode: &str) -> &'static str {

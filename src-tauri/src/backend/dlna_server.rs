@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +18,48 @@ use crate::backend::lan_bridge_http::{
     write_simple_response, ParsedHttpRequest, DLNA_FLAGS_SEEKABLE,
 };
 use crate::backend::lan_bridge_sort::{filter_and_sort_matrix_items, load_lampa_sort_context};
-use crate::backend::net_lan::{bind_ssdp_multicast_socket, detect_lan_ip, SSDP_MCAST};
+use crate::backend::net_lan::{bind_ssdp_multicast_socket, detect_lan_ip_fast, SSDP_MCAST};
+
+static SYSTEM_UPDATE_ID: AtomicU32 = AtomicU32::new(1);
+static LAST_OFFLINE_FP: AtomicU64 = AtomicU64::new(0);
+static LAST_MATRIX_FP: AtomicU64 = AtomicU64::new(0);
+
+fn sync_part_fp(slot: &AtomicU64, fp: u64) -> u32 {
+    let prev = slot.swap(fp, Ordering::Relaxed);
+    if prev != 0 && prev != fp {
+        SYSTEM_UPDATE_ID.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+    } else {
+        SYSTEM_UPDATE_ID.load(Ordering::Relaxed)
+    }
+}
+
+fn offline_fingerprint(offline: &[crate::backend::lan_bridge_http::OfflineMediaItem]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in offline.len().to_le_bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    for it in offline {
+        for b in it.id.bytes() {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    h
+}
+
+fn matrix_fingerprint(matrix: &[serde_json::Value]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in matrix.len().to_le_bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    for t in matrix {
+        if let Some(hash) = t.get("hash").and_then(|v| v.as_str()) {
+            for b in hash.bytes() {
+                h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+            }
+        }
+    }
+    h
+}
 
 pub fn xml_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len() + 16);
@@ -143,7 +184,7 @@ pub fn spawn_ssdp_responder(
                         .lines()
                         .find_map(|l| l.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("st")).map(|(_, v)| v.trim().to_string()))
                         .unwrap_or_default();
-                    let lan_ip = detect_lan_ip();
+                    let lan_ip = detect_lan_ip_fast();
                     if lan_ip == "127.0.0.1" {
                         continue;
                     }
@@ -184,7 +225,7 @@ pub fn spawn_ssdp_responder(
 }
 
 async fn send_ssdp_notify(sock: &tokio::net::UdpSocket, mcast_addr: SocketAddr, port: u16, nts: &str) {
-    let lan_ip = detect_lan_ip();
+    let lan_ip = detect_lan_ip_fast();
     if lan_ip == "127.0.0.1" {
         return;
     }
@@ -363,7 +404,8 @@ async fn handle_cds_soap(
         return soap_envelope("<u:GetSortCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><SortCaps>dc:title</SortCaps></u:GetSortCapabilitiesResponse>");
     }
     if action.contains("GetSystemUpdateID") || body.contains("GetSystemUpdateID") {
-        return soap_envelope("<u:GetSystemUpdateIDResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Id>1</Id></u:GetSystemUpdateIDResponse>");
+        let uid = SYSTEM_UPDATE_ID.load(Ordering::Relaxed);
+        return soap_envelope(&format!("<u:GetSystemUpdateIDResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Id>{uid}</Id></u:GetSystemUpdateIDResponse>"));
     }
     if action.contains("X_GetFeatureList") || body.contains("X_GetFeatureList") {
         return soap_envelope("<u:X_GetFeatureListResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><FeatureList></FeatureList></u:X_GetFeatureListResponse>");
@@ -376,6 +418,7 @@ async fn handle_cds_soap(
     let req_cnt = if req_cnt == 0 { 500 } else { req_cnt.min(500) };
 
     let mut nodes: Vec<String> = Vec::new();
+    let mut current_update_id = SYSTEM_UPDATE_ID.load(Ordering::Relaxed);
     if browse_flag.eq_ignore_ascii_case("BrowseMetadata") {
         let title = match obj_id.as_str() {
             "offline" => "На диске (Офлайн)",
@@ -384,12 +427,27 @@ async fn handle_cds_soap(
         };
         nodes.push(didl_container(&obj_id, "0", title, 2, ""));
     } else if obj_id == "0" {
-        let off_cnt = collect_offline_media(userdata_dir).len();
-        nodes.push(didl_container("offline", "0", "На диске (Офлайн)", off_cnt, ""));
-        nodes.push(didl_container("matrix", "0", "Библиотека MatriX", 1, ""));
+        let dir_clone = userdata_dir.to_path_buf();
+        let (offline_items, matrix_items) = tokio::join!(
+            async move {
+                tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+                    .await
+                    .unwrap_or_default()
+            },
+            fetch_matrix_torrents(http, matrix_url, userdata_dir)
+        );
+        let _ = sync_part_fp(&LAST_OFFLINE_FP, offline_fingerprint(&offline_items));
+        current_update_id = sync_part_fp(&LAST_MATRIX_FP, matrix_fingerprint(&matrix_items));
+        nodes.push(didl_container("offline", "0", "На диске (Офлайн)", offline_items.len(), ""));
+        nodes.push(didl_container("matrix", "0", "Библиотека MatriX", matrix_items.len(), ""));
     } else if obj_id == "offline" {
+        let dir_clone = userdata_dir.to_path_buf();
+        let offline_items = tokio::task::spawn_blocking(move || collect_offline_media(&dir_clone))
+            .await
+            .unwrap_or_default();
+        current_update_id = sync_part_fp(&LAST_OFFLINE_FP, offline_fingerprint(&offline_items));
         let mut seen = HashSet::new();
-        for item in collect_offline_media(userdata_dir) {
+        for item in offline_items {
             if !seen.insert(item.id.clone()) {
                 continue;
             }
@@ -397,7 +455,9 @@ async fn handle_cds_soap(
             nodes.push(didl_item(&format!("off:{}", item.id), "offline", &item.title, &url, item.mime, item.size_bytes, ""));
         }
     } else if obj_id == "matrix" {
-        for t in fetch_matrix_torrents(http, matrix_url, userdata_dir).await {
+        let matrix_items = fetch_matrix_torrents(http, matrix_url, userdata_dir).await;
+        current_update_id = sync_part_fp(&LAST_MATRIX_FP, matrix_fingerprint(&matrix_items));
+        for t in matrix_items {
             let hash = t.get("hash").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
             if hash.is_empty() {
                 continue;
@@ -443,7 +503,7 @@ async fn handle_cds_soap(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">{sliced}</DIDL-Lite>"
     );
     soap_envelope(&format!(
-        "<u:BrowseResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Result>{}</Result><NumberReturned>{returned}</NumberReturned><TotalMatches>{total}</TotalMatches><UpdateID>1</UpdateID></u:BrowseResponse>",
+        "<u:BrowseResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Result>{}</Result><NumberReturned>{returned}</NumberReturned><TotalMatches>{total}</TotalMatches><UpdateID>{current_update_id}</UpdateID></u:BrowseResponse>",
         xml_escape(&didl)
     ))
 }

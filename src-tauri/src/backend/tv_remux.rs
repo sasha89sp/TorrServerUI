@@ -27,10 +27,28 @@ pub struct SubtitleTrackInfo {
 pub struct TvProbeResult {
     pub ffmpeg_found: bool,
     pub ffmpeg_path: String,
+    pub duration_secs: u64,
     pub video: Option<crate::backend::tv_remux_video::VideoStreamInfo>,
     pub tracks: Vec<AudioTrackInfo>,
     pub subtitles: Vec<SubtitleTrackInfo>,
     pub raw_summary: String,
+}
+
+pub use crate::backend::tv_remux_srt::extract_srt_subtitle;
+
+fn parse_ffmpeg_duration_secs(line: &str) -> Option<u64> {
+    let after = line.split("Duration:").nth(1)?;
+    let token = after.split(',').next()?.trim();
+    if token.eq_ignore_ascii_case("N/A") {
+        return None;
+    }
+    let clean = token.split('.').next().unwrap_or(token);
+    let mut parts = clean.split(':');
+    let h: u64 = parts.next()?.trim().parse().ok()?;
+    let m: u64 = parts.next()?.trim().parse().ok()?;
+    let s: u64 = parts.next()?.trim().parse().ok()?;
+    let total = h.saturating_mul(3600).saturating_add(m.saturating_mul(60)).saturating_add(s);
+    if total > 0 { Some(total) } else { None }
 }
 
 static TV_PROBE_CACHE: std::sync::OnceLock<
@@ -58,6 +76,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         return TvProbeResult {
             ffmpeg_found: false,
             ffmpeg_path: String::new(),
+            duration_secs: 0,
             video: None,
             tracks: Vec::new(),
             subtitles: Vec::new(),
@@ -85,15 +104,16 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = match cmd.spawn().and_then(|child| {
-        crate::platform::process_guard::assign_child(&child, true);
-        child.wait_with_output()
-    }) {
-        Ok(o) => o,
+    let mut child = match cmd.spawn() {
+        Ok(c) => {
+            crate::platform::process_guard::assign_child(&c, true);
+            c
+        }
         Err(e) => {
             return TvProbeResult {
                 ffmpeg_found: true,
                 ffmpeg_path: bin_path.to_string_lossy().to_string(),
+                duration_secs: 0,
                 video: None,
                 tracks: Vec::new(),
                 subtitles: Vec::new(),
@@ -102,11 +122,62 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         }
     };
 
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    // Drain stderr on a helper thread so the pipe never deadlocks, and enforce a 12 s probe timeout.
+    let stderr_handle = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut out = Vec::with_capacity(8192);
+            let mut buf = [0u8; 4096];
+            loop {
+                match err.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let remain = (128 * 1024usize).saturating_sub(out.len());
+                        if remain == 0 {
+                            break;
+                        }
+                        out.extend_from_slice(&buf[..n.min(remain)]);
+                    }
+                }
+            }
+            out
+        })
+    });
+
+    let probe_deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    let mut timed_out = false;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() >= probe_deadline => {
+                timed_out = true;
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(60)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+        }
+    }
+
+    let stderr_bytes = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let stderr = String::from_utf8_lossy(&stderr_bytes);
+    let mut duration_secs = 0u64;
     let mut video: Option<crate::backend::tv_remux_video::VideoStreamInfo> = None;
     let mut tracks = Vec::new();
     let mut subtitles = Vec::new();
     for line in stderr.lines() {
+        if duration_secs == 0 && line.contains("Duration:") {
+            if let Some(d) = parse_ffmpeg_duration_secs(line) {
+                duration_secs = d;
+            }
+        }
         if video.is_none() && line.contains("Video:") {
             video = crate::backend::tv_remux_video::parse_video_stream_line(line);
         } else if line.contains("Audio:") {
@@ -148,13 +219,19 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         }
     }
 
+    let raw_summary = if timed_out && video.is_none() && tracks.is_empty() {
+        "Таймаут анализа ffmpeg (12 с)".to_string()
+    } else {
+        stderr.lines().take(12).collect::<Vec<_>>().join("\n")
+    };
     let result = TvProbeResult {
         ffmpeg_found: true,
         ffmpeg_path: bin_path.to_string_lossy().to_string(),
+        duration_secs,
         video,
         tracks,
         subtitles,
-        raw_summary: stderr.lines().take(12).collect::<Vec<_>>().join("\n"),
+        raw_summary,
     };
     if result.video.is_some() || !result.tracks.is_empty() || !result.subtitles.is_empty() {
         if let Ok(mut g) = cache.lock() {
@@ -290,6 +367,37 @@ pub fn build_legacy_tv_remux_args_v3(
     is_samsung: bool,
     encoder: &str,
 ) -> Vec<String> {
+    build_legacy_tv_remux_args_v4(
+        media_url,
+        seek_secs,
+        audio_idx,
+        audio_codec,
+        sub_idx,
+        sub_codec,
+        aspect_mode,
+        force_h264_1080p,
+        audio_mode,
+        is_samsung,
+        encoder,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_legacy_tv_remux_args_v4(
+    media_url: &str,
+    seek_secs: u64,
+    audio_idx: usize,
+    audio_codec: Option<&str>,
+    sub_idx: Option<usize>,
+    sub_codec: Option<&str>,
+    aspect_mode: &str,
+    force_h264_1080p: bool,
+    audio_mode: &str,
+    is_samsung: bool,
+    encoder: &str,
+    tonemap_hdr: bool,
+) -> Vec<String> {
     let mut args = vec!["-hide_banner".to_string(), "-loglevel".to_string(), "warning".to_string()];
     if media_url.starts_with("http://") || media_url.starts_with("https://") {
         args.extend([
@@ -335,6 +443,9 @@ pub fn build_legacy_tv_remux_args_v3(
     }
 
     let transcode_video = !vf_parts.is_empty();
+    if transcode_video && tonemap_hdr {
+        vf_parts.push(crate::backend::tv_remux_video::hdr_tonemap_filter().to_string());
+    }
     let s_codec = sub_codec.unwrap_or("").trim();
     match sub_idx {
         Some(s_idx) if !s_codec.is_empty() && {
@@ -387,116 +498,5 @@ pub fn build_legacy_tv_remux_args_v3(
         "pipe:1".to_string(),
     ]);
     args
-}
-
-static SRT_EXTRACT_CACHE: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, Vec<u8>)>>,
-> = std::sync::OnceLock::new();
-
-fn srt_extract_semaphore() -> &'static tokio::sync::Semaphore {
-    static SEM: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
-    SEM.get_or_init(|| tokio::sync::Semaphore::new(2))
-}
-
-/// Extracts a text subtitle track to UTF-8 SRT bytes (cached in memory for 10 min) for Samsung CaptionInfoEx.
-pub async fn extract_srt_subtitle(
-    userdata_dir: &Path,
-    media_url: &str,
-    sub_idx: usize,
-    seek_secs: u64,
-) -> Result<Vec<u8>, String> {
-    let cache_key = format!("{media_url}|sub={sub_idx}|ss={seek_secs}");
-    let cache = SRT_EXTRACT_CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Ok(g) = cache.lock() {
-        if let Some((at, bytes)) = g.get(&cache_key) {
-            if at.elapsed() < std::time::Duration::from_secs(600) {
-                return Ok(bytes.clone());
-            }
-        }
-    }
-
-    let _permit = srt_extract_semaphore()
-        .try_acquire()
-        .map_err(|_| "Слишком много параллельных извлечений субтитров".to_string())?;
-
-    let mut found = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "libffmpeg.so", "ffmpeg"]);
-    if found.is_none() && cfg!(target_os = "android") {
-        let ff = crate::platform::android_tools::tools_info().ffmpeg_path;
-        if !ff.is_empty() && Path::new(&ff).is_file() {
-            found = Some((ff.into(), "Android"));
-        }
-    }
-    let Some((bin_path, _)) = found else {
-        return Err("ffmpeg не найден для извлечения субтитров".to_string());
-    };
-
-    let mut cmd = tokio::process::Command::new(&bin_path);
-    cmd.args(["-hide_banner", "-loglevel", "error"]);
-    if seek_secs > 0 {
-        cmd.args(["-ss", &seek_secs.to_string()]);
-    }
-    cmd.args([
-        "-i",
-        media_url,
-        "-map",
-        &format!("0:s:{sub_idx}"),
-        "-c:s",
-        "srt",
-        "-f",
-        "srt",
-        "pipe:1",
-    ])
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .kill_on_drop(true);
-    #[cfg(target_os = "windows")]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-
-    let fut = async {
-        let output = cmd.output().await.map_err(|e| format!("ffmpeg spawn failed: {e}"))?;
-        if !output.status.success() {
-            let err_tail = String::from_utf8_lossy(&output.stderr);
-            let compact: String = err_tail.trim().chars().take(400).collect();
-            return Err(if compact.is_empty() {
-                format!("ffmpeg завершился с кодом {:?}", output.status.code())
-            } else {
-                format!("ffmpeg субтитры: {compact}")
-            });
-        }
-        const MAX_SRT_BYTES: usize = 8 * 1024 * 1024;
-        if output.stdout.len() > MAX_SRT_BYTES {
-            return Err("Файл субтитров превышает лимит 8 МБ".to_string());
-        }
-        if output.stdout.is_empty() {
-            return Err("Пустая дорожка субтитров".to_string());
-        }
-        Ok(output.stdout)
-    };
-
-    let bytes = tokio::time::timeout(std::time::Duration::from_secs(20), fut)
-        .await
-        .map_err(|_| "Таймаут извлечения субтитров (20 с)".to_string())??;
-
-    if let Ok(mut g) = cache.lock() {
-        if g.len() > 8 {
-            g.retain(|_, (at, _)| at.elapsed() < std::time::Duration::from_secs(600));
-            if g.len() > 8 {
-                if let Some(oldest_key) = g
-                    .iter()
-                    .min_by_key(|(_, (at, _))| *at)
-                    .map(|(k, _)| k.clone())
-                {
-                    g.remove(&oldest_key);
-                }
-            }
-        }
-        g.insert(cache_key, (std::time::Instant::now(), bytes.clone()));
-    }
-
-    Ok(bytes)
 }
 

@@ -142,8 +142,10 @@ pub struct DlnaCastResult {
     pub mode: String,
     pub remux_active: bool,
     pub start_secs: u64,
+    pub duration_secs: u64,
     pub video_transcode: bool,
     pub is_hdr: bool,
+    pub tonemapped: bool,
     pub audio_plan: String,
     pub detail: String,
 }
@@ -169,10 +171,23 @@ pub async fn dlna_cast_url(
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
-        let _ = backend
+        if let Err(err) = backend
             .lan_bridge
             .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
-            .await;
+            .await
+        {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "LAN-мост",
+                "warn",
+                "Не удалось запустить LAN-мост перед отправкой на ТВ",
+                &err,
+                "DLNA AVTransport",
+                0,
+                None,
+            );
+        }
     }
     let lan_base = if backend.lan_bridge.is_running() {
         Some(backend.lan_bridge.status().base_url)
@@ -209,7 +224,11 @@ pub async fn dlna_cast_url(
     .await?;
     let ms = t0.elapsed().as_millis() as u64;
     let hdr_note = if outcome.video_transcode && outcome.is_hdr {
-        " · HDR10→SDR без tone-mapping"
+        if outcome.tonemapped {
+            " · HDR10→SDR (tone-mapping)"
+        } else {
+            " · HDR10→SDR без tone-mapping"
+        }
     } else {
         ""
     };
@@ -222,7 +241,7 @@ pub async fn dlna_cast_url(
         &app,
         &backend.userdata_dir,
         "Smart TV",
-        if outcome.video_transcode && outcome.is_hdr { "warn" } else { "ok" },
+        if outcome.video_transcode && outcome.is_hdr && !outcome.tonemapped { "warn" } else { "ok" },
         "Отправлено на ТВ",
         &format!("{title} · {}{ss_note}{hdr_note}", outcome.detail),
         "DLNA AVTransport",
@@ -234,8 +253,10 @@ pub async fn dlna_cast_url(
         remux_active: outcome.mode != "direct",
         mode: outcome.mode,
         start_secs: outcome.start_secs,
+        duration_secs: outcome.duration_secs,
         video_transcode: outcome.video_transcode,
         is_hdr: outcome.is_hdr,
+        tonemapped: outcome.tonemapped,
         audio_plan: outcome.audio_plan,
         detail: outcome.detail,
     })
@@ -312,17 +333,40 @@ pub async fn dlna_get_volume(
 ) -> Result<crate::backend::dlna_remote::DlnaVolumeInfo, String> {
     let info = crate::backend::dlna_remote::get_volume(&rendering_control_url).await;
     if !info.supported {
-        emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "info",
-            "DLNA GetVolume недоступен",
-            &format!("url={}", if rendering_control_url.trim().is_empty() { "<empty>" } else { rendering_control_url.trim() }),
-            "DLNA RenderingControl",
-            0,
-            None,
-        );
+        static VOL_UNSUPP_LOGGED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>> = std::sync::OnceLock::new();
+        let key = if rendering_control_url.trim().is_empty() {
+            "<empty>".to_string()
+        } else {
+            rendering_control_url.trim().to_string()
+        };
+        let should_log = {
+            let map = VOL_UNSUPP_LOGGED.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+            if let Ok(mut g) = map.lock() {
+                let stale = g
+                    .get(&key)
+                    .map(|at| at.elapsed() >= std::time::Duration::from_secs(600))
+                    .unwrap_or(true);
+                if stale {
+                    g.insert(key.clone(), std::time::Instant::now());
+                }
+                stale
+            } else {
+                false
+            }
+        };
+        if should_log {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Smart TV",
+                "info",
+                "DLNA GetVolume недоступен",
+                &format!("url={key}"),
+                "DLNA RenderingControl",
+                0,
+                None,
+            );
+        }
     }
     Ok(info)
 }
@@ -420,20 +464,34 @@ pub async fn dlna_recast_remux(
     audio_mode: Option<String>,
     encoder_mode: Option<String>,
     is_samsung: Option<bool>,
+    is_hdr: Option<bool>,
 ) -> Result<String, String> {
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
-        let _ = backend
+        backend
             .lan_bridge
             .start(backend.matrix_url.clone(), backend.userdata_dir.clone(), dl_cfg.dlna_server_enabled)
-            .await;
+            .await
+            .map_err(|e| format!("LAN-мост для DLNA remux не запущен: {e}"))?;
     }
     let lan_base = backend.lan_bridge.status().base_url;
     let samsung_flag = is_samsung.unwrap_or(false);
     let safe_amode = crate::backend::tv_remux_video::parse_audio_mode(audio_mode.as_deref().unwrap_or("auto"));
     let safe_enc = crate::backend::tv_remux_video::parse_encoder_mode(encoder_mode.as_deref().unwrap_or("auto"));
     let h264_flag = video_h264.unwrap_or(false);
+    let hdr_flag = is_hdr.unwrap_or(false);
+    let tonemap_hdr = if h264_flag && hdr_flag {
+        if let Some((bin, _)) = crate::backend::sidecars::find_binary_on_disk(&backend.userdata_dir, &["ffmpeg.exe", "ffmpeg"]) {
+            tokio::task::spawn_blocking(move || crate::backend::tv_remux_video::supports_hdr_tonemap(&bin))
+                .await
+                .unwrap_or(false)
+        } else {
+            false
+        }
+    } else {
+        false
+    };
     let sub_mode = match (sub_idx, sub_codec.as_deref()) {
         (None, _) => "off(-sn)",
         (Some(_), Some(c)) if {
@@ -465,6 +523,7 @@ pub async fn dlna_recast_remux(
         safe_amode,
         safe_enc,
         samsung_flag,
+        tonemap_hdr,
     )
     .await;
     match &res {
