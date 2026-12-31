@@ -1,4 +1,5 @@
-//! Proxy-aware Wikidata (P2603 / P345) and RuWikipedia EN-langlink lookup for keyless ratings.
+//! Proxy-aware Wikidata (P2603 / P345) lookup with QID direct fetch & in-memory QID cache.
+//! Prefers `lookup_wikidata_by_qid` (from RuWikipedia `wikibase_item`) to avoid `wbsearchentities` 429 bans.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -10,20 +11,27 @@ use serde_json::Value;
 use torrserver_core::percent_encode_basic;
 
 use crate::backend::metadata_match::{title_match_score, year_matches, WIKIDATA_UA};
+use crate::backend::metadata_ruwiki::is_media_description;
+pub use crate::backend::metadata_ruwiki::{lookup_ruwiki_en_title, search_ruwiki_media_title};
 
 const WD_COOLDOWN_TIERS_MS: [u64; 3] = [
     5 * 60_000,  // 5 min on 1st 429
     15 * 60_000, // 15 min on 2nd consecutive 429
     45 * 60_000, // 45 min on 3rd+ consecutive 429
 ];
-const WD_MIN_PACE_MS: u64 = 240;
+const WD_MIN_PACE_MS: u64 = 260;
 
 static WIKIDATA_429_BY_CLIENT: OnceLock<Mutex<HashMap<String, (u64, u8)>>> = OnceLock::new();
+static WIKIDATA_QID_CACHE: OnceLock<Mutex<HashMap<String, Option<WikidataHit>>>> = OnceLock::new();
 static WIKIDATA_NEXT_SLOT_MS: OnceLock<tokio::sync::Mutex<u64>> = OnceLock::new();
 static WIKIDATA_SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
 
 fn wd_429_map() -> &'static Mutex<HashMap<String, (u64, u8)>> {
     WIKIDATA_429_BY_CLIENT.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn wd_qid_cache() -> &'static Mutex<HashMap<String, Option<WikidataHit>>> {
+    WIKIDATA_QID_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn now_ms() -> u64 {
@@ -95,22 +103,6 @@ pub struct WikidataHit {
     pub en_label: Option<String>,
 }
 
-fn is_media_description(desc: &str) -> bool {
-    let low = desc.to_lowercase();
-    let ok_kw = [
-        "фильм", "сериал", "мультфильм", "аниме", "кино", "картина", "мини-сериал",
-        "film", "movie", "series", "television", "tv", "animated", "anime", "sitcom", "drama",
-    ];
-    let bad_kw = [
-        "песня", "альбом", "сингл", "роман", "книга", "повесть", "город", "река", "группа",
-        "song", "album", "novel", "book", "city", "river", "band", "video game", "компьютерная игра",
-    ];
-    if bad_kw.iter().any(|k| low.contains(k)) && !ok_kw.iter().any(|k| low.contains(k)) {
-        return false;
-    }
-    ok_kw.iter().any(|k| low.contains(k))
-}
-
 fn extract_wikidata_year(entity: &Value) -> Option<u16> {
     for prop in ["P577", "P580"] {
         if let Some(arr) = entity.pointer(&format!("/claims/{prop}")).and_then(Value::as_array) {
@@ -126,6 +118,131 @@ fn extract_wikidata_year(entity: &Value) -> Option<u16> {
         }
     }
     None
+}
+
+fn parse_entity_hit(ent: &Value) -> Option<(WikidataHit, Option<u16>)> {
+    let kp_id = ent
+        .pointer("/claims/P2603/0/mainsnak/datavalue/value")
+        .and_then(Value::as_str)
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let imdb_id = ent
+        .pointer("/claims/P345/0/mainsnak/datavalue/value")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| s.starts_with("tt"))
+        .map(ToString::to_string);
+    if kp_id.is_none() && imdb_id.is_none() {
+        return None;
+    }
+    let en_label = ent
+        .pointer("/labels/en/value")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let ent_year = extract_wikidata_year(ent);
+    Some((WikidataHit { kp_id, imdb_id, en_label }, ent_year))
+}
+
+/// Direct single-call `wbgetentities` lookup by known Wikidata QID (e.g. from RuWikipedia `wikibase_item`).
+/// Skips `wbsearchentities` entirely and caches QID results in memory.
+pub async fn lookup_wikidata_by_qid(
+    clients: &[(String, Client)],
+    qid: &str,
+    year_hint: Option<u16>,
+    strict_year: bool,
+) -> (Option<WikidataHit>, String) {
+    let clean_qid = qid.trim();
+    if !clean_qid.starts_with('Q') || clean_qid.len() < 2 {
+        return (None, "wd_q:invalid".into());
+    }
+    if let Some(cached) = wd_qid_cache().lock().ok().and_then(|m| m.get(clean_qid).cloned()) {
+        return match cached {
+            Some(h) => (
+                Some(h.clone()),
+                format!(
+                    "wd_q(cache,{clean_qid}):kp={}/tt={}",
+                    h.kp_id.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                    h.imdb_id.as_deref().unwrap_or("-")
+                ),
+            ),
+            None => (None, format!("wd_q(cache,{clean_qid}):no_ids")),
+        };
+    }
+    let ent_url = format!(
+        "https://www.wikidata.org/w/api.php?action=wbgetentities&ids={clean_qid}&props=claims|labels&languages=en|ru&format=json"
+    );
+    let _sem_permit = WIKIDATA_SEM
+        .get_or_init(|| tokio::sync::Semaphore::new(2))
+        .acquire()
+        .await
+        .ok();
+    let mut notes = Vec::new();
+    let mut tried_any = false;
+    for (label, http) in clients {
+        if is_wikidata_route_cooling_down(label) {
+            notes.push(format!("{label}:cooldown_429"));
+            continue;
+        }
+        tried_any = true;
+        pace_wikidata_request().await;
+        let resp = match http
+            .get(&ent_url)
+            .header("User-Agent", WIKIDATA_UA)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                notes.push(format!("{label}:err({e})"));
+                continue;
+            }
+        };
+        let code = resp.status().as_u16();
+        if code == 429 {
+            let mins = record_wikidata_429_with_secs(label) / 60;
+            notes.push(format!("{label}:HTTP 429(cooldown {mins}m)"));
+            continue;
+        }
+        if !resp.status().is_success() {
+            notes.push(format!("{label}:HTTP {code}"));
+            continue;
+        }
+        clear_wikidata_429_for(label);
+        let Ok(val) = resp.json::<Value>().await else {
+            return (None, format!("wd_q({clean_qid}):json_err"));
+        };
+        let Some(ent) = val.pointer(&format!("/entities/{clean_qid}")) else {
+            return (None, format!("wd_q({clean_qid}):empty"));
+        };
+        if let Some((hit, ent_year)) = parse_entity_hit(ent) {
+            if strict_year && !year_matches(ent_year, year_hint, 2) {
+                return (None, format!("wd_q({clean_qid}):year_mismatch"));
+            }
+            if let Ok(mut m) = wd_qid_cache().lock() {
+                if m.len() < 1500 {
+                    m.insert(clean_qid.to_string(), Some(hit.clone()));
+                }
+            }
+            let d = format!(
+                "wd_q({label},{clean_qid}):kp={}/tt={}",
+                hit.kp_id.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
+                hit.imdb_id.as_deref().unwrap_or("-")
+            );
+            return (Some(hit), d);
+        }
+        if let Ok(mut m) = wd_qid_cache().lock() {
+            if m.len() < 1500 {
+                m.insert(clean_qid.to_string(), None);
+            }
+        }
+        return (None, format!("wd_q({clean_qid}):no_ids"));
+    }
+    if !tried_any {
+        return (None, format!("wd_q({clean_qid}):cooldown_429({})", notes.join("|")));
+    }
+    (None, format!("wd_q({clean_qid}):fail({})", notes.join("|")))
 }
 
 pub async fn lookup_wikidata(
@@ -168,8 +285,7 @@ pub async fn lookup_wikidata(
         };
         let code = resp.status().as_u16();
         if code == 429 {
-            let secs = record_wikidata_429_with_secs(client_label);
-            let mins = secs / 60;
+            let mins = record_wikidata_429_with_secs(client_label) / 60;
             notes.push(format!("{client_label}:HTTP 429(cooldown {mins}m)"));
             continue;
         }
@@ -219,8 +335,7 @@ pub async fn lookup_wikidata(
             continue;
         };
         if ent_resp.status().as_u16() == 429 {
-            let secs = record_wikidata_429_with_secs(client_label);
-            let mins = secs / 60;
+            let mins = record_wikidata_429_with_secs(client_label) / 60;
             notes.push(format!("{client_label}:ent_HTTP 429(cooldown {mins}m)"));
             continue;
         }
@@ -237,20 +352,7 @@ pub async fn lookup_wikidata(
         let mut best: Option<(i32, WikidataHit)> = None;
         for (qid, base_score, is_media) in qids {
             let Some(ent) = entities.get(&qid) else { continue; };
-            let kp_id = ent
-                .pointer("/claims/P2603/0/mainsnak/datavalue/value")
-                .and_then(Value::as_str)
-                .and_then(|s| s.trim().parse::<u64>().ok());
-            let imdb_id = ent
-                .pointer("/claims/P345/0/mainsnak/datavalue/value")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| s.starts_with("tt"))
-                .map(ToString::to_string);
-            if kp_id.is_none() && imdb_id.is_none() {
-                continue;
-            }
-            let ent_year = extract_wikidata_year(ent);
+            let Some((hit, ent_year)) = parse_entity_hit(ent) else { continue; };
             let y_ok = year_matches(ent_year, year_hint, 2);
             if strict_year && !y_ok {
                 continue;
@@ -259,19 +361,17 @@ pub async fn lookup_wikidata(
                 continue;
             }
             let mut score = base_score;
-            if kp_id.is_some() { score += 30; }
-            if imdb_id.is_some() { score += 20; }
+            if hit.kp_id.is_some() { score += 30; }
+            if hit.imdb_id.is_some() { score += 20; }
             if !y_ok { score -= 12; }
             if let (Some(ey), Some(yh)) = (ent_year, year_hint) {
                 score += if ey == yh { 25 } else if ey.abs_diff(yh) == 1 { 10 } else { 0 };
             }
-            let en_label = ent
-                .pointer("/labels/en/value")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string);
-            let hit = WikidataHit { kp_id, imdb_id, en_label };
+            if let Ok(mut m) = wd_qid_cache().lock() {
+                if m.len() < 1500 {
+                    m.insert(qid, Some(hit.clone()));
+                }
+            }
             if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
                 best = Some((score, hit));
             }
@@ -292,165 +392,4 @@ pub async fn lookup_wikidata(
         return (None, format!("wd({lang}):cooldown_429({})", notes.join("|")));
     }
     (None, format!("wd({lang}):fail({})", notes.join("|")))
-}
-
-/// Finds the best matching Russian Wikipedia film/series page title via OpenSearch API
-/// (handles disambiguations such as `"Фильм (фильм)"` or `"Название (сериал)"`).
-pub async fn search_ruwiki_media_title(
-    clients: &[(String, Client)],
-    term: &str,
-) -> Option<String> {
-    let url = format!(
-        "https://ru.wikipedia.org/w/api.php?action=opensearch&search={}&limit=6&namespace=0&format=json",
-        percent_encode_basic(term)
-    );
-    for (_, http) in clients {
-        let Ok(resp) = http
-            .get(&url)
-            .header("User-Agent", WIKIDATA_UA)
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(val) = resp.json::<Value>().await else { continue; };
-        let Some(titles) = val.get(1).and_then(Value::as_array) else { return None; };
-        let descs = val.get(2).and_then(Value::as_array);
-        let mut best: Option<(i32, String)> = None;
-        for (idx, t_val) in titles.iter().enumerate() {
-            let Some(cand) = t_val.as_str().map(str::trim).filter(|s| s.len() >= 2) else {
-                continue;
-            };
-            let desc = descs
-                .and_then(|d| d.get(idx))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            let base_cand = cand.split(" (").next().unwrap_or(cand);
-            let sim = title_match_score(term, base_cand);
-            let low_cand = cand.to_lowercase();
-            let low_desc = desc.to_lowercase();
-            let media_title = ["(фильм", "(сериал", "(телесериал", "(мультфильм", "(мини-сериал", "(аниме", "(документальн"]
-                .iter()
-                .any(|k| low_cand.contains(k));
-            let media_desc = is_media_description(&low_desc);
-            if sim < 45 && !media_title {
-                continue;
-            }
-            let score = sim + if media_title { 45 } else { 0 } + if media_desc { 25 } else { 0 };
-            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
-                best = Some((score, cand.to_string()));
-            }
-        }
-        return best.map(|(_, t)| t);
-    }
-    None
-}
-
-fn extract_first_year(text: &str) -> Option<u16> {
-    let bytes = text.as_bytes();
-    if bytes.len() < 4 {
-        return None;
-    }
-    for i in 0..=bytes.len() - 4 {
-        if (i == 0 || !bytes[i - 1].is_ascii_digit())
-            && (i + 4 == bytes.len() || !bytes[i + 4].is_ascii_digit())
-            && bytes[i..i + 4].iter().all(|b| b.is_ascii_digit())
-        {
-            if let Ok(s) = std::str::from_utf8(&bytes[i..i + 4]) {
-                if let Ok(y) = s.parse::<u16>() {
-                    if (1920..=2100).contains(&y) {
-                        return Some(y);
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-async fn fetch_ruwiki_langlink_en(
-    clients: &[(String, Client)],
-    page_title: &str,
-    year_hint: Option<u16>,
-    require_media_check: bool,
-) -> Option<String> {
-    let url = format!(
-        "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks|extracts&exintro=1&explaintext=1&exchars=260&lllang=en&redirects=1&titles={}&format=json",
-        percent_encode_basic(page_title)
-    );
-    for (_, http) in clients {
-        let Ok(resp) = http
-            .get(&url)
-            .header("User-Agent", WIKIDATA_UA)
-            .timeout(Duration::from_secs(5))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(val) = resp.json::<Value>().await else { continue; };
-        let Some(pages) = val.pointer("/query/pages").and_then(Value::as_object) else {
-            return None;
-        };
-        for page in pages.values() {
-            let title_str = page.get("title").and_then(Value::as_str).unwrap_or("");
-            let extract = page.get("extract").and_then(Value::as_str).unwrap_or("");
-            if require_media_check {
-                let low_t = title_str.to_lowercase();
-                let media_title = ["(фильм", "(сериал", "(телесериал", "(мультфильм", "(мини-сериал", "(аниме", "(документальн"]
-                    .iter()
-                    .any(|k| low_t.contains(k));
-                if !media_title && !is_media_description(extract) {
-                    continue;
-                }
-            }
-            if let Some(yh) = year_hint.filter(|&y| y > 1900) {
-                if let Some(ey) = extract_first_year(extract) {
-                    if ey.abs_diff(yh) > 2 {
-                        continue;
-                    }
-                }
-            }
-            if let Some(en) = page
-                .pointer("/langlinks/0/*")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                // Strip disambiguation suffix like "Severance (TV series)" -> "Severance"
-                let clean = en.split(" (").next().unwrap_or(en).trim();
-                if clean.len() >= 2 {
-                    return Some(clean.to_string());
-                }
-            }
-        }
-        return None;
-    }
-    None
-}
-
-/// Resolves the English Wikipedia title for a Russian-only release (e.g. "Разделение" -> "Severance")
-/// so IMDb Suggest, local IMDb TSV, and Cinemeta can match Cyrillic-only titles.
-/// Rejects non-media articles (e.g. "Праздники" -> "Holiday") and articles from a different year.
-pub async fn lookup_ruwiki_en_title(
-    clients: &[(String, Client)],
-    ru_title: &str,
-    year_hint: Option<u16>,
-) -> Option<String> {
-    if let Some(en) = fetch_ruwiki_langlink_en(clients, ru_title, year_hint, true).await {
-        return Some(en);
-    }
-    if let Some(cand) = search_ruwiki_media_title(clients, ru_title).await {
-        if !cand.eq_ignore_ascii_case(ru_title) {
-            return fetch_ruwiki_langlink_en(clients, &cand, year_hint, true).await;
-        }
-    }
-    None
 }

@@ -17,7 +17,7 @@ use crate::backend::metadata::load_metadata_settings;
 use crate::backend::metadata_cache::CACHE_TTL_SECS;
 use crate::backend::metadata_match::{
     extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
-    BROWSER_UA, WIKIDATA_UA,
+    BROWSER_UA,
 };
 use crate::backend::metadata_ratings::build_proxy_client_list;
 use crate::backend::process_mgr::ProcessManager;
@@ -109,7 +109,8 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Opti
             let Some(title) = item.get("trackName").and_then(Value::as_str).map(|s| s.trim().to_string()) else { continue; };
             let year = item.get("releaseDate").and_then(Value::as_str).and_then(|s| s.get(0..4)).and_then(|y| y.parse::<u16>().ok());
             let sim = title_match_score(term, &title);
-            let y_ok = year_matches(year, year_hint, 2);
+            let max_y_diff = if term.split_whitespace().count() <= 1 { 1 } else { 2 };
+            let y_ok = year_matches(year, year_hint, max_y_diff);
             if sim < 48 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) { continue; }
             let poster_url = item.get("artworkUrl100").and_then(Value::as_str).map(|s| s.replace("100x100bb", "400x600bb"));
             let description = item.get("longDescription").or_else(|| item.get("shortDescription")).and_then(Value::as_str).map(strip_html).unwrap_or_default().chars().take(360).collect::<String>();
@@ -118,7 +119,8 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Opti
                 best = Some((score, ResolvedMetadata {
                     title, year, poster_url, description, kp_rating: None, imdb_rating: None,
                     source: "Apple iTunes RU".to_string(), cached: false, latency_ms: 0,
-                    fetched_at: Utc::now().timestamp(), imdb_id: None, diag: None,
+                    fetched_at: Utc::now().timestamp(), imdb_id: None,
+                    diag: Some(format!("itunes_ru:ok(y={})", year.map(|v| v.to_string()).unwrap_or_else(|| "-".into()))),
                 }));
             }
         }
@@ -269,76 +271,25 @@ async fn try_tvmaze(clients: &[(String, Client)], term: &str, year_hint: Option<
     None
 }
 
-async fn fetch_ruwiki_summary(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
-    let encoded = torrserver_core::percent_encode_basic(term);
-    let url_str = format!("https://ru.wikipedia.org/api/rest_v1/page/summary/{encoded}");
-    for (_, http) in clients {
-        let Ok(resp) = http
-            .get(&url_str)
-            .header("User-Agent", WIKIDATA_UA)
-            .timeout(Duration::from_secs(6))
-            .send()
-            .await
-        else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
-        }
-        let Ok(item) = resp.json::<Value>().await else { continue; };
-        if item.get("type").and_then(Value::as_str).unwrap_or("") == "disambiguation" {
-            return None;
-        }
-        let title = item.get("title").and_then(Value::as_str)?.trim().to_string();
-        let short_desc = item.get("description").and_then(Value::as_str).unwrap_or("").to_lowercase();
-        let full_extract = item.get("extract").and_then(Value::as_str).unwrap_or("");
-        let hay = format!("{short_desc} {}", full_extract.to_lowercase());
-        let media_keywords = [
-            "фильм", "сериал", "телесериал", "мультфильм", "анимацион", "аниме",
-            "кинолент", "кинофильм", "режиссёр", "режиссер", "комедий", "драматич",
-            "триллер", "боевик", "мелодрам", "хоррор", "документальн",
-            "мини-сериал", "телефильм", "мультсериал", "кинематограф",
-        ];
-        if !media_keywords.iter().any(|k| hay.contains(k)) {
-            return None;
-        }
-        let description = full_extract.chars().take(360).collect::<String>();
-        let poster_url = item
-            .get("thumbnail")
-            .and_then(|t| t.get("source"))
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        if poster_url.is_none() && description.is_empty() {
-            return None;
-        }
-        return Some(ResolvedMetadata {
-            title,
-            year: None,
-            poster_url,
-            description,
-            kp_rating: None,
-            imdb_rating: None,
-            source: "RuWikipedia".to_string(),
-            cached: false,
-            latency_ms: 0,
-            fetched_at: Utc::now().timestamp(),
-            imdb_id: None,
-            diag: None,
-        });
+async fn try_ruwiki(clients: &[(String, Client)], term: &str, year_hint: Option<u16>) -> Option<ResolvedMetadata> {
+    let rw = crate::backend::metadata_ruwiki::lookup_ruwiki_meta(clients, term, year_hint).await?;
+    if rw.poster_url.is_none() && rw.description.is_none() {
+        return None;
     }
-    None
-}
-
-async fn try_ruwiki(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
-    if let Some(hit) = fetch_ruwiki_summary(clients, term).await {
-        return Some(hit);
-    }
-    if let Some(cand) = crate::backend::metadata_wikidata::search_ruwiki_media_title(clients, term).await {
-        if !cand.eq_ignore_ascii_case(term) {
-            return fetch_ruwiki_summary(clients, &cand).await;
-        }
-    }
-    None
+    Some(ResolvedMetadata {
+        title: rw.page_title,
+        year: rw.year,
+        poster_url: rw.poster_url,
+        description: rw.description.unwrap_or_default(),
+        kp_rating: None,
+        imdb_rating: None,
+        source: "RuWikipedia".to_string(),
+        cached: false,
+        latency_ms: 0,
+        fetched_at: Utc::now().timestamp(),
+        imdb_id: None,
+        diag: Some(rw.diag),
+    })
 }
 
 fn merge_cascade_meta(acc: &mut Option<ResolvedMetadata>, cand: Option<ResolvedMetadata>) {
@@ -392,7 +343,7 @@ pub async fn resolve_media_metadata(
     }
     let y_hint = parsed_year.or(year_hint);
     let strict_year = y_hint.is_some();
-    let cache_key = format!("v8|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let cache_key = format!("v9|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -415,7 +366,7 @@ pub async fn resolve_media_metadata(
             if cfg.enable_itunes { try_itunes_ru(&clients, it_term, y_hint, strict_year).await } else { None }
         },
         async {
-            if cfg.enable_ruwiki { try_ruwiki(&clients, best_ru).await } else { None }
+            if cfg.enable_ruwiki { try_ruwiki(&clients, best_ru, y_hint).await } else { None }
         },
         async {
             if cfg.enable_tvmaze && is_series { try_tvmaze(&clients, best_en, y_hint, strict_year).await } else { None }
@@ -445,7 +396,7 @@ pub async fn resolve_media_metadata(
         if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(best_en) {
             let (tr_it, tr_rw) = tokio::join!(
                 async { if cfg.enable_itunes { try_itunes_ru(&clients, &tr_ru, y_hint, strict_year).await } else { None } },
-                async { if cfg.enable_ruwiki { try_ruwiki(&clients, &tr_ru).await } else { None } }
+                async { if cfg.enable_ruwiki { try_ruwiki(&clients, &tr_ru, y_hint).await } else { None } }
             );
             merge_cascade_meta(&mut result, tr_it);
             if !cascade_complete(&result) { merge_cascade_meta(&mut result, tr_rw); }

@@ -647,7 +647,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.68');
+  const [appVersion, setAppVersion] = useState<string>('1.6.69');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -985,7 +985,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.68',
+            version: '1.6.69',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2053,7 +2053,7 @@ export default function App() {
     const pending: MediaRow[] = [];
     let skippedCacheCount = 0;
     let skippedSufficientCount = 0;
-    const batchLimit = isRelFeed && metaCfg.search_preview_scope === 'all_matching' ? 40 : 30;
+    const batchLimit = isRelFeed && metaCfg.search_preview_scope === 'all_matching' ? 24 : 18;
     const pushIfNeeded = (r: MediaRow) => {
       const k = attemptKey(r);
       if (seenKeys.has(k)) return;
@@ -2095,7 +2095,7 @@ export default function App() {
 
     let nextTimer: number | null = null;
     const queue = [...pending];
-    const cfgConc = Math.max(1, Math.min(6, Number(metaCfg.meta_concurrency) || 4));
+    const cfgConc = Math.max(1, Math.min(2, Number(metaCfg.meta_concurrency) || 2));
     const concurrency = Math.min(cfgConc, queue.length);
 
     const resolveEffectiveYear = (
@@ -2115,20 +2115,21 @@ export default function App() {
 
     const applySingleResult = (
       orig: MediaRow,
-      res: Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>
+      res: Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>,
+      forceOverwrite = false
     ) => {
       if (unmountedRef.current || !res) return;
       const resDesc = (res.description || '').trim();
       const apply = (prev: MediaRow[]) =>
         prev.map((row) => {
           if (row.id !== orig.id && !isSameTitleAndYear(row, orig)) return row;
-          const nextPoster = row.poster_url || res.poster_url || undefined;
-          const nextImdbId = row.imdb_id || res.imdb_id || undefined;
-          const nextKp = row.kp ?? res.kp_rating ?? null;
-          const nextImdb = row.imdb ?? res.imdb_rating ?? null;
-          const nextYear = resolveEffectiveYear(row.year, row.raw_name, row.title, res.year);
+          const nextPoster = forceOverwrite ? (res.poster_url || row.poster_url || undefined) : (row.poster_url || res.poster_url || undefined);
+          const nextImdbId = forceOverwrite ? (res.imdb_id || row.imdb_id || undefined) : (row.imdb_id || res.imdb_id || undefined);
+          const nextKp = forceOverwrite ? (res.kp_rating ?? row.kp ?? null) : (row.kp ?? res.kp_rating ?? null);
+          const nextImdb = forceOverwrite ? (res.imdb_rating ?? row.imdb ?? null) : (row.imdb ?? res.imdb_rating ?? null);
+          const nextYear = forceOverwrite && res.year && res.year > 1900 ? res.year : resolveEffectiveYear(row.year, row.raw_name, row.title, res.year);
           const nextDescription =
-            resDesc && isRawSourceDesc(row.description) ? resDesc : row.description;
+            resDesc && (forceOverwrite || isRawSourceDesc(row.description)) ? resDesc : row.description;
           if (
             nextPoster === row.poster_url &&
             nextImdbId === row.imdb_id &&
@@ -2236,17 +2237,26 @@ export default function App() {
           const hasAnyRating =
             res?.kp_rating != null || item.kp != null || res?.imdb_rating != null || item.imdb != null;
           const hasDesc = Boolean((res?.description || '').trim());
-          markMetaCheckedResult(
-            k,
-            hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
-          );
-          applySingleResult(item, res);
+          const diagLow = (res?.diag || '').toLowerCase();
+          const isTransient =
+            diagLow.includes('cooldown_429') ||
+            diagLow.includes('http 429') ||
+            diagLow.includes('error sending request') ||
+            diagLow.includes('timed out') ||
+            diagLow.includes('waf_202') ||
+            diagLow.includes('waf_cooldown');
+          if (hasPoster || hasAnyRating || hasDesc || !isTransient) {
+            markMetaCheckedResult(
+              k,
+              hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
+            );
+          }
+          applySingleResult(item, res, forceThis);
         } catch {
           batchStats.total += 1;
           batchStats.empty += 1;
           forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
-          markMetaCheckedResult(k, 'miss');
         } finally {
           posterInFlightRef.current.delete(k);
         }
@@ -4073,28 +4083,41 @@ export default function App() {
         const hasAnyRating =
           res?.kp_rating != null || target.kp != null || res?.imdb_rating != null || target.imdb != null;
         const hasDesc = Boolean((res?.description || '').trim());
-        markMetaCheckedResult(
-          k,
-          hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
-        );
+        const diagLow = (res?.diag || '').toLowerCase();
+        const isTransient =
+          diagLow.includes('cooldown_429') ||
+          diagLow.includes('http 429') ||
+          diagLow.includes('error sending request') ||
+          diagLow.includes('timed out') ||
+          diagLow.includes('waf_202') ||
+          diagLow.includes('waf_cooldown');
+        if (hasPoster || hasAnyRating || hasDesc || !isTransient) {
+          markMetaCheckedResult(
+            k,
+            hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
+          );
+        }
         posterAttemptedRef.current.add(k);
         if (!res || unmountedRef.current) return;
+        const forceOverwrite = selPolicy === 'always_refresh';
         const resDesc = (res.description || '').trim();
         const apply = (prev: MediaRow[]) =>
           prev.map((row) => {
             if (row.id !== target.id && !isSameTitleAndYear(row, target)) return row;
-            const nextPoster = row.poster_url || res.poster_url || undefined;
-            const nextImdbId = row.imdb_id || res.imdb_id || undefined;
-            const nextKp = row.kp ?? res.kp_rating ?? null;
-            const nextImdb = row.imdb ?? res.imdb_rating ?? null;
+            const nextPoster = forceOverwrite ? (res.poster_url || row.poster_url || undefined) : (row.poster_url || res.poster_url || undefined);
+            const nextImdbId = forceOverwrite ? (res.imdb_id || row.imdb_id || undefined) : (row.imdb_id || res.imdb_id || undefined);
+            const nextKp = forceOverwrite ? (res.kp_rating ?? row.kp ?? null) : (row.kp ?? res.kp_rating ?? null);
+            const nextImdb = forceOverwrite ? (res.imdb_rating ?? row.imdb ?? null) : (row.imdb ?? res.imdb_rating ?? null);
             const nextYear =
-              row.year > 1900 && !(row.year === 2025 && res.year && res.year !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${row.raw_name || ''} ${row.title || ''}`))
-                ? row.year
-                : res.year || row.year;
+              forceOverwrite && res.year && res.year > 1900
+                ? res.year
+                : row.year > 1900 && !(row.year === 2025 && res.year && res.year !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${row.raw_name || ''} ${row.title || ''}`))
+                  ? row.year
+                  : res.year || row.year;
             const rowDesc = (row.description || '').trim();
             const rawRowDesc =
               !rowDesc || /^источник:/i.test(rowDesc) || /^загружено напрямую из/i.test(rowDesc);
-            const nextDesc = resDesc && rawRowDesc ? resDesc : row.description;
+            const nextDesc = resDesc && (forceOverwrite || rawRowDesc) ? resDesc : row.description;
             return {
               ...row,
               poster_url: nextPoster,
@@ -4113,17 +4136,17 @@ export default function App() {
         );
         const updated: MediaRow = {
           ...target,
-          poster_url: target.poster_url || res.poster_url || undefined,
-          imdb_id: target.imdb_id || res.imdb_id || undefined,
-          kp: target.kp ?? res.kp_rating ?? null,
-          imdb: target.imdb ?? res.imdb_rating ?? null,
-          year: target.year > 1900 ? target.year : res.year || target.year,
-          description: resDesc && isMissingDesc ? resDesc : target.description,
+          poster_url: forceOverwrite ? (res.poster_url || target.poster_url || undefined) : (target.poster_url || res.poster_url || undefined),
+          imdb_id: forceOverwrite ? (res.imdb_id || target.imdb_id || undefined) : (target.imdb_id || res.imdb_id || undefined),
+          kp: forceOverwrite ? (res.kp_rating ?? target.kp ?? null) : (target.kp ?? res.kp_rating ?? null),
+          imdb: forceOverwrite ? (res.imdb_rating ?? target.imdb ?? null) : (target.imdb ?? res.imdb_rating ?? null),
+          year: forceOverwrite && res.year && res.year > 1900 ? res.year : target.year > 1900 ? target.year : res.year || target.year,
+          description: resDesc && (forceOverwrite || isMissingDesc) ? resDesc : target.description,
         };
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
       })
       .catch(() => {
-        markMetaCheckedResult(k, 'miss');
+        // Do not poison the miss cache on transient IPC/network failures
       })
       .finally(() => {
         posterInFlightRef.current.delete(k);
@@ -6939,7 +6962,7 @@ export default function App() {
                     playlistLinks={playlistsState.links}
                     onToggleTorrentPlaylist={handleToggleTorrentPlaylist}
                     onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
-                    onMetadataResolved={(targetRow, meta) => {
+                    onMetadataResolved={(targetRow, meta, forceOverwrite = false) => {
                       const resDesc = (meta.description || '').trim();
                       const isRawDesc = (d?: string | null) => {
                         const s = (d || '').trim();
@@ -6948,6 +6971,7 @@ export default function App() {
                       const resolveYear = (cur: number, rawName: string | undefined, title: string) => {
                         const my = meta.year;
                         if (!my || my <= 1900) return cur;
+                        if (forceOverwrite) return my;
                         if (cur <= 1900) return my;
                         if (cur === 2025 && my !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${rawName || ''} ${title || ''}`)) {
                           return my;
@@ -6957,13 +6981,23 @@ export default function App() {
                       const apply = (prev: MediaRow[]) =>
                         prev.map((item) => {
                           if (item.id !== targetRow.id && !isSameTitleAndYear(item, targetRow)) return item;
-                          const nextPoster = item.poster_url || meta.poster_url || undefined;
-                          const nextImdbId = item.imdb_id || meta.imdb_id || undefined;
-                          const nextKp = item.kp ?? meta.kp_rating ?? null;
-                          const nextImdb = item.imdb ?? meta.imdb_rating ?? null;
+                          const nextPoster = forceOverwrite
+                            ? meta.poster_url || item.poster_url || undefined
+                            : item.poster_url || meta.poster_url || undefined;
+                          const nextImdbId = forceOverwrite
+                            ? meta.imdb_id || item.imdb_id || undefined
+                            : item.imdb_id || meta.imdb_id || undefined;
+                          const nextKp = forceOverwrite
+                            ? meta.kp_rating ?? item.kp ?? null
+                            : item.kp ?? meta.kp_rating ?? null;
+                          const nextImdb = forceOverwrite
+                            ? meta.imdb_rating ?? item.imdb ?? null
+                            : item.imdb ?? meta.imdb_rating ?? null;
                           const nextYear = resolveYear(item.year, item.raw_name, item.title);
                           const nextDescription =
-                            resDesc && isRawDesc(item.description) ? resDesc : item.description;
+                            resDesc && (forceOverwrite || isRawDesc(item.description))
+                              ? resDesc
+                              : item.description;
                           if (
                             nextPoster === item.poster_url &&
                             nextImdbId === item.imdb_id &&
@@ -6995,13 +7029,21 @@ export default function App() {
                       setHistoryRows(apply);
                       const updatedForCache: MediaRow = {
                         ...targetRow,
-                        poster_url: targetRow.poster_url || meta.poster_url || undefined,
-                        imdb_id: targetRow.imdb_id || meta.imdb_id || undefined,
-                        kp: targetRow.kp ?? meta.kp_rating ?? null,
-                        imdb: targetRow.imdb ?? meta.imdb_rating ?? null,
+                        poster_url: forceOverwrite
+                          ? meta.poster_url || targetRow.poster_url || undefined
+                          : targetRow.poster_url || meta.poster_url || undefined,
+                        imdb_id: forceOverwrite
+                          ? meta.imdb_id || targetRow.imdb_id || undefined
+                          : targetRow.imdb_id || meta.imdb_id || undefined,
+                        kp: forceOverwrite
+                          ? meta.kp_rating ?? targetRow.kp ?? null
+                          : targetRow.kp ?? meta.kp_rating ?? null,
+                        imdb: forceOverwrite
+                          ? meta.imdb_rating ?? targetRow.imdb ?? null
+                          : targetRow.imdb ?? meta.imdb_rating ?? null,
                         year: resolveYear(targetRow.year, targetRow.raw_name, targetRow.title),
                         description:
-                          resDesc && isRawDesc(targetRow.description)
+                          resDesc && (forceOverwrite || isRawDesc(targetRow.description))
                             ? resDesc
                             : targetRow.description,
                       };

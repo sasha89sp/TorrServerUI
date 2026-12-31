@@ -24,7 +24,11 @@ use crate::backend::metadata_open_ratings::{
     fetch_cinemeta_by_id, fetch_imdb_page_rating, fetch_kp_xml_ratings, lookup_imdb_id_suggest,
     search_cinemeta_rating,
 };
-use crate::backend::metadata_wikidata::{lookup_ruwiki_en_title, lookup_wikidata};
+use crate::backend::metadata_rutor_lookup::recover_rutor_topic_url;
+use crate::backend::metadata_ruwiki::lookup_ruwiki_meta;
+use crate::backend::metadata_wikidata::{
+    is_wikidata_cooling_down, lookup_wikidata, lookup_wikidata_by_qid,
+};
 use crate::backend::process_mgr::ProcessManager;
 
 const RATINGS_HIT_TTL_SECS: i64 = 14 * 86_400;
@@ -43,6 +47,8 @@ struct CachedRatings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub fetched_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diag: Option<String>,
     #[serde(default)]
@@ -143,6 +149,7 @@ async fn fetch_ratings_dedup(
     strict_year: bool,
     is_series: bool,
     topic_url: Option<&str>,
+    infohash: Option<&str>,
     existing: Option<&ResolvedMetadata>,
     prefetched_rutor: Option<RutorTopicMeta>,
 ) -> CachedRatings {
@@ -171,7 +178,7 @@ async fn fetch_ratings_dedup(
         notify,
     };
     fetch_ratings_fresh(
-        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, existing, prefetched_rutor,
+        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, infohash, existing, prefetched_rutor,
     )
     .await
 }
@@ -190,7 +197,7 @@ pub async fn enrich_metadata_with_ratings(
     existing: Option<ResolvedMetadata>,
 ) -> Option<ResolvedMetadata> {
     enrich_metadata_with_ratings_with_prefetched(
-        http, userdata_dir, process_mgr, raw_title, year_hint, is_series, force_refresh, topic_url, existing, None,
+        http, userdata_dir, process_mgr, raw_title, year_hint, is_series, force_refresh, topic_url, None, existing, None,
     )
     .await
 }
@@ -205,6 +212,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
     is_series: bool,
     force_refresh: bool,
     topic_url: Option<&str>,
+    infohash: Option<&str>,
     existing: Option<ResolvedMetadata>,
     prefetched_rutor: Option<RutorTopicMeta>,
 ) -> Option<ResolvedMetadata> {
@@ -230,7 +238,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         u8::from(cfg.enable_imdb),
     );
     let key = format!(
-        "v8|{flags_mask}|{}|{}|{}",
+        "v9|{flags_mask}|{}|{}|{}",
         primary,
         y_hint.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
@@ -242,13 +250,13 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
             mark_cached_diag(c)
         } else {
             fetch_ratings_dedup(
-                http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(), prefetched_rutor,
+                http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, infohash, existing.as_ref(), prefetched_rutor,
             )
             .await
         }
     } else {
         fetch_ratings_fresh(
-            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, existing.as_ref(), prefetched_rutor,
+            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, infohash, existing.as_ref(), prefetched_rutor,
         )
         .await
     };
@@ -257,6 +265,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         if meta.kp_rating.is_none() { meta.kp_rating = ratings.kp_rating; }
         if meta.imdb_rating.is_none() { meta.imdb_rating = ratings.imdb_rating; }
         if meta.imdb_id.is_none() { meta.imdb_id = ratings.imdb_id; }
+        if meta.year.is_none() { meta.year = ratings.year; }
         if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(true) {
             meta.poster_url = ratings.poster_url;
         }
@@ -289,7 +298,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         };
         return Some(ResolvedMetadata {
             title: primary,
-            year: parsed_year.or(year_hint),
+            year: parsed_year.or(year_hint).or(ratings.year),
             poster_url: ratings.poster_url,
             description: ratings.description.unwrap_or_default(),
             kp_rating: ratings.kp_rating,
@@ -332,6 +341,7 @@ async fn fetch_ratings_fresh(
     strict_year: bool,
     is_series: bool,
     topic_url: Option<&str>,
+    infohash: Option<&str>,
     existing: Option<&ResolvedMetadata>,
     prefetched_rutor: Option<RutorTopicMeta>,
 ) -> CachedRatings {
@@ -350,71 +360,86 @@ async fn fetch_ratings_fresh(
     let clients = build_proxy_client_list(http, userdata_dir, process_mgr);
     let mut diag: Vec<String> = vec![format!("v={}", variants.join("/"))];
 
-    // 0. Direct RuTor topic page (prefetched in parallel or fetched here).
+    // 0. Direct RuTor topic page (prefetched, explicit URL, or auto-recovered for Cyrillic/missing-ID titles).
     if !cfg.enable_tracker_html {
         diag.push("rutor=skipped(disabled)".into());
     } else if let Some(rt) = prefetched_rutor {
         apply_rutor_meta(&mut out, &mut diag, rt, "(pre)");
     } else if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
         apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, url).await, "");
+    } else if let Some(first_v) = variants.first() {
+        let should_recover = has_cyrillic(first_v) && out.kp_id.is_none() && out.imdb_id.is_none();
+        if should_recover {
+            if let Some(rec_url) = recover_rutor_topic_url(&clients, first_v, infohash, y_hint).await {
+                out.from_topic = true;
+                diag.push("rutor_rec=ok".into());
+                apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, &rec_url).await, "(rec)");
+            } else {
+                diag.push("rutor=no_topic_url".into());
+            }
+        } else {
+            diag.push("rutor=no_topic_url".into());
+        }
     } else {
         diag.push("rutor=no_topic_url".into());
     }
 
-    // 1. Concurrent Wikidata primary + RuWikipedia EN-langlink lookup.
+    // 1. RuWikipedia single-request lookup (EN langlink + Wikidata QID + year + RU poster/desc)
+    //    -> direct Wikidata QID `wbgetentities` (skips `wbsearchentities` 429 storm!).
     let mut en_query: Option<String> = None;
+    let mut rw_qid: Option<String> = None;
     if !cfg.enable_ruwiki {
         diag.push("wd=skipped(disabled)".into());
     } else if out.kp_id.is_none() || out.imdb_id.is_none() {
         let ru_v = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
-        if let Some(first_v) = variants.first() {
-            let lang = if has_cyrillic(first_v) { "ru" } else { "en" };
-            let ((hit0, wd0), rw_en) = tokio::join!(
-                lookup_wikidata(&clients, first_v, y_hint, strict_year, lang),
-                async { if let Some(rv) = ru_v { lookup_ruwiki_en_title(&clients, rv, y_hint).await } else { None } }
-            );
-            diag.push(wd0);
-            if let Some(h) = hit0 { apply_wd_hit(&mut out, &mut en_query, h); }
-            if let Some(en_t) = rw_en {
-                diag.push(format!("rw_en:{en_t}"));
-                if en_query.is_none() { en_query = Some(en_t); }
+        if let Some(rv) = ru_v {
+            if let Some(rw) = lookup_ruwiki_meta(&clients, rv, y_hint).await {
+                diag.push(rw.diag);
+                if out.year.is_none() { out.year = rw.year; }
+                if out.poster_url.is_none() { out.poster_url = rw.poster_url; }
+                if out.description.is_none() { out.description = rw.description; }
+                if let Some(en_t) = rw.en_title {
+                    diag.push(format!("rw_en:{en_t}"));
+                    en_query = Some(en_t);
+                }
+                rw_qid = rw.wikidata_qid;
             }
         }
-        if out.kp_id.is_none() || out.imdb_id.is_none() {
-            for v in variants.iter().skip(1) {
-                let lang = if has_cyrillic(v) { "ru" } else { "en" };
-                let (hit_opt, wd_diag) = lookup_wikidata(&clients, v, y_hint, strict_year, lang).await;
+        if let Some(qid) = rw_qid.as_deref() {
+            let (hit_opt, wd_diag) = lookup_wikidata_by_qid(&clients, qid, y_hint, strict_year).await;
+            diag.push(wd_diag);
+            if let Some(hit) = hit_opt {
+                apply_wd_hit(&mut out, &mut en_query, hit);
+            }
+        } else if !is_wikidata_cooling_down(&clients) {
+            if let Some(first_v) = variants.first() {
+                let lang = if has_cyrillic(first_v) { "ru" } else { "en" };
+                let (hit_opt, wd_diag) = lookup_wikidata(&clients, first_v, y_hint, strict_year, lang).await;
                 diag.push(wd_diag);
                 if let Some(hit) = hit_opt {
                     apply_wd_hit(&mut out, &mut en_query, hit);
-                    if out.kp_id.is_some() && out.imdb_id.is_some() { break; }
                 }
             }
+        } else {
+            diag.push("wd:cooldown_429".into());
         }
-        if (out.kp_id.is_none() || out.imdb_id.is_none()) && !crate::backend::metadata_wikidata::is_wikidata_cooling_down(&clients) {
-            if let Some(en_t) = en_query.clone() {
-                if !variants.iter().any(|v| v.eq_ignore_ascii_case(&en_t)) {
-                    let (hit_opt, wd_diag) = lookup_wikidata(&clients, &en_t, y_hint, strict_year, "en").await;
-                    diag.push(wd_diag);
-                    if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }
-                }
-            }
-        }
-        if out.kp_id.is_none() && out.imdb_id.is_none() && !variants.iter().any(|v| has_cyrillic(v)) {
+        if out.kp_id.is_none() && out.imdb_id.is_none() && ru_v.is_none() && en_query.is_none() {
             if let Some(tr_ru) = variants.first().and_then(|v| crate::backend::metadata_translit::translit_latin_to_ru(v)) {
                 diag.push(format!("tr_ru:{tr_ru}"));
-                let wd_fut = async {
-                    if crate::backend::metadata_wikidata::is_wikidata_cooling_down(&clients) { None }
-                    else { Some(lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await) }
-                };
-                let (wd_opt, rw_opt) = tokio::join!(wd_fut, lookup_ruwiki_en_title(&clients, &tr_ru, y_hint));
-                if let Some((hit_opt, wd_diag)) = wd_opt {
-                    diag.push(wd_diag);
-                    if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }
-                }
-                if let Some(en_t) = rw_opt {
-                    diag.push(format!("rw_en:{en_t}"));
-                    if en_query.is_none() { en_query = Some(en_t); }
+                if let Some(rw) = lookup_ruwiki_meta(&clients, &tr_ru, y_hint).await {
+                    diag.push(rw.diag);
+                    if out.year.is_none() { out.year = rw.year; }
+                    if out.poster_url.is_none() { out.poster_url = rw.poster_url; }
+                    if out.description.is_none() { out.description = rw.description; }
+                    if let Some(en_t) = rw.en_title {
+                        diag.push(format!("rw_en:{en_t}"));
+                        en_query = Some(en_t);
+                    }
+                    if let Some(qid) = rw.wikidata_qid.as_deref() {
+                        let (hit_opt, wd_diag) = lookup_wikidata_by_qid(&clients, qid, y_hint, strict_year).await;
+                        diag.push(wd_diag);
+                        if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }
+                    }
                 }
             }
         }
@@ -537,8 +562,22 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    out.diag = Some(diag.join(" | "));
-    write_cache(userdata_dir, cache_key, &out);
+    let diag_str = diag.join(" | ");
+    let is_empty_result = out.kp_rating.is_none()
+        && out.imdb_rating.is_none()
+        && out.poster_url.is_none()
+        && out.description.as_deref().map(|s| s.trim().is_empty()).unwrap_or(true);
+    let is_transient = diag_str.contains("cooldown_429")
+        || diag_str.contains("HTTP 429")
+        || diag_str.contains("error sending request")
+        || diag_str.contains("timed out")
+        || diag_str.contains("waf_202")
+        || diag_str.contains("waf_cooldown");
+    out.diag = Some(diag_str);
+    // Never poison the disk miss cache when empty results were caused by transient 429/network/WAF blocks.
+    if !(is_empty_result && is_transient) {
+        write_cache(userdata_dir, cache_key, &out);
+    }
     out
 }
 

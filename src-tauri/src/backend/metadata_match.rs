@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.6.68 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.6.69 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -22,8 +22,9 @@ pub struct RutorTopicMeta {
 }
 
 const NOISE_TAIL_WORDS: &[&str] = &[
-    "webdl", "web-dl", "web-dlrip", "web-dlrip-avc", "webdlrip", "web", "webrip", "webrip-avc",
-    "rip", "rip-avc", "bd", "bdrip", "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip",
+    "webdl", "web-dl", "web-dlrip", "web-dlrip-avc", "webdlrip", "web", "webrip", "web-rip",
+    "webrip-avc", "webrip-hevc", "rip-hevc", "rip-x265", "rip-x264", "rip", "rip-avc",
+    "bd", "bdrip", "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip",
     "tvrip", "satrip", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
     "1080p", "2160p", "720p", "4k", "2k", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision",
     "sub", "rus", "eng", "dub", "db", "movie", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",

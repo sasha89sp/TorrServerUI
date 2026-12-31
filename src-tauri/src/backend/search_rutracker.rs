@@ -122,7 +122,7 @@ fn parse_rutracker_html(html: &str, base_url: &str) -> Vec<Value> {
         rows.push(json!({
             "id": format!("rtk-{topic_id}-{idx}"),
             "title": if clean.is_empty() { title_raw.as_str() } else { clean.as_str() },
-            "year": year_opt.unwrap_or(2025),
+            "year": year_opt.unwrap_or(0),
             "type": if title_raw.to_lowercase().contains("сезон") || title_raw.to_lowercase().contains("s0") { "Сериал" } else { "Фильм" },
             "raw_name": title_raw,
             "studio": "RuTracker",
@@ -163,7 +163,7 @@ fn build_client(proxy_url: Option<&str>) -> Option<Client> {
     let mut b = Client::builder()
         .timeout(Duration::from_secs(9))
         .connect_timeout(Duration::from_secs(4))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.6.68");
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.6.69");
     if let Some(px) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         if let Ok(p) = Proxy::all(px) {
             b = b.proxy(p);

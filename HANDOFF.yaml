@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.68"
+version: "1.6.69"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.69 (бесключевая перестройка метаданных: RuWiki→QID, RuTor topic recovery, year=0, кэши v9/v3, защита от 429 и forceRefresh-перезапись):
+  1) `search_parse.rs`, `search_rutor.rs`, `search_rutracker.rs`, `rqbit_client.rs`, `metadata_match.rs` — убран фейковый год `2025` (`unwrap_or(0)`), добавлены `web-rip`/`rip-hevc`/`webrip-hevc` в очистку шума, `WIKIDATA_UA` обновлён до `1.6.69`;
+  2) `metadata_ruwiki.rs` (новый), `metadata_wikidata.rs`, `metadata_cascade.rs` — единый запрос RuWikipedia (`langlinks|pageprops|extracts|pageimages`) с проверкой медиа/года, кэшированный `lookup_wikidata_by_qid` (`wbgetentities`) вместо шторма `wbsearchentities`, допуск `±1` и тег `itunes_ru:ok(y=...)`;
+  3) `metadata_rutor_lookup.rs` (новый), `metadata_ratings.rs`, `commands_metadata.rs`, `mod.rs` — автовосстановление `topic_url` RuTor по точному `infohash` или `score>=88 && year±1`, `year` в `CachedRatings`, проброс `infohash`, кэш `v8→v9`, запрет записи промаха при временных `429`/таймауте/WAF;
+  4) `metadata.ts`, `metaCheckedStore.ts`, `RightInspector.tsx`, `App.tsx` — конкурентность метаданных снижена до `2` (`batchLimit 24/18`), ключи `v3`/`v2`, «Обновить инфо» вызывает `forceRefresh=true` + `forceOverwrite=true` во всех таблицах (`applySingleResult`, `selectedRow`, `onMetadataResolved`).
+  Следующий шаг: запушить `v1.6.69`, проверить сборку Rust/Tauri в GitHub Actions и перепроверить логи метаданных (уход `HTTP 429` Wikidata, восстановление `topic_url` RuTor и перезапись по кнопке «Обновить инфо»).
   v1.6.68 (портал «Недавние запросы», точность метаданных по году, чистка утечки постера в RightInspector, ожидание AWG для RightInspector/top24 и разовая миграция peers):
   1) `DualSearchBar.tsx`, `argus-layout.css` — `HistoryDropdown` через `createPortal(..., document.body)` (`position: fixed`, `zIndex: 1100`), `.z3-header` поднят до `z-index: 40`;
   2) `App.tsx`, `RightInspector.tsx` — `metaAttemptKey` и `isSameTitleAndYear` (защита `Праздники 2023 ≠ 2026`), `resolvedMetaState` привязан к `row.id`, передача `enginesBooted` в `RightInspector` и отложенный фоновый `top24` до подъёма движков/`AWG`;

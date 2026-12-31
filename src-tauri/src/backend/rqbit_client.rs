@@ -339,7 +339,7 @@ pub async fn list_rqbit_torrents(http: &Client) -> Result<Vec<Value>, String> {
             "rqbit_id": id_num,
             "output_folder": output_folder,
             "title": if clean.is_empty() { name } else { clean.as_str() },
-            "year": year_opt.unwrap_or(2025),
+            "year": year_opt.unwrap_or(0),
             "type": media_type,
             "raw_name": name,
             "studio": "rqbit",

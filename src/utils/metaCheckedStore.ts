@@ -6,8 +6,8 @@
 
 import { mirrorUiStateKey } from './portableUiState';
 
-const STORAGE_KEY = 'asrx.meta_checked_at.v2';
-const MISS_COUNT_KEY = 'asrx.meta_miss_count.v1';
+const STORAGE_KEY = 'asrx.meta_checked_at.v3';
+const MISS_COUNT_KEY = 'asrx.meta_miss_count.v2';
 
 export const META_RECHECK_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days for filled items
 export const META_DESC_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days for partial metadata (e.g. missing 2nd rating/desc)

@@ -407,6 +407,7 @@ pub async fn resolve_media_metadata(
         series,
         force,
         topic_url.as_deref(),
+        infohash.as_deref(),
         base,
         prefetched_rutor,
     )

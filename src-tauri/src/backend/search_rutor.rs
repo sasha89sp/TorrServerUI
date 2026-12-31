@@ -131,7 +131,7 @@ pub fn rutor_row_to_media_row(
     json!({
         "id": format!("srch-{infohash}"),
         "title": if clean.is_empty() { title_raw } else { clean.as_str() },
-        "year": year_opt.unwrap_or(2025),
+        "year": year_opt.unwrap_or(0),
         "type": media_type,
         "raw_name": title_raw,
         "studio": extract_release_group(title_raw),

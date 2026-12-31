@@ -107,7 +107,7 @@ fn jacred_item_to_media_row(item: &Value, idx: usize) -> Value {
     let year_final = if (1920..=2035).contains(&year) {
         year
     } else {
-        year_opt.unwrap_or(2025)
+        year_opt.unwrap_or(0)
     };
     let media_type = if lower.contains("s0") || lower.contains("сезон") || lower.contains("серии") {
         "Сериал"
@@ -210,7 +210,7 @@ pub(crate) fn rutor_matrix_item_to_row(item: &Value, idx: usize) -> Value {
     json!({
         "id": format!("srch-{infohash}"),
         "title": if clean.is_empty() { title_src } else { clean.as_str() },
-        "year": year_opt.unwrap_or(2025),
+        "year": year_opt.unwrap_or(0),
         "type": if lower.contains("s0") || lower.contains("сезон") { "Сериал" } else { "Фильм" },
         "raw_name": title_src,
         "studio": extract_release_group(title_src),

@@ -48,7 +48,7 @@ interface RightInspectorProps {
   freeDiskGb?: number;
   downloadRows?: MediaRow[];
   onOpenStorageSettings?: () => void;
-  onMetadataResolved?: (row: MediaRow, meta: ResolvedMetadata) => void;
+  onMetadataResolved?: (row: MediaRow, meta: ResolvedMetadata, forceOverwrite?: boolean) => void;
   playState?: 'playing' | 'paused' | 'idle';
   embedded?: boolean;
   onHidePanel?: () => void;
@@ -133,7 +133,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!row || posterRefreshing) return;
     setPosterRefreshing(true);
     setPosterCandIdx(0);
-    const metaSessionKey = `${row.infohash || row.title}|${isLikelySeriesRow(row)}`;
+    const yearKey = row.year > 1900 ? row.year : 0;
+    const metaSessionKey = `${row.infohash || row.title}|${yearKey}|${isLikelySeriesRow(row)}`;
     checkedMetaInSession.delete(metaSessionKey);
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
@@ -150,8 +151,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         if (res) {
           setResolvedMetaState({ rowId: row.id, meta: res });
           setPosterCandIdx(0);
-          onMetadataResolved?.(row, res);
-          onToast(res.poster_url ? 'Постер обновлён' : 'Постер не найден в открытых источниках');
+          onMetadataResolved?.(row, res, true);
+          onToast(res.poster_url || res.kp_rating != null || res.imdb_rating != null ? 'Инфо и метаданные обновлены' : 'Новые метаданные не найдены');
         } else {
           onToast('Метаданные не найдены');
         }
@@ -495,13 +496,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         <>
                           <UiButton
                             size="xs"
-                            onClick={() =>
-                              onRefreshInfo
-                                ? onRefreshInfo(row)
-                                : onToast(`Инфо обновлено: ${row.title}`)
-                            }
+                            disabled={posterRefreshing}
+                            onClick={() => {
+                              onRefreshInfo?.(row);
+                              handleForceRefreshPoster();
+                            }}
                           >
-                            Обновить инфо
+                            {posterRefreshing ? 'Обновляю…' : 'Обновить инфо'}
                           </UiButton>
                           <UiButton size="xs" onClick={() => onRowAction('act_watched', row)}>✓ Просмотрено</UiButton>
                           <UiButton size="xs" onClick={() => onRowAction('act_delete_disk', row)}>Удалить везде</UiButton>
