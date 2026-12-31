@@ -2,6 +2,11 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.75] - 2026-12-31
+- **Фикс сборки TypeScript (`src/hooks/useDlnaRemote.ts`):** заменены 3 недопустимых вызова `logUiAction(..., 'info', ...)` на валидные значения `ActivityStatus` (`'ok'` / `'warn'` / `'ok'`), устранены ошибки `TS2345` в CI.
+- **Защита от ложного закрытия пульта ТВ (`src/hooks/useDlnaRemote.ts`):** проверка внешней смены `track_uri` теперь декодирует URL (`decodeURIComponent`, `&amp;` → `&`), сравнивает в нижнем регистре и не закрывает пульт на собственных путях моста (`/tv-remux/`, `/offline/`, `/stream/`, `/play/`).
+- **Версия (`1.6.74 → 1.6.75`):** синхронно повышена на `+0.01` во всех файлах проекта.
+
 ## [1.6.74] - 2026-12-31
 - **Библиотека плейлистов в «Настройки → Плейлисты» в стиле закладок Firefox (`PlaylistsSettingsPanel.tsx`, `PlaylistTreeSidebar.tsx`, `PlaylistItemsPane.tsx`, `playlistFoldersStore.ts`, `SettingsView.tsx`, `SettingsRightNav.tsx`, `argusCatalog.ts`, `settingsSearchIndex.ts`, `App.tsx`):**
   - Полностью удалено модальное окно `PlaylistsManagerModal.tsx` — все кнопки «Плейлисты» и «Импорт / Экспорт» открывают новый раздел **`Настройки → Плейлисты`**.

@@ -324,12 +324,22 @@ export function useDlnaRemote(
         }
 
         // Detect when the user exits media playback on the TV remote or switches to another input/app.
+        const decodedUri = (() => {
+          try {
+            return decodeURIComponent(p.track_uri || '').replace(/&amp;/g, '&').toLowerCase();
+          } catch {
+            return (p.track_uri || '').replace(/&amp;/g, '&').toLowerCase();
+          }
+        })();
+        const ownMediaLow = (session.mediaUrl || '').toLowerCase();
+        const ownHash = session.infohash ? session.infohash.toLowerCase() : '';
+        const isOurBridge = /\/(tv-remux|offline|stream|play)\//.test(decodedUri);
         const uriChangedOutside =
           wasPlayingRef.current &&
-          p.track_uri &&
-          !p.track_uri.includes('/tv-remux/') &&
-          !p.track_uri.includes(session.infohash ? session.infohash.toLowerCase() : '___nohash___') &&
-          p.track_uri !== session.mediaUrl;
+          Boolean(decodedUri) &&
+          !isOurBridge &&
+          (!ownHash || !decodedUri.includes(ownHash)) &&
+          decodedUri !== ownMediaLow;
         if (
           !remoteEndedSentRef.current &&
           ((wasPlayingRef.current && stUpper === 'NO_MEDIA_PRESENT') || uriChangedOutside)
@@ -338,7 +348,7 @@ export function useDlnaRemote(
           const reason = uriChangedOutside
             ? 'На ТВ запущен другой источник — пульт закрыт'
             : 'Воспроизведение на ТВ завершено — пульт закрыт';
-          logUiAction('Smart TV', 'info', 'DLNA пульт завершён (ТВ)', `${session.tvName}: state=${stUpper} · uri=${p.track_uri || '-'}`);
+          logUiAction('Smart TV', 'ok', 'DLNA пульт завершён (ТВ)', `${session.tvName}: state=${stUpper} · uri=${p.track_uri || '-'}`);
           onRemoteEndedRef.current?.(reason);
           return;
         }
@@ -424,7 +434,7 @@ export function useDlnaRemote(
         }
         if (pollErrCountRef.current >= 8 && !remoteEndedSentRef.current) {
           remoteEndedSentRef.current = true;
-          logUiAction('Smart TV', 'info', 'DLNA пульт закрыт (ТВ недоступен)', `${session.tvName}: ${pollErrCountRef.current} ошибок подряд`);
+          logUiAction('Smart TV', 'warn', 'DLNA пульт закрыт (ТВ недоступен)', `${session.tvName}: ${pollErrCountRef.current} ошибок подряд`);
           onRemoteEndedRef.current?.('ТВ перестал отвечать — пульт закрыт');
         }
       } finally {
@@ -536,7 +546,7 @@ export function useDlnaRemote(
           : false;
 
     if (videoH264 && vInfo?.is_hdr) {
-      logUiAction('Smart TV', 'info', 'DLNA HDR10→SDR (проверка tone-mapping)', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
+      logUiAction('Smart TV', 'ok', 'DLNA HDR10→SDR (проверка tone-mapping)', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
     }
 
     if (sIdx !== null && isImageSubCodec(sCodecHint) && !isDvbSubCodec(sCodecHint)) {
