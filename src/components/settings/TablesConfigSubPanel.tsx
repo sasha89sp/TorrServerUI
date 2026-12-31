@@ -268,6 +268,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
           {onOpenTopStatus && (
             <UiButton
               size="xs"
+              data-log-action="Виджеты и сводка →"
               onClick={onOpenTopStatus}
               title="Все 26 метрик сводки (вкл. «В библиотеке»), графики и плитка Lampa TV настраиваются в «Виджеты (верх)»"
             >

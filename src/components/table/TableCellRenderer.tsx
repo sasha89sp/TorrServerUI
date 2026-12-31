@@ -32,6 +32,8 @@ interface TableCellRendererProps {
 
 const SPARK_BARS = [3, 7, 5, 11, 8, 13, 10];
 
+const FAILED_POSTER_URLS = new Set<string>();
+
 export const PosterThumb: React.FC<{
   url?: string;
   imdbId?: string;
@@ -44,6 +46,7 @@ export const PosterThumb: React.FC<{
   onPosterClick?: (e: React.MouseEvent) => void;
 }> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint, iconKind = 'trailer', tooltip, onPosterClick }) => {
   const candidates = React.useMemo(() => {
+    if (url && FAILED_POSTER_URLS.has(url)) return [];
     let proxyBase = '';
     if (lanBaseUrl) {
       try {
@@ -68,6 +71,10 @@ export const PosterThumb: React.FC<{
       referrerPolicy="no-referrer"
       onError={() => {
         if (candIdx + 1 >= candidates.length) {
+          if (url) FAILED_POSTER_URLS.add(url);
+          if (FAILED_POSTER_URLS.size > 400) {
+            FAILED_POSTER_URLS.clear();
+          }
           logPosterLoadFailure(url || activeUrl, title);
         }
         setCandIdx((prev) => prev + 1);

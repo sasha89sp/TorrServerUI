@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.80"
+version: "1.6.81"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.81 (все исправления по логу v1.6.80 и пресету Лайт):
+  1) `RightInspector.tsx`, `App.tsx`, `TableCellRenderer.tsx` — дедуп `resolve_media_metadata` по `infohash`, `inflight`/30с cooldown для `refresh_torrent_seeds`, пауза воркера очереди метаданных при переходе на `settings`, `FAILED_POSTER_URLS` для 404 постеров.
+  2) `commands_media.rs`, `music_providers.rs`, `dlna_ssdp.rs`, `commands_tv.rs` — таймаут MatriX `1200 мс` в `inspect_torrent_files`, персистентный `music_provider_cooldowns.json` (15 мин), счётчики `sockets/probes/udp/locs/xml` в логе `DLNA::SSDP`.
+  3) `litePresetSnapshot.ts` (`libreget.select_cb: false`), `TablesConfigSubPanel.tsx` (`data-log-action="Виджеты и сводка →"`).
+  4) Версия `1.6.80 → 1.6.81`, обновлены `CHANGELOG.md`, `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.6.81` в GitHub и дождаться CI-сборки.
   v1.6.80 (свежая дата при добавлении из встроенного поиска/Топ/Истории + фон меню виджета «Плейлист»):
   1) `src/App.tsx` — добавлены `inlineTabFeedRef` и `isFreshAddSource()` (учитывает `search_and_top`/`search`/`top`/`history` и активный `inlineTabFeed` в `releases`/`offline_downloads`/`music`), подключён в `handlePlaylistPickerToggle`, `handlePlaylistPickerCreateAndAdd`, `act_fav` и `act_like`.
   2) `src/components/workspace/ActivePlaylistWidget.tsx` — `var(--bg-elev)` / `var(--border-strong)` заменены на `var(--bg-elevated)` / `var(--border-modal)` (устранена прозрачность меню).

@@ -2,6 +2,18 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.81] - 2026-12-31
+- **Исправления по логу `v1.6.80` и пресету `Лайт`:**
+  - **Без дублей метаданных (`RightInspector.tsx`):** ключ сессии переведён строго на `infohash` (убран тройной параллельный вызов `resolve_media_metadata` при «Обновить инфо»).
+  - **Без дублей сидов (`App.tsx`):** добавлены `seedsInflightRef` и 30-секундный cooldown `seedsLastRef` в `refreshSeedsForRows`.
+  - **Остановка очереди метаданных на «Настройках» (`App.tsx`):** воркер проверяет `activeTabRef.current === 'settings'` перед запуском следующего элемента.
+  - **Быстрый отказ `inspect_torrent_files` (`commands_media.rs`):** таймаут `matrix::get_torrent_info` ограничен `1200 мс`.
+  - **Негативный кэш `404` постеров в UI (`TableCellRenderer.tsx`):** добавлен `FAILED_POSTER_URLS` (повторные ошибки и запросы не дублируются при смене вкладок).
+  - **Персистентный cooldown муз. провайдеров (`music_providers.rs`):** `cache/music_provider_cooldowns.json` (15 мин TTL) переживает перезапуски программы.
+  - **Диагностика `DLNA::SSDP` (`dlna_ssdp.rs`, `commands_tv.rs`):** при пустом результате логируются `sockets`, `probes`, `udp`, `locs`, `xml`.
+  - **Пресет `Лайт` и лог клика (`litePresetSnapshot.ts`, `TablesConfigSubPanel.tsx`):** выключен `select_cb` для `libreget`; задан короткий `data-log-action="Виджеты и сводка →"`.
+- **Версия (`1.6.80 → 1.6.81`):** синхронно повышена на `+0.01`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.80] - 2026-12-31
 - **Исправлено добавление в `★ Избранное` и плейлисты из встроенного поиска, `Топ 24ч` и «Истории» (`src/App.tsx`):** добавлен `isFreshAddSource()` с учётом `inlineTabFeedRef` (`releases`, `offline_downloads`, `music`), `search_and_top`/`search`/`top` и `history` — такие добавления ставят текущую дату (`now`) и сразу появляются сверху; перенос и копирование между обычными плейлистами по-прежнему сохраняют исходный `added_at`.
 - **Исправлен прозрачный фон выпадающего меню виджета «Плейлист» (`src/components/workspace/ActivePlaylistWidget.tsx`):** заменены несуществующие `var(--bg-elev)` / `var(--border-strong)` на реальные токены темы `var(--bg-elevated)` / `var(--border-modal)`.

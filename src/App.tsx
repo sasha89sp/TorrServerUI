@@ -470,6 +470,8 @@ export default function App() {
   } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
+  const seedsInflightRef = useRef<Set<string>>(new Set());
+  const seedsLastRef = useRef<Map<string, number>>(new Map());
   const [tabFilterQueries, setTabFilterQueries] = useState<Record<string, string>>({});
   const [tabSearchQueries, setTabSearchQueries] = useState<Record<string, string>>({});
   const [inlineTabFeed, setInlineTabFeed] = useState<{
@@ -699,7 +701,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.80');
+  const [appVersion, setAppVersion] = useState<string>('1.6.81');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1043,7 +1045,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.80',
+            version: '1.6.81',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2266,7 +2268,7 @@ export default function App() {
 
     const batchStats = { total: 0, withKp: 0, withImdb: 0, withPoster: 0, withDesc: 0, empty: 0 };
     const workers = Array.from({ length: concurrency }, async () => {
-      while (!unmountedRef.current) {
+      while (!unmountedRef.current && activeTabRef.current !== 'settings') {
         const item = queue.shift();
         if (!item) break;
         const k = attemptKey(item);
@@ -4334,11 +4336,24 @@ export default function App() {
 
   const refreshSeedsForRows = useCallback(
     async (rows: MediaRow[], showToast = false) => {
+      const nowMs = Date.now();
       const targets = rows
-        .filter((r) => r.infohash && !r.not_in_matrix && !r.id.startsWith('srch-') && r.infohash.length >= 16)
+        .filter((r) => {
+          if (!r.infohash || r.not_in_matrix || r.id.startsWith('srch-') || r.infohash.length < 16) return false;
+          const h = r.infohash.toLowerCase();
+          if (showToast) return !seedsInflightRef.current.has(h);
+          if (seedsInflightRef.current.has(h)) return false;
+          const last = seedsLastRef.current.get(h) || 0;
+          return nowMs - last >= 30_000;
+        })
         .slice(0, 20)
         .map((r) => ({ infohash: r.infohash, title: r.title }));
       if (targets.length === 0) return;
+      for (const t of targets) {
+        const h = t.infohash.toLowerCase();
+        seedsInflightRef.current.add(h);
+        seedsLastRef.current.set(h, nowMs);
+      }
       if (showToast) setSeedsBusy(true);
       try {
         const res = await parityBridge.refreshTorrentSeeds(targets);
@@ -4369,6 +4384,9 @@ export default function App() {
           pushToast(`Ошибка обновления сидов: ${err instanceof Error ? err.message : String(err)}`);
         }
       } finally {
+        for (const t of targets) {
+          seedsInflightRef.current.delete(t.infohash.toLowerCase());
+        }
         if (showToast) setSeedsBusy(false);
       }
     },

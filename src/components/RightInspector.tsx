@@ -139,9 +139,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!row || posterRefreshing) return;
     setPosterRefreshing(true);
     setPosterCandIdx(0);
-    const yearKey = row.year > 1900 ? row.year : 0;
-    const metaSessionKey = `${row.infohash || row.title}|${yearKey}|${isLikelySeriesRow(row)}`;
-    checkedMetaInSession.delete(metaSessionKey);
+    const metaSessionKey = row.infohash ? row.infohash.trim().toLowerCase() : row.title;
+    checkedMetaInSession.add(metaSessionKey);
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
     void metadataBridge
@@ -200,8 +199,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const hasCompleteMeta =
       Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
     const policy = metaCfg.selected_fetch_policy || 'cache_first';
-    const yearKey = row.year > 1900 ? row.year : 0;
-    const metaSessionKey = `${row.infohash || row.title}|${yearKey}|${isLikelySeriesRow(row)}`;
+    const metaSessionKey = row.infohash ? row.infohash.trim().toLowerCase() : row.title;
     if (policy === 'cache_first' && (hasCompleteMeta || checkedMetaInSession.has(metaSessionKey))) return;
     checkedMetaInSession.add(metaSessionKey);
     let alive = true;
@@ -226,7 +224,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     return () => {
       alive = false;
     };
-  }, [row?.id, row?.title, row?.year, metaCfg.auto_fetch, metaCfg.selected_fetch_policy, enginesBooted]);
+  }, [row?.id, row?.infohash, metaCfg.auto_fetch, metaCfg.selected_fetch_policy, enginesBooted]);
 
   if (!embedded && (forceHidden || !layout.zones.inspector.visible)) return null;
   if (!embedded && overlayMode && !overlayOpen) return null;

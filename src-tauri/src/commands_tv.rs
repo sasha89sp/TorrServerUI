@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
-use crate::backend::dlna_cast::{cast_url_to_tv, control_tv, discover_tvs, DlnaTvDevice};
+use crate::backend::dlna_cast::{cast_url_to_tv, control_tv, DlnaTvDevice};
 use crate::backend::lan_bridge::LanBridgeStatus;
 use crate::backend::BackendState;
 
@@ -79,8 +79,8 @@ pub async fn dlna_discover_tvs(
     } else {
         ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
     };
-    match discover_tvs(&backend.http, eff_timeout).await {
-        Ok(devs) => {
+    match crate::backend::dlna_ssdp::discover_tvs_with_stats(&backend.http, eff_timeout).await {
+        Ok((devs, st)) => {
             let ms = t0.elapsed().as_millis() as u64;
             if devs.is_empty() {
                 let mac_hint = if cfg!(target_os = "macos") {
@@ -94,7 +94,10 @@ pub async fn dlna_discover_tvs(
                     "DLNA",
                     "warn",
                     "DLNA-поиск: ТВ не найдены",
-                    &format!("timeout={eff_timeout}ms | LAN={ifaces_str}{mac_hint}"),
+                    &format!(
+                        "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} probes={} udp={} locs={} xml={}{mac_hint}",
+                        st.sockets, st.probes_sent, st.udp_replies, st.locations_found, st.xml_ok
+                    ),
                     "SSDP",
                     ms,
                     None,

@@ -223,7 +223,12 @@ pub async fn inspect_torrent_files(
     // 1. Fast read-only probe via MatriX `action: "get"` (never adds to library).
     let mtx_url = backend.matrix_url.read().await.clone();
     if !mtx_url.trim().is_empty() {
-        if let Ok(row) = crate::backend::matrix::get_torrent_info(&backend.http, &mtx_url, &hash).await {
+        if let Ok(Ok(row)) = tokio::time::timeout(
+            std::time::Duration::from_millis(1200),
+            crate::backend::matrix::get_torrent_info(&backend.http, &mtx_url, &hash),
+        )
+        .await
+        {
             let files: Vec<String> = row
                 .get("files")
                 .and_then(|v| v.as_array())

@@ -175,85 +175,112 @@ pub fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(S
     ))
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct SsdpScanStats {
+    pub sockets: usize,
+    pub probes_sent: usize,
+    pub udp_replies: usize,
+    pub locations_found: usize,
+    pub xml_ok: usize,
+}
+
 /// Discovers UPnP MediaRenderer devices across all LAN NICs using non-blocking UDP reads
 /// and parallel HTTP XML description fetches.
 pub async fn discover_tvs_fast(client: &Client, timeout_ms: u64) -> Result<Vec<DlnaTvDevice>, String> {
-    let locations: HashMap<String, String> = tokio::task::spawn_blocking(move || {
-        let mut ifaces = detect_all_lan_ipv4s();
-        if !ifaces.contains(&Ipv4Addr::UNSPECIFIED) {
-            ifaces.push(Ipv4Addr::UNSPECIFIED);
-        }
-        let sockets: Vec<std::net::UdpSocket> = ifaces
-            .into_iter()
-            .filter_map(|ip| {
-                let sock = bind_ssdp_search_socket(ip)?;
-                let _ = sock.set_nonblocking(true);
-                Some(sock)
-            })
-            .collect();
-        if sockets.is_empty() {
-            return HashMap::new();
-        }
+    let (devs, _) = discover_tvs_with_stats(client, timeout_ms).await?;
+    Ok(devs)
+}
 
-        let probes = [
-            "urn:schemas-upnp-org:device:MediaRenderer:1",
-            "urn:schemas-upnp-org:service:AVTransport:1",
-            "upnp:rootdevice",
-            "ssdp:all",
-        ];
-
-        let mut found: HashMap<String, String> = HashMap::new();
-        let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(900, 5000));
-        let second_pass_at = Instant::now() + Duration::from_millis(160);
-        let mut sent_second = false;
-        let send_probes = || {
-            for sock in &sockets {
-                for st in &probes {
-                    let msg = format!(
-                        "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {st}\r\n\r\n"
-                    );
-                    let _ = sock.send_to(msg.as_bytes(), "239.255.255.250:1900");
-                }
+/// Same as `discover_tvs_fast`, returning low-level UDP/XML scan counters for diagnostics.
+pub async fn discover_tvs_with_stats(
+    client: &Client,
+    timeout_ms: u64,
+) -> Result<(Vec<DlnaTvDevice>, SsdpScanStats), String> {
+    let (locations, mut stats): (HashMap<String, String>, SsdpScanStats) =
+        tokio::task::spawn_blocking(move || {
+            let mut st_out = SsdpScanStats::default();
+            let mut ifaces = detect_all_lan_ipv4s();
+            if !ifaces.contains(&Ipv4Addr::UNSPECIFIED) {
+                ifaces.push(Ipv4Addr::UNSPECIFIED);
             }
-        };
-        send_probes();
-
-        let mut buf = [0u8; 2048];
-        while Instant::now() < deadline {
-            if !sent_second && Instant::now() >= second_pass_at {
-                send_probes();
-                sent_second = true;
+            let sockets: Vec<std::net::UdpSocket> = ifaces
+                .into_iter()
+                .filter_map(|ip| {
+                    let sock = bind_ssdp_search_socket(ip)?;
+                    let _ = sock.set_nonblocking(true);
+                    Some(sock)
+                })
+                .collect();
+            st_out.sockets = sockets.len();
+            if sockets.is_empty() {
+                return (HashMap::new(), st_out);
             }
-            let mut got_any = false;
-            for sock in &sockets {
-                loop {
-                    match sock.recv_from(&mut buf) {
-                        Ok((n, peer)) => {
-                            got_any = true;
-                            let text = String::from_utf8_lossy(&buf[..n]);
-                            if let Some(loc) = text.lines().find_map(|l| {
-                                l.split_once(':')
-                                    .filter(|(k, _)| k.trim().eq_ignore_ascii_case("location"))
-                                    .map(|(_, v)| v.trim().to_string())
-                            }) {
-                                if loc.starts_with("http://") || loc.starts_with("https://") {
-                                    found.entry(loc).or_insert_with(|| peer.ip().to_string());
-                                }
-                            }
+
+            let probes = [
+                "urn:schemas-upnp-org:device:MediaRenderer:1",
+                "urn:schemas-upnp-org:service:AVTransport:1",
+                "upnp:rootdevice",
+                "ssdp:all",
+            ];
+
+            let mut found: HashMap<String, String> = HashMap::new();
+            let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(900, 5000));
+            let second_pass_at = Instant::now() + Duration::from_millis(160);
+            let mut sent_second = false;
+            let mut probes_sent = 0usize;
+            let mut send_probes = || {
+                for sock in &sockets {
+                    for st in &probes {
+                        let msg = format!(
+                            "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {st}\r\n\r\n"
+                        );
+                        if sock.send_to(msg.as_bytes(), "239.255.255.250:1900").is_ok() {
+                            probes_sent += 1;
                         }
-                        Err(e) if e.kind() == ErrorKind::WouldBlock => break,
-                        Err(_) => break,
                     }
                 }
+            };
+            send_probes();
+
+            let mut buf = [0u8; 2048];
+            while Instant::now() < deadline {
+                if !sent_second && Instant::now() >= second_pass_at {
+                    send_probes();
+                    sent_second = true;
+                }
+                let mut got_any = false;
+                for sock in &sockets {
+                    loop {
+                        match sock.recv_from(&mut buf) {
+                            Ok((n, peer)) => {
+                                got_any = true;
+                                st_out.udp_replies += 1;
+                                let text = String::from_utf8_lossy(&buf[..n]);
+                                if let Some(loc) = text.lines().find_map(|l| {
+                                    l.split_once(':')
+                                        .filter(|(k, _)| k.trim().eq_ignore_ascii_case("location"))
+                                        .map(|(_, v)| v.trim().to_string())
+                                }) {
+                                    if loc.starts_with("http://") || loc.starts_with("https://") {
+                                        found.entry(loc).or_insert_with(|| peer.ip().to_string());
+                                    }
+                                }
+                            }
+                            Err(e) if e.kind() == ErrorKind::WouldBlock => break,
+                            Err(_) => break,
+                        }
+                    }
+                }
+                if !got_any {
+                    std::thread::sleep(Duration::from_millis(15));
+                }
             }
-            if !got_any {
-                std::thread::sleep(Duration::from_millis(15));
-            }
-        }
-        found
-    })
-    .await
-    .map_err(|e| e.to_string())?;
+            st_out.probes_sent = probes_sent;
+            st_out.locations_found = found.len();
+            (found, st_out)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
 
     let mut join_set = JoinSet::new();
     for (loc, peer_ip) in locations {
@@ -277,7 +304,8 @@ pub async fn discover_tvs_fast(client: &Client, timeout_ms: u64) -> Result<Vec<D
             }
         }
     }
+    stats.xml_ok = devices.len();
 
     devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    Ok(devices)
+    Ok((devices, stats))
 }

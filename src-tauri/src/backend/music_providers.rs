@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use reqwest::Client;
 use serde_json::Value;
@@ -384,33 +384,60 @@ impl ProviderDiag {
     }
 }
 
-const DEAD_PROVIDER_COOLDOWN: Duration = Duration::from_secs(15 * 60);
+const DEAD_PROVIDER_COOLDOWN_SECS: i64 = 15 * 60;
 
-fn provider_cooldowns() -> &'static Mutex<HashMap<String, Instant>> {
-    static MAP: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
-    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+fn cooldown_file_path(userdata_dir: &Path) -> std::path::PathBuf {
+    userdata_dir.join("cache").join("music_provider_cooldowns.json")
 }
 
-fn is_provider_in_cooldown(name: &str) -> bool {
-    let Ok(mut guard) = provider_cooldowns().lock() else {
+fn provider_cooldowns(userdata_dir: &Path) -> &'static Mutex<HashMap<String, i64>> {
+    static MAP: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
+    MAP.get_or_init(|| {
+        let now = chrono::Utc::now().timestamp();
+        let mut loaded: HashMap<String, i64> = std::fs::read_to_string(cooldown_file_path(userdata_dir))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        loaded.retain(|_, until| *until > now);
+        Mutex::new(loaded)
+    })
+}
+
+fn save_cooldowns(userdata_dir: &Path, map: &HashMap<String, i64>) {
+    let p = cooldown_file_path(userdata_dir);
+    if let Some(parent) = p.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(bytes) = serde_json::to_vec(map) {
+        let _ = std::fs::write(p, bytes);
+    }
+}
+
+fn is_provider_in_cooldown(userdata_dir: &Path, name: &str) -> bool {
+    let now = chrono::Utc::now().timestamp();
+    let Ok(mut guard) = provider_cooldowns(userdata_dir).lock() else {
         return false;
     };
-    if let Some(until) = guard.get(name) {
-        if Instant::now() < *until {
+    if let Some(&until) = guard.get(name) {
+        if now < until {
             return true;
         }
         guard.remove(name);
+        save_cooldowns(userdata_dir, &guard);
     }
     false
 }
 
-fn record_provider_outcome(name: &str, err: Option<&str>) {
-    let Ok(mut guard) = provider_cooldowns().lock() else {
+fn record_provider_outcome(userdata_dir: &Path, name: &str, err: Option<&str>) {
+    let now = chrono::Utc::now().timestamp();
+    let Ok(mut guard) = provider_cooldowns(userdata_dir).lock() else {
         return;
     };
     match err {
         None => {
-            guard.remove(name);
+            if guard.remove(name).is_some() {
+                save_cooldowns(userdata_dir, &guard);
+            }
         }
         Some(msg) => {
             let low = msg.to_ascii_lowercase();
@@ -420,7 +447,8 @@ fn record_provider_outcome(name: &str, err: Option<&str>) {
                 || low.contains("timed out")
                 || low.contains("dns");
             if hard_fail {
-                guard.insert(name.to_string(), Instant::now() + DEAD_PROVIDER_COOLDOWN);
+                guard.insert(name.to_string(), now + DEAD_PROVIDER_COOLDOWN_SECS);
+                save_cooldowns(userdata_dir, &guard);
             }
         }
     }
@@ -451,7 +479,7 @@ pub async fn search_configured_providers_with_diag(
         let q = clean.to_string();
         let t0 = std::time::Instant::now();
         let check_cd = |lbl: &str, ds: &mut Vec<ProviderDiag>| -> bool {
-            if is_provider_in_cooldown(lbl) {
+            if is_provider_in_cooldown(userdata_dir, lbl) {
                 ds.push(ProviderDiag {
                     provider: lbl.to_string(),
                     count: 0,
@@ -525,7 +553,7 @@ pub async fn search_configured_providers_with_diag(
             _ = &mut deadline => break,
             joined = set.join_next() => match joined {
                 Some(Ok((prov, Ok(list), ms))) => {
-                    record_provider_outcome(&prov, None);
+                    record_provider_outcome(userdata_dir, &prov, None);
                     let raw_len = list.len();
                     if raw_len > 0 { alive_sources.insert(prov.clone()); }
                     diags.push(ProviderDiag { provider: prov, count: raw_len, error: None, ms });
@@ -540,7 +568,7 @@ pub async fn search_configured_providers_with_diag(
                     }
                 }
                 Some(Ok((prov, Err(err), ms))) => {
-                    record_provider_outcome(&prov, Some(&err));
+                    record_provider_outcome(userdata_dir, &prov, Some(&err));
                     diags.push(ProviderDiag { provider: prov, count: 0, error: Some(err), ms });
                 }
                 Some(Err(_)) => {}
