@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.93] - 2027-01-01
+- **Пакет 2 — сеть, VPN, Tor, WebDAV и безопасность (по итогам аудита):**
+  - **YouTube через Tor и строгий VPN (`youtube_route.rs`, `hum_ytm.rs`, `poster_proxy.rs`, `libreget_probe.rs`, `search.rs`):** «Прямое» больше не исключает `Tor` в `order_youtube_clients_for` (исправлен пустой список в `vpn_only`); закрыты прямые откаты при `mod_vpn == "vpn"` / `always`; `search.rs` не кэширует fallback на `Top24` под ключами расширенных коллекций.
+  - **`Win Прокси` (`App.tsx`):** переключение `AWG ↔ Tor` при включённом `Win Прокси` сразу вызывает `setWindowsSystemProxy(true, ...)` с логом и тостом (устранён рассинхрон UI и ОС).
+  - **VPN watchdog и парсеры (`vpn_failover.rs`, `vpn_split.rs`, `vpn_parsers.rs`):** `auto_failover == false` запрещает автоматический сброс в прямой интернет при остановке/таймаутах; `is_lan_host` покрывает `172.16.0.0/12`, `169.254.0.0/16` и `[::1]`; `trojan://`/`hy2://` сохраняют полный `user:pass`.
+  - **WebDAV (`webdav_sync.rs`, `webdav_db.rs`):** проверка активного чужого `.sync.lock` (< 120 с); `sync_manifest.json` на сервере и локально обновляется только при отсутствии ошибок; обновление `name`/`position`/`sort_mode` плейлистов учитывает `updated_at`.
+  - **Безопасность локальных мостов и прокси (`poster_proxy.rs`, `libreget_bridge.rs`, `lan_bridge_playback.rs`, `lan_security.rs`):** ручной цикл редиректов (до 3) с проверкой `is_public_http_url` на каждом шаге и потоковое чтение с лимитом `MAX_IMAGE_BYTES`; проверка `Origin` на `POST /api/download`; проверка `publish_tv_sync` на `/viewed` (`add`/`rem`/`delete`); проверка `%2e`/`%2f`/`%5c` в `has_path_traversal`.
+- **Версия (`1.6.92 → 1.6.93`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `pkg2_network_vpn_webdav_sec_v93`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.92] - 2027-01-01
 - **Пакет 1 — исправление критичных крэшей, зависаний и потерь данных (по итогам аудита):**
   - **Зависания single-flight (`metadata_cache.rs`, `metadata_ratings.rs`, `hum_stream_cache.rs`):** `Notify::notify_waiters()` заменён на `tokio::sync::watch::channel(false)`, полностью исключая lost-wakeup deadlock при параллельных запросах рейтингов и аудиопотоков Hum/Музыки.

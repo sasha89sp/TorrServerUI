@@ -64,12 +64,21 @@ fn is_ru_domain(host: &str) -> bool {
 }
 
 fn is_lan_host(host: &str) -> bool {
-    host == "localhost"
-        || host == "127.0.0.1"
-        || host == "::1"
-        || host.ends_with(".local")
-        || host.starts_with("192.168.")
-        || host.starts_with("10.")
+    let norm = host.trim_start_matches('[').trim_end_matches(']');
+    if norm == "localhost" || norm == "127.0.0.1" || norm == "::1" || norm.ends_with(".local") {
+        return true;
+    }
+    if norm.starts_with("192.168.") || norm.starts_with("10.") || norm.starts_with("169.254.") {
+        return true;
+    }
+    if let Some(rest) = norm.strip_prefix("172.") {
+        if let Some(octet) = rest.split('.').next().and_then(|s| s.parse::<u8>().ok()) {
+            if (16..=31).contains(&octet) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub fn read_proxy_ports(userdata_dir: &Path) -> (u16, u16) {

@@ -213,6 +213,24 @@ pub async fn webdav_upload_profile(
     }
     let _ = mk.timeout(Duration::from_secs(6)).send().await;
 
+    // Respect active remote `.sync.lock` (TTL 120s) before overwriting.
+    let mut lock_get = http.get(join_remote(base, SYNC_LOCK_NAME)).timeout(Duration::from_secs(6));
+    if !user.trim().is_empty() {
+        lock_get = lock_get.basic_auth(user.trim(), Some(pass));
+    }
+    if let Ok(resp) = lock_get.send().await {
+        if resp.status().is_success() {
+            if let Ok(val) = resp.json::<Value>().await {
+                let lock_ts = val.get("ts").and_then(|v| v.as_i64()).unwrap_or(0);
+                let lock_plat = val.get("platform").and_then(|v| v.as_str()).unwrap_or("");
+                let age = Utc::now().timestamp().saturating_sub(lock_ts);
+                if lock_ts > 0 && age < 120 && lock_plat != std::env::consts::OS {
+                    return Err(format!("WebDAV занят другим устройством ({lock_plat}, {age}с назад)"));
+                }
+            }
+        }
+    }
+
     // Acquire best-effort `.sync.lock` (TTL 120s metadata).
     let lock_body = json!({ "app": "AsrX-Tauri", "ts": Utc::now().timestamp(), "platform": std::env::consts::OS }).to_string();
     let mut lock_req = http.put(join_remote(base, SYNC_LOCK_NAME)).body(lock_body).timeout(Duration::from_secs(6));
@@ -265,22 +283,29 @@ pub async fn webdav_upload_profile(
         }
     }
 
-    // Write sync manifest + release `.sync.lock`.
-    let manifest = json!({
-        "revision": next_rev,
-        "updated_at": Utc::now().timestamp(),
-        "files_synced": files_synced,
-        "bytes_transferred": bytes_transferred,
-        "version": env!("CARGO_PKG_VERSION"),
-        "platform": std::env::consts::OS,
-    });
-    let manifest_str = manifest.to_string();
-    let mut mf_req = http.put(join_remote(base, SYNC_MANIFEST_NAME)).body(manifest_str).timeout(Duration::from_secs(6));
-    if !user.trim().is_empty() {
-        mf_req = mf_req.basic_auth(user.trim(), Some(pass));
+    // Write sync manifest ONLY when all files uploaded cleanly, then release `.sync.lock`.
+    if errors.is_empty() && files_synced > 0 {
+        let manifest = json!({
+            "revision": next_rev,
+            "updated_at": Utc::now().timestamp(),
+            "files_synced": files_synced,
+            "bytes_transferred": bytes_transferred,
+            "version": env!("CARGO_PKG_VERSION"),
+            "platform": std::env::consts::OS,
+        });
+        let manifest_str = manifest.to_string();
+        let mut mf_req = http.put(join_remote(base, SYNC_MANIFEST_NAME)).body(manifest_str).timeout(Duration::from_secs(6));
+        if !user.trim().is_empty() {
+            mf_req = mf_req.basic_auth(user.trim(), Some(pass));
+        }
+        match mf_req.send().await {
+            Ok(resp) if resp.status().is_success() => {
+                write_local_manifest(userdata_dir, &manifest);
+            }
+            Ok(resp) => errors.push(format!("{SYNC_MANIFEST_NAME}: HTTP {}", resp.status())),
+            Err(e) => errors.push(format!("{SYNC_MANIFEST_NAME}: {e}")),
+        }
     }
-    let _ = mf_req.send().await;
-    write_local_manifest(userdata_dir, &manifest);
 
     let mut del_req = http.delete(join_remote(base, SYNC_LOCK_NAME)).timeout(Duration::from_secs(6));
     if !user.trim().is_empty() {
@@ -366,19 +391,21 @@ pub async fn webdav_download_profile(
         }
     }
 
-    // Download remote manifest to store the new revision locally
-    let mut mf_req = http.get(join_remote(base, SYNC_MANIFEST_NAME)).timeout(Duration::from_secs(6));
-    if !user.trim().is_empty() {
-        mf_req = mf_req.basic_auth(user.trim(), Some(pass));
-    }
+    // Download remote manifest and commit local revision ONLY if all files merged without errors.
     let mut current_revision = read_local_revision(userdata_dir);
-    if let Ok(resp) = mf_req.send().await {
-        if resp.status().is_success() {
-            if let Ok(val) = resp.json::<Value>().await {
-                if let Some(rev) = val.get("revision").and_then(|v| v.as_u64()) {
-                    current_revision = rev;
+    if errors.is_empty() {
+        let mut mf_req = http.get(join_remote(base, SYNC_MANIFEST_NAME)).timeout(Duration::from_secs(6));
+        if !user.trim().is_empty() {
+            mf_req = mf_req.basic_auth(user.trim(), Some(pass));
+        }
+        if let Ok(resp) = mf_req.send().await {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<Value>().await {
+                    if let Some(rev) = val.get("revision").and_then(|v| v.as_u64()) {
+                        current_revision = rev;
+                    }
+                    write_local_manifest(userdata_dir, &val);
                 }
-                write_local_manifest(userdata_dir, &val);
             }
         }
     }

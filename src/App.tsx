@@ -712,7 +712,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.92');
+  const [appVersion, setAppVersion] = useState<string>('1.6.93');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1092,7 +1092,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.92',
+            version: '1.6.93',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -7714,6 +7714,22 @@ export default function App() {
             if (lastAudioOwner === 'libreget' && lgMini) return lgMini;
             return lgMini || humMini || waveMini || null;
           })();
+          const handleChangeWinProxyTarget = (next: 'AWG' | 'Tor') => {
+            setWinProxyTarget(next);
+            if (!winProxyEnabled || !isTauri) return;
+            const port = next === 'Tor' ? winProxyPorts.tor : winProxyPorts.awg;
+            void parityBridge
+              .setWindowsSystemProxy(true, `127.0.0.1:${port}`)
+              .then(() => {
+                logUiAction('VPN', 'ok', 'Win Прокси переключён', `${next}: 127.0.0.1:${port}`);
+                pushToast(`Системный прокси ОС переключён (${next}: 127.0.0.1:${port})`);
+              })
+              .catch((err) => {
+                const msg = err instanceof Error ? err.message : String(err);
+                logUiAction('VPN', 'error', 'Ошибка переключения Win Прокси', `${next}:${port} — ${msg}`);
+                pushToast(`Ошибка переключения Win Прокси: ${msg}`);
+              });
+          };
           const handleSharedTogglePower = (idx: number, lbl: string) => {
             if (idx === 4) {
               if (!isTauri) {
@@ -7845,7 +7861,7 @@ export default function App() {
                 winProxyEnabled={winProxyEnabled}
                 winProxyTarget={winProxyTarget}
                 onChangeWinProxyEnabled={setWinProxyEnabled}
-                onChangeWinProxyTarget={setWinProxyTarget}
+                onChangeWinProxyTarget={handleChangeWinProxyTarget}
                 hasRunningTask={hasRunningTask}
                 editMode={editMode}
                 narrowHide={narrowHideLeft}
@@ -8626,7 +8642,7 @@ export default function App() {
                 winProxyTarget={winProxyTarget}
                 winProxyPorts={winProxyPorts}
                 onChangeWinProxyEnabled={setWinProxyEnabled}
-                onChangeWinProxyTarget={setWinProxyTarget}
+                onChangeWinProxyTarget={handleChangeWinProxyTarget}
                 miniAudio={sharedMiniAudio}
                 onReorderWidgets={(nextIds) => {
                   updateLayout({ ...layout, bottom_status_widgets: nextIds });

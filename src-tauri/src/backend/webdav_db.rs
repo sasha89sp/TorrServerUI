@@ -181,11 +181,11 @@ pub fn import_sync_payload(db: &Arc<AppDb>, val: &Value) -> Result<WebDavImportC
                 "INSERT INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
                  ON CONFLICT(id) DO UPDATE SET
-                   name = excluded.name,
+                   name = CASE WHEN excluded.updated_at >= playlists.updated_at THEN excluded.name ELSE playlists.name END,
                    revision = max(playlists.revision, excluded.revision),
                    updated_at = max(playlists.updated_at, excluded.updated_at),
-                   position = excluded.position,
-                   sort_mode = excluded.sort_mode",
+                   position = CASE WHEN excluded.updated_at >= playlists.updated_at THEN excluded.position ELSE playlists.position END,
+                   sort_mode = CASE WHEN excluded.updated_at >= playlists.updated_at THEN excluded.sort_mode ELSE playlists.sort_mode END",
                 params![id, name, is_sys, rev, upd, pos, sort],
             )
             .map_err(|e| format!("Плейлист «{name}»: {e}"))?;

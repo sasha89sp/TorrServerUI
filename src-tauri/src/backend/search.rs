@@ -205,8 +205,12 @@ pub async fn run_search_full_opts(
     }
     let eff_opts = resolve_effective_search_opts(trimmed, opts);
 
+    let strict_vpn = cfg.vpn_mode == "vpn";
     let client = match cfg.vpn_proxy.as_deref() {
         Some(px) => build_http_client(Some(px), 10).unwrap_or_else(|_| default_http.clone()),
+        None if strict_vpn => {
+            return Err("VPN-режим «Только VPN» включён, но локальный прокси (AWG/Tor) не запущен — прямой поиск заблокирован.".to_string());
+        }
         None => default_http.clone(),
     };
 
@@ -396,8 +400,12 @@ pub async fn fetch_top24_full(
         }
     }
 
+    let strict_vpn = cfg.vpn_mode == "vpn";
     let client = match cfg.vpn_proxy.as_deref() {
         Some(px) => build_http_client(Some(px), 10).unwrap_or_else(|_| default_http.clone()),
+        None if strict_vpn => {
+            return Err("VPN-режим «Только VPN» включён, но локальный прокси (AWG/Tor) не запущен — прямой поиск заблокирован.".to_string());
+        }
         None => default_http.clone(),
     };
 
@@ -441,6 +449,9 @@ pub async fn fetch_top24_full(
 
     let rutor_fut = async {
         if cfg.enable_rutor {
+            if cfg.vpn_mode == "vpn" && cfg.vpn_proxy.is_none() && cfg.tor_proxy.is_none() {
+                return Some(Err("VPN/Tor не запущен (режим «Только VPN»)".to_string()));
+            }
             let res = fetch_rutor_top24(&client, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await;
             if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
                 Some(fetch_rutor_top24(default_http, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await)
@@ -453,6 +464,9 @@ pub async fn fetch_top24_full(
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
+            if cfg.vpn_mode == "vpn" && cfg.vpn_proxy.is_none() {
+                return Some(Err("VPN не запущен (режим «Только VPN»)".to_string()));
+            }
             let res = fetch_jacred_top24_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key).await;
             let need_fb = match &res {
                 Ok((items, _, _)) => items.is_empty(),
@@ -503,8 +517,11 @@ pub async fn fetch_top24_full(
 
     if !rows.is_empty() {
         let result = (rows, sources.join(" + "));
-        if let Ok(mut guard) = cache.lock() {
-            guard.insert(norm_period.to_string(), (Instant::now(), result.clone()));
+        let is_fallback = sources.iter().any(|s| s.starts_with("fallback:"));
+        if !is_fallback {
+            if let Ok(mut guard) = cache.lock() {
+                guard.insert(norm_period.to_string(), (Instant::now(), result.clone()));
+            }
         }
         return Ok(result);
     }

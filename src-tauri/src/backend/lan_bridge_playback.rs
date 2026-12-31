@@ -293,6 +293,13 @@ pub async fn handle_viewed_route(
 
     let body_json: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or(serde_json::json!({}));
     let action = body_json.get("action").and_then(|v| v.as_str()).unwrap_or("list").to_ascii_lowercase();
+    if action == "add" || action == "rem" || action == "delete" {
+        let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
+        if !smart.publish_tv_sync {
+            write_cors_json(stream, "403 Forbidden", br#"{"ok":false,"error":"tv_sync_disabled"}"#, head_only).await?;
+            return Ok(true);
+        }
+    }
     let hash = body_json.get("hash").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
     let file_idx = body_json.get("file_index").and_then(|v| v.as_i64()).unwrap_or(0);
 

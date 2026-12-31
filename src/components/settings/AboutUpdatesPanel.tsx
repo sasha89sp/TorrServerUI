@@ -434,6 +434,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Быстро кликните по разным раздачам при политике always_refresh; 2) Сделайте поиск на RuTracker с длинными кириллическими названиями и двойной клик по треку в Hum/Музыке; 3) Удалите и восстановите раздачу из Корзины при выключенном MatriX; 4) Проверьте вкладку «Файлы» в инспекторе загрузок и перенос муз. трека.',
     expected: 'Нет бесконечного цикла resolve_media_metadata, нет зависаний Hum/рейтингов, нет паник на RuTracker/SoundCloud, запись при оффлайн MatriX остаётся в Корзине с предупреждением, ошибки MatriX/★ Избранного пишутся в Монитор и тост, перенос муз. трека проверяет наличие целевого плейлиста.',
   },
+  {
+    id: 'pkg2_network_vpn_webdav_sec_v93',
+    module: 'VPN, Сеть и Синхронизация',
+    title: 'Пакет 2: YouTube Tor, строгий VPN, Win Прокси, WebDAV и защита мостов',
+    steps: '1) Включите Tor (без AWG) и воспроизведите трек в Hum/YouTube; 2) Включите Win Прокси и переключите Amnezia ↔ Tor; 3) Проверьте WebDAV при обрыве одного файла; 4) Проверьте режим «Только VPN» без запущенного прокси.',
+    expected: 'Hum использует Tor (и в vpn_only не получает пустой список), Win Прокси сразу обновляет системный порт ОС, WebDAV не двигает ревизию при ошибке, прямой трафик в режиме «Только VPN» блокируется.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -468,7 +475,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.92',
+    version: '1.6.93',
     build_number: null,
     changelog: '',
     credits: [],

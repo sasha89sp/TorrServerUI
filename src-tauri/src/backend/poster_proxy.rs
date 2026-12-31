@@ -161,6 +161,7 @@ async fn build_poster_clients(userdata_dir: &Path, direct: &Client, url: &str) -
             if let Ok(proxy) = Proxy::all(format!("socks5h://{addr}")) {
                 if let Ok(c) = Client::builder()
                     .proxy(proxy)
+                    .redirect(reqwest::redirect::Policy::none())
                     .connect_timeout(Duration::from_secs(4))
                     .timeout(Duration::from_secs(8))
                     .build()
@@ -171,17 +172,32 @@ async fn build_poster_clients(userdata_dir: &Path, direct: &Client, url: &str) -
         }
     }
     let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "lampa");
+    let direct_no_redir = {
+        static NO_REDIR_CLIENT: std::sync::OnceLock<Client> = std::sync::OnceLock::new();
+        NO_REDIR_CLIENT
+            .get_or_init(|| {
+                Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .connect_timeout(Duration::from_secs(4))
+                    .timeout(Duration::from_secs(8))
+                    .build()
+                    .unwrap_or_else(|_| direct.clone())
+            })
+            .clone()
+    };
     let mut out = Vec::new();
     if mod_vpn == "direct"
         || (mod_vpn == "auto" && decision == crate::backend::vpn_split::SplitDecision::ForceDirect)
     {
-        out.push(("Direct", direct.clone()));
+        out.push(("Direct", direct_no_redir.clone()));
         if mod_vpn == "auto" {
             out.extend(proxy_clients);
         }
+    } else if mod_vpn == "vpn" {
+        out.extend(proxy_clients);
     } else {
         out.extend(proxy_clients);
-        out.push(("Direct", direct.clone()));
+        out.push(("Direct", direct_no_redir));
     }
     out
 }
@@ -255,19 +271,56 @@ pub async fn handle_poster_proxy_route(
     let mut errs: Vec<String> = Vec::new();
     for url in &candidates {
         for (label, client) in &clients {
-            let resp = match client
-                .get(url)
-                .header("User-Agent", BROWSER_UA)
-                .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-                .timeout(Duration::from_secs(7))
-                .send()
-                .await
-            {
-                Ok(r) => r,
-                Err(e) => {
-                    errs.push(format!("{label}:err({e})"));
+            // Manual redirect loop (max 3 hops) validating every hop against SSRF.
+            let mut cur_url = url.clone();
+            let mut final_resp = None;
+            let mut req_err: Option<String> = None;
+            for hop in 0..=3 {
+                if !crate::backend::lan_security::is_public_http_url(&cur_url) {
+                    req_err = Some(format!("{label}:blocked_redirect"));
+                    break;
+                }
+                let r = match client
+                    .get(&cur_url)
+                    .header("User-Agent", BROWSER_UA)
+                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .timeout(Duration::from_secs(7))
+                    .send()
+                    .await
+                {
+                    Ok(r) => r,
+                    Err(e) => {
+                        req_err = Some(format!("{label}:err({e})"));
+                        break;
+                    }
+                };
+                if r.status().is_redirection() {
+                    if hop >= 3 {
+                        req_err = Some(format!("{label}:too_many_redirects"));
+                        break;
+                    }
+                    let Some(loc) = r.headers().get("location").and_then(|v| v.to_str().ok()) else {
+                        req_err = Some(format!("{label}:bad_redirect"));
+                        break;
+                    };
+                    let next = match reqwest::Url::parse(&cur_url).and_then(|b| b.join(loc)) {
+                        Ok(u) => u.to_string(),
+                        Err(_) => {
+                            req_err = Some(format!("{label}:invalid_redirect"));
+                            break;
+                        }
+                    };
+                    cur_url = next;
                     continue;
                 }
+                final_resp = Some(r);
+                break;
+            }
+            let Some(mut resp) = final_resp else {
+                if let Some(e) = req_err {
+                    errs.push(e);
+                }
+                continue;
             };
             let code = resp.status().as_u16();
             if !resp.status().is_success() {
@@ -287,10 +340,32 @@ pub async fn handle_poster_proxy_route(
                     continue;
                 }
             }
-            let Ok(bytes) = resp.bytes().await else {
-                errs.push(format!("{label}:body_err"));
+            // Stream response with hard cap so chunked bodies cannot exhaust RAM.
+            let mut bytes: Vec<u8> = Vec::with_capacity(
+                expected_cl.unwrap_or(65_536).min(MAX_IMAGE_BYTES as u64) as usize,
+            );
+            let mut read_failed = false;
+            loop {
+                match resp.chunk().await {
+                    Ok(Some(chunk)) => {
+                        if bytes.len().saturating_add(chunk.len()) > MAX_IMAGE_BYTES {
+                            errs.push(format!("{label}:too_large_stream"));
+                            read_failed = true;
+                            break;
+                        }
+                        bytes.extend_from_slice(&chunk);
+                    }
+                    Ok(None) => break,
+                    Err(_) => {
+                        errs.push(format!("{label}:body_err"));
+                        read_failed = true;
+                        break;
+                    }
+                }
+            }
+            if read_failed {
                 continue;
-            };
+            }
             if bytes.len() < MIN_IMAGE_BYTES || bytes.len() > MAX_IMAGE_BYTES {
                 errs.push(format!("{label}:bad_size({})", bytes.len()));
                 continue;

@@ -83,12 +83,20 @@ pub fn resolve_module_clients(
             }
         }
     }
-    if (mod_vpn != "vpn" && mode != "always") || out.is_empty() {
+    if mod_vpn != "vpn" && mode != "always" {
         if prefer_direct {
             out.insert(0, ("Прямое".to_string(), fallback_http.clone(), None));
         } else {
             out.push(("Прямое".to_string(), fallback_http.clone(), None));
         }
+    } else if out.is_empty() {
+        crate::backend::hum_audio_proxy::log_module_event(
+            module,
+            "warn",
+            "VPN-режим активен, но прокси недоступен",
+            "Прямой запрос заблокирован для предотвращения утечки IP",
+            None,
+        );
     }
     (out, primary_info)
 }

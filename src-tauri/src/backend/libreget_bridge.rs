@@ -131,6 +131,23 @@ impl LibreGetBridgeState {
     }
 }
 
+fn is_allowed_bridge_origin(req: &ParsedHttpRequest) -> bool {
+    let origin = req.headers.get("origin").map(|s| s.trim().to_ascii_lowercase());
+    match origin.as_deref() {
+        None | Some("") => true,
+        Some(o) => {
+            o.starts_with("chrome-extension://")
+                || o.starts_with("moz-extension://")
+                || o.starts_with("safari-web-extension://")
+                || o.starts_with("http://127.0.0.1")
+                || o.starts_with("http://localhost")
+                || o.starts_with("tauri://")
+                || o.starts_with("http://tauri.localhost")
+                || o.starts_with("https://tauri.localhost")
+        }
+    }
+}
+
 async fn handle_bridge_conn(
     mut stream: TcpStream,
     app: AppHandle,
@@ -164,21 +181,7 @@ async fn handle_bridge_conn(
             write_simple_response(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes(), head_only).await
         }
         ("POST", "/api/cookies") => {
-            let origin = req.headers.get("origin").map(|s| s.trim().to_ascii_lowercase());
-            let allowed = match origin.as_deref() {
-                None | Some("") => true,
-                Some(o) => {
-                    o.starts_with("chrome-extension://")
-                        || o.starts_with("moz-extension://")
-                        || o.starts_with("safari-web-extension://")
-                        || o.starts_with("http://127.0.0.1")
-                        || o.starts_with("http://localhost")
-                        || o.starts_with("tauri://")
-                        || o.starts_with("http://tauri.localhost")
-                        || o.starts_with("https://tauri.localhost")
-                }
-            };
-            if !allowed {
+            if !is_allowed_bridge_origin(&req) {
                 let body = json!({ "ok": false, "error": "Forbidden cross-origin cookie write" }).to_string();
                 return write_simple_response(&mut stream, "403 Forbidden", "application/json; charset=utf-8", body.as_bytes(), head_only).await;
             }
@@ -219,6 +222,10 @@ async fn handle_bridge_conn(
             }
         }
         ("POST", "/api/download") => {
+            if !is_allowed_bridge_origin(&req) {
+                let body = json!({ "ok": false, "error": "Forbidden cross-origin download request" }).to_string();
+                return write_simple_response(&mut stream, "403 Forbidden", "application/json; charset=utf-8", body.as_bytes(), head_only).await;
+            }
             let parsed: BridgeDownloadBody = serde_json::from_slice(&req.body).unwrap_or_default();
             let target = parsed
                 .stream_url

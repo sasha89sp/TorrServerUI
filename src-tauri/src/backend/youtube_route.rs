@@ -125,14 +125,19 @@ pub fn order_youtube_clients_for(
     };
     let (profile_id, profile_name) = active_vpn_profile_info(userdata_dir);
 
-    let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));
+    let is_direct = |lbl: &str| lbl == "Прямое" || lbl.eq_ignore_ascii_case("direct");
+    let has_non_tor_proxy = clients
+        .iter()
+        .any(|(lbl, _, _)| !is_direct(lbl) && !lbl.eq_ignore_ascii_case("Tor") && !lbl.eq_ignore_ascii_case("Tor(ext)"));
     let base: Vec<(String, Client, Option<String>)> = clients
         .iter()
-        .filter(|(lbl, _, _)| !has_non_tor || !lbl.eq_ignore_ascii_case("Tor"))
+        .filter(|(lbl, _, _)| {
+            !has_non_tor_proxy
+                || (!lbl.eq_ignore_ascii_case("Tor") && !lbl.eq_ignore_ascii_case("Tor(ext)"))
+        })
         .cloned()
         .collect();
 
-    let is_direct = |lbl: &str| lbl == "Прямое" || lbl.eq_ignore_ascii_case("direct");
     let cooldown_active = mode == "auto" && is_youtube_vpn_cooled_down(&profile_id);
 
     let ordered = match mode.as_str() {

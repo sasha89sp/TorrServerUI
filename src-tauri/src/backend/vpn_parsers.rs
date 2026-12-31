@@ -413,7 +413,11 @@ pub fn parse_trojan_uri_to_outbound(uri: &str) -> Result<Value, String> {
     let url = Url::parse(uri.trim()).map_err(|e| format!("Trojan parse error: {e}"))?;
     let host = url.host_str().ok_or("Trojan: missing host")?;
     let port = url.port().unwrap_or(443);
-    let pass = percent_decode_lossy(url.username());
+    let raw_user = percent_decode_lossy(url.username());
+    let pass = match url.password().map(percent_decode_lossy) {
+        Some(p) if !p.is_empty() => format!("{raw_user}:{p}"),
+        _ => raw_user,
+    };
     let q = parse_query_map(&url);
     let mut obj = Map::new();
     obj.insert("type".into(), json!("trojan"));
@@ -439,7 +443,11 @@ pub fn parse_hy2_uri_to_outbound(uri: &str) -> Result<Value, String> {
     let url = Url::parse(&norm).map_err(|e| format!("Hysteria2 parse error: {e}"))?;
     let host = url.host_str().ok_or("Hysteria2: missing host")?;
     let port = url.port().unwrap_or(443);
-    let pass = percent_decode_lossy(url.username());
+    let raw_user = percent_decode_lossy(url.username());
+    let pass = match url.password().map(percent_decode_lossy) {
+        Some(p) if !p.is_empty() => format!("{raw_user}:{p}"),
+        _ => raw_user,
+    };
     let q = parse_query_map(&url);
     let mut obj = Map::new();
     obj.insert("type".into(), json!("hysteria2"));

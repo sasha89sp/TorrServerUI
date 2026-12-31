@@ -331,11 +331,33 @@ pub async fn run_watchdog_tick(app: &AppHandle, backend: &BackendState) {
         false
     };
 
+    if !proc_alive && !cfg.auto_failover {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "VPN",
+            "warn",
+            "Процесс amnezia-box остановился (auto_failover выкл)",
+            "Автопереключение отключено в настройках — автоматический сброс в прямой интернет не выполняется",
+            None,
+        );
+        return;
+    }
+
     if need_failover
         && FAILOVER_IN_PROGRESS
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     {
+        if !cfg.auto_failover {
+            FAILOVER_IN_PROGRESS.store(false, Ordering::SeqCst);
+            crate::backend::hum_audio_proxy::log_module_event(
+                "VPN",
+                "warn",
+                "Проверка IP через VPN не прошла (auto_failover выкл)",
+                "Туннель оставлен включённым, чтобы не сбрасывать трафик в прямой интернет",
+                None,
+            );
+            return;
+        }
         struct FailoverGuard;
         impl Drop for FailoverGuard {
             fn drop(&mut self) {

@@ -72,7 +72,17 @@ pub fn resolve_libreget_proxy(backend: &BackendState) -> Option<String> {
         return None;
     }
     let (primary, tor) = resolve_active_proxies(&backend.userdata_dir, &backend.process_mgr, "");
-    primary.or(tor)
+    let picked = primary.or(tor);
+    if picked.is_none() && mod_vpn == "vpn" {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "LibreGet",
+            "warn",
+            "VPN-режим включён, но локальный прокси не запущен",
+            "Включите AWG или Tor, чтобы не отправлять запросы LibreGet напрямую",
+            None,
+        );
+    }
+    picked
 }
 
 #[cfg(not(target_os = "android"))]

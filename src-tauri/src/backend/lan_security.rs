@@ -111,11 +111,19 @@ pub fn is_public_http_url(raw: &str) -> bool {
 
 pub fn has_path_traversal(path: &str, raw_target: &str) -> bool {
     let lower_path = path.to_ascii_lowercase();
-    path.contains("..")
-        || path.contains('\\')
-        || path.contains("//")
-        || lower_path.contains("%2e%2e")
-        || lower_path.contains("%5c")
-        || raw_target.contains("/../")
-        || raw_target.contains("/..")
+    let lower_raw = raw_target.to_ascii_lowercase();
+    let decoded_path = lower_path
+        .replace("%2e", ".")
+        .replace("%2f", "/")
+        .replace("%5c", "\\");
+    let decoded_raw = lower_raw
+        .replace("%2e", ".")
+        .replace("%2f", "/")
+        .replace("%5c", "\\");
+    decoded_path.contains("..")
+        || decoded_path.contains('\\')
+        || decoded_path.contains("//")
+        || decoded_raw.contains("/../")
+        || decoded_raw.contains("/..")
+        || decoded_raw.contains("\\..")
 }

@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.6.92"
+version: "1.6.93"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.93 (Пакет 2 — сеть, VPN, Tor, WebDAV и безопасность по итогам аудита):
+  1) `youtube_route.rs`, `hum_ytm.rs`, `poster_proxy.rs`, `libreget_probe.rs`, `search.rs` — фикс маршрутизации YouTube через Tor, строгий запрет direct-обхода при `vpn`/`always`, запрет кэширования fallback Топа.
+  2) `App.tsx` — `handleChangeWinProxyTarget` сразу обновляет системный прокси ОС при смене `AWG ↔ Tor`.
+  3) `vpn_failover.rs`, `vpn_split.rs`, `vpn_parsers.rs` — учёт `auto_failover == false`, `172.16/12` / `169.254/16` / `[::1]`, `user:pass` в `trojan://`/`hy2://`.
+  4) `webdav_sync.rs`, `webdav_db.rs` — проверка `.sync.lock`, ревизия не сдвигается при ошибках, `updated_at` для плейлистов.
+  5) `poster_proxy.rs` (SSRF redirect + chunk cap), `libreget_bridge.rs` (Origin на `/api/download`), `lan_bridge_playback.rs` (`publish_tv_sync` на `/viewed`), `lan_security.rs` (`%2e`/`%2f`/`%5c`).
+  6) `AboutUpdatesPanel.tsx` (`pkg2_network_vpn_webdav_sec_v93`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.92 → 1.6.93`.
+  Следующий шаг: запушить `v1.6.93` в GitHub; далее по команде — Пакет 3 (процессы, атомарная запись, плееры, UI/таблицы).
   v1.6.92 (Пакет 1 — крэши, зависания и потеря данных по итогам аудита):
   1) `metadata_cache.rs`, `metadata_ratings.rs`, `hum_stream_cache.rs` — `Notify` заменён на `tokio::sync::watch::channel(false)` (устранены lost-wakeup deadlocks).
   2) `search_rutracker.rs`, `music_resolve.rs` — UTF-8-безопасные границы срезов.
