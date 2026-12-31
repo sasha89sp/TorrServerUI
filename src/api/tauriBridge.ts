@@ -482,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.65-tauri-preview',
+      version: '1.6.66-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1272,13 +1272,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.65 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.66 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.65',
-      latest_version: 'v1.6.65',
+      current_version: '1.6.66',
+      latest_version: 'v1.6.66',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1331,8 +1331,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.65',
-      changelog: '## [1.6.65]\n- **DLNA Smart TV (`tv_remux.rs`, `lan_bridge.rs`, `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `commands_rest.rs`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`, `parityBridge.ts`):** исправлено сохранение позиции в remux (`remuxOffsetSecs` + защита от отката `GetPositionInfo`), автопродолжение и перемотка с повторами `701`, пауза опроса во время `Seek`/`recast`, честная проверка громкости для HDMI-ARC/саундбара (повторное чтение `GetVolume`, возврат ползунка, подсказка `ARC` и логирование SOAP), кэширование найденного ТВ (без повторного 3с SSDP и с сохранением `rendering_control_url`/`name`), сохранение 5.1 `AC3`/`EAC3`/`AAC` через `-c:a copy` (и транскод многоканального DTS/TrueHD/FLAC в AC3 5.1), явный `-sn` при отключённых субтитрах и внешние текстовые субтитры SRT (`/tv-sub/sub.srt` + Samsung `CaptionInfoEx`), захват `stderr` у `ffmpeg` и лог найденных дорожек в «Реальный монитор».\n- **Маршрутизация `wikidata.org`, `mpv` и дубли `add_torrent` (`vpn_split.rs`, `metadata_ratings.rs`, `App.tsx`):** `wikidata.org` идёт через активный `AWG` при `movies=auto` (если домен не указан в исключениях), исключён повторный `addMatrixTorrent` при повторном «На ТВ» того же релиза, а закрытие `mpv` до первого тика больше не логируется как `посл. 0с`.\n\n## [1.6.64]\n- **Исправление сборки macOS `arm64` после удаления `arm64_sonoma` в Homebrew (`bundle_macos_mpv.py`, `build-tauri.yml`):** `bundle-arm64-sonoma` переведён на сборки `stolendata` (`mpv-arm64-latest`/`0.40.0`/`0.39.0`) с автопроверкой `minos <= 14` во всех Mach-O файлах, поддержкой автономного `mpv` без обязательного `libmpv.2.dylib` и откатом на Homebrew.\n\n## [1.6.63]\n- **Фикс плеера на macOS 14 и `query_vlc_http_status` (`player_tracker.rs`, `sidecars.rs`, `bundle_macos_mpv.py`, `build-tauri.yml`):** добавлены недостающие поля `error_hint` в `query_vlc_http_status` (исправляет ошибку компиляции Rust), `launch_tracked_player` теперь заранее пропускает несовместимый по `minos` бандловый `mpv` (с поиском совместимого системного `mpv` или прямым откатом на VLC), `launch_vlc_with_http` пишет `stderr` в `Logs/vlc-last.log` и выявляет ранний выход/состояние `stopped`/`error`.',
+      version: '1.6.66',
+      changelog: '## [1.6.66]\n- **Настройки совместимости DLNA для Philips / старых ТВ и 4K/HEVC (`tv_remux_video.rs`, `tv_remux.rs`, `lan_bridge.rs`, `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `DownloadsLampaPanel.tsx`, `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`):** добавлен разбор видеодорожки (`codec`, `WxH`, `10-bit`, `HDR10`), пересжатие `4K/HEVC/AV1/VP9/10-bit → H.264 1080p` (`level 4.1`, GPU `VideoToolbox`/`NVENC`/`QSV`/`AMF` с откатом на `libx264`), разделение аудио по марке ТВ (Samsung сохраняет `AC3/EAC3/AAC`, Philips в `Авто` переводит `EAC3→AC3 5.1`), `CaptionInfoEx` только для Samsung TV и 3 новые строки настроек (`Видео 4K/HEVC → H.264 1080p`, `Аудио для старых ТВ`, `Кодировщик видео`).\n\n## [1.6.65]\n- **DLNA Smart TV (`tv_remux.rs`, `lan_bridge.rs`, `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `commands_rest.rs`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`, `parityBridge.ts`):** исправлено сохранение позиции в remux (`remuxOffsetSecs` + защита от отката `GetPositionInfo`), автопродолжение и перемотка с повторами `701`, пауза опроса во время `Seek`/`recast`, честная проверка громкости для HDMI-ARC/саундбара (повторное чтение `GetVolume`, возврат ползунка, подсказка `ARC` и логирование SOAP), кэширование найденного ТВ (без повторного 3с SSDP и с сохранением `rendering_control_url`/`name`), сохранение 5.1 `AC3`/`EAC3`/`AAC` через `-c:a copy` (и транскод многоканального DTS/TrueHD/FLAC в AC3 5.1), явный `-sn` при отключённых субтитрах и внешние текстовые субтитры SRT (`/tv-sub/sub.srt` + Samsung `CaptionInfoEx`), захват `stderr` у `ffmpeg` и лог найденных дорожек в «Реальный монитор».\n- **Маршрутизация `wikidata.org`, `mpv` и дубли `add_torrent` (`vpn_split.rs`, `metadata_ratings.rs`, `App.tsx`):** `wikidata.org` идёт через активный `AWG` при `movies=auto` (если домен не указан в исключениях), исключён повторный `addMatrixTorrent` при повторном «На ТВ» того же релиза, а закрытие `mpv` до первого тика больше не логируется как `посл. 0с`.\n\n## [1.6.64]\n- **Исправление сборки macOS `arm64` после удаления `arm64_sonoma` в Homebrew (`bundle_macos_mpv.py`, `build-tauri.yml`):** `bundle-arm64-sonoma` переведён на сборки `stolendata` (`mpv-arm64-latest`/`0.40.0`/`0.39.0`) с автопроверкой `minos <= 14` во всех Mach-O файлах, поддержкой автономного `mpv` без обязательного `libmpv.2.dylib` и откатом на Homebrew.\n\n## [1.6.63]\n- **Фикс плеера на macOS 14 и `query_vlc_http_status` (`player_tracker.rs`, `sidecars.rs`, `bundle_macos_mpv.py`, `build-tauri.yml`):** добавлены недостающие поля `error_hint` в `query_vlc_http_status` (исправляет ошибку компиляции Rust), `launch_tracked_player` теперь заранее пропускает несовместимый по `minos` бандловый `mpv` (с поиском совместимого системного `mpv` или прямым откатом на VLC), `launch_vlc_with_http` пишет `stderr` в `Logs/vlc-last.log` и выявляет ранний выход/состояние `stopped`/`error`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

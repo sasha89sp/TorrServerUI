@@ -137,6 +137,7 @@ pub async fn dlna_discover_tvs(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn dlna_cast_url(
     app: AppHandle,
@@ -146,6 +147,12 @@ pub async fn dlna_cast_url(
     title: String,
     poster_url: Option<String>,
     remux_legacy: Option<bool>,
+    remux_mode: Option<String>,
+    video_mode: Option<String>,
+    audio_mode: Option<String>,
+    encoder_mode: Option<String>,
+    is_legacy_tv: Option<bool>,
+    is_samsung: Option<bool>,
 ) -> Result<(), String> {
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
@@ -160,26 +167,48 @@ pub async fn dlna_cast_url(
     } else {
         None
     };
-    cast_url_to_tv(
+    let resolved_remux_mode = remux_mode.unwrap_or_else(|| {
+        if remux_legacy.unwrap_or(false) {
+            "always".to_string()
+        } else {
+            "auto".to_string()
+        }
+    });
+    let compat = crate::backend::dlna_cast::CastTvCompatOptions {
+        remux_mode: resolved_remux_mode,
+        video_mode: video_mode.unwrap_or_else(|| "auto".to_string()),
+        audio_mode: audio_mode.unwrap_or_else(|| "auto".to_string()),
+        encoder_mode: encoder_mode.unwrap_or_else(|| "auto".to_string()),
+        is_legacy_tv: is_legacy_tv.unwrap_or(false),
+        is_samsung: is_samsung.unwrap_or(false),
+    };
+    let t0 = std::time::Instant::now();
+    let outcome = cast_url_to_tv(
         &backend.http,
         &backend.userdata_dir,
         &control_url,
         &media_url,
         &title,
         poster_url.as_deref(),
-        remux_legacy.unwrap_or(false),
+        &compat,
         lan_base.as_deref(),
     )
     .await?;
+    let ms = t0.elapsed().as_millis() as u64;
+    let hdr_note = if outcome.video_transcode && outcome.is_hdr {
+        " · HDR10→SDR без tone-mapping"
+    } else {
+        ""
+    };
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Smart TV",
-        "ok",
+        if outcome.video_transcode && outcome.is_hdr { "warn" } else { "ok" },
         "Отправлено на ТВ",
-        &title,
+        &format!("{title} · {}{hdr_note}", outcome.detail),
         "DLNA AVTransport",
-        120,
+        ms,
         None,
     );
     crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
@@ -230,7 +259,7 @@ pub async fn dlna_get_volume(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     rendering_control_url: String,
-) -> crate::backend::dlna_remote::DlnaVolumeInfo {
+) -> Result<crate::backend::dlna_remote::DlnaVolumeInfo, String> {
     let info = crate::backend::dlna_remote::get_volume(&rendering_control_url).await;
     if !info.supported {
         emit_activity(
@@ -245,7 +274,7 @@ pub async fn dlna_get_volume(
             None,
         );
     }
-    info
+    Ok(info)
 }
 
 #[tauri::command]
@@ -337,6 +366,10 @@ pub async fn dlna_recast_remux(
     sub_idx: Option<usize>,
     sub_codec: Option<String>,
     aspect_mode: String,
+    video_h264: Option<bool>,
+    audio_mode: Option<String>,
+    encoder_mode: Option<String>,
+    is_samsung: Option<bool>,
 ) -> Result<String, String> {
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
@@ -347,6 +380,10 @@ pub async fn dlna_recast_remux(
             .await;
     }
     let lan_base = backend.lan_bridge.status().base_url;
+    let samsung_flag = is_samsung.unwrap_or(false);
+    let safe_amode = crate::backend::tv_remux_video::parse_audio_mode(audio_mode.as_deref().unwrap_or("auto"));
+    let safe_enc = crate::backend::tv_remux_video::parse_encoder_mode(encoder_mode.as_deref().unwrap_or("auto"));
+    let h264_flag = video_h264.unwrap_or(false);
     let sub_mode = match (sub_idx, sub_codec.as_deref()) {
         (None, _) => "off(-sn)",
         (Some(_), Some(c)) if {
@@ -354,13 +391,14 @@ pub async fn dlna_recast_remux(
             low.starts_with("dvb_subtitle") || low.starts_with("dvbsub")
         } => "dvb_copy",
         (Some(_), Some(c)) if crate::backend::tv_remux::is_image_subtitle_codec(c) => "image_sub_skip",
-        (Some(_), _) => "srt_caption",
+        (Some(_), _) if samsung_flag => "srt_caption",
+        (Some(_), _) => "sn_non_samsung",
     };
-    let audio_mode = match audio_codec.as_deref() {
-        Some(c) if crate::backend::tv_remux::is_tv_compatible_audio_codec(c) => "copy",
-        Some(c) if crate::backend::tv_remux::is_multichannel_audio_summary(c) => "ac3_5.1",
-        _ => "aac_2.0",
-    };
+    let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(
+        audio_codec.as_deref().unwrap_or(""),
+        safe_amode,
+        samsung_flag,
+    );
     let res = crate::backend::dlna_remote::recast_with_remux(
         &control_url,
         &lan_base,
@@ -373,6 +411,10 @@ pub async fn dlna_recast_remux(
         sub_idx,
         sub_codec.as_deref(),
         &aspect_mode,
+        h264_flag,
+        safe_amode,
+        safe_enc,
+        samsung_flag,
     )
     .await;
     match &res {
@@ -383,7 +425,7 @@ pub async fn dlna_recast_remux(
             "ok",
             "DLNA переключение потока (remux)",
             &format!(
-                "{title} · ss={seek_secs}s · audio={audio_idx}({}→{audio_mode}) · sub={sub_idx:?}({}→{sub_mode}) · aspect={aspect_mode}",
+                "{title} · ss={seek_secs}s · vh264={h264_flag} · enc={safe_enc} · audio={audio_idx}({}→{audio_plan}) · sub={sub_idx:?}({}→{sub_mode}) · samsung={samsung_flag} · aspect={aspect_mode}",
                 audio_codec.as_deref().unwrap_or("-"),
                 sub_codec.as_deref().unwrap_or("-"),
             ),

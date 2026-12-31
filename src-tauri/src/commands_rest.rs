@@ -30,7 +30,7 @@ pub async fn tv_remux_probe_tracks(
         &app,
         &backend.userdata_dir,
         "Smart TV",
-        if res.ffmpeg_found && (!res.tracks.is_empty() || !res.subtitles.is_empty()) {
+        if res.ffmpeg_found && (res.video.is_some() || !res.tracks.is_empty() || !res.subtitles.is_empty()) {
             "ok"
         } else {
             "warn"

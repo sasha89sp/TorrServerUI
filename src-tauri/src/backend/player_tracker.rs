@@ -462,6 +462,7 @@ pub fn launch_tracked_player(
     let mut mpv_err_note: Option<String> = None;
     if use_embedded {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
         let mut chosen_mpv: Option<(PathBuf, &'static str)> = find_binary_on_disk(userdata_dir, mpv_names);
         #[cfg(target_os = "macos")]
         if let Some((ref cand, src)) = chosen_mpv {

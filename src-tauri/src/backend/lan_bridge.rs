@@ -24,7 +24,7 @@ use crate::backend::lan_bridge_http::{
 use crate::backend::net_lan::detect_lan_ip as detect_lan_ip_smart;
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::tv_remux::{
-    build_legacy_tv_remux_args_v2, extract_srt_subtitle, is_text_subtitle_codec,
+    build_legacy_tv_remux_args_v3, extract_srt_subtitle, is_text_subtitle_codec,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -265,6 +265,10 @@ async fn stream_ffmpeg_remux(
     let mut sub_idx: Option<usize> = None;
     let mut sub_codec = String::new();
     let mut aspect_mode = "fit".to_string();
+    let mut force_h264_1080p = false;
+    let mut audio_mode = "auto".to_string();
+    let mut encoder_mode = "auto".to_string();
+    let mut is_samsung = false;
     if let Ok(parsed) = url::Url::parse(&format!("http://localhost/?{query_str}")) {
         for (k, v) in parsed.query_pairs() {
             match k.as_ref() {
@@ -274,7 +278,17 @@ async fn stream_ffmpeg_remux(
                 "acodec" => audio_codec = v.into_owned(),
                 "sub" => sub_idx = v.parse::<usize>().ok(),
                 "scodec" => sub_codec = v.into_owned(),
-                "aspect" => aspect_mode = v.into_owned(),
+                "aspect" => {
+                    let a = v.trim().to_ascii_lowercase();
+                    aspect_mode = match a.as_str() {
+                        "16:9" | "4:3" | "crop_16_9" | "fill" => a,
+                        _ => "fit".to_string(),
+                    };
+                }
+                "vh264" => force_h264_1080p = matches!(v.as_ref(), "1" | "true"),
+                "amode" => audio_mode = crate::backend::tv_remux_video::parse_audio_mode(&v).to_string(),
+                "enc" => encoder_mode = crate::backend::tv_remux_video::parse_encoder_mode(&v).to_string(),
+                "samsung" => is_samsung = matches!(v.as_ref(), "1" | "true"),
                 _ => {}
             }
         }
@@ -304,7 +318,7 @@ async fn stream_ffmpeg_remux(
     };
 
     let caption_hdr = match sub_idx {
-        Some(s_idx) if sub_codec.is_empty() || is_text_subtitle_codec(&sub_codec) => {
+        Some(s_idx) if is_samsung && (sub_codec.is_empty() || is_text_subtitle_codec(&sub_codec)) => {
             let sub_url = format!(
                 "{}/tv-sub/sub.srt?url={}&sub={s_idx}&ss={seek_secs}",
                 base_url.trim_end_matches('/'),
@@ -331,105 +345,147 @@ async fn stream_ffmpeg_remux(
         return stream.flush().await;
     }
 
-    let args = build_legacy_tv_remux_args_v2(
-        &media_url,
-        seek_secs,
-        audio_idx,
-        if audio_codec.is_empty() { None } else { Some(audio_codec.as_str()) },
-        sub_idx,
-        if sub_codec.is_empty() { None } else { Some(sub_codec.as_str()) },
-        &aspect_mode,
-    );
-    let mut cmd = Command::new(bin_path);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    #[cfg(target_os = "windows")]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let Ok(mut child) = cmd.spawn() else {
-        crate::backend::hum_audio_proxy::log_module_event(
-            "Smart TV",
-            "error",
-            "ffmpeg remux: не удалось запустить",
-            &format!("ss={seek_secs}s audio={audio_idx} sub={sub_idx:?}"),
-            None,
-        );
-        return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed", false).await;
+    let transcodes_video = force_h264_1080p || aspect_mode != "fit";
+    let primary_enc = if transcodes_video {
+        crate::backend::tv_remux_video::select_h264_encoder(&bin_path, &encoder_mode)
+    } else {
+        "copy"
     };
-    if let Some(pid) = child.id() {
-        crate::platform::process_guard::assign_pid(pid, true);
-    }
-    let Some(mut stdout) = child.stdout.take() else {
-        let _ = child.kill().await;
-        return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed", false).await;
+    let encoder_plan: Vec<&'static str> = if transcodes_video && primary_enc != "libx264" {
+        vec![primary_enc, "libx264"]
+    } else {
+        vec![primary_enc]
     };
 
-    let stderr_tail = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let stderr_task = child.stderr.take().map(|mut stderr| {
-        let tail_ref = stderr_tail.clone();
-        tokio::spawn(async move {
-            let mut sbuf = [0u8; 1024];
-            loop {
-                match stderr.read(&mut sbuf).await {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        let mut g = tail_ref.lock().await;
-                        g.extend_from_slice(&sbuf[..n]);
-                        if g.len() > 2048 {
-                            let drop_n = g.len() - 2048;
-                            g.drain(..drop_n);
+    for (attempt, encoder) in encoder_plan.iter().enumerate() {
+        let args = build_legacy_tv_remux_args_v3(
+            &media_url,
+            seek_secs,
+            audio_idx,
+            if audio_codec.is_empty() { None } else { Some(audio_codec.as_str()) },
+            sub_idx,
+            if sub_codec.is_empty() { None } else { Some(sub_codec.as_str()) },
+            &aspect_mode,
+            force_h264_1080p,
+            &audio_mode,
+            is_samsung,
+            if *encoder == "copy" { "libx264" } else { encoder },
+        );
+        let mut cmd = Command::new(&bin_path);
+        cmd.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(target_os = "windows")]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let Ok(mut child) = cmd.spawn() else {
+            if attempt + 1 < encoder_plan.len() {
+                continue;
+            }
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "error",
+                "ffmpeg remux: не удалось запустить",
+                &format!("ss={seek_secs}s audio={audio_idx} sub={sub_idx:?} enc={encoder}"),
+                None,
+            );
+            return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed", false).await;
+        };
+        if let Some(pid) = child.id() {
+            crate::platform::process_guard::assign_pid(pid, true);
+        }
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill().await;
+            return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed", false).await;
+        };
+
+        let stderr_tail = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let stderr_task = child.stderr.take().map(|mut stderr| {
+            let tail_ref = stderr_tail.clone();
+            tokio::spawn(async move {
+                let mut sbuf = [0u8; 1024];
+                loop {
+                    match stderr.read(&mut sbuf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            let mut g = tail_ref.lock().await;
+                            g.extend_from_slice(&sbuf[..n]);
+                            if g.len() > 2048 {
+                                let drop_n = g.len() - 2048;
+                                g.drain(..drop_n);
+                            }
                         }
                     }
                 }
-            }
-        })
-    });
+            })
+        });
 
-    let t0 = Instant::now();
-    let mut bytes_sent = 0u64;
-    let mut client_closed = false;
-    stream.write_all(header.as_bytes()).await?;
-    let mut buf = [0u8; 32768];
-    loop {
-        match stdout.read(&mut buf).await {
-            Ok(0) | Err(_) => break,
-            Ok(n) => {
-                if stream.write_all(&buf[..n]).await.is_err() {
-                    client_closed = true;
-                    break;
+        let t0 = Instant::now();
+        let mut bytes_sent = 0u64;
+        let mut header_sent = false;
+        let mut client_closed = false;
+        let mut buf = [0u8; 32768];
+        loop {
+            match stdout.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if !header_sent {
+                        if stream.write_all(header.as_bytes()).await.is_err() {
+                            client_closed = true;
+                            break;
+                        }
+                        header_sent = true;
+                    }
+                    if stream.write_all(&buf[..n]).await.is_err() {
+                        client_closed = true;
+                        break;
+                    }
+                    bytes_sent += n as u64;
                 }
-                bytes_sent += n as u64;
             }
         }
-    }
-    let _ = child.kill().await;
-    let exit_status = child.wait().await.ok();
-    if let Some(t) = stderr_task {
-        let _ = tokio::time::timeout(Duration::from_millis(300), t).await;
-    }
-    let tail_str = {
-        let g = stderr_tail.lock().await;
-        String::from_utf8_lossy(&g).trim().to_string()
-    };
-    let elapsed_ms = t0.elapsed().as_millis() as u64;
-    let non_zero = !client_closed && exit_status.map(|s| !s.success()).unwrap_or(false);
-    if non_zero || bytes_sent == 0 || (!tail_str.is_empty() && elapsed_ms < 4000) {
-        crate::backend::hum_audio_proxy::log_module_event(
-            "Smart TV",
-            if non_zero || bytes_sent == 0 { "warn" } else { "info" },
-            "ffmpeg remux завершён",
-            &format!(
-                "ss={seek_secs}s · audio={audio_idx}({}) · sub={sub_idx:?}({}) · aspect={aspect_mode} · bytes={bytes_sent} · {elapsed_ms}ms · closed={client_closed}",
-                if audio_codec.is_empty() { "-" } else { &audio_codec },
-                if sub_codec.is_empty() { "-" } else { &sub_codec },
-            ),
-            if tail_str.is_empty() { None } else { Some(tail_str) },
-        );
+        let _ = child.kill().await;
+        let exit_status = child.wait().await.ok();
+        if let Some(t) = stderr_task {
+            let _ = tokio::time::timeout(Duration::from_millis(300), t).await;
+        }
+        let tail_str = {
+            let g = stderr_tail.lock().await;
+            String::from_utf8_lossy(&g).trim().to_string()
+        };
+        let elapsed_ms = t0.elapsed().as_millis() as u64;
+        let non_zero = !client_closed && exit_status.map(|s| !s.success()).unwrap_or(false);
+
+        if bytes_sent == 0 && !header_sent && !client_closed && attempt + 1 < encoder_plan.len() {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Аппаратный кодировщик недоступен — откат на libx264",
+                &format!("enc={encoder} · ss={seek_secs}s · {elapsed_ms}ms"),
+                if tail_str.is_empty() { None } else { Some(tail_str) },
+            );
+            continue;
+        }
+
+        if non_zero || bytes_sent == 0 || (!tail_str.is_empty() && elapsed_ms < 4000) || transcodes_video {
+            let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_codec, &audio_mode, is_samsung);
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                if non_zero || bytes_sent == 0 { "warn" } else { "info" },
+                "ffmpeg remux завершён",
+                &format!(
+                    "ss={seek_secs}s · video={encoder} · audio={audio_idx}({}→{audio_plan}) · sub={sub_idx:?}({}) · samsung={is_samsung} · aspect={aspect_mode} · bytes={bytes_sent} · {elapsed_ms}ms · closed={client_closed}",
+                    if audio_codec.is_empty() { "-" } else { &audio_codec },
+                    if sub_codec.is_empty() { "-" } else { &sub_codec },
+                ),
+                if tail_str.is_empty() { None } else { Some(tail_str) },
+            );
+        }
+        break;
     }
     Ok(())
 }

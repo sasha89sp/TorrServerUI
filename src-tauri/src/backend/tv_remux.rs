@@ -27,6 +27,7 @@ pub struct SubtitleTrackInfo {
 pub struct TvProbeResult {
     pub ffmpeg_found: bool,
     pub ffmpeg_path: String,
+    pub video: Option<crate::backend::tv_remux_video::VideoStreamInfo>,
     pub tracks: Vec<AudioTrackInfo>,
     pub subtitles: Vec<SubtitleTrackInfo>,
     pub raw_summary: String,
@@ -57,6 +58,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         return TvProbeResult {
             ffmpeg_found: false,
             ffmpeg_path: String::new(),
+            video: None,
             tracks: Vec::new(),
             subtitles: Vec::new(),
             raw_summary: "ffmpeg не найден рядом с AsrX.exe или в UserData/Bin/".to_string(),
@@ -92,6 +94,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
             return TvProbeResult {
                 ffmpeg_found: true,
                 ffmpeg_path: bin_path.to_string_lossy().to_string(),
+                video: None,
                 tracks: Vec::new(),
                 subtitles: Vec::new(),
                 raw_summary: format!("Ошибка запуска ffmpeg: {e}"),
@@ -100,10 +103,13 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
     };
 
     let stderr = String::from_utf8_lossy(&output.stderr);
+    let mut video: Option<crate::backend::tv_remux_video::VideoStreamInfo> = None;
     let mut tracks = Vec::new();
     let mut subtitles = Vec::new();
     for line in stderr.lines() {
-        if line.contains("Audio:") {
+        if video.is_none() && line.contains("Video:") {
+            video = crate::backend::tv_remux_video::parse_video_stream_line(line);
+        } else if line.contains("Audio:") {
             let idx = tracks.len();
             let lang = line
                 .find('(')
@@ -145,11 +151,12 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
     let result = TvProbeResult {
         ffmpeg_found: true,
         ffmpeg_path: bin_path.to_string_lossy().to_string(),
+        video,
         tracks,
         subtitles,
         raw_summary: stderr.lines().take(12).collect::<Vec<_>>().join("\n"),
     };
-    if !result.tracks.is_empty() || !result.subtitles.is_empty() {
+    if result.video.is_some() || !result.tracks.is_empty() || !result.subtitles.is_empty() {
         if let Ok(mut g) = cache.lock() {
             if g.len() > 64 {
                 g.retain(|_, (at, _)| at.elapsed() < std::time::Duration::from_secs(600));
@@ -216,8 +223,9 @@ pub fn format_probe_summary(res: &TvProbeResult) -> String {
             format!("#{} {} ({})", s.index + 1, s.lang, short)
         })
         .collect();
+    let vid_summary = crate::backend::tv_remux_video::format_video_summary(res.video.as_ref());
     format!(
-        "аудио={} [{}] · субт={} [{}]",
+        "{vid_summary} · аудио={} [{}] · субт={} [{}]",
         res.tracks.len(),
         if audio_list.is_empty() { "—".to_string() } else { audio_list.join(", ") },
         res.subtitles.len(),
@@ -252,6 +260,35 @@ pub fn build_legacy_tv_remux_args_v2(
     sub_idx: Option<usize>,
     sub_codec: Option<&str>,
     aspect_mode: &str,
+) -> Vec<String> {
+    build_legacy_tv_remux_args_v3(
+        media_url,
+        seek_secs,
+        audio_idx,
+        audio_codec,
+        sub_idx,
+        sub_codec,
+        aspect_mode,
+        false,
+        "auto",
+        true,
+        "libx264",
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_legacy_tv_remux_args_v3(
+    media_url: &str,
+    seek_secs: u64,
+    audio_idx: usize,
+    audio_codec: Option<&str>,
+    sub_idx: Option<usize>,
+    sub_codec: Option<&str>,
+    aspect_mode: &str,
+    force_h264_1080p: bool,
+    audio_mode: &str,
+    is_samsung: bool,
+    encoder: &str,
 ) -> Vec<String> {
     let mut args = vec!["-hide_banner".to_string(), "-loglevel".to_string(), "warning".to_string()];
     if media_url.starts_with("http://") || media_url.starts_with("https://") {
@@ -291,6 +328,9 @@ pub fn build_legacy_tv_remux_args_v2(
         "crop_16_9" | "fill" => {
             vf_parts.push("scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setdar=16/9".to_string());
         }
+        _ if force_h264_1080p => {
+            vf_parts.push(crate::backend::tv_remux_video::scale_cap_1080p_filter().to_string());
+        }
         _ => {}
     }
 
@@ -301,60 +341,42 @@ pub fn build_legacy_tv_remux_args_v2(
             let low = s_codec.to_ascii_lowercase();
             low.starts_with("dvb_subtitle") || low.starts_with("dvbsub")
         } => {
-            // Native DVB subtitles can be stream-copied cleanly into MPEG-TS.
             args.push("-map".to_string());
             args.push(format!("0:s:{s_idx}?"));
             args.push("-c:s".to_string());
             args.push("copy".to_string());
         }
         _ => {
-            // Explicitly strip embedded subtitles (text subs are served separately as SRT via CaptionInfoEx).
             args.push("-sn".to_string());
         }
     }
 
     if transcode_video {
-        args.extend([
-            "-vf".to_string(),
-            vf_parts.join(","),
-            "-c:v".to_string(),
-            "libx264".to_string(),
-            "-preset".to_string(),
-            "ultrafast".to_string(),
-            "-tune".to_string(),
-            "zerolatency".to_string(),
-            "-crf".to_string(),
-            "23".to_string(),
-            "-pix_fmt".to_string(),
-            "yuv420p".to_string(),
-        ]);
+        args.extend(["-vf".to_string(), vf_parts.join(",")]);
+        args.extend(crate::backend::tv_remux_video::video_encoder_args(encoder));
     } else {
         args.extend(["-c:v".to_string(), "copy".to_string()]);
     }
 
     let a_codec = audio_codec.unwrap_or("").trim();
-    if !a_codec.is_empty() && is_tv_compatible_audio_codec(a_codec) {
-        // Preserve original AC3/EAC3/AAC track (including 5.1 surround) without unnecessary re-encoding.
-        args.extend(["-c:a".to_string(), "copy".to_string()]);
-    } else if !a_codec.is_empty() && is_multichannel_audio_summary(a_codec) {
-        // Transcode incompatible multichannel audio (DTS/TrueHD/FLAC 5.1) to AC3 5.1 for HDMI-ARC/Smart TV.
-        args.extend([
+    match crate::backend::tv_remux_video::decide_audio_plan(a_codec, audio_mode, is_samsung) {
+        "copy" => args.extend(["-c:a".to_string(), "copy".to_string()]),
+        "ac3" => args.extend([
             "-c:a".to_string(),
             "ac3".to_string(),
             "-ac".to_string(),
             "6".to_string(),
             "-b:a".to_string(),
             "448k".to_string(),
-        ]);
-    } else {
-        args.extend([
+        ]),
+        _ => args.extend([
             "-c:a".to_string(),
             "aac".to_string(),
             "-ac".to_string(),
             "2".to_string(),
             "-b:a".to_string(),
             "192k".to_string(),
-        ]);
+        ]),
     }
 
     args.extend([

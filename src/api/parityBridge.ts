@@ -21,23 +21,65 @@ export interface DlnaTvDevice {
   control_url: string;
   rendering_control_url?: string;
   is_legacy_tv?: boolean;
+  is_samsung?: boolean;
 }
 
 export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
+export type LegacyTvVideoMode = 'auto' | 'always' | 'off';
+export type LegacyTvAudioMode = 'auto' | 'ac3' | 'aac' | 'copy';
+export type LegacyTvEncoderMode = 'auto' | 'cpu';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
 const CACHED_TV_KEY = 'asrx.dlna.cached_tv.v1';
 const LEGACY_TV_MODE_KEY = 'asrx.dlna.legacy_remux.v1';
+const LEGACY_TV_VIDEO_MODE_KEY = 'asrx.dlna.video_h264.v1';
+const LEGACY_TV_AUDIO_MODE_KEY = 'asrx.dlna.audio_mode.v1';
+const LEGACY_TV_ENCODER_MODE_KEY = 'asrx.dlna.encoder_mode.v1';
 const DLNA_REMOTE_ENABLED_KEY = 'asrx.dlna.remote_enabled.v1';
 const DLNA_POSITIONS_KEY = 'asrx.dlna.positions.v1';
 
 export interface DlnaCachedTv {
   name: string;
+  model?: string;
+  manufacturer?: string;
   control_url: string;
   rendering_control_url: string;
   location: string;
   host_ip?: string;
+  is_legacy_tv?: boolean;
+  is_samsung?: boolean;
   cachedAt: number;
+}
+
+export interface DlnaVideoStreamInfo {
+  codec: string;
+  width: number;
+  height: number;
+  pix_fmt: string;
+  is_10bit: boolean;
+  is_hdr: boolean;
+  is_high_res: boolean;
+  needs_legacy_transcode: boolean;
+  summary: string;
+}
+
+export function inferDlnaTvFlags(dev?: {
+  name?: string;
+  model?: string;
+  manufacturer?: string;
+  is_legacy_tv?: boolean;
+  is_samsung?: boolean;
+} | null): { isLegacyTv: boolean; isSamsung: boolean } {
+  const combo = `${dev?.name || ''} ${dev?.model || ''} ${dev?.manufacturer || ''}`.toLowerCase();
+  const isSamsung =
+    typeof dev?.is_samsung === 'boolean'
+      ? dev.is_samsung
+      : /samsung|allshare|tizen|orsay/.test(combo);
+  const isLegacyTv =
+    typeof dev?.is_legacy_tv === 'boolean'
+      ? dev.is_legacy_tv
+      : isSamsung || /philips|nettv|saphi|bravia|netcast/.test(combo);
+  return { isLegacyTv, isSamsung };
 }
 
 export interface DlnaPositionInfo {
@@ -77,6 +119,8 @@ export interface DlnaRemoteSession {
   episodeLabel?: string;
   episodes?: DlnaEpisodeOption[];
   isMovie?: boolean;
+  isLegacyTv?: boolean;
+  isSamsung?: boolean;
   autoResume?: boolean;
   savedPositionSecs?: number;
   startedAt: number;
@@ -231,12 +275,17 @@ export function getCachedDlnaTv(controlUrl?: string, maxAgeMs = 10 * 60 * 1000):
 export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
   if (!dev?.control_url) return;
   try {
+    const flags = inferDlnaTvFlags(dev);
     const entry: DlnaCachedTv = {
       name: dev.name || 'Smart TV',
+      model: dev.model,
+      manufacturer: dev.manufacturer,
       control_url: dev.control_url,
       rendering_control_url: dev.rendering_control_url || '',
       location: dev.location || '',
       host_ip: dev.host_ip,
+      is_legacy_tv: flags.isLegacyTv,
+      is_samsung: flags.isSamsung,
       cachedAt: Date.now(),
     };
     localStorage.setItem(CACHED_TV_KEY, JSON.stringify(entry));
@@ -270,6 +319,57 @@ export function getLegacyTvRemuxMode(): LegacyTvRemuxMode {
 export function setLegacyTvRemuxMode(mode: LegacyTvRemuxMode): void {
   try {
     localStorage.setItem(LEGACY_TV_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLegacyTvVideoMode(): LegacyTvVideoMode {
+  try {
+    const v = localStorage.getItem(LEGACY_TV_VIDEO_MODE_KEY);
+    return v === 'always' || v === 'off' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setLegacyTvVideoMode(mode: LegacyTvVideoMode): void {
+  try {
+    localStorage.setItem(LEGACY_TV_VIDEO_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLegacyTvAudioMode(): LegacyTvAudioMode {
+  try {
+    const v = localStorage.getItem(LEGACY_TV_AUDIO_MODE_KEY);
+    return v === 'ac3' || v === 'aac' || v === 'copy' ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setLegacyTvAudioMode(mode: LegacyTvAudioMode): void {
+  try {
+    localStorage.setItem(LEGACY_TV_AUDIO_MODE_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLegacyTvEncoderMode(): LegacyTvEncoderMode {
+  try {
+    const v = localStorage.getItem(LEGACY_TV_ENCODER_MODE_KEY);
+    return v === 'cpu' ? 'cpu' : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setLegacyTvEncoderMode(mode: LegacyTvEncoderMode): void {
+  try {
+    localStorage.setItem(LEGACY_TV_ENCODER_MODE_KEY, mode);
   } catch {
     // ignore storage errors
   }
@@ -329,7 +429,16 @@ export const parityBridge = {
     controlUrl: string,
     mediaUrl: string,
     title: string,
-    opts?: { posterUrl?: string; remuxLegacy?: boolean }
+    opts?: {
+      posterUrl?: string;
+      remuxLegacy?: boolean;
+      remuxMode?: LegacyTvRemuxMode;
+      videoMode?: LegacyTvVideoMode;
+      audioMode?: LegacyTvAudioMode;
+      encoderMode?: LegacyTvEncoderMode;
+      isLegacyTv?: boolean;
+      isSamsung?: boolean;
+    }
   ): Promise<void> {
     await invokeTauri('dlna_cast_url', {
       controlUrl,
@@ -337,6 +446,12 @@ export const parityBridge = {
       title,
       posterUrl: opts?.posterUrl ?? null,
       remuxLegacy: opts?.remuxLegacy ?? false,
+      remuxMode: opts?.remuxMode ?? getLegacyTvRemuxMode(),
+      videoMode: opts?.videoMode ?? getLegacyTvVideoMode(),
+      audioMode: opts?.audioMode ?? getLegacyTvAudioMode(),
+      encoderMode: opts?.encoderMode ?? getLegacyTvEncoderMode(),
+      isLegacyTv: opts?.isLegacyTv ?? false,
+      isSamsung: opts?.isSamsung ?? false,
     });
   },
   async controlTv(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
@@ -368,6 +483,10 @@ export const parityBridge = {
     subIdx: number | null;
     subCodec?: string;
     aspectMode: DlnaAspectMode;
+    videoH264?: boolean;
+    audioMode?: LegacyTvAudioMode;
+    encoderMode?: LegacyTvEncoderMode;
+    isSamsung?: boolean;
   }): Promise<string> {
     return invokeTauri<string>('dlna_recast_remux', {
       controlUrl: opts.controlUrl,
@@ -380,6 +499,10 @@ export const parityBridge = {
       subIdx: opts.subIdx,
       subCodec: opts.subCodec ?? null,
       aspectMode: opts.aspectMode,
+      videoH264: opts.videoH264 ?? false,
+      audioMode: opts.audioMode ?? getLegacyTvAudioMode(),
+      encoderMode: opts.encoderMode ?? getLegacyTvEncoderMode(),
+      isSamsung: opts.isSamsung ?? false,
     });
   },
   async scanStorageCategories(): Promise<StorageCategoryItem[]> {
@@ -415,6 +538,7 @@ export const parityBridge = {
   async tvProbeAudioTracks(mediaUrl: string): Promise<{
     ffmpeg_found: boolean;
     ffmpeg_path: string;
+    video?: DlnaVideoStreamInfo | null;
     tracks: Array<{ index: number; lang: string; codec: string; summary: string }>;
     subtitles?: Array<{ index: number; lang: string; codec: string; summary: string }>;
     raw_summary: string;

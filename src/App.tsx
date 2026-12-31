@@ -159,8 +159,12 @@ import { modulesExtBridge } from './api/modulesExtBridge';
 import {
   getCachedDlnaTv,
   getDlnaRemoteEnabled,
+  getLegacyTvAudioMode,
+  getLegacyTvEncoderMode,
   getLegacyTvRemuxMode,
+  getLegacyTvVideoMode,
   getPreferredDlnaTv,
+  inferDlnaTvFlags,
   parityBridge,
   type DlnaRemoteSession,
   type LampaTvPrefs,
@@ -633,7 +637,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.65');
+  const [appVersion, setAppVersion] = useState<string>('1.6.66');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -971,7 +975,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.65',
+            version: '1.6.66',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5066,9 +5070,14 @@ export default function App() {
           const chosenEp = episodes.find((e) => e.rawIdx === inferredRawIdx);
           const fileName = chosenEp?.fileName || effectiveRow.files?.[inferredRawIdx - 1] || effectiveRow.files?.[0];
           const url = await tauriBridge.getLanStreamUrl(targetKey, inferredRawIdx, fileName);
-          const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+          const remuxMode = getLegacyTvRemuxMode();
+          const remuxLegacy = remuxMode === 'always';
+          const videoMode = getLegacyTvVideoMode();
+          const audioMode = getLegacyTvAudioMode();
+          const encoderMode = getLegacyTvEncoderMode();
           const cachedPreferred = preferredControlUrl || getPreferredDlnaTv();
           const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
+          const cachedFlags = inferDlnaTvFlags(freshCachedTv);
           const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
           const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
           const dlnaMultiEp = isLikelySeriesRow(effectiveRow) || episodes.length > 1;
@@ -5107,6 +5116,12 @@ export default function App() {
                 await parityBridge.castUrlToTv(savedCtrl, url, castTitle, {
                   posterUrl: effectiveRow.poster_url,
                   remuxLegacy,
+                  remuxMode,
+                  videoMode,
+                  audioMode,
+                  encoderMode,
+                  isLegacyTv: cachedFlags.isLegacyTv,
+                  isSamsung: cachedFlags.isSamsung,
                 });
                 if (effectiveRow.infohash) {
                   const h = effectiveRow.infohash.toLowerCase();
@@ -5127,6 +5142,8 @@ export default function App() {
                     title: effectiveRow.title,
                     infohash: effectiveRow.infohash,
                     posterUrl: effectiveRow.poster_url,
+                    isLegacyTv: cachedFlags.isLegacyTv,
+                    isSamsung: cachedFlags.isSamsung,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
                   });
@@ -5158,9 +5175,16 @@ export default function App() {
             }
             const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
             if (tvs.length > 0) {
+              const tvFlags = inferDlnaTvFlags(tvs[0]);
               await parityBridge.castUrlToTv(tvs[0].control_url, url, castTitle, {
                 posterUrl: effectiveRow.poster_url,
                 remuxLegacy,
+                remuxMode,
+                videoMode,
+                audioMode,
+                encoderMode,
+                isLegacyTv: tvFlags.isLegacyTv,
+                isSamsung: tvFlags.isSamsung,
               });
               if (effectiveRow.infohash) {
                 const h = effectiveRow.infohash.toLowerCase();
@@ -5181,6 +5205,8 @@ export default function App() {
                   title: effectiveRow.title,
                   infohash: effectiveRow.infohash,
                   posterUrl: effectiveRow.poster_url,
+                  isLegacyTv: tvFlags.isLegacyTv,
+                  isSamsung: tvFlags.isSamsung,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
                 });
@@ -5229,11 +5255,23 @@ export default function App() {
       try {
         const epOpt = dlnaSession.episodes?.find((e) => e.rawIdx === rawIdx);
         const url = await tauriBridge.getLanStreamUrl(targetKey, rawIdx, epOpt?.fileName);
-        const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+        const remuxMode = getLegacyTvRemuxMode();
+        const remuxLegacy = remuxMode === 'always';
+        const epFlags = inferDlnaTvFlags({
+          name: dlnaSession.tvName,
+          is_legacy_tv: dlnaSession.isLegacyTv,
+          is_samsung: dlnaSession.isSamsung,
+        });
         const castTitle = `${dlnaSession.title} · ${label}`;
         await parityBridge.castUrlToTv(dlnaSession.controlUrl, url, castTitle, {
           posterUrl: dlnaSession.posterUrl,
           remuxLegacy,
+          remuxMode,
+          videoMode: getLegacyTvVideoMode(),
+          audioMode: getLegacyTvAudioMode(),
+          encoderMode: getLegacyTvEncoderMode(),
+          isLegacyTv: epFlags.isLegacyTv,
+          isSamsung: epFlags.isSamsung,
         });
         setDlnaSession((prev) =>
           prev
@@ -5315,9 +5353,14 @@ export default function App() {
   const handleCastUrlToTv = useCallback(
     async (url: string, title: string, posterUrl?: string) => {
       try {
-        const remuxLegacy = getLegacyTvRemuxMode() === 'always';
+        const remuxMode = getLegacyTvRemuxMode();
+        const remuxLegacy = remuxMode === 'always';
+        const videoMode = getLegacyTvVideoMode();
+        const audioMode = getLegacyTvAudioMode();
+        const encoderMode = getLegacyTvEncoderMode();
         const preferredCtrl = getPreferredDlnaTv();
         const cachedTv = preferredCtrl ? getCachedDlnaTv(preferredCtrl, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
+        const cachedFlags = inferDlnaTvFlags(cachedTv);
         const savedCtrl = preferredCtrl || cachedTv?.control_url || '';
         if (isTauri) {
           if (savedCtrl) {
@@ -5325,6 +5368,12 @@ export default function App() {
               await parityBridge.castUrlToTv(savedCtrl, url, title, {
                 posterUrl,
                 remuxLegacy,
+                remuxMode,
+                videoMode,
+                audioMode,
+                encoderMode,
+                isLegacyTv: cachedFlags.isLegacyTv,
+                isSamsung: cachedFlags.isSamsung,
               });
               if (dlnaRemoteEnabled) {
                 setDlnaSession({
@@ -5334,6 +5383,8 @@ export default function App() {
                   mediaUrl: url,
                   title,
                   posterUrl,
+                  isLegacyTv: cachedFlags.isLegacyTv,
+                  isSamsung: cachedFlags.isSamsung,
                   startedAt: Date.now(),
                 });
               }
@@ -5345,9 +5396,16 @@ export default function App() {
           }
           const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
           if (tvs.length > 0) {
+            const tvFlags = inferDlnaTvFlags(tvs[0]);
             await parityBridge.castUrlToTv(tvs[0].control_url, url, title, {
               posterUrl,
               remuxLegacy,
+              remuxMode,
+              videoMode,
+              audioMode,
+              encoderMode,
+              isLegacyTv: tvFlags.isLegacyTv,
+              isSamsung: tvFlags.isSamsung,
             });
             if (dlnaRemoteEnabled) {
               setDlnaSession({
@@ -5357,6 +5415,8 @@ export default function App() {
                 mediaUrl: url,
                 title,
                 posterUrl,
+                isLegacyTv: tvFlags.isLegacyTv,
+                isSamsung: tvFlags.isSamsung,
                 startedAt: Date.now(),
               });
             }

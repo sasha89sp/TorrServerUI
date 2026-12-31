@@ -3,15 +3,24 @@ import { libregetBridge } from '../../api/libregetBridge';
 import { modulesBridge } from '../../api/modulesBridge';
 import {
   getDlnaRemoteEnabled,
+  getLegacyTvAudioMode,
+  getLegacyTvEncoderMode,
   getLegacyTvRemuxMode,
+  getLegacyTvVideoMode,
   getPreferredDlnaTv,
   parityBridge,
   setDlnaRemoteEnabled,
+  setLegacyTvAudioMode,
+  setLegacyTvEncoderMode,
   setLegacyTvRemuxMode,
+  setLegacyTvVideoMode,
   setPreferredDlnaTv,
   type DlnaTvDevice,
   type LanBridgeStatus,
+  type LegacyTvAudioMode,
+  type LegacyTvEncoderMode,
   type LegacyTvRemuxMode,
+  type LegacyTvVideoMode,
 } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { LibreGetConfig, LibreGetQualityPreset } from '../../types/libreget';
@@ -41,6 +50,9 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [tvs, setTvs] = useState<DlnaTvDevice[]>([]);
   const [selectedTvUrl, setSelectedTvUrl] = useState(() => getPreferredDlnaTv() || 'auto');
   const [legacyMode, setLegacyMode] = useState<LegacyTvRemuxMode>(() => getLegacyTvRemuxMode());
+  const [legacyVideoMode, setLegacyVideoMode] = useState<LegacyTvVideoMode>(() => getLegacyTvVideoMode());
+  const [legacyAudioMode, setLegacyAudioMode] = useState<LegacyTvAudioMode>(() => getLegacyTvAudioMode());
+  const [legacyEncoderMode, setLegacyEncoderMode] = useState<LegacyTvEncoderMode>(() => getLegacyTvEncoderMode());
   const [dlnaRemoteOn, setDlnaRemoteOn] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
@@ -424,26 +436,104 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
         />
         <UiSettingsRow
           icon="sliders"
-          title="Совместимость старых ТВ (Samsung / Philips)"
-          subtitle="Перепаковка MPEG-TS + AAC (через ffmpeg), если ТВ не читает MKV или AC3/DTS"
+          title="Перепаковка потока для старых ТВ (MPEG-TS)"
+          subtitle="Поток video/mp2t через ffmpeg при отказе ТВ или несовместимых видео/аудио дорожках"
           statusNode={
             <UiBadge tone={legacyMode === 'always' ? 'amber' : legacyMode === 'auto' ? 'emerald' : 'default'}>
-              {legacyMode === 'always' ? 'Всегда TS' : legacyMode === 'auto' ? 'Авто-откат' : 'Выкл'}
+              {legacyMode === 'always' ? 'Всегда TS' : legacyMode === 'auto' ? 'Авто' : 'Выкл'}
             </UiBadge>
           }
           controlNode={
             <UiSelect
               value={legacyMode}
               options={[
-                { value: 'auto', label: 'Авто (MPEG-TS при отказе ТВ)' },
-                { value: 'always', label: 'Всегда MPEG-TS + AAC (Samsung/Philips)' },
+                { value: 'auto', label: 'Авто (при отказе ТВ или HEVC/EAC3)' },
+                { value: 'always', label: 'Всегда MPEG-TS (Samsung / Philips)' },
                 { value: 'off', label: 'Выкл (только прямой поток)' },
               ]}
               onChange={(v) => {
                 const next = v === 'always' || v === 'off' ? v : 'auto';
                 setLegacyMode(next);
                 setLegacyTvRemuxMode(next);
-                onToast(`Режим старых ТВ: ${next === 'always' ? 'всегда MPEG-TS/AAC' : next === 'auto' ? 'автоматический откат' : 'прямой поток'}`);
+                onToast(`Перепаковка для старых ТВ: ${next === 'always' ? 'всегда MPEG-TS' : next === 'auto' ? 'авто' : 'только прямой поток'}`);
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="Видео 4K / HEVC / 10-bit → H.264 1080p"
+          subtitle="Обычный 1080p H.264 не трогается (-c:v copy). Для HDR10 пересжатие идёт без tone-mapping"
+          statusNode={
+            <UiBadge tone={legacyVideoMode === 'always' ? 'amber' : legacyVideoMode === 'auto' ? 'emerald' : 'default'}>
+              {legacyVideoMode === 'always' ? 'Всегда' : legacyVideoMode === 'auto' ? 'Авто' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={legacyVideoMode}
+              options={[
+                { value: 'auto', label: 'Авто (для старых ТВ: Philips / Samsung)' },
+                { value: 'always', label: 'Всегда (для любого ТВ)' },
+                { value: 'off', label: 'Выкл (копировать видео как есть)' },
+              ]}
+              onChange={(v) => {
+                const next = v === 'always' || v === 'off' ? v : 'auto';
+                setLegacyVideoMode(next);
+                setLegacyTvVideoMode(next);
+                onToast(`Пересжатие 4K/HEVC → H.264 1080p: ${next === 'always' ? 'всегда' : next === 'auto' ? 'авто' : 'выкл'}`);
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="volume"
+          title="Аудио для старых ТВ (EAC3 / DTS)"
+          subtitle="Samsung сохраняет AC3/EAC3 5.1; Philips и старые ТВ в режиме «Авто» получают AC3 вместо EAC3"
+          statusNode={
+            <UiBadge tone={legacyAudioMode === 'copy' ? 'default' : legacyAudioMode === 'auto' ? 'emerald' : 'accent'}>
+              {legacyAudioMode === 'auto' ? 'Авто' : legacyAudioMode === 'ac3' ? 'AC3 5.1' : legacyAudioMode === 'aac' ? 'AAC 2.0' : 'Как есть'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={legacyAudioMode}
+              options={[
+                { value: 'auto', label: 'Авто (Samsung: copy, Philips: EAC3→AC3)' },
+                { value: 'ac3', label: 'AC3 5.1 (совместимый многоканальный)' },
+                { value: 'aac', label: 'AAC 2.0 (универсальное стерео)' },
+                { value: 'copy', label: 'Без перекодировки (как есть)' },
+              ]}
+              onChange={(v) => {
+                const next = v === 'ac3' || v === 'aac' || v === 'copy' ? v : 'auto';
+                setLegacyAudioMode(next);
+                setLegacyTvAudioMode(next);
+                onToast(`Аудио для старых ТВ: ${next === 'auto' ? 'авто' : next === 'ac3' ? 'AC3 5.1' : next === 'aac' ? 'AAC 2.0' : 'как есть'}`);
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="bolt"
+          title="Кодировщик видео (4K → 1080p)"
+          subtitle="VideoToolbox (macOS) или NVENC / QSV / AMF (Windows) с тихим откатом на CPU (libx264)"
+          statusNode={
+            <UiBadge tone={legacyEncoderMode === 'auto' ? 'emerald' : 'default'}>
+              {legacyEncoderMode === 'auto' ? 'GPU → CPU' : 'Только CPU'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={legacyEncoderMode}
+              options={[
+                { value: 'auto', label: 'Авто (GPU, откат на CPU)' },
+                { value: 'cpu', label: 'Только CPU (libx264 ultrafast)' },
+              ]}
+              onChange={(v) => {
+                const next = v === 'cpu' ? 'cpu' : 'auto';
+                setLegacyEncoderMode(next);
+                setLegacyTvEncoderMode(next);
+                onToast(`Кодировщик H.264: ${next === 'auto' ? 'авто (GPU → CPU)' : 'только CPU'}`);
               }}
             />
           }

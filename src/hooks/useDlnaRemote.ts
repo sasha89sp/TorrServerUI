@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  getLegacyTvAudioMode,
+  getLegacyTvEncoderMode,
+  getLegacyTvVideoMode,
+  inferDlnaTvFlags,
   parityBridge,
   saveDlnaPosition,
   getSavedDlnaPosition,
   type DlnaAspectMode,
   type DlnaRemoteSession,
+  type DlnaVideoStreamInfo,
 } from '../api/parityBridge';
 import { logUiAction } from '../utils/activityLogger';
 
@@ -75,6 +80,7 @@ export function useDlnaRemote(
   const lastConfirmedVolRef = useRef(50);
   const lastConfirmedMuteRef = useRef(false);
   const volWarnShownRef = useRef(false);
+  const videoInfoRef = useRef<DlnaVideoStreamInfo | null>(null);
 
   const mediaKey = session.mediaUrl || session.title;
 
@@ -131,11 +137,13 @@ export function useDlnaRemote(
     const candidate = dbSaved || (saved && saved.positionSecs >= 15 ? saved.positionSecs : 0);
     setResumePromptSec(candidate >= 15 && !session.autoResume ? candidate : null);
 
+    videoInfoRef.current = null;
     let cancelled = false;
     void parityBridge
       .tvProbeAudioTracks(session.mediaUrl)
       .then((res) => {
         if (cancelled || !res.ffmpeg_found) return;
+        videoInfoRef.current = res.video || null;
         setAudioTracks(
           (res.tracks || []).map((t) => ({
             index: t.index,
@@ -393,8 +401,31 @@ export function useDlnaRemote(
       : undefined;
     const sCodecHint = sTrack?.codec;
 
+    const tvFlags = inferDlnaTvFlags({
+      name: session.tvName,
+      is_legacy_tv: session.isLegacyTv,
+      is_samsung: session.isSamsung,
+    });
+    const videoMode = getLegacyTvVideoMode();
+    const audioMode = getLegacyTvAudioMode();
+    const encoderMode = getLegacyTvEncoderMode();
+    const vInfo = videoInfoRef.current;
+    const videoH264 =
+      videoMode === 'always'
+        ? Boolean(vInfo?.needs_legacy_transcode)
+        : videoMode === 'auto'
+          ? Boolean(tvFlags.isLegacyTv && vInfo?.needs_legacy_transcode)
+          : false;
+
+    if (videoH264 && vInfo?.is_hdr) {
+      onToast('HDR10 → SDR 8-bit без tone-mapping: цвета могут быть чуть блёклыми');
+      logUiAction('Smart TV', 'warn', 'DLNA HDR10→SDR без tone-mapping', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
+    }
+
     if (sIdx !== null && isImageSubCodec(sCodecHint) && !isDvbSubCodec(sCodecHint)) {
-      onToast(`Субтитры #${sIdx + 1} (${sCodecHint?.split(' ')[0]}) — графические; Samsung DLNA их не подгрузит как SRT`);
+      onToast(`Субтитры #${sIdx + 1} (${sCodecHint?.split(' ')[0]}) — графические; DLNA на ТВ их не подгрузит как SRT`);
+    } else if (sIdx !== null && !tvFlags.isSamsung && !isDvbSubCodec(sCodecHint)) {
+      onToast(`Внешние SRT-субтитры (CaptionInfoEx) работают только на Samsung; на ${session.tvName} субтитры скрыты`);
     }
 
     setBusyRemux(true);
@@ -412,6 +443,10 @@ export function useDlnaRemote(
         subIdx: sIdx,
         subCodec: sCodecHint,
         aspectMode: asp,
+        videoH264,
+        audioMode,
+        encoderMode,
+        isSamsung: tvFlags.isSamsung,
       });
       remuxActiveRef.current = true;
       remuxOffsetSecsRef.current = ss;
@@ -422,7 +457,7 @@ export function useDlnaRemote(
       onStateChange?.('PLAYING');
       pollPausedUntilRef.current = Date.now() + 2600;
       onToast(
-        `ТВ обновлён (${fmtDlnaTime(ss)} · звук #${aIdx + 1}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`
+        `ТВ обновлён (${fmtDlnaTime(ss)} · звук #${aIdx + 1}${videoH264 ? ' · H.264 1080p' : ''}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`
       );
     } catch (err) {
       onToast(`Ошибка remux на ТВ: ${err instanceof Error ? err.message : String(err)}`);

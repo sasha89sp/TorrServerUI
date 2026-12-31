@@ -97,6 +97,7 @@ pub mod telemetry;
 pub mod tor_config;
 pub mod torrent_bencode;
 pub mod tv_remux;
+pub mod tv_remux_video;
 pub mod updater;
 pub mod updater_apply;
 pub mod updater_macos;
@@ -156,7 +157,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.65 (Tauri v2)")
+            .user_agent("AsrX/1.6.66 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

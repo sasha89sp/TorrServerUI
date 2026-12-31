@@ -36,6 +36,40 @@ pub struct DlnaTvDevice {
     pub rendering_control_url: String,
     #[serde(default)]
     pub is_legacy_tv: bool,
+    #[serde(default)]
+    pub is_samsung: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CastTvCompatOptions {
+    pub remux_mode: String,
+    pub video_mode: String,
+    pub audio_mode: String,
+    pub encoder_mode: String,
+    pub is_legacy_tv: bool,
+    pub is_samsung: bool,
+}
+
+impl Default for CastTvCompatOptions {
+    fn default() -> Self {
+        Self {
+            remux_mode: "auto".to_string(),
+            video_mode: "auto".to_string(),
+            audio_mode: "auto".to_string(),
+            encoder_mode: "auto".to_string(),
+            is_legacy_tv: false,
+            is_samsung: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CastTvOutcome {
+    pub mode: String,
+    pub video_transcode: bool,
+    pub is_hdr: bool,
+    pub audio_plan: String,
+    pub detail: String,
 }
 
 fn tv_http_client() -> &'static Client {
@@ -180,6 +214,7 @@ fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(Strin
         .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_else(|| peer_ip.to_string());
     let is_legacy_tv = detect_legacy_tv_model(&name, &model, &manufacturer);
+    let is_samsung = crate::backend::tv_remux_video::is_samsung_tv_identity(&name, &model, &manufacturer);
 
     let dedup = if udn.is_empty() { control_url.clone() } else { udn };
     Some((
@@ -193,6 +228,7 @@ fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(Strin
             control_url,
             rendering_control_url,
             is_legacy_tv,
+            is_samsung,
         },
     ))
 }
@@ -386,6 +422,7 @@ pub(super) async fn send_set_uri_and_play(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn cast_url_to_tv(
     _http: &Client,
     userdata_dir: &Path,
@@ -393,14 +430,23 @@ pub async fn cast_url_to_tv(
     media_url: &str,
     title: &str,
     poster_url: Option<&str>,
-    remux_legacy: bool,
+    compat: &CastTvCompatOptions,
     lan_bridge_base: Option<&str>,
-) -> Result<(), String> {
+) -> Result<CastTvOutcome, String> {
     let lan_ip = detect_lan_ip();
     let effective_url = rewrite_loopback_to_lan(media_url, &lan_ip);
     let mime = guess_mime_from_url(&effective_url);
     let is_audio = mime.starts_with("audio/");
     let has_ffmpeg = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]).is_some();
+
+    let remux_mode = match compat.remux_mode.trim().to_ascii_lowercase().as_str() {
+        "always" => "always",
+        "off" => "off",
+        _ => "auto",
+    };
+    let video_mode = crate::backend::tv_remux_video::parse_video_mode(&compat.video_mode);
+    let audio_mode = crate::backend::tv_remux_video::parse_audio_mode(&compat.audio_mode);
+    let encoder_mode = crate::backend::tv_remux_video::parse_encoder_mode(&compat.encoder_mode);
 
     let stop_body = "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>".to_string();
     if soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "Stop", stop_body, 2000).await.is_ok() {
@@ -408,27 +454,110 @@ pub async fn cast_url_to_tv(
         tokio::time::sleep(Duration::from_millis(220)).await;
     }
 
-    if remux_legacy && !is_audio && has_ffmpeg && !effective_url.contains("/tv-remux/") {
+    let should_probe = !is_audio
+        && has_ffmpeg
+        && remux_mode != "off"
+        && !effective_url.contains("/tv-remux/")
+        && (remux_mode == "always"
+            || video_mode == "always"
+            || (video_mode == "auto" && compat.is_legacy_tv && !cfg!(target_os = "android"))
+            || matches!(audio_mode, "ac3" | "aac")
+            || (audio_mode == "auto" && compat.is_legacy_tv && !compat.is_samsung));
+
+    let probed = if should_probe {
+        let dir = userdata_dir.to_path_buf();
+        let url_clone = effective_url.clone();
+        tokio::task::spawn_blocking(move || crate::backend::tv_remux::probe_tv_audio_tracks(&dir, &url_clone))
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    let video_info = probed.as_ref().and_then(|p| p.video.as_ref());
+    let first_audio = probed.as_ref().and_then(|p| p.tracks.first());
+    let audio_hint = first_audio
+        .map(|t| {
+            if crate::backend::tv_remux::is_multichannel_audio_summary(&t.summary)
+                && !crate::backend::tv_remux::is_multichannel_audio_summary(&t.codec)
+            {
+                format!("{} 5.1", t.codec)
+            } else {
+                t.codec.clone()
+            }
+        })
+        .unwrap_or_default();
+    let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_hint, audio_mode, compat.is_samsung);
+    let need_audio_transcode = !audio_hint.is_empty() && audio_plan != "copy";
+    let is_hdr = video_info.map(|v| v.is_hdr).unwrap_or(false);
+    let need_video_transcode = match video_mode {
+        "off" => false,
+        "always" => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false),
+        _ => {
+            compat.is_legacy_tv
+                && !cfg!(target_os = "android")
+                && video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false)
+        }
+    };
+
+    let build_remux_url = |base: &str| -> String {
+        let mut qs = format!("url={}", percent_encode_basic(&effective_url));
+        if !audio_hint.is_empty() {
+            qs.push_str(&format!("&acodec={}", percent_encode_basic(&audio_hint)));
+        }
+        if need_video_transcode {
+            qs.push_str("&vh264=1");
+        }
+        qs.push_str(&format!("&amode={audio_mode}&enc={encoder_mode}"));
+        qs.push_str(if compat.is_samsung { "&samsung=1" } else { "&samsung=0" });
+        format!("{}/tv-remux/stream.ts?{qs}", base.trim_end_matches('/'))
+    };
+
+    let auto_remux_triggered = remux_mode == "always"
+        || (remux_mode == "auto" && (need_video_transcode || (compat.is_legacy_tv && need_audio_transcode)));
+
+    if auto_remux_triggered && !is_audio && has_ffmpeg && !effective_url.contains("/tv-remux/") {
         if let Some(base) = lan_bridge_base {
-            let remux_url = format!(
-                "{}/tv-remux/stream.ts?url={}",
-                base.trim_end_matches('/'),
-                percent_encode_basic(&effective_url)
-            );
-            return send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await;
+            let remux_url = build_remux_url(base);
+            send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
+            return Ok(CastTvOutcome {
+                mode: "remux".to_string(),
+                video_transcode: need_video_transcode,
+                is_hdr,
+                audio_plan: audio_plan.to_string(),
+                detail: format!(
+                    "remux({}) · {} · звук={} · samsung={}",
+                    remux_mode,
+                    crate::backend::tv_remux_video::format_video_summary(video_info),
+                    audio_plan,
+                    compat.is_samsung
+                ),
+            });
         }
     }
 
     match send_set_uri_and_play(control_url, &effective_url, title, mime, poster_url, false, None).await {
-        Ok(()) => Ok(()),
-        Err(err) if !is_audio && has_ffmpeg && is_legacy_codec_rejection(&err) => {
+        Ok(()) => Ok(CastTvOutcome {
+            mode: "direct".to_string(),
+            video_transcode: false,
+            is_hdr,
+            audio_plan: "direct".to_string(),
+            detail: format!(
+                "direct ({mime}) · {}",
+                crate::backend::tv_remux_video::format_video_summary(video_info)
+            ),
+        }),
+        Err(err) if !is_audio && has_ffmpeg && remux_mode != "off" && is_legacy_codec_rejection(&err) => {
             if let Some(base) = lan_bridge_base {
-                let remux_url = format!(
-                    "{}/tv-remux/stream.ts?url={}",
-                    base.trim_end_matches('/'),
-                    percent_encode_basic(&effective_url)
-                );
-                send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await
+                let remux_url = build_remux_url(base);
+                send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
+                Ok(CastTvOutcome {
+                    mode: "remux_fallback".to_string(),
+                    video_transcode: need_video_transcode,
+                    is_hdr,
+                    audio_plan: audio_plan.to_string(),
+                    detail: format!("автооткат после ошибки ТВ ({err}) · звук={audio_plan}"),
+                })
             } else {
                 Err(err)
             }

@@ -176,13 +176,23 @@ pub async fn recast_with_remux(
     sub_idx: Option<usize>,
     sub_codec: Option<&str>,
     aspect_mode: &str,
+    video_h264: bool,
+    audio_mode: &str,
+    encoder_mode: &str,
+    is_samsung: bool,
 ) -> Result<String, String> {
     let lan_ip = detect_lan_ip();
     let effective_url = rewrite_loopback_to_lan(media_url, &lan_ip);
+    let safe_amode = crate::backend::tv_remux_video::parse_audio_mode(audio_mode);
+    let safe_enc = crate::backend::tv_remux_video::parse_encoder_mode(encoder_mode);
     let mut qs = format!(
-        "url={}&ss={seek_secs}&audio={audio_idx}",
-        percent_encode_basic(&effective_url)
+        "url={}&ss={seek_secs}&audio={audio_idx}&amode={safe_amode}&enc={safe_enc}&samsung={}",
+        percent_encode_basic(&effective_url),
+        if is_samsung { "1" } else { "0" }
     );
+    if video_h264 {
+        qs.push_str("&vh264=1");
+    }
     if let Some(ac) = audio_codec.map(str::trim).filter(|s| !s.is_empty()) {
         qs.push_str(&format!("&acodec={}", percent_encode_basic(ac)));
     }
@@ -193,7 +203,7 @@ pub async fn recast_with_remux(
         if !sc.is_empty() {
             qs.push_str(&format!("&scodec={}", percent_encode_basic(sc)));
         }
-        if sc.is_empty() || crate::backend::tv_remux::is_text_subtitle_codec(sc) {
+        if is_samsung && (sc.is_empty() || crate::backend::tv_remux::is_text_subtitle_codec(sc)) {
             subtitle_url = Some(format!(
                 "{}/tv-sub/sub.srt?url={}&sub={sub}&ss={seek_secs}",
                 lan_base.trim_end_matches('/'),
