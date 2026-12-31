@@ -165,6 +165,7 @@ export type SettingsTabId =
   | 'appearance'
   | 'layout'
   | 'tables_panels'
+  | 'playlists'
   | 'system'
   | 'animations'
   | 'matrix'

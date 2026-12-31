@@ -19,6 +19,14 @@ export interface SettingsSearchHit extends SettingsSearchItem {
 const TAB_META = new Map(SETTINGS_TABS.map((t) => [t.id, t]));
 
 export const SETTINGS_SEARCH_INDEX: SettingsSearchItem[] = [
+  {
+    id: 'playlists-library',
+    tabId: 'playlists',
+    group: 'Плейлисты',
+    title: 'Библиотека плейлистов (папки, перенос, импорт/экспорт)',
+    subtitle: 'Двухпанельный менеджер как закладки Firefox: вложенные папки, перенос и копирование записей, Lampa TV, Slint/JSON/M3U',
+    keywords: 'playlist плейлист папки закладки firefox перенос копирование избранное lampa импорт экспорт slint json m3u',
+  },
   // 1. Язык и вид (appearance)
   {
     id: 'app-language',

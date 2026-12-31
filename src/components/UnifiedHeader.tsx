@@ -763,152 +763,159 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
         {showQuick1Slot && (
         <div ref={headerRef as React.RefObject<HTMLDivElement>} className="z3-row">
           <div className="z3-slot">
-            {isVisibleAt('mode_switch', 'row1_left') && isMusic && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <div className="seg-row" style={{ width: 'auto' }}>
-                  {[
-                    { id: 'my_wave' as TabId, lbl: headerConfig.preset === 'compact' ? 'Волна' : 'Моя волна' },
-                    { id: 'my_tracks' as TabId, lbl: headerConfig.preset === 'compact' ? `Треки (${musicTracksCount})` : `Мои треки (${musicTracksCount})` },
-                    { id: 'queue' as TabId, lbl: `Очередь (${musicQueueCount})` },
-                    { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      className={`seg-btn${activeTab === st.id ? ' active' : ''}`}
-                      style={{ padding: '0 7px', whiteSpace: 'nowrap' }}
-                      onClick={() => onSelectTab(st.id)}
-                    >
-                      {st.lbl}
-                    </button>
-                  ))}
-                </div>
-                {headerConfig.preset !== 'compact' && (
-                <div ref={musicActRef} style={{ position: 'relative' }}>
-                  <button
-                    type="button"
-                    className={`argus-btn xs${musicActOpen ? ' accent' : ''}`}
-                    onClick={() => setMusicActOpen((v) => !v)}
-                  >
-                    <span>Действия</span>
-                    <ArgusIcon name="chevron-down" size={11} />
-                  </button>
-                  {musicActOpen && (
-                    <div className="vt-ctx-menu" style={{ position: 'absolute', left: 0, top: 'calc(100% + 4px)', minWidth: 204, zIndex: 50 }}>
-                      <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('chart'); setMusicActOpen(false); }}>
-                        <ArgusIcon name={topSource === 'chart' ? 'check' : 'music'} size={13} /> Источник: Чарт
-                      </button>
-                      <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('trackers'); setMusicActOpen(false); }}>
-                        <ArgusIcon name={topSource === 'trackers' ? 'check' : 'layers'} size={13} /> Источник: Трекеры
-                      </button>
-                      <div className="vt-ctx-sep" />
-                      <button type="button" className="vt-ctx-item" onClick={() => { onRefresh(); setMusicActOpen(false); }}>
-                        <ArgusIcon name="refresh" size={13} /> Обновить чарт
-                      </button>
-                      <button type="button" className="vt-ctx-item" onClick={() => { if (onOpenMusicFolder) onOpenMusicFolder(); setMusicActOpen(false); }}>
-                        <ArgusIcon name="folder" size={13} /> Папка музыки
-                      </button>
-                      <button type="button" className="vt-ctx-item" onClick={() => { if (onSeedAllMusic) onSeedAllMusic(); setMusicActOpen(false); }}>
-                        <ArgusIcon name="arrow-up" size={13} /> Раздавать все
-                      </button>
-                      {onOpenMusicSettings && (
-                        <>
-                          <div className="vt-ctx-sep" />
-                          <button type="button" className="vt-ctx-item" onClick={() => { onOpenMusicSettings(); setMusicActOpen(false); }}>
-                            <ArgusIcon name="settings" size={13} /> Настройки музыки
+            {headerConfig.widgets
+              .filter((w) => w.visible && w.placement === 'row1_left' && isWidgetRelevantForTab(w.id, activeTab))
+              .sort((a, b) => a.order - b.order)
+              .map((w) => {
+                if (w.id === 'mode_switch' && isMusic) {
+                  return (
+                    <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                      <div className="seg-row" style={{ width: 'auto' }}>
+                        {[
+                          { id: 'my_wave' as TabId, lbl: headerConfig.preset === 'compact' ? 'Волна' : 'Моя волна' },
+                          { id: 'my_tracks' as TabId, lbl: headerConfig.preset === 'compact' ? `Треки (${musicTracksCount})` : `Мои треки (${musicTracksCount})` },
+                          { id: 'queue' as TabId, lbl: `Очередь (${musicQueueCount})` },
+                          { id: 'music_playlists' as TabId, lbl: 'Плейлисты' },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            className={`seg-btn${activeTab === st.id ? ' active' : ''}`}
+                            style={{ padding: '0 7px', whiteSpace: 'nowrap' }}
+                            onClick={() => onSelectTab(st.id)}
+                          >
+                            {st.lbl}
                           </button>
-                        </>
+                        ))}
+                      </div>
+                      {headerConfig.preset !== 'compact' && (
+                        <div ref={musicActRef} style={{ position: 'relative' }}>
+                          <button
+                            type="button"
+                            className={`argus-btn xs${musicActOpen ? ' accent' : ''}`}
+                            onClick={() => setMusicActOpen((v) => !v)}
+                          >
+                            <span>Действия</span>
+                            <ArgusIcon name="chevron-down" size={11} />
+                          </button>
+                          {musicActOpen && (
+                            <div className="vt-ctx-menu" style={{ position: 'absolute', left: 0, top: 'calc(100% + 4px)', minWidth: 204, zIndex: 50 }}>
+                              <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('chart'); setMusicActOpen(false); }}>
+                                <ArgusIcon name={topSource === 'chart' ? 'check' : 'music'} size={13} /> Источник: Чарт
+                              </button>
+                              <button type="button" className="vt-ctx-item" onClick={() => { setTopSource('trackers'); setMusicActOpen(false); }}>
+                                <ArgusIcon name={topSource === 'trackers' ? 'check' : 'layers'} size={13} /> Источник: Трекеры
+                              </button>
+                              <div className="vt-ctx-sep" />
+                              <button type="button" className="vt-ctx-item" onClick={() => { onRefresh(); setMusicActOpen(false); }}>
+                                <ArgusIcon name="refresh" size={13} /> Обновить чарт
+                              </button>
+                              <button type="button" className="vt-ctx-item" onClick={() => { if (onOpenMusicFolder) onOpenMusicFolder(); setMusicActOpen(false); }}>
+                                <ArgusIcon name="folder" size={13} /> Папка музыки
+                              </button>
+                              <button type="button" className="vt-ctx-item" onClick={() => { if (onSeedAllMusic) onSeedAllMusic(); setMusicActOpen(false); }}>
+                                <ArgusIcon name="arrow-up" size={13} /> Раздавать все
+                              </button>
+                              {onOpenMusicSettings && (
+                                <>
+                                  <div className="vt-ctx-sep" />
+                                  <button type="button" className="vt-ctx-item" onClick={() => { onOpenMusicSettings(); setMusicActOpen(false); }}>
+                                    <ArgusIcon name="settings" size={13} /> Настройки музыки
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
-                  )}
-                </div>
-                )}
-              </div>
-            )}
-
-            {isVisibleAt('engine_disk_eco', 'row1_left') && activeTab === 'offline_downloads' && (
-              <UiSelect
-                compact
-                value={downloadBackend}
-                onChange={(v) => {
-                  const next = v as DownloadBackendKind;
-                  if (onDownloadBackendChange) onDownloadBackendChange(next);
-                  else onToast(`Движок загрузок: ${next}`);
-                }}
-                options={[
-                  { value: 'rqbit', label: 'librqbit (встроен.)' },
-                  { value: 'matrix', label: 'MatriX' },
-                ]}
-              />
-            )}
-
-            {isVisibleAt('mode_switch', 'row1_left') && activeTab === 'history' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <UiBadge tone="default">Общая история ({historyCount})</UiBadge>
-                <UiButton
-                  size="xs"
-                  disabled={historyCount === 0}
-                  onClick={() => {
-                    if (onClearHistory) onClearHistory();
-                    else onToast('История просмотров очищена');
-                  }}
-                >
-                  Очистить историю
-                </UiButton>
-              </div>
-            )}
-
-            {isVisibleAt('mode_switch', 'row1_left') && activeTab === 'trash' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <UiBadge tone={trashCount > 0 ? 'amber' : 'default'}>
-                  Корзина ({trashCount})
-                </UiBadge>
-                <UiButton
-                  size="xs"
-                  disabled={trashCount === 0}
-                  onClick={() => onRestoreAllTrash?.()}
-                >
-                  Восстановить все
-                </UiButton>
-                <UiButton
-                  size="xs"
-                  disabled={trashCount === 0}
-                  onClick={() => onEmptyTrash?.()}
-                >
-                  Очистить корзину
-                </UiButton>
-              </div>
-            )}
-
-            {/* Unified Search preset switch (Видео | Музыка | Торренты) */}
-            {isVisibleAt('search_presets', 'row1_left') && isSearchTab && onSelectSearchPreset && (
-              <SearchPresetsSeg
-                activePreset={searchPreset}
-                searchBusy={searchBusy}
-                onSelectPreset={onSelectSearchPreset}
-              />
-            )}
-
-            {isVisibleAt('playlist_chip', 'row1_left') && activeTab === 'releases' && (
-              <UiSelect
-                compact
-                value={releasePlaylist}
-                onChange={(v) => {
-                  if (onReleasePlaylistChange) onReleasePlaylistChange(v);
-                  else onToast(`Фильтр плейлиста: ${v}`);
-                }}
-                options={[
-                  { value: 'Все', label: 'Все плейлисты' },
-                  ...(playlists && playlists.length > 0
-                    ? playlists.map((p) => ({ value: p.name, label: p.name }))
-                    : [
-                        { value: '★ Избранное', label: '★ Избранное' },
-                        { value: 'Мой', label: 'Мой' },
-                        { value: 'Общее', label: 'Общее' },
-                      ]),
-                ]}
-              />
-            )}
+                  );
+                }
+                if (w.id === 'engine_disk_eco' && activeTab === 'offline_downloads') {
+                  return (
+                    <UiSelect
+                      key={w.id}
+                      compact
+                      value={downloadBackend}
+                      onChange={(v) => {
+                        const next = v as DownloadBackendKind;
+                        if (onDownloadBackendChange) onDownloadBackendChange(next);
+                        else onToast(`Движок загрузок: ${next}`);
+                      }}
+                      options={[
+                        { value: 'rqbit', label: 'librqbit (встроен.)' },
+                        { value: 'matrix', label: 'MatriX' },
+                      ]}
+                    />
+                  );
+                }
+                if (w.id === 'mode_switch' && activeTab === 'history') {
+                  return (
+                    <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <UiBadge tone="default">Общая история ({historyCount})</UiBadge>
+                      <UiButton
+                        size="xs"
+                        disabled={historyCount === 0}
+                        onClick={() => {
+                          if (onClearHistory) onClearHistory();
+                          else onToast('История просмотров очищена');
+                        }}
+                      >
+                        Очистить историю
+                      </UiButton>
+                    </div>
+                  );
+                }
+                if (w.id === 'mode_switch' && activeTab === 'trash') {
+                  return (
+                    <div key={w.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <UiBadge tone={trashCount > 0 ? 'amber' : 'default'}>
+                        Корзина ({trashCount})
+                      </UiBadge>
+                      <UiButton size="xs" disabled={trashCount === 0} onClick={() => onRestoreAllTrash?.()}>
+                        Восстановить все
+                      </UiButton>
+                      <UiButton size="xs" disabled={trashCount === 0} onClick={() => onEmptyTrash?.()}>
+                        Очистить корзину
+                      </UiButton>
+                    </div>
+                  );
+                }
+                if (w.id === 'search_presets' && isSearchTab && onSelectSearchPreset) {
+                  return (
+                    <SearchPresetsSeg
+                      key={w.id}
+                      activePreset={searchPreset}
+                      searchBusy={searchBusy}
+                      onSelectPreset={onSelectSearchPreset}
+                    />
+                  );
+                }
+                if (w.id === 'playlist_chip' && activeTab === 'releases') {
+                  return (
+                    <UiSelect
+                      key={w.id}
+                      compact
+                      value={releasePlaylist}
+                      onChange={(v) => {
+                        if (onReleasePlaylistChange) onReleasePlaylistChange(v);
+                        else onToast(`Фильтр плейлиста: ${v}`);
+                      }}
+                      options={[
+                        { value: 'Все', label: 'Все плейлисты' },
+                        ...(playlists && playlists.length > 0
+                          ? playlists.map((p) => ({ value: p.name, label: p.name }))
+                          : [
+                              { value: '★ Избранное', label: '★ Избранное' },
+                              { value: 'Мой', label: 'Мой' },
+                              { value: 'Общее', label: 'Общее' },
+                            ]),
+                      ]}
+                    />
+                  );
+                }
+                return null;
+              })}
           </div>
 
           <div className="z3-slot">

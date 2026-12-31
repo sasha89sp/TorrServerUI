@@ -21,7 +21,8 @@ import type {
   WorkspacePreset,
   ZoneId,
 } from '../types/argus';
-import type { ProfileSnapshotMeta } from '../types/stage3';
+import type { MediaRow } from '../types/argus';
+import type { MusicPlaylistRecord, PlaylistRecord, ProfileSnapshotMeta } from '../types/stage3';
 import type { HeaderConfig, PerTabTableStore, TableV2Config } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
 import { DEFAULT_BOTTOM_WIDGETS } from './BottomStatusBar';
@@ -41,6 +42,7 @@ const MetadataSettingsPanel = lazy(() => import('./settings/MetadataSettingsPane
 const MusicSettingsPanel = lazy(() => import('./settings/MusicSettingsPanel').then((m) => ({ default: m.MusicSettingsPanel })));
 const NotificationsPanel = lazy(() => import('./settings/NotificationsPanel').then((m) => ({ default: m.NotificationsPanel })));
 const P2pSettingsPanel = lazy(() => import('./settings/P2pSettingsPanel').then((m) => ({ default: m.P2pSettingsPanel })));
+const PlaylistsSettingsPanel = lazy(() => import('./settings/PlaylistsSettingsPanel').then((m) => ({ default: m.PlaylistsSettingsPanel })));
 const SearchSettingsPanel = lazy(() => import('./settings/SearchSettingsPanel').then((m) => ({ default: m.SearchSettingsPanel })));
 const SidecarHubPanel = lazy(() => import('./settings/SidecarHubPanel').then((m) => ({ default: m.SidecarHubPanel })));
 const StorageBackupPanel = lazy(() => import('./settings/StorageBackupPanel').then((m) => ({ default: m.StorageBackupPanel })));
@@ -98,6 +100,28 @@ interface SettingsViewProps {
   onApplyTableToTabs?: (sourceTabId: string, targetTabIds: string[]) => void;
   onUpdateHeaderConfig?: (next: HeaderConfig) => void;
   onUpdateTopStatusConfig?: (next: TopStatusConfig) => void;
+  playlistsPanelProps?: {
+    playlists: PlaylistRecord[];
+    playlistLinks: Record<string, string[]>;
+    musicPlaylists: MusicPlaylistRecord[];
+    musicPlaylistLinks: Record<string, string[]>;
+    mediaRows: MediaRow[];
+    downloadRows: MediaRow[];
+    musicRows: MediaRow[];
+    lampaPlaylistId: string;
+    dbStatus?: { inMemory: boolean; error: string | null; path: string };
+    onCreateReleasePlaylist: (name: string) => Promise<PlaylistRecord | void>;
+    onRenameReleasePlaylist: (id: string, name: string) => Promise<void>;
+    onDeleteReleasePlaylist: (id: string) => Promise<void>;
+    onReorderReleasePlaylists: (ids: string[]) => Promise<void>;
+    onSetReleaseSortMode: (id: string, sortMode: string) => Promise<void>;
+    onSetLampaPlaylist: (id: string) => Promise<void> | void;
+    onRefreshPlaylists: () => Promise<void>;
+    onImportSlintDb: () => Promise<void>;
+    onExportJson: () => Promise<void>;
+    onImportJson: () => Promise<void>;
+    onExportM3uAll: () => Promise<void>;
+  };
 }
 
 const ICON_PRESETS = [
@@ -154,6 +178,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApplyTableToTabs,
   onUpdateHeaderConfig,
   onUpdateTopStatusConfig,
+  playlistsPanelProps,
 }) => {
   const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const OS_PREFS_KEY = 'asrx.os_prefs.v1';
@@ -1378,6 +1403,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onToast={onToast}
             />
           )}
+
+        {activeSubTab === 'playlists' && playlistsPanelProps && (
+          <PlaylistsSettingsPanel {...playlistsPanelProps} onToast={onToast} />
+        )}
 
         {activeSubTab === 'matrix' && (
           <MatrixPlayersPanel

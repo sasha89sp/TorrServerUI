@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.73"
+version: "1.6.74"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.74 (Библиотека плейлистов в «Настройки → Плейлисты» как закладки Firefox, чистые таблицы, фиксы шапки/статус-бара/метаданных):
+  1) `playlistFoldersStore.ts`, `PlaylistTreeSidebar.tsx`, `PlaylistItemsPane.tsx`, `PlaylistsSettingsPanel.tsx` — новый раздел `Настройки → Плейлисты` для всех 5 коллекций с вложенными папками, DnD плейлистов и записей (Ctrl/Alt — копировать), Shift-выбором, переносом/копированием/созданием/удалением, нижней карточкой деталей, политикой старта, `Lampa TV` и Slint/JSON/M3U; модальное окно `PlaylistsManagerModal.tsx` удалено.
+  2) `tablePresets.ts`, `ReleasesControlBar.tsx`, `DownloadsControlBar.tsx`, `HumView.tsx`, `LibreGetView.tsx`, `App.tsx` — убрана колонка `select_cb` (миграция `asrx.hide_table_cb_v2`), удалён `BulkPlaylistMovePopover.tsx` и полосы массового выбора над таблицами; сохранены `★ Избранное`, одиночная кнопка `в плейлист` и видимый селект плейлиста в `compact`.
+  3) `UnifiedHeader.tsx`, `BarsConfigSubPanel.tsx`, `headerRegistry.ts`, `HeaderStatusBar.tsx`, `UnifiedTableV2.tsx`, `metadata_cascade.rs` — сортировка `row1_left` по `w.order`, бейджи вкладок и подсказка про «Команды 1», sticky `Скрыть` в `HeaderStatusBar`, подпись `Топы / подборки`, фикс порядка хуков в `UnifiedTableV2`, ключ кэша `v10|` с латинским разграничением омонимов (`Праздники` vs `Holi Day`).
+  4) `AboutUpdatesPanel.tsx`, `CHANGELOG.md`, `SPEC.md`, `ATLAS.md` — добавлен QA-пункт `playlists_firefox_v74`, версия повышена до `1.6.74`.
+  Следующий шаг: запушить `v1.6.74` в GitHub, дождаться CI-сборки и проверить вживую `Настройки → Плейлисты` (папки, перенос, импорт/экспорт), отсутствие обрезки `Скрыть` и разводку описаний у `Праздники`/`Holi Day`.
   v1.6.73 (комплексная доработка DLNA / Smart TV — все 14 пунктов аудита):
   1) `dlna_ssdp.rs`, `dlna_cast.rs`, `parityBridge.ts` — убраны ложные срабатывания `is_legacy_tv` (`ue`/`un`/`ps`/новые 4K ТВ), неблокирующий мульти-NIC SSDP с параллельной загрузкой XML, сортировка по имени, явный обход `remux` для внешних HTTPS-ссылок (без скрытого `403`).
   2) `tv_remux.rs`, `tv_remux_srt.rs`, `tv_remux_video.rs` — 12 с таймаут и парсинг `Duration` в `ffmpeg probe`, кэш кодировщиков/фильтров с TTL 10 мин, HDR10→SDR `zscale+tonemap` с проверкой и безопасным откатом, однократное извлечение `.srt` со сдвигом таймкодов в Rust.

@@ -103,7 +103,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'select_cb', 'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
+      'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
       'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
       'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
@@ -115,7 +115,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   offline_downloads: {
     cols: [
-      'select_cb', 'position', 'poster', 'title', 'status', 'pause_reason', 'file_state',
+      'position', 'poster', 'title', 'status', 'pause_reason', 'file_state',
       'engine', 'hdr_profile', 'dl_of_size', 'progress', 'speed_dl', 'speed_ul',
       'uploaded_total', 'ratio', 'eta', 'watched',
       'act_play', 'act_pause', 'act_seed', 'act_add_playlist', 'act_tv', 'act_copy_magnet', 'act_lan',
@@ -137,7 +137,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   trash: {
     cols: [
-      'select_cb', 'poster', 'title', 'media_type', 'playlist', 'tracker', 'quality', 'size', 'date',
+      'poster', 'title', 'media_type', 'playlist', 'tracker', 'quality', 'size', 'date',
       'act_readd', 'act_delete_disk',
     ],
     sortCol: 'date',
@@ -167,7 +167,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   my_tracks: {
     cols: [
-      'select_cb', 'poster', 'title', 'artist', 'album', 'edition', 'audio_codec',
+      'poster', 'title', 'artist', 'album', 'edition', 'audio_codec',
       'audio_bitrate', 'size', 'status', 'audio_cache', 'raw_filename',
       'act_play', 'act_seed', 'act_reveal', 'act_copy_magnet', 'act_open_web',
       'act_share', 'act_like', 'act_edit_tags', 'act_remove_list', 'act_delete_disk',
@@ -188,7 +188,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   all_playlists: {
     cols: [
-      'select_cb', 'poster', 'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
+      'poster', 'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
       'updated_at', 'description',
       'act_play', 'act_queue_add', 'act_download', 'act_favorite', 'act_share', 'act_delete_disk',
     ],
@@ -198,7 +198,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   hum_tracks: {
     cols: [
-      'select_cb', 'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
       'audio_codec', 'audio_cache',
       'act_play', 'act_like', 'act_queue_add', 'act_play_next',
       'act_add_playlist', 'act_download', 'act_lyrics',
@@ -209,7 +209,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   libreget_media: {
     cols: [
-      'select_cb', 'position', 'poster', 'title', 'artist', 'duration', 'quality',
+      'position', 'poster', 'title', 'artist', 'duration', 'quality',
       'audio_source', 'status', 'progress', 'size', 'date',
       'act_play', 'act_download', 'act_favorite', 'act_add_playlist', 'act_queue_add', 'act_tv', 'act_reveal', 'act_delete_disk',
     ],
@@ -218,14 +218,14 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
     summaries: ['records', 'volume', 'total_duration', 'active_tasks'],
   },
   minimal: {
-    cols: ['select_cb', 'poster', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
+    cols: ['poster', 'title', 'quality', 'size', 'seeds', 'kp', 'act_play', 'act_download', 'act_favorite'],
     sortCol: 'seeds',
     sortDesc: true,
     summaries: ['records', 'volume'],
   },
   extended: {
     cols: [
-      'select_cb', 'position', 'poster', 'title', 'media_type', 'release', 'tracker',
+      'position', 'poster', 'title', 'media_type', 'release', 'tracker',
       'quality', 'hdr_profile', 'kp', 'imdb', 'seeds', 'leechers', 'peers',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress', 'status', 'date',
       'act_play', 'act_pause', 'act_tv', 'act_download', 'act_favorite',
@@ -279,7 +279,7 @@ export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode):
     expandedHeaderScalePct: 100,
     expandedShowDesc: true,
     dateFormat: 'dd.mm.yy',
-    checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'selection',
+    checkboxMode: 'hover',
     showSummary: true,
     enabledSummaries: [...spec.summaries],
     heatTints: true,
@@ -418,17 +418,17 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
   } catch {
     migrateHideDupPeers = false;
   }
-  let migratePlaylistCb = false;
+  let migrateHideTableCb = false;
   try {
     if (
       typeof window !== 'undefined' &&
-      window.localStorage.getItem('asrx.enable_playlist_cb_v1') !== '1'
+      window.localStorage.getItem('asrx.hide_table_cb_v2') !== '1'
     ) {
-      migratePlaylistCb = true;
-      window.localStorage.setItem('asrx.enable_playlist_cb_v1', '1');
+      migrateHideTableCb = true;
+      window.localStorage.setItem('asrx.hide_table_cb_v2', '1');
     }
   } catch {
-    migratePlaylistCb = false;
+    migrateHideTableCb = false;
   }
   const perTab: Record<string, TableV2Config> = {};
   if (src.perTab && typeof src.perTab === 'object') {
@@ -453,27 +453,11 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
           }
         }
       }
-      if (
-        migratePlaylistCb &&
-        (key === 'releases' ||
-          key.startsWith('releases::') ||
-          key === 'music_playlists' ||
-          key === 'all_playlists' ||
-          key === 'hum' ||
-          key === 'libreget' ||
-          key === 'offline_downloads' ||
-          key === 'offline_downloads::feed')
-      ) {
-        const cbIdx = normalized.columns.findIndex((c) => c.id === 'select_cb');
-        if (cbIdx >= 0) {
-          normalized.columns[cbIdx] = { ...normalized.columns[cbIdx], visible: true };
-          if (cbIdx > 0) {
-            const [cbCol] = normalized.columns.splice(cbIdx, 1);
-            normalized.columns.unshift(cbCol);
+      if (migrateHideTableCb) {
+        for (const col of normalized.columns) {
+          if (col.id === 'select_cb' && col.visible) {
+            col.visible = false;
           }
-        }
-        if (normalized.checkboxMode === 'hover') {
-          normalized.checkboxMode = 'selection';
         }
       }
       perTab[key] = normalized;

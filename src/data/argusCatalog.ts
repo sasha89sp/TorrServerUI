@@ -398,6 +398,7 @@ export const SETTINGS_TABS: { id: SettingsTabId; label: string; icon: string }[]
   { id: 'appearance', label: 'Язык и вид', icon: 'globe' },
   { id: 'layout', label: 'Раскладка', icon: 'layout' },
   { id: 'tables_panels', label: 'Таблицы и панели', icon: 'table' },
+  { id: 'playlists', label: 'Плейлисты', icon: 'layers' },
   { id: 'system', label: 'Система', icon: 'monitor' },
   { id: 'animations', label: 'Анимации', icon: 'sparkles' },
   { id: 'matrix', label: 'Движок MatriX', icon: 'bolt' },

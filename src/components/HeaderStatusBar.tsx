@@ -373,7 +373,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         );
       })}
 
-      <div style={{ flex: 1, minWidth: 10 }} />
+      <div style={{ flex: 1, minWidth: 8 }} />
       <ModuleVpnToggle
         module={vpnModule}
         variant={isCards ? 'card' : 'chip'}
@@ -394,25 +394,42 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         onClick={onOpenTracePopover}
         title="Открыть мини-лог операций"
       />
-      <button
-        type="button"
-        className="btn-icon gear-btn"
-        style={{ width: 24, height: 24, flexShrink: 0 }}
-        onClick={onOpenTopStatusModal}
-        title="Настроить статус-бар, графики, шапку и таблицу в Настройках"
+      <div
+        style={{
+          position: 'sticky',
+          right: 0,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          flexShrink: 0,
+          paddingLeft: 6,
+          paddingRight: 2,
+          background: 'var(--bg-thead)',
+          boxShadow: '-8px 0 10px var(--bg-thead)',
+          zIndex: 4,
+        }}
       >
-        <ArgusIcon name="gear" size={13} />
-      </button>
-      {onHideSlot && (
         <button
           type="button"
-          className="slot-hide-btn"
-          onClick={onHideSlot}
-          title="Скрыть виджеты на этой вкладке"
+          className="btn-icon gear-btn"
+          style={{ width: 24, height: 24, flexShrink: 0 }}
+          onClick={onOpenTopStatusModal}
+          title="Настроить статус-бар, графики, шапку и таблицу в Настройках"
         >
-          Скрыть
+          <ArgusIcon name="gear" size={13} />
         </button>
-      )}
+        {onHideSlot && (
+          <button
+            type="button"
+            className="slot-hide-btn"
+            style={{ flexShrink: 0 }}
+            onClick={onHideSlot}
+            title="Скрыть виджеты на этой вкладке"
+          >
+            Скрыть
+          </button>
+        )}
+      </div>
     </UiSurface>
   );
 };

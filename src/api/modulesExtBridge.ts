@@ -298,6 +298,11 @@ export const modulesExtBridge = {
     return invokeTauri<import('../types/stage3').MusicPlaylistRecord>('create_music_playlist', { name });
   },
 
+  async renameMusicPlaylist(playlistId: string, name: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    await invokeTauri<void>('rename_music_playlist', { playlistId, name });
+  },
+
   async deleteMusicPlaylist(playlistId: string): Promise<void> {
     if (!isTauriRuntime()) return;
     await invokeTauri<void>('delete_music_playlist', { playlistId });

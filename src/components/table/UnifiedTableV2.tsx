@@ -948,12 +948,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     }
   };
 
-  if (!layout.zones.table.visible) return null;
-  const gridMode = layout.zones.table.grid === 'inherit' ? design.grid.mode : layout.zones.table.grid;
   const allChecked = useMemo(
     () => rows.length > 0 && rows.every((r) => checkedIds.has(r.id)),
     [rows, checkedIds]
   );
+
+  if (!layout.zones.table.visible) return null;
+  const gridMode = layout.zones.table.grid === 'inherit' ? design.grid.mode : layout.zones.table.grid;
 
   return (
     <UiSurface

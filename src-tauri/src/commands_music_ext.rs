@@ -57,6 +57,28 @@ pub fn create_music_playlist(
 }
 
 #[tauri::command]
+pub fn rename_music_playlist(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    playlist_id: String,
+    name: String,
+) -> Result<(), String> {
+    backend.db.rename_music_playlist(&playlist_id, &name)?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Музыка",
+        "ok",
+        "Переименован плейлист музыки",
+        &format!("{playlist_id} → «{}»", name.trim()),
+        "SQLite/Music",
+        0,
+        None,
+    );
+    Ok(())
+}
+
+#[tauri::command]
 pub fn delete_music_playlist(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,

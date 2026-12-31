@@ -65,6 +65,35 @@ impl AppDb {
         })
     }
 
+    pub fn rename_music_playlist(&self, playlist_id: &str, new_name: &str) -> Result<(), String> {
+        if playlist_id.trim() == MUSIC_FAVORITES_ID {
+            return Err("Системный плейлист «★ Избранное» нельзя переименовать".to_string());
+        }
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() {
+            return Err("Название плейлиста не может быть пустым".to_string());
+        }
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        ensure_playlist_tables(&conn)?;
+        let now = Utc::now().timestamp();
+        let dup: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM music_custom_playlists WHERE LOWER(name) = LOWER(?1) AND id != ?2",
+                params![trimmed, playlist_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+        if dup > 0 {
+            return Err(format!("Плейлист «{trimmed}» уже существует"));
+        }
+        conn.execute(
+            "UPDATE music_custom_playlists SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![trimmed, now, playlist_id],
+        )
+        .map_err(|e| format!("rename_music_playlist error: {e}"))?;
+        Ok(())
+    }
+
     pub fn delete_music_playlist(&self, playlist_id: &str) -> Result<(), String> {
         if playlist_id.trim() == MUSIC_FAVORITES_ID {
             return Err("Системный плейлист «★ Избранное» нельзя удалить".to_string());

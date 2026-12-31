@@ -343,7 +343,21 @@ pub async fn resolve_media_metadata(
     }
     let y_hint = parsed_year.or(year_hint);
     let strict_year = y_hint.is_some();
-    let cache_key = format!("v9|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let ru_hint = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
+    let en_hint = variants.iter().find(|v| !has_cyrillic(v)).map(String::as_str);
+    // Include secondary Latin title when present so homonyms sharing the same RU title+year
+    // (e.g. "Праздники" 2023 RU comedy vs "Праздники / Holi Day" 2023) never collide in cache.
+    let disambig = match (ru_hint, en_hint) {
+        (Some(_), Some(en)) => en.to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    let cache_key = format!(
+        "v10|{}|{}|{}|{}",
+        primary,
+        disambig,
+        y_hint.unwrap_or(0),
+        if is_series { "tv" } else { "mv" }
+    );
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);

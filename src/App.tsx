@@ -36,9 +36,7 @@ import {
   deleteLocalTabPlaylist,
   setActiveLocalTabPlaylist,
   toggleLocalTabPlaylistItem,
-  toggleLocalTabPlaylistItems,
   moveLocalTabPlaylistItem,
-  moveLocalTabPlaylistItems,
   getStartupPlaylistPolicy,
   setStartupPlaylistPolicy,
   getLastUsedTabPlaylist,
@@ -149,7 +147,6 @@ import type { TablesPanelsFocusRequest, TablesPanelsFocusSub } from './component
 import { SplashScreen } from './components/SplashScreen';
 import { TelemetryStripBar } from './components/TelemetryStripBar';
 import { UnifiedHeader } from './components/UnifiedHeader';
-import { BulkPlaylistMovePopover } from './components/table/BulkPlaylistMovePopover';
 import { PlaylistPickerPopover } from './components/table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from './components/table/UnifiedTableV2';
 
@@ -170,9 +167,6 @@ const TableV2Modal = lazy(() =>
 );
 const AddTorrentModal = lazy(() =>
   import('./components/modals/AddTorrentModal').then((m) => ({ default: m.AddTorrentModal }))
-);
-const PlaylistsManagerModal = lazy(() =>
-  import('./components/modals/PlaylistsManagerModal').then((m) => ({ default: m.PlaylistsManagerModal }))
 );
 import { DlnaRemoteBar } from './components/workspace/DlnaRemoteBar';
 import { DownloadsControlBar, type DlFilterKey } from './components/workspace/DownloadsControlBar';
@@ -473,7 +467,6 @@ export default function App() {
     row: MediaRow;
     anchor: { x: number; y: number };
   } | null>(null);
-  const [bulkMoveAnchor, setBulkMoveAnchor] = useState<{ x: number; y: number } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const [tabFilterQueries, setTabFilterQueries] = useState<Record<string, string>>({});
@@ -523,7 +516,6 @@ export default function App() {
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view' | 'summary'>('columns');
   const [addTorrentOpen, setAddTorrentOpen] = useState(false);
-  const [playlistsModalOpen, setPlaylistsModalOpen] = useState(false);
   const [playlistsState, setPlaylistsState] = useState<PlaylistsStatePayload>({
     playlists: [],
     links: {},
@@ -620,7 +612,6 @@ export default function App() {
   useEffect(() => {
     writeLastActiveTab(activeTab);
     setCheckedIds(new Set());
-    setBulkMoveAnchor(null);
   }, [activeTab]);
 
   useEffect(() => {
@@ -696,7 +687,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.73');
+  const [appVersion, setAppVersion] = useState<string>('1.6.74');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1040,7 +1031,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.73',
+            version: '1.6.74',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2398,7 +2389,6 @@ export default function App() {
   const handleChangeReleasePlaylist = useCallback(
     (name: string) => {
       setCheckedIds(new Set());
-      setBulkMoveAnchor(null);
       setReleasePlaylist(name);
       try {
         window.localStorage.setItem('asrx_release_playlist_v1', name);
@@ -3591,7 +3581,6 @@ export default function App() {
     setEditMode(false);
     setTableModalOpen(false);
     setAddTorrentOpen(false);
-    setPlaylistsModalOpen(false);
     pushToast('Интерфейс восстановлен (Ctrl+Shift+R)');
     tauriBridge.pushActivity({
       trace_id: `tr-rescue-${Date.now()}`,
@@ -3680,7 +3669,6 @@ export default function App() {
       } else if (e.key === 'Escape') {
         setTableModalOpen(false);
         setAddTorrentOpen(false);
-        setPlaylistsModalOpen(false);
         setTracePopOpen(false);
         setOverlayInspOpen(false);
       }
@@ -7547,7 +7535,7 @@ export default function App() {
                         : handleToggleTorrentPlaylist
                     }
                     onMoveBetweenPlaylists={handleMoveBetweenPlaylists}
-                    onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                    onOpenPlaylistsManager={() => openSettingsAt('playlists')}
                     onMetadataResolved={(targetRow, meta, forceOverwrite = false) => {
                       const resDesc = (meta.description || '').trim();
                       const isRawDesc = (d?: string | null) => {
@@ -8134,7 +8122,7 @@ export default function App() {
                     { key: 'quick_1', label: 'Команды 1' },
                     { key: 'quick_2', label: 'Команды 2' },
                     { key: 'playlists', label: 'Плейлисты' },
-                    { key: 'albums', label: 'Альбомы' },
+                    { key: 'albums', label: activeTab === 'releases' ? 'Топы / подборки' : 'Альбомы' },
                   ];
                   if (layout.show_slot_restore_bar === false && !editMode) return null;
                   const hiddenSlots = slotDefs.filter((s) => !getCenterSlotVisible(activeTab, s.key));
@@ -8226,6 +8214,74 @@ export default function App() {
                       onUpdateTopStatusConfig={(next) => {
                         setTopStatusConfig(next);
                         saveTopStatusConfig(next);
+                      }}
+                      playlistsPanelProps={{
+                        playlists: playlistsState.playlists,
+                        playlistLinks: playlistsState.links,
+                        musicPlaylists: playlistsState.music_playlists,
+                        musicPlaylistLinks,
+                        mediaRows,
+                        downloadRows: dlCombinedPool,
+                        musicRows,
+                        lampaPlaylistId: lampaTvPrefs.lampa_playlist_id,
+                        dbStatus: isTauri ? dbStatus : undefined,
+                        onCreateReleasePlaylist: async (name) => {
+                          const rec = await tauriBridge.createPlaylist(name);
+                          await refreshPlaylists();
+                          return rec;
+                        },
+                        onRenameReleasePlaylist: async (id, name) => {
+                          await tauriBridge.renamePlaylist(id, name);
+                          await refreshPlaylists();
+                          pushToast(`Переименовано в «${name}»`);
+                        },
+                        onDeleteReleasePlaylist: async (id) => {
+                          const target = playlistsState.playlists.find((p) => p.id === id);
+                          await tauriBridge.deletePlaylist(id);
+                          if (target && releasePlaylist === target.name) {
+                            setReleasePlaylist('Все');
+                            try { window.localStorage.setItem('asrx_release_playlist_v1', 'Все'); } catch { /* ignore */ }
+                          }
+                          if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
+                          await refreshPlaylists();
+                          pushToast(`Удалён плейлист «${target?.name || id}»`);
+                        },
+                        onReorderReleasePlaylists: async (ids) => {
+                          await tauriBridge.reorderPlaylists(ids);
+                          await refreshPlaylists();
+                        },
+                        onSetReleaseSortMode: async (id, sortMode) => {
+                          await tauriBridge.setPlaylistSortMode(id, sortMode);
+                          patchLampaTvPrefs({
+                            playlist_sort_dirs: {
+                              ...lampaTvPrefs.playlist_sort_dirs,
+                              [id]: sortMode !== 'name' && sortMode !== 'manual',
+                            },
+                          });
+                          await refreshPlaylists();
+                        },
+                        onSetLampaPlaylist: handleToggleLampaPlaylist,
+                        onRefreshPlaylists: refreshPlaylists,
+                        onImportSlintDb: async () => {
+                          const rep = await tauriBridge.importPlaylistsFromSlintDb();
+                          if (!rep) return;
+                          await refreshPlaylists();
+                          pushToast(`Импорт из Slint: +${rep.playlists_imported} пл., +${rep.links_imported} связей`);
+                        },
+                        onExportJson: async () => {
+                          const res = await tauriBridge.exportPlaylistsJson();
+                          pushToast(`Экспорт JSON: ${res.playlists_count} пл., ${res.items_count} связей`);
+                        },
+                        onImportJson: async () => {
+                          const rep = await tauriBridge.importPlaylistsJson();
+                          if (!rep) return;
+                          await refreshPlaylists();
+                          pushToast(`Импорт JSON: +${rep.playlists_imported} пл., +${rep.links_imported} связей`);
+                        },
+                        onExportM3uAll: async () => {
+                          const res = await tauriBridge.exportPlaylistsM3u('asrx_playlists', mediaRows.map((r) => [r.title, r.infohash]));
+                          pushToast(`M3U сохранён: ${res.items_count} шт.`);
+                        },
                       }}
                     />
                   </Suspense>
@@ -8649,7 +8705,7 @@ export default function App() {
                         setActiveTab('settings');
                         setSettingsSubTab('search_cfg');
                       }}
-                      onOpenImportExport={() => setPlaylistsModalOpen(true)}
+                      onOpenImportExport={() => openSettingsAt('playlists')}
                       hideSpeedInRow2={(layout.telemetry_bar_position ?? 'above_table') === 'above_table'}
                       trashCount={trashRows.length}
                       onRestoreAllTrash={() =>
@@ -8912,32 +8968,6 @@ export default function App() {
                           });
                         }}
                         onClearSelection={() => setCheckedIds(new Set())}
-                        onBulkOpenMove={(anchor) => setBulkMoveAnchor(anchor)}
-                        onBulkRemoveFromPlaylist={
-                          dlPlaylistId !== 'all'
-                            ? () => {
-                                const fromPl = dlPlaylistsState.playlists.find((p) => p.id === dlPlaylistId);
-                                const entries = visibleRows
-                                  .filter((r) => checkedIds.has(r.id))
-                                  .map((r) => ({
-                                    key: (r.infohash || r.id || '').trim().toLowerCase(),
-                                    snapshot: r,
-                                  }))
-                                  .filter((e) => Boolean(e.key));
-                                if (entries.length === 0) return;
-                                toggleLocalTabPlaylistItems('offline_downloads', dlPlaylistId, entries, false);
-                                setDlPlaylistsState(loadLocalTabPlaylists('offline_downloads'));
-                                setCheckedIds(new Set());
-                                logUiAction(
-                                  'Офлайн загрузки',
-                                  'ok',
-                                  'Массово убрано из плейлиста',
-                                  `${entries.length} шт. из «${fromPl?.name || dlPlaylistId}»`
-                                );
-                                pushToast(`Убрано из «${fromPl?.name || dlPlaylistId}»: ${entries.length}`);
-                              }
-                            : undefined
-                        }
                         onOpenEngineSettings={() => openSettingsAt('downloads')}
                         onOpenStorageSettings={() => openSettingsAt('storage')}
                         onHideSlot={() => setCenterSlotVisible(activeTab, 'quick_2', false)}
@@ -8947,7 +8977,6 @@ export default function App() {
                         startupPolicy={dlStartupPolicy}
                         onSelectPlaylist={(plId) => {
                           setCheckedIds(new Set());
-                          setBulkMoveAnchor(null);
                           setDlPlaylistId(plId);
                           setActiveLocalTabPlaylist('offline_downloads', plId);
                         }}
@@ -9087,46 +9116,6 @@ export default function App() {
                           });
                         }}
                         onClearSelection={() => setCheckedIds(new Set())}
-                        onBulkOpenMove={(anchor) => setBulkMoveAnchor(anchor)}
-                        canBulkRemoveFromPlaylist={Boolean(activeReleasePlaylist)}
-                        onBulkRemoveFromPlaylist={
-                          activeReleasePlaylist
-                            ? async () => {
-                                const fromPlId = activeReleasePlaylist.id;
-                                const fromPlName = activeReleasePlaylist.name;
-                                const targets = visibleRows.filter((r) => checkedIds.has(r.id));
-                                let done = 0;
-                                for (const r of targets) {
-                                  const h = (r.infohash || '').trim().toLowerCase();
-                                  if (!h) continue;
-                                  try {
-                                    await tauriBridge.toggleTorrentPlaylist(fromPlId, h, false);
-                                    if (fromPlId === SYSTEM_FAVORITES_ID) {
-                                      dbStatesRef.current[h] = { ...dbStatesRef.current[h], in_lib: false };
-                                      void tauriBridge.toggleMediaFlag(h, 'in_lib', false);
-                                    }
-                                    done++;
-                                  } catch {
-                                    // continue remaining rows
-                                  }
-                                }
-                                if (fromPlId === SYSTEM_FAVORITES_ID && done > 0) {
-                                  const hashSet = new Set(
-                                    targets.map((r) => (r.infohash || '').trim().toLowerCase()).filter(Boolean)
-                                  );
-                                  setMediaRows((prev) =>
-                                    prev.map((r) =>
-                                      hashSet.has(r.infohash.trim().toLowerCase()) ? { ...r, in_lib: false } : r
-                                    )
-                                  );
-                                }
-                                await refreshPlaylists();
-                                setCheckedIds(new Set());
-                                logUiAction('Фильмы', 'ok', 'Массово убрано из плейлиста', `${done} шт. из «${fromPlName}»`);
-                                pushToast(`Убрано из «${fromPlName}»: ${done}`);
-                              }
-                            : undefined
-                        }
                         playlistFilter={releasePlaylist}
                         onPlaylistFilterChange={handleChangeReleasePlaylist}
                         sortMode={
@@ -9186,7 +9175,7 @@ export default function App() {
                         onClearMissingPlaylistRows={() => void handleClearMissingPlaylistRows()}
                         restoreProgress={restoreProgress}
                         onRestoreMissingPlaylistRows={() => void runPlaylistRestore(true)}
-                        onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
+                        onOpenPlaylistsManager={() => openSettingsAt('playlists')}
                         seedsBusy={seedsBusy}
                         onRefreshSeeds={() => {
                           const scope = visibleRows.length > 0 ? visibleRows : mediaRows;
@@ -9343,7 +9332,6 @@ export default function App() {
                                   className={`argus-btn xs${active ? ' accent' : ''}`}
                                   onClick={() => {
                                     setCheckedIds(new Set());
-                                    setBulkMoveAnchor(null);
                                     setSelectedMusicPlaylistId(mp.id);
                                     setLastUsedTabPlaylist('music_playlists', mp.id);
                                   }}
@@ -9440,87 +9428,6 @@ export default function App() {
                             title="Скрыть панель «Плейлисты» на этой вкладке"
                           >
                             Скрыть
-                          </button>
-                        </div>
-                      )}
-                      {activeTab === 'music_playlists' && checkedIds.size > 0 && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: 6,
-                            padding: '5px 10px',
-                            background: 'rgba(var(--accent-rgb), 0.1)',
-                            borderBottom: '1px solid rgba(var(--accent-rgb), 0.28)',
-                            fontSize: 11.5,
-                          }}
-                        >
-                          <span className="argus-badge accent">Выбрано: {checkedIds.size}</span>
-                          <button
-                            type="button"
-                            className="argus-btn xs primary"
-                            onClick={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setBulkMoveAnchor({ x: rect.left, y: rect.bottom });
-                            }}
-                            title="Перенести или скопировать выбранные треки в другой музыкальный плейлист"
-                          >
-                            <ArgusIcon name="refresh" size={11} />
-                            <span>{selectedMusicPlaylistId ? 'Перенести…' : 'В плейлист…'}</span>
-                          </button>
-                          {selectedMusicPlaylistId && (
-                            <button
-                              type="button"
-                              className="argus-btn xs rose"
-                              onClick={async () => {
-                                const fromPlId = selectedMusicPlaylistId;
-                                const fromName =
-                                  playlistsState.music_playlists.find((p) => p.id === fromPlId)?.name || fromPlId;
-                                const targets = visibleRows.filter((r) => checkedIds.has(r.id));
-                                if (targets.length === 0) return;
-                                let done = 0;
-                                for (const r of targets) {
-                                  try {
-                                    await modulesExtBridge.toggleMusicPlaylistTrack(fromPlId, r, false);
-                                    done++;
-                                  } catch {
-                                    // continue remaining tracks
-                                  }
-                                }
-                                if (fromPlId === SYSTEM_MUSIC_FAVORITES_ID && done > 0) {
-                                  const idSet = new Set(targets.map((r) => r.id));
-                                  setMusicRows((prev) =>
-                                    prev.map((r) => (idSet.has(r.id) ? { ...r, liked: false } : r))
-                                  );
-                                }
-                                await refreshPlaylists();
-                                const refreshed = await modulesExtBridge
-                                  .listMusicPlaylistTracks(fromPlId)
-                                  .catch(() => []);
-                                setMusicPlaylistTracks(mergeDbStates(refreshed));
-                                setCheckedIds(new Set());
-                                logUiAction(
-                                  'Музыка',
-                                  'ok',
-                                  'Массово убрано из муз. плейлиста',
-                                  `${done} шт. из «${fromName}»`
-                                );
-                                pushToast(`Убрано из «${fromName}»: ${done}`);
-                              }}
-                              title="Убрать отмеченные треки из текущего музыкального плейлиста"
-                            >
-                              <ArgusIcon name="x" size={11} />
-                              <span>Убрать</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="argus-btn xs"
-                            style={{ marginLeft: 'auto' }}
-                            onClick={() => setCheckedIds(new Set())}
-                          >
-                            Снять
                           </button>
                         </div>
                       )}
@@ -9767,136 +9674,6 @@ export default function App() {
         </Suspense>
       )}
 
-      {playlistsModalOpen && (
-        <Suspense fallback={null}>
-        <PlaylistsManagerModal
-          playlists={playlistsState.playlists}
-          musicPlaylistsCount={playlistsState.music_playlists.length}
-          lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
-          onSetLampaPlaylist={handleToggleLampaPlaylist}
-          dbStatus={isTauri ? dbStatus : undefined}
-          onCreate={async (name) => {
-            try {
-              const rec = await tauriBridge.createPlaylist(name);
-              await refreshPlaylists();
-              pushToast(`Создан плейлист «${rec.name}»`);
-            } catch (err) {
-              pushToast(`Ошибка создания плейлиста: ${err instanceof Error ? err.message : String(err)}`);
-              throw err;
-            }
-          }}
-          onRename={async (id, name) => {
-            try {
-              await tauriBridge.renamePlaylist(id, name);
-              await refreshPlaylists();
-              pushToast(`Переименовано в «${name}»`);
-            } catch (err) {
-              pushToast(`Ошибка переименования: ${err instanceof Error ? err.message : String(err)}`);
-              throw err;
-            }
-          }}
-          onDelete={async (id) => {
-            try {
-              const target = playlistsState.playlists.find((p) => p.id === id);
-              await tauriBridge.deletePlaylist(id);
-              if (target && releasePlaylist === target.name) {
-                setReleasePlaylist('Все');
-                try {
-                  window.localStorage.setItem('asrx_release_playlist_v1', 'Все');
-                } catch {
-                  // ignore storage errors
-                }
-                setTableStore((prev) => {
-                  const nextStore: PerTabTableStore = { ...prev, activeReleasePlaylist: 'Все' };
-                  tableStoreRef.current = nextStore;
-                  void tauriBridge.saveTableTabs(nextStore);
-                  return nextStore;
-                });
-              }
-              if (lampaTvPrefs.lampa_playlist_id === id) patchLampaTvPrefs({ lampa_playlist_id: '' });
-              await refreshPlaylists();
-              pushToast(`Удалён плейлист «${target?.name || id}»`);
-            } catch (err) {
-              pushToast(`Ошибка удаления плейлиста: ${err instanceof Error ? err.message : String(err)}`);
-              throw err;
-            }
-          }}
-          onReorder={async (ids) => {
-            try {
-              await tauriBridge.reorderPlaylists(ids);
-              await refreshPlaylists();
-            } catch (err) {
-              pushToast(`Ошибка порядка плейлистов: ${err instanceof Error ? err.message : String(err)}`);
-              throw err;
-            }
-          }}
-          onSetSortMode={async (id, sortMode) => {
-            try {
-              await tauriBridge.setPlaylistSortMode(id, sortMode);
-              const desc = sortMode !== 'name' && sortMode !== 'manual';
-              patchLampaTvPrefs({
-                playlist_sort_dirs: {
-                  ...lampaTvPrefs.playlist_sort_dirs,
-                  [id]: desc,
-                },
-              });
-              const target = playlistsState.playlists.find((p) => p.id === id);
-              if (target && releasePlaylist === target.name) {
-                setReleaseSort(sortMode);
-                if (sortMode !== 'manual') {
-                  applySortFromDropdown(sortMode);
-                }
-              }
-              await refreshPlaylists();
-            } catch (err) {
-              pushToast(`Ошибка сортировки плейлиста: ${err instanceof Error ? err.message : String(err)}`);
-              throw err;
-            }
-          }}
-          onImportSlintDb={async () => {
-            try {
-              const rep = await tauriBridge.importPlaylistsFromSlintDb();
-              if (!rep) return;
-              await refreshPlaylists();
-              pushToast(
-                `Импорт из Slint: +${rep.playlists_imported} пл., +${rep.links_imported} связей, муз.: ${rep.music_playlists_imported}`
-              );
-            } catch (err) {
-              pushToast(`Ошибка импорта: ${err instanceof Error ? err.message : String(err)}`);
-            }
-          }}
-          onExportJson={async () => {
-            try {
-              const res = await tauriBridge.exportPlaylistsJson();
-              pushToast(`Экспорт JSON: ${res.playlists_count} пл., ${res.items_count} связей`);
-            } catch (err) {
-              pushToast(`Ошибка экспорта JSON: ${err instanceof Error ? err.message : String(err)}`);
-            }
-          }}
-          onImportJson={async () => {
-            try {
-              const rep = await tauriBridge.importPlaylistsJson();
-              if (!rep) return;
-              await refreshPlaylists();
-              pushToast(`Импорт JSON: +${rep.playlists_imported} пл., +${rep.links_imported} связей`);
-            } catch (err) {
-              pushToast(`Ошибка импорта JSON: ${err instanceof Error ? err.message : String(err)}`);
-            }
-          }}
-          onExportM3uAll={async () => {
-            try {
-              const items: [string, string][] = mediaRows.map((r) => [r.title, r.infohash]);
-              const res = await tauriBridge.exportPlaylistsM3u('asrx_playlists', items);
-              pushToast(`M3U сохранён: ${res.items_count} шт.`);
-            } catch (err) {
-              pushToast(`Ошибка M3U: ${err instanceof Error ? err.message : String(err)}`);
-            }
-          }}
-          onClose={() => setPlaylistsModalOpen(false)}
-        />
-        </Suspense>
-      )}
-
       {playlistPicker && (() => {
         const pickerIsMusic = isMusicRow(playlistPicker.row);
         const pickerIsLocal = activeTab === 'offline_downloads' && !pickerIsMusic;
@@ -9961,215 +9738,6 @@ export default function App() {
         );
       })()}
 
-      {bulkMoveAnchor && checkedIds.size > 0 && (
-        activeTab === 'releases' ||
-        activeTab === 'offline_downloads' ||
-        activeTab === 'music_playlists'
-      ) && (() => {
-        if (activeTab === 'offline_downloads') {
-          const curPlId = dlPlaylistId !== 'all' ? dlPlaylistId : undefined;
-          const curPlName = dlPlaylistsState.playlists.find((p) => p.id === curPlId)?.name;
-          const runDlBulk = async (toPlId: string, copyOnly: boolean, toNameOverride?: string) => {
-            const entries = visibleRows
-              .filter((r) => checkedIds.has(r.id))
-              .map((r) => ({
-                key: (r.infohash || r.id || '').trim().toLowerCase(),
-                snapshot: r,
-              }))
-              .filter((e) => Boolean(e.key));
-            if (entries.length === 0) return;
-            const moving = Boolean(!copyOnly && curPlId && curPlId !== toPlId);
-            const nextList = moving
-              ? moveLocalTabPlaylistItems('offline_downloads', curPlId, toPlId, entries)
-              : toggleLocalTabPlaylistItems('offline_downloads', toPlId, entries, true);
-            setDlPlaylistsState(loadLocalTabPlaylists('offline_downloads'));
-            const toName = toNameOverride || nextList.find((p) => p.id === toPlId)?.name || toPlId;
-            setCheckedIds(new Set());
-            setBulkMoveAnchor(null);
-            logUiAction(
-              'Офлайн загрузки',
-              'ok',
-              moving ? 'Массовый перенос между плейлистами' : 'Массовое добавление в плейлист',
-              `${entries.length} шт. → «${toName}»`
-            );
-            pushToast(
-              moving
-                ? `Перенесено в «${toName}»: ${entries.length} шт.`
-                : `Добавлено в «${toName}»: ${entries.length} шт.`
-            );
-          };
-          return (
-            <BulkPlaylistMovePopover
-              anchor={bulkMoveAnchor}
-              selectedCount={checkedIds.size}
-              playlists={dlPlaylistsState.playlists.map((p) => ({
-                id: p.id,
-                name: p.name,
-                is_system: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
-                count: p.itemKeys.length,
-              }))}
-              currentPlaylistId={curPlId}
-              currentPlaylistName={curPlName}
-              onMoveToPlaylist={(toId) => runDlBulk(toId, false)}
-              onCopyToPlaylist={(toId) => runDlBulk(toId, true)}
-              onCreateAndMove={async (name) => {
-                const rec = createLocalTabPlaylist('offline_downloads', name);
-                await runDlBulk(rec.id, false, rec.name);
-              }}
-              onClose={() => setBulkMoveAnchor(null)}
-            />
-          );
-        }
-
-        if (activeTab === 'music_playlists') {
-          const curPlId = selectedMusicPlaylistId || undefined;
-          const curPlName = playlistsState.music_playlists.find((p) => p.id === curPlId)?.name;
-          const runMusicBulk = async (toPlId: string, copyOnly: boolean, toNameOverride?: string) => {
-            const targets = visibleRows.filter((r) => checkedIds.has(r.id));
-            if (targets.length === 0) return;
-            const moving = Boolean(!copyOnly && curPlId && curPlId !== toPlId);
-            const toName =
-              toNameOverride || playlistsState.music_playlists.find((p) => p.id === toPlId)?.name || toPlId;
-            let done = 0;
-            for (const r of targets) {
-              await modulesExtBridge.toggleMusicPlaylistTrack(toPlId, r, true);
-              if (moving && curPlId) {
-                await modulesExtBridge.toggleMusicPlaylistTrack(curPlId, r, false);
-              }
-              done++;
-            }
-            if (toPlId === SYSTEM_MUSIC_FAVORITES_ID || (moving && curPlId === SYSTEM_MUSIC_FAVORITES_ID)) {
-              const nextLiked = toPlId === SYSTEM_MUSIC_FAVORITES_ID;
-              const idSet = new Set(targets.map((r) => r.id));
-              setMusicRows((prev) => prev.map((r) => (idSet.has(r.id) ? { ...r, liked: nextLiked } : r)));
-              setHistoryRows((prev) => prev.map((r) => (idSet.has(r.id) ? { ...r, liked: nextLiked } : r)));
-            }
-            await refreshPlaylists();
-            if (curPlId) {
-              const refreshed = await modulesExtBridge.listMusicPlaylistTracks(curPlId).catch(() => []);
-              setMusicPlaylistTracks(mergeDbStates(refreshed));
-            }
-            setCheckedIds(new Set());
-            setBulkMoveAnchor(null);
-            logUiAction(
-              'Музыка',
-              'ok',
-              moving ? 'Массовый перенос между муз. плейлистами' : 'Массовое добавление в муз. плейлист',
-              `${done} шт. → «${toName}»`
-            );
-            pushToast(
-              moving
-                ? `Перенесено в «${toName}»: ${done} шт.`
-                : `Добавлено в «${toName}»: ${done} шт.`
-            );
-          };
-          return (
-            <BulkPlaylistMovePopover
-              anchor={bulkMoveAnchor}
-              selectedCount={checkedIds.size}
-              playlists={playlistsState.music_playlists.map((mp) => ({
-                id: mp.id,
-                name: mp.name,
-                is_system: mp.id === SYSTEM_MUSIC_FAVORITES_ID,
-                count: (musicPlaylistLinks[mp.id] || []).length || mp.track_count,
-              }))}
-              currentPlaylistId={curPlId}
-              currentPlaylistName={curPlName}
-              onMoveToPlaylist={(toId) => runMusicBulk(toId, false)}
-              onCopyToPlaylist={(toId) => runMusicBulk(toId, true)}
-              onCreateAndMove={async (name) => {
-                const rec = await modulesExtBridge.createMusicPlaylist(name);
-                await runMusicBulk(rec.id, false, rec.name);
-              }}
-              onClose={() => setBulkMoveAnchor(null)}
-            />
-          );
-        }
-
-        // activeTab === 'releases'
-        const curPlId = activeReleasePlaylist?.id;
-        const curPlName = activeReleasePlaylist?.name;
-        const runReleaseBulk = async (toPlId: string, copyOnly: boolean, toNameOverride?: string) => {
-          const targets = visibleRows.filter((r) => checkedIds.has(r.id));
-          if (targets.length === 0) return;
-          const moving = Boolean(!copyOnly && curPlId && curPlId !== toPlId);
-          const toName =
-            toNameOverride || playlistsState.playlists.find((p) => p.id === toPlId)?.name || toPlId;
-          let done = 0;
-          let skipped = 0;
-          const movedHashes = new Set<string>();
-          for (const r of targets) {
-            const rawH = (r.infohash || '').trim().toLowerCase();
-            if (!rawH) {
-              skipped++;
-              continue;
-            }
-            let targetHash = rawH;
-            try {
-              targetHash = await ensureRowInMatrix(r, toName);
-            } catch {
-              // fallback to SQLite even if MatriX is unavailable
-            }
-            await tauriBridge.toggleTorrentPlaylist(toPlId, targetHash, true);
-            if (moving && curPlId) {
-              await tauriBridge.toggleTorrentPlaylist(curPlId, targetHash, false);
-            }
-            movedHashes.add(targetHash);
-            if (toPlId === SYSTEM_FAVORITES_ID || (moving && curPlId === SYSTEM_FAVORITES_ID)) {
-              const nextFav = toPlId === SYSTEM_FAVORITES_ID;
-              dbStatesRef.current[targetHash] = { ...dbStatesRef.current[targetHash], in_lib: nextFav };
-              void tauriBridge.toggleMediaFlag(targetHash, 'in_lib', nextFav);
-            }
-            done++;
-          }
-          if (movedHashes.size > 0 && (toPlId === SYSTEM_FAVORITES_ID || (moving && curPlId === SYSTEM_FAVORITES_ID))) {
-            const nextFav = toPlId === SYSTEM_FAVORITES_ID;
-            setMediaRows((prev) =>
-              prev.map((r) => (movedHashes.has(r.infohash.trim().toLowerCase()) ? { ...r, in_lib: nextFav } : r))
-            );
-            setSearchRows((prev) =>
-              prev.map((r) => (movedHashes.has(r.infohash.trim().toLowerCase()) ? { ...r, in_lib: nextFav } : r))
-            );
-          }
-          await refreshPlaylists();
-          setCheckedIds(new Set());
-          setBulkMoveAnchor(null);
-          logUiAction(
-            'Фильмы',
-            'ok',
-            moving ? 'Массовый перенос между плейлистами' : 'Массовое добавление в плейлист',
-            `${done} шт. → «${toName}»${skipped > 0 ? ` (без infohash: ${skipped})` : ''}`
-          );
-          pushToast(
-            moving
-              ? `Перенесено в «${toName}»: ${done} шт.`
-              : `Добавлено в «${toName}»: ${done} шт.`
-          );
-        };
-        return (
-          <BulkPlaylistMovePopover
-            anchor={bulkMoveAnchor}
-            selectedCount={checkedIds.size}
-            playlists={playlistsState.playlists.map((p) => ({
-              id: p.id,
-              name: p.name,
-              is_system: p.is_system,
-              count: (playlistsState.links[p.id] || []).length || p.count,
-            }))}
-            currentPlaylistId={curPlId}
-            currentPlaylistName={curPlName}
-            onMoveToPlaylist={(toId) => runReleaseBulk(toId, false)}
-            onCopyToPlaylist={(toId) => runReleaseBulk(toId, true)}
-            onCreateAndMove={async (name) => {
-              const rec = await tauriBridge.createPlaylist(name);
-              await runReleaseBulk(rec.id, false, rec.name);
-            }}
-            onClose={() => setBulkMoveAnchor(null)}
-          />
-        );
-      })()}
-
-      {tracePopOpen && (
         <ActivityTracePopover
           events={events}
           sessionShotCount={sessionShotCount}

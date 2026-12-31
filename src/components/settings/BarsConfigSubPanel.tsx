@@ -93,6 +93,19 @@ export const HeaderConfigSubPanel: React.FC<HeaderConfigSubPanelProps> = ({
         </span>
       </div>
       <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div
+          style={{
+            padding: '7px 10px',
+            borderRadius: 6,
+            background: 'rgba(var(--accent-rgb), 0.08)',
+            border: '1px solid rgba(var(--accent-rgb), 0.24)',
+            fontSize: 11.2,
+            color: 'var(--text-muted)',
+          }}
+        >
+          Если виджеты «Ряд 1» не видны на рабочей вкладке, проверьте верхнюю полосу{' '}
+          <strong style={{ color: 'var(--text)' }}>«Скрытые панели: + Команды 1»</strong> и нажмите на неё.
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Пресет панелей шапки</span>
           <div className="seg-row wrap" style={{ width: 'auto' }}>
@@ -212,6 +225,21 @@ export const HeaderConfigSubPanel: React.FC<HeaderConfigSubPanelProps> = ({
                   />
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {spec.label}
+                  </span>
+                  <span
+                    className="argus-badge dim"
+                    style={{ fontSize: 9.8, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    title={spec.relevantTabs.length === 0 ? 'Работает на всех вкладках' : `Вкладки: ${spec.relevantTabs.join(', ')}`}
+                  >
+                    {spec.relevantTabs.length === 0
+                      ? 'Везде'
+                      : spec.relevantTabs.includes('releases') && !spec.relevantTabs.includes('search')
+                        ? 'Фильмы'
+                        : spec.relevantTabs.includes('search') && !spec.relevantTabs.includes('releases')
+                          ? 'Поиск'
+                          : spec.relevantTabs.includes('music') && !spec.relevantTabs.includes('releases')
+                            ? 'Музыка'
+                            : 'Медиа'}
                   </span>
                   <span className="argus-badge dim">{spec.group}</span>
                   <select
