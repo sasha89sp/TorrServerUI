@@ -20,6 +20,9 @@ use crate::backend::metadata_match::{
     extract_clean_variants, fetch_rutor_topic_ratings, has_cyrillic, has_latin_word,
     is_bogus_poster_url, RutorTopicMeta,
 };
+use crate::backend::metadata_parse::{
+    build_disambig_key, detect_origin_hint, is_recent_release_year,
+};
 use crate::backend::metadata_open_ratings::{
     fetch_cinemeta_by_id, fetch_imdb_page_rating, fetch_kp_xml_ratings, lookup_imdb_id_suggest,
     search_cinemeta_rating,
@@ -32,6 +35,7 @@ use crate::backend::metadata_wikidata::{
 use crate::backend::process_mgr::ProcessManager;
 
 const RATINGS_HIT_TTL_SECS: i64 = 14 * 86_400;
+const RATINGS_RECENT_TTL_SECS: i64 = 12 * 3600;
 const RATINGS_NO_POSTER_TTL_SECS: i64 = 6 * 3600;
 const RATINGS_MISS_TTL_SECS: i64 = 20 * 60;
 
@@ -74,7 +78,11 @@ fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
     let c: CachedRatings = serde_json::from_str(&fs::read_to_string(cache_path(userdata_dir, key)).ok()?).ok()?;
     let has_desc = c.description.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
     let ttl = if (c.kp_rating.is_some() || c.imdb_rating.is_some()) && c.poster_url.is_some() && has_desc {
-        RATINGS_HIT_TTL_SECS
+        if is_recent_release_year(c.year) && (c.kp_rating.is_none() || c.imdb_rating.is_none()) {
+            RATINGS_RECENT_TTL_SECS
+        } else {
+            RATINGS_HIT_TTL_SECS
+        }
     } else if c.kp_rating.is_some() || c.imdb_rating.is_some() || c.poster_url.is_some() {
         RATINGS_NO_POSTER_TTL_SECS
     } else {
@@ -237,9 +245,12 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         u8::from(cfg.enable_kp_xml_rating),
         u8::from(cfg.enable_imdb),
     );
+    let disambig = build_disambig_key(&variants);
+    let origin_tag = detect_origin_hint(raw_title, &variants).as_str();
     let key = format!(
-        "v10|{flags_mask}|{}|{}|{}",
+        "v11|{flags_mask}|{}|{}|{}|{}",
         primary,
+        disambig,
         y_hint.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
     );
@@ -260,6 +271,12 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         )
         .await
     };
+    let mut ratings = ratings;
+    ratings.diag = Some(match ratings.diag.take() {
+        Some(d) if !d.is_empty() && !d.contains("orig=") => format!("orig={origin_tag} | {d}"),
+        Some(d) => d,
+        None => format!("orig={origin_tag}"),
+    });
 
     if let Some(mut meta) = existing {
         if meta.kp_rating.is_none() { meta.kp_rating = ratings.kp_rating; }
@@ -519,35 +536,44 @@ async fn fetch_ratings_fresh(
     }
     let _ = (rutor_html_kp, rutor_html_imdb);
     if !suggest_res.1.is_empty() { diag.extend(suggest_res.1); }
+    let rutor_or_wd_imdb = out.imdb_id.is_some();
     if out.imdb_id.is_none() { out.imdb_id = suggest_res.0; }
 
     if !cfg.enable_imdb {
         diag.push("imdb=skipped(disabled)".into());
     } else {
-        // 3b + 4. Wave B: Local IMDb TSV + Cinemeta by ID in parallel.
+        // 3b + 4. Wave B: Local IMDb TSV + Cinemeta by ID (year-checked) in parallel.
         if let Some(tt) = out.imdb_id.clone() {
             let need_tsv = out.imdb_rating.is_none();
             let need_cin = out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none();
             let (tsv_res, cin_res) = tokio::join!(
                 async { if need_tsv { Some(lookup_imdb_rating_local(userdata_dir, &clients, &tt).await) } else { None } },
-                async { if need_cin { Some(fetch_cinemeta_by_id(&clients, &tt, is_series).await) } else { None } }
+                async { if need_cin { Some(fetch_cinemeta_by_id(&clients, &tt, is_series, y_hint).await) } else { None } }
             );
-            if let Some((r, td)) = tsv_res {
-                diag.push(td);
-                if out.imdb_rating.is_none() { out.imdb_rating = r; }
-            }
+            let mut cin_rejected = false;
             if let Some((r, p, d, cd)) = cin_res {
+                cin_rejected = cd.contains("rejected(year:");
                 diag.push(cd);
-                if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                if out.poster_url.is_none() { out.poster_url = p; }
-                if out.description.is_none() { out.description = d; }
+                if !cin_rejected {
+                    if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                    if out.poster_url.is_none() { out.poster_url = p; }
+                    if out.description.is_none() { out.description = d; }
+                }
             }
-            if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
-                let (r, p, d, pd) = fetch_imdb_page_rating(&clients, &tt).await;
-                diag.push(pd);
-                if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                if out.poster_url.is_none() { out.poster_url = p; }
-                if out.description.is_none() { out.description = d; }
+            if cin_rejected && !rutor_or_wd_imdb {
+                out.imdb_id = None;
+            } else if let Some((r, td)) = tsv_res {
+                diag.push(td);
+                if out.imdb_rating.is_none() && !cin_rejected { out.imdb_rating = r; }
+            }
+            if let Some(valid_tt) = out.imdb_id.clone() {
+                if !cin_rejected && (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none()) {
+                    let (r, p, d, pd) = fetch_imdb_page_rating(&clients, &valid_tt).await;
+                    diag.push(pd);
+                    if out.imdb_rating.is_none() { out.imdb_rating = r; }
+                    if out.poster_url.is_none() { out.poster_url = p; }
+                    if out.description.is_none() { out.description = d; }
+                }
             }
         }
 
@@ -601,6 +627,9 @@ async fn fetch_ratings_fresh(
         || diag_str.contains("timed out")
         || diag_str.contains("waf_202")
         || diag_str.contains("waf_cooldown");
+    if out.year.is_none() {
+        out.year = y_hint;
+    }
     out.diag = Some(diag_str);
     // Never poison the disk miss cache when empty results were caused by transient 429/network/WAF blocks.
     if !(is_empty_result && is_transient) {

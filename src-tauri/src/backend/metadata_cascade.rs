@@ -19,6 +19,9 @@ use crate::backend::metadata_match::{
     extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
     BROWSER_UA,
 };
+use crate::backend::metadata_parse::{
+    build_disambig_key, detect_origin_hint, is_recent_release_year, max_year_diff_for_query,
+};
 use crate::backend::metadata_ratings::build_proxy_client_list;
 use crate::backend::process_mgr::ProcessManager;
 
@@ -55,8 +58,13 @@ fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: ResolvedMetadata = serde_json::from_str(&raw).ok()?;
     let now = Utc::now().timestamp();
-    let max_age = if meta.poster_url.is_none() || meta.description.trim().is_empty() {
-        6 * 3600
+    let max_age = if meta.poster_url.is_none()
+        || meta.description.trim().is_empty()
+        || (is_recent_release_year(meta.year)
+            && meta.kp_rating.is_none()
+            && meta.imdb_rating.is_none())
+    {
+        12 * 3600
     } else {
         CACHE_TTL_SECS
     };
@@ -109,12 +117,12 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Opti
             let Some(title) = item.get("trackName").and_then(Value::as_str).map(|s| s.trim().to_string()) else { continue; };
             let year = item.get("releaseDate").and_then(Value::as_str).and_then(|s| s.get(0..4)).and_then(|y| y.parse::<u16>().ok());
             let sim = title_match_score(term, &title);
-            let max_y_diff = if term.split_whitespace().count() <= 1 { 1 } else { 2 };
+            let max_y_diff = max_year_diff_for_query(term);
             let y_ok = year_matches(year, year_hint, max_y_diff);
-            if sim < 48 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) { continue; }
+            if sim < 48 || (strict_year && (year.is_none() || !y_ok)) { continue; }
             let poster_url = item.get("artworkUrl100").and_then(Value::as_str).map(|s| s.replace("100x100bb", "400x600bb"));
             let description = item.get("longDescription").or_else(|| item.get("shortDescription")).and_then(Value::as_str).map(strip_html).unwrap_or_default().chars().take(360).collect::<String>();
-            let score = sim + if year == year_hint && year_hint.is_some() { 20 } else if y_ok { 0 } else { -10 };
+            let score = sim + if year == year_hint && year_hint.is_some() { 30 } else if y_ok { 0 } else { -20 };
             if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
                 best = Some((score, ResolvedMetadata {
                     title, year, poster_url, description, kp_rating: None, imdb_rating: None,
@@ -172,8 +180,9 @@ async fn try_imdb_suggest(
             let title = cand.get("l").and_then(Value::as_str).unwrap_or("").trim().to_string();
             let year = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
             let sim = title_match_score(&latin_query, &title);
-            let y_ok = year_matches(year, year_hint, 2);
-            if sim < 48 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) || (!strict_year && !y_ok && sim < 68) {
+            let max_y_diff = max_year_diff_for_query(&latin_query);
+            let y_ok = year_matches(year, year_hint, max_y_diff);
+            if sim < 48 || (strict_year && (year.is_none() || !y_ok)) || (!strict_year && !y_ok && sim < 68) {
                 continue;
             }
             let poster_url = cand
@@ -184,8 +193,8 @@ async fn try_imdb_suggest(
                 .map(|s| s.replace("_V1_.", "_V1_UX360_."));
             let mut score = sim
                 + if poster_url.is_some() { 15 } else { 0 }
-                + if year == year_hint && year_hint.is_some() { 20 } else { 0 };
-            if !y_ok { score -= 10; }
+                + if year == year_hint && year_hint.is_some() { 30 } else { 0 };
+            if !y_ok { score -= 20; }
             if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
                 best = Some((
                     score,
@@ -230,8 +239,9 @@ async fn try_tvmaze(clients: &[(String, Client)], term: &str, year_hint: Option<
             .and_then(|s| s.get(0..4))
             .and_then(|y| y.parse::<u16>().ok());
         let sim = title_match_score(term, &title);
-        let y_ok = year_matches(year, year_hint, 2);
-        if sim < 50 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) {
+        let max_y_diff = max_year_diff_for_query(term);
+        let y_ok = year_matches(year, year_hint, max_y_diff);
+        if sim < 50 || (strict_year && (year.is_none() || !y_ok)) {
             return None;
         }
         let imdb_rating = item
@@ -297,6 +307,12 @@ fn merge_cascade_meta(acc: &mut Option<ResolvedMetadata>, cand: Option<ResolvedM
     match acc {
         None => *acc = Some(c),
         Some(cur) => {
+            // Prevent Frankenstein merges across different films when both years are known.
+            if let (Some(y0), Some(y1)) = (cur.year, c.year) {
+                if y0 > 1900 && y1 > 1900 && y0.abs_diff(y1) > 1 {
+                    return;
+                }
+            }
             if cur.poster_url.is_none() && c.poster_url.is_some() {
                 cur.poster_url = c.poster_url;
             }
@@ -314,6 +330,12 @@ fn merge_cascade_meta(acc: &mut Option<ResolvedMetadata>, cand: Option<ResolvedM
                 if cur.source == "IMDb" && !c.source.is_empty() {
                     cur.source = format!("{} + {}", cur.source, c.source);
                 }
+            }
+            if let Some(cd) = c.diag {
+                cur.diag = Some(match cur.diag.take() {
+                    Some(d) if !d.is_empty() => format!("{d} | {cd}"),
+                    _ => cd,
+                });
             }
         }
     }
@@ -343,16 +365,10 @@ pub async fn resolve_media_metadata(
     }
     let y_hint = parsed_year.or(year_hint);
     let strict_year = y_hint.is_some();
-    let ru_hint = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
-    let en_hint = variants.iter().find(|v| !has_cyrillic(v)).map(String::as_str);
-    // Include secondary Latin title when present so homonyms sharing the same RU title+year
-    // (e.g. "Праздники" 2023 RU comedy vs "Праздники / Holi Day" 2023) never collide in cache.
-    let disambig = match (ru_hint, en_hint) {
-        (Some(_), Some(en)) => en.to_ascii_lowercase(),
-        _ => String::new(),
-    };
+    let disambig = build_disambig_key(&variants);
+    let origin = detect_origin_hint(raw_title, &variants);
     let cache_key = format!(
-        "v10|{}|{}|{}|{}",
+        "v11|{}|{}|{}|{}",
         primary,
         disambig,
         y_hint.unwrap_or(0),
@@ -422,6 +438,11 @@ pub async fn resolve_media_metadata(
             meta.poster_url = None;
         }
         if meta.year.is_none() { meta.year = parsed_year.or(year_hint); }
+        let orig_tag = format!("orig={}", origin.as_str());
+        meta.diag = Some(match meta.diag.take() {
+            Some(d) if !d.is_empty() => format!("{orig_tag} | {d}"),
+            _ => orig_tag,
+        });
         meta.latency_ms = t0.elapsed().as_millis() as u64;
         write_cached(userdata_dir, &cache_key, &meta);
         return Some(meta);

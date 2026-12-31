@@ -307,20 +307,17 @@ pub async fn lookup_imdb_id_suggest(
                 let label_str = cand.get("l").and_then(Value::as_str).unwrap_or("");
                 let cy = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
                 let sim = title_match_score(term, label_str);
-                let max_y_diff = if trimmed.split_whitespace().count() <= 1 { 1 } else { 2 };
+                let max_y_diff = crate::backend::metadata_parse::max_year_diff_for_query(trimmed);
                 let year_ok = year_matches(cy, year_hint, max_y_diff);
-                if sim < 48 || (strict_year && !year_ok) {
-                    continue;
-                }
-                if strict_year && cy.is_none() && sim < 92 {
+                if sim < 48 || (strict_year && (cy.is_none() || !year_ok)) {
                     continue;
                 }
                 if !strict_year && !year_ok && sim < 68 {
                     continue;
                 }
-                let mut score = sim + if cy == year_hint && year_hint.is_some() { 20 } else { 0 };
+                let mut score = sim + if cy == year_hint && year_hint.is_some() { 30 } else { 0 };
                 if !year_ok {
-                    score -= 10;
+                    score -= 20;
                 }
                 if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
                     best = Some((score, id.to_string()));
@@ -346,6 +343,7 @@ pub async fn fetch_cinemeta_by_id(
     clients: &[(String, Client)],
     imdb_id: &str,
     is_series: bool,
+    year_hint: Option<u16>,
 ) -> (Option<f64>, Option<String>, Option<String>, String) {
     let kinds = if is_series { ["series", "movie"] } else { ["movie", "series"] };
     let mut notes = Vec::new();
@@ -383,6 +381,26 @@ pub async fn fetch_cinemeta_by_id(
                 notes.push(format!("{label}/{kind}:empty"));
                 continue;
             };
+            if let Some(yh) = year_hint.filter(|&y| y > 1900) {
+                let iy = obj
+                    .get("releaseInfo")
+                    .or_else(|| obj.get("year"))
+                    .and_then(|v| {
+                        v.as_u64()
+                            .map(|n| n as u16)
+                            .or_else(|| v.as_str().and_then(|s| s.get(0..4)?.parse::<u16>().ok()))
+                    });
+                if let Some(cy) = iy.filter(|&y| y > 1900) {
+                    if cy.abs_diff(yh) > 2 {
+                        return (
+                            None,
+                            None,
+                            None,
+                            format!("cin({label},{kind},{imdb_id}):rejected(year:{cy}!={yh})"),
+                        );
+                    }
+                }
+            }
             let rating = parse_cinemeta_rating(obj);
             let poster = obj
                 .get("poster")
@@ -455,12 +473,9 @@ pub async fn search_cinemeta_rating(
                             .map(|n| n as u16)
                             .or_else(|| v.as_str().and_then(|s| s.get(0..4)?.parse::<u16>().ok()))
                     });
-                let max_y_diff = if term.split_whitespace().count() <= 1 { 1 } else { 2 };
+                let max_y_diff = crate::backend::metadata_parse::max_year_diff_for_query(term);
                 let year_ok = year_matches(iy, year_hint, max_y_diff);
-                if sim < 48 || (strict_year && !year_ok) {
-                    continue;
-                }
-                if strict_year && iy.is_none() && sim < 92 {
+                if sim < 48 || (strict_year && (iy.is_none() || !year_ok)) {
                     continue;
                 }
                 if !strict_year && !year_ok && sim < 68 {
@@ -487,9 +502,9 @@ pub async fn search_cinemeta_rating(
                 }
                 let mut score = sim
                     + if rating.is_some() { 15 } else { 0 }
-                    + if iy == year_hint && year_hint.is_some() { 20 } else { 0 };
+                    + if iy == year_hint && year_hint.is_some() { 30 } else { 0 };
                 if !year_ok {
-                    score -= 10;
+                    score -= 20;
                 }
                 if best.as_ref().map(|(s, _, _, _, _)| score > *s).unwrap_or(true) {
                     best = Some((score, rating, tt, poster, desc));

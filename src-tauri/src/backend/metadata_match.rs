@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.6.84 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.6.85 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -28,6 +28,8 @@ const NOISE_TAIL_WORDS: &[&str] = &[
     "tvrip", "satrip", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
     "1080p", "2160p", "720p", "4k", "2k", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision",
     "sub", "rus", "eng", "dub", "db", "movie", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",
+    "hdrezka", "studio", "lostfilm", "new-team", "newteam", "dubbing", "videofilm", "jaskier",
+    "coldfilm", "alexfilm", "tvshows", "rhs",
     "лицензия", "дубляж", "озвучка", "многоголосый", "дб", "оригинал",
 ];
 
@@ -193,8 +195,10 @@ pub fn looks_like_series_title(raw_title: &str, topic_url: Option<&str>) -> bool
 }
 
 pub fn extract_clean_variants(raw_title: &str) -> (Vec<String>, Option<u16>) {
-    let year = sanitize_release_year(raw_title, extract_release_year(raw_title));
-    let no_channel = crate::backend::metadata_translit::strip_tv_channel_prefix(raw_title);
+    let year = crate::backend::metadata_parse::extract_preferred_release_year(raw_title)
+        .or_else(|| sanitize_release_year(raw_title, extract_release_year(raw_title)));
+    let no_group = crate::backend::metadata_parse::strip_release_group_tail(raw_title);
+    let no_channel = crate::backend::metadata_translit::strip_tv_channel_prefix(&no_group);
     let pre = strip_parenthetical_tags(&split_camel_case(&no_channel));
     let (raw_variants, v_year) = split_media_title_variants(&pre);
     let mut out = Vec::new();

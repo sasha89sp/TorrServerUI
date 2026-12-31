@@ -169,7 +169,7 @@ async fn fetch_ruwiki_page_meta(
         "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks|pageprops|extracts|pageimages&ppprop=wikibase_item|disambiguation&piprop=thumbnail&pithumbsize=400&exintro=1&explaintext=1&exchars=360&lllang=en&redirects=1&titles={}&format=json",
         percent_encode_basic(page_title)
     );
-    let max_y_diff = if original_query.split_whitespace().count() <= 1 { 1 } else { 2 };
+    let max_y_diff = crate::backend::metadata_parse::max_year_diff_for_query(original_query);
     let mut saw_cooldown = false;
     let mut saw_429 = false;
     let mut saw_err = false;
@@ -219,10 +219,10 @@ async fn fetch_ruwiki_page_meta(
             }
             let page_year = extract_first_year(extract);
             if let Some(yh) = year_hint.filter(|&y| y > 1900) {
-                if let Some(ey) = page_year {
-                    if ey.abs_diff(yh) > max_y_diff {
-                        continue;
-                    }
+                match page_year {
+                    Some(ey) if ey.abs_diff(yh) > max_y_diff => continue,
+                    None if !title_str.contains(&yh.to_string()) => continue,
+                    _ => {}
                 }
             }
             let en_title = page

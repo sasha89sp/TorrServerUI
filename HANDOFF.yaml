@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.84"
+version: "1.6.85"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.85 (строгий парсинг года, единый кэш v11, OriginHint и защита от «франкенштейна» в метаданных):
+  1) Новый `src-tauri/src/backend/metadata_parse.rs` (приоритет `(YYYY)`/`[YYYY]`, `OriginHint`, безопасная UTF-8 чистка `от ...`/`| ...`, `max_year_diff_for_query`, `is_recent_release_year`, unit-тесты) + подключён в `mod.rs` и `metadata_match.rs`.
+  2) `metadata_ratings.rs` и `metadata_cascade.rs` — общий ключ `v11|` с `disambig` (`en_title`), TTL `12 ч` для новинок без оценок, тег `orig=ru|foreign|unk`, запрет смешивания кандидатов с расхождением года `> 1`.
+  3) `metadata_ruwiki.rs` и `metadata_open_ratings.rs` — запрет статей/кандидатов без года при известном `year_hint`, проверка года в `fetch_cinemeta_by_id` с логом `rejected(year:...)` и сбросом ненадёжного `imdb_id`.
+  4) `AboutUpdatesPanel.tsx` (`metadata_v11_strict_match_v85`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.84 → 1.6.85`.
+  Следующий шаг: запушить `v1.6.85`, проверить CI; далее по согласованию — `v1.6.86` (DLNA-фиксы).
   v1.6.84 (масштаб только значков действий до 200%, динамическая граница описания и закрытие левой панели до края):
   1) `tableV2.ts`, `mediaText.ts`, `tablePresets.ts`, `RowSizeSliders.tsx`, `TablesConfigSubPanel.tsx`, `TableV2Modal.tsx`, `TableCellRenderer.tsx`, `argus-table.css`, `UnifiedTableV2.tsx` — добавлен отдельный `expandedIconScalePct` (`80%..200%`, шаг 5%), масштабирует только SVG-значки и кнопки действий (автоширина колонок без обрезки), граница между верхней строкой и описанием плавно опускается с ростом значков (оставляя `>= 40 px` под описание).
   2) `LeftSidebar.tsx`, `App.tsx`, `EdgeRestoreHandle.tsx` (`panelLabel`), `argus-layout.css` — закрытие левой панели перетаскиванием до `rawW < 110 px` (без потери `left_nav_px`), двойной клик по разделителю, язычок возврата посередине края (клик + вытягивание к центру, вкл. `swapped`).
