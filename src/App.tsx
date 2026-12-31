@@ -550,6 +550,7 @@ export default function App() {
   const [rqbitRows, setRqbitRows] = useState<MediaRow[]>([]);
   const [tracePopOpen, setTracePopOpen] = useState(false);
   const [overlayInspOpen, setOverlayInspOpen] = useState(false);
+  const [leftClosePreview, setLeftClosePreview] = useState(false);
   const [rightClosePreview, setRightClosePreview] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
   const [stressMode, setStressMode] = useState(false);
@@ -709,7 +710,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.83');
+  const [appVersion, setAppVersion] = useState<string>('1.6.84');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1053,7 +1054,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.83',
+            version: '1.6.84',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -7573,20 +7574,48 @@ export default function App() {
                   side="right"
                   getInitialWidth={() => designRef.current.sizes.left_nav_px}
                   onResizeDelta={(directed, initW) => {
-                    const nextW = clampLeftW(initW + directed);
+                    const rawW = initW + directed;
+                    if (rawW < 110) {
+                      setLeftClosePreview(true);
+                      return;
+                    }
+                    setLeftClosePreview(false);
+                    const nextW = clampLeftW(rawW);
                     setDesign((prev) => ({
                       ...prev,
                       sizes: { ...prev.sizes, left_nav_px: nextW },
                     }));
                   }}
                   onResizeCommit={(finalW) => {
+                    setLeftClosePreview(false);
+                    if (finalW < 110) {
+                      logUiAction('Интерфейс', 'ok', 'Левая панель скрыта перетаскиванием до края', `rawW=${Math.round(finalW)}px (swapped)`);
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          left_nav: { ...layout.zones.left_nav, visible: false },
+                        },
+                      });
+                      return;
+                    }
                     const nextW = clampLeftW(finalW);
                     updateDesign({
                       ...designRef.current,
                       sizes: { ...designRef.current.sizes, left_nav_px: nextW },
                     });
                   }}
-                  title="Потяните, чтобы изменить ширину бокового меню"
+                  onDoubleClick={() => {
+                    logUiAction('Интерфейс', 'ok', 'Двойной клик по разделителю левой панели', 'toggle_left_nav (swapped)');
+                    updateLayout({
+                      ...layout,
+                      zones: {
+                        ...layout.zones,
+                        left_nav: { ...layout.zones.left_nav, visible: !layout.zones.left_nav.visible },
+                      },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину (до края — скрыть, двойной клик — свернуть)"
                 />
               )}
               <LeftSidebar
@@ -7596,6 +7625,7 @@ export default function App() {
                 layout={layout}
                 services={liveServices}
                 collapsed={leftCollapsed}
+                closingPreview={leftClosePreview}
                 onToggleCollapse={() => setLeftCollapsed((v) => !v)}
                 onOpenZoneModal={(z) => openSettingsAt('layout', { focusZone: z })}
                 onHideSidebar={() =>
@@ -7725,20 +7755,48 @@ export default function App() {
                   side="left"
                   getInitialWidth={() => designRef.current.sizes.left_nav_px}
                   onResizeDelta={(directed, initW) => {
-                    const nextW = clampLeftW(initW + directed);
+                    const rawW = initW + directed;
+                    if (rawW < 110) {
+                      setLeftClosePreview(true);
+                      return;
+                    }
+                    setLeftClosePreview(false);
+                    const nextW = clampLeftW(rawW);
                     setDesign((prev) => ({
                       ...prev,
                       sizes: { ...prev.sizes, left_nav_px: nextW },
                     }));
                   }}
                   onResizeCommit={(finalW) => {
+                    setLeftClosePreview(false);
+                    if (finalW < 110) {
+                      logUiAction('Интерфейс', 'ok', 'Левая панель скрыта перетаскиванием до края', `rawW=${Math.round(finalW)}px`);
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          left_nav: { ...layout.zones.left_nav, visible: false },
+                        },
+                      });
+                      return;
+                    }
                     const nextW = clampLeftW(finalW);
                     updateDesign({
                       ...designRef.current,
                       sizes: { ...designRef.current.sizes, left_nav_px: nextW },
                     });
                   }}
-                  title="Потяните, чтобы изменить ширину бокового меню"
+                  onDoubleClick={() => {
+                    logUiAction('Интерфейс', 'ok', 'Двойной клик по разделителю левой панели', 'toggle_left_nav');
+                    updateLayout({
+                      ...layout,
+                      zones: {
+                        ...layout.zones,
+                        left_nav: { ...layout.zones.left_nav, visible: !layout.zones.left_nav.visible },
+                      },
+                    });
+                  }}
+                  title="Потяните, чтобы изменить ширину (до края — скрыть, двойной клик — свернуть)"
                 />
               )}
             </>
@@ -10058,6 +10116,24 @@ export default function App() {
 
               {swapped ? leftNode : rightNode}
 
+              {!showLeftPanel &&
+                layout.nav_position !== 'top' &&
+                layout.active_device_profile !== 'android' && (
+                  <EdgeRestoreHandle
+                    edge={swapped ? 'right' : 'left'}
+                    panelLabel="левую панель"
+                    onOpen={() => {
+                      logUiAction('Интерфейс', 'ok', 'Левая панель открыта (язычок)', 'edge_restore_handle');
+                      updateLayout({
+                        ...layout,
+                        zones: {
+                          ...layout.zones,
+                          left_nav: { ...layout.zones.left_nav, visible: true },
+                        },
+                      });
+                    }}
+                  />
+                )}
               {!rightVisible && !(isSearchTabScreen && !showSearchInspector) && (
                 <EdgeRestoreHandle
                   edge={swapped ? 'left' : 'right'}

@@ -36,6 +36,7 @@ interface LeftSidebarProps {
   onTogglePower?: (index: number, label: string) => void;
   onToast?: (msg: string) => void;
   miniAudio?: MiniAudioProps | null;
+  closingPreview?: boolean;
 }
 
 const POWER_LABELS = ['MatriX', 'Загрузки', 'Tor', 'P2P', 'Lampa', 'AWG'];
@@ -67,6 +68,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onTogglePower,
   onToast,
   miniAudio,
+  closingPreview = false,
 }) => {
   const [powerExpanded, setPowerExpanded] = useState<boolean>(() => {
     try {
@@ -134,7 +136,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <UiSurface
       as="aside"
       id="left-sidebar"
-      className={`left-sidebar${isRail ? ' rail' : ''}${onRight ? ' on-right' : ''}${dragOver ? ' panel-drag-over' : ''}`}
+      className={`left-sidebar${isRail ? ' rail' : ''}${onRight ? ' on-right' : ''}${dragOver ? ' panel-drag-over' : ''}${closingPreview ? ' closing-preview' : ''}`}
       gridMode={gridMode}
       capsuleStyle={capStyle}
       editable={editMode}

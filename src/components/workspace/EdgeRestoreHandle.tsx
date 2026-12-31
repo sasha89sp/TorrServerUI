@@ -4,10 +4,15 @@ import { ArgusIcon } from '../ArgusIcon';
 interface EdgeRestoreHandleProps {
   /** Which screen edge the handle sits on. */
   edge: 'right' | 'left';
+  panelLabel?: string;
   onOpen: () => void;
 }
 
-export const EdgeRestoreHandle: React.FC<EdgeRestoreHandleProps> = ({ edge, onOpen }) => {
+export const EdgeRestoreHandle: React.FC<EdgeRestoreHandleProps> = ({
+  edge,
+  panelLabel = 'правую панель',
+  onOpen,
+}) => {
   const dragRef = useRef<{ startX: number; triggered: boolean } | null>(null);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -57,9 +62,9 @@ export const EdgeRestoreHandle: React.FC<EdgeRestoreHandleProps> = ({ edge, onOp
           onOpen();
         }
       }}
-      title="Нажмите или потяните к центру, чтобы открыть правую панель"
-      aria-label="Открыть правую панель"
-      data-log-action="Язычок возврата правой панели"
+      title={`Нажмите или потяните к центру, чтобы открыть ${panelLabel}`}
+      aria-label={`Открыть ${panelLabel}`}
+      data-log-action={`Язычок возврата (${panelLabel})`}
     >
       <ArgusIcon name={edge === 'right' ? 'chevron-left' : 'chevron-right'} size={13} />
     </button>

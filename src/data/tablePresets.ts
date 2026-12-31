@@ -4,7 +4,11 @@ import type {
   RowViewMode,
   TableV2Config,
 } from '../types/tableV2';
-import { clampExpandedHeaderScalePct, clampExpandedPosterPx } from '../utils/mediaText';
+import {
+  clampExpandedHeaderScalePct,
+  clampExpandedIconScalePct,
+  clampExpandedPosterPx,
+} from '../utils/mediaText';
 import { MASTER_COLUMN_CATALOG } from './tableCatalog';
 
 export const MANAGED_TABS: { id: string; label: string }[] = [
@@ -375,6 +379,9 @@ export function normalizeTableConfig(
   const expandedHeaderScalePct = clampExpandedHeaderScalePct(
     raw.expandedHeaderScalePct ?? base.expandedHeaderScalePct
   );
+  const expandedIconScalePct = clampExpandedIconScalePct(
+    raw.expandedIconScalePct ?? base.expandedIconScalePct
+  );
   const expandedShowDesc =
     typeof raw.expandedShowDesc === 'boolean' ? raw.expandedShowDesc : (base.expandedShowDesc ?? true);
 
@@ -397,6 +404,7 @@ export function normalizeTableConfig(
     rowViewMode,
     expandedPosterPx,
     expandedHeaderScalePct,
+    expandedIconScalePct,
     expandedShowDesc,
   };
 }

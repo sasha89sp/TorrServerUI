@@ -2,6 +2,7 @@ import type { MediaRow } from '../types/argus';
 
 export const DEFAULT_EXPANDED_POSTER_PX = 145;
 export const DEFAULT_EXPANDED_HEADER_SCALE_PCT = 100;
+export const DEFAULT_EXPANDED_ICON_SCALE_PCT = 100;
 
 export function clampExpandedPosterPx(v?: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_EXPANDED_POSTER_PX;
@@ -11,6 +12,11 @@ export function clampExpandedPosterPx(v?: number): number {
 export function clampExpandedHeaderScalePct(v?: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_EXPANDED_HEADER_SCALE_PCT;
   return Math.max(80, Math.min(130, Math.round(v)));
+}
+
+export function clampExpandedIconScalePct(v?: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return DEFAULT_EXPANDED_ICON_SCALE_PCT;
+  return Math.max(80, Math.min(200, Math.round(v)));
 }
 
 export function cleanMediaDescription(

@@ -1042,8 +1042,9 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   right: -4px;
 }
 
-/* Right panel drag-to-edge close preview & middle edge restore handle */
-.right-panel.closing-preview {
+/* Left/Right panel drag-to-edge close preview & middle edge restore handle */
+.right-panel.closing-preview,
+.left-sidebar.closing-preview {
   opacity: 0.42;
   transition: opacity 0.12s ease;
 }

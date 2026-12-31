@@ -3,8 +3,10 @@ import type { RowViewMode } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
 import {
   clampExpandedHeaderScalePct,
+  clampExpandedIconScalePct,
   clampExpandedPosterPx,
   DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  DEFAULT_EXPANDED_ICON_SCALE_PCT,
   DEFAULT_EXPANDED_POSTER_PX,
 } from '../../utils/mediaText';
 import { UiSlider } from '../primitives/UiControl';
@@ -21,10 +23,12 @@ interface RowSizeSlidersProps {
   rowViewMode?: RowViewMode;
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
+  expandedIconScalePct?: number;
   expandedShowDesc?: boolean;
   onChangeRowViewMode?: (mode: RowViewMode) => void;
   onChangeExpandedPosterPx?: (px: number) => void;
   onChangeExpandedHeaderScalePct?: (pct: number) => void;
+  onChangeExpandedIconScalePct?: (pct: number) => void;
   onChangeExpandedShowDesc?: (show: boolean) => void;
   descCheckboxLabel?: string;
   hideWidthScale?: boolean;
@@ -44,10 +48,12 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
   rowViewMode = 'compact',
   expandedPosterPx = DEFAULT_EXPANDED_POSTER_PX,
   expandedHeaderScalePct = DEFAULT_EXPANDED_HEADER_SCALE_PCT,
+  expandedIconScalePct = DEFAULT_EXPANDED_ICON_SCALE_PCT,
   expandedShowDesc = true,
   onChangeRowViewMode,
   onChangeExpandedPosterPx,
   onChangeExpandedHeaderScalePct,
+  onChangeExpandedIconScalePct,
   onChangeExpandedShowDesc,
   descCheckboxLabel = 'Показывать описание фильма (2–3 строки)',
   hideWidthScale = false,
@@ -57,7 +63,9 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
   const isCustomScale = widthScalePct !== 100;
   const safePosterPx = clampExpandedPosterPx(expandedPosterPx);
   const safeScalePct = clampExpandedHeaderScalePct(expandedHeaderScalePct);
+  const safeIconScalePct = clampExpandedIconScalePct(expandedIconScalePct);
   const scaledTitlePx = Math.round((14 * safeScalePct) / 100);
+  const scaledIconPx = Math.round((13 * safeIconScalePct) / 100);
   const showModeBlock = Boolean(onChangeRowViewMode);
   const isExpanded = rowViewMode === 'expanded_poster';
 
@@ -200,7 +208,7 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
                 }}
               >
                 <span style={{ fontSize: 11.6, color: 'var(--text-muted)', flex: '1 1 160px', maxWidth: 210 }}>
-                  Масштаб верхней строки (название и значки):
+                  Масштаб текста верхней строки:
                 </span>
                 <div style={{ flex: '2 1 150px', minWidth: 130 }}>
                   <UiSlider
@@ -216,6 +224,34 @@ export const RowSizeSliders: React.FC<RowSizeSlidersProps> = ({
                   {safeScalePct}% ({scaledTitlePx} px)
                 </span>
               </div>
+
+              {onChangeExpandedIconScalePct && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: '6px 10px',
+                  }}
+                >
+                  <span style={{ fontSize: 11.6, color: 'var(--text-muted)', flex: '1 1 160px', maxWidth: 210 }}>
+                    Размер значков действий:
+                  </span>
+                  <div style={{ flex: '2 1 150px', minWidth: 130 }}>
+                    <UiSlider
+                      value={safeIconScalePct}
+                      min={80}
+                      max={200}
+                      step={5}
+                      unit="%"
+                      onChange={(v) => onChangeExpandedIconScalePct(clampExpandedIconScalePct(v))}
+                    />
+                  </div>
+                  <span className="tnum" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    {safeIconScalePct}% ({scaledIconPx} px)
+                  </span>
+                </div>
+              )}
 
               <label
                 style={{

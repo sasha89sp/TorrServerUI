@@ -214,6 +214,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
           rowViewMode: config.rowViewMode,
           expandedPosterPx: config.expandedPosterPx,
           expandedHeaderScalePct: config.expandedHeaderScalePct,
+          expandedIconScalePct: config.expandedIconScalePct,
           expandedShowDesc: config.expandedShowDesc,
         },
       },
@@ -326,6 +327,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         rowViewMode: custom.rowViewMode ?? config.rowViewMode,
                         expandedPosterPx: custom.expandedPosterPx ?? config.expandedPosterPx,
                         expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
+                        expandedIconScalePct: custom.expandedIconScalePct ?? config.expandedIconScalePct,
                         expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
                       });
                     } else {
@@ -337,6 +339,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         rowViewMode: config.rowViewMode,
                         expandedPosterPx: config.expandedPosterPx,
                         expandedHeaderScalePct: config.expandedHeaderScalePct,
+                        expandedIconScalePct: config.expandedIconScalePct,
                         expandedShowDesc: config.expandedShowDesc,
                         customPresets: config.customPresets,
                       });
@@ -392,6 +395,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
               rowViewMode={config.rowViewMode ?? 'compact'}
               expandedPosterPx={config.expandedPosterPx ?? 145}
               expandedHeaderScalePct={config.expandedHeaderScalePct ?? 100}
+              expandedIconScalePct={config.expandedIconScalePct ?? 100}
               expandedShowDesc={config.expandedShowDesc ?? true}
               onChangeRowHeight={(px) => updateCfg({ ...config, rowHeightPx: px })}
               onResetRowHeight={() => updateCfg({ ...config, rowHeightPx: undefined })}
@@ -405,6 +409,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
               }}
               onChangeExpandedPosterPx={(px) => updateCfg({ ...config, expandedPosterPx: px })}
               onChangeExpandedHeaderScalePct={(pct) => updateCfg({ ...config, expandedHeaderScalePct: pct })}
+              onChangeExpandedIconScalePct={(pct) => updateCfg({ ...config, expandedIconScalePct: pct })}
               onChangeExpandedShowDesc={(show) => updateCfg({ ...config, expandedShowDesc: show })}
             />
 

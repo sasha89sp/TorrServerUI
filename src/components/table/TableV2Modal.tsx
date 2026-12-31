@@ -202,6 +202,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           rowViewMode: config.rowViewMode,
           expandedPosterPx: config.expandedPosterPx,
           expandedHeaderScalePct: config.expandedHeaderScalePct,
+          expandedIconScalePct: config.expandedIconScalePct,
           expandedShowDesc: config.expandedShowDesc,
         },
       },
@@ -392,6 +393,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           rowViewMode: custom.rowViewMode ?? config.rowViewMode,
                           expandedPosterPx: custom.expandedPosterPx ?? config.expandedPosterPx,
                           expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
+                          expandedIconScalePct: custom.expandedIconScalePct ?? config.expandedIconScalePct,
                           expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
                         });
                       } else {
@@ -403,6 +405,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           rowViewMode: config.rowViewMode,
                           expandedPosterPx: config.expandedPosterPx,
                           expandedHeaderScalePct: config.expandedHeaderScalePct,
+                          expandedIconScalePct: config.expandedIconScalePct,
                           expandedShowDesc: config.expandedShowDesc,
                           customPresets: config.customPresets,
                         });
@@ -442,6 +445,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 rowViewMode={config.rowViewMode ?? 'compact'}
                 expandedPosterPx={config.expandedPosterPx ?? 145}
                 expandedHeaderScalePct={config.expandedHeaderScalePct ?? 100}
+                expandedIconScalePct={config.expandedIconScalePct ?? 100}
                 expandedShowDesc={config.expandedShowDesc ?? true}
                 onChangeRowHeight={(px) => onUpdateConfig({ ...config, rowHeightPx: px })}
                 onResetRowHeight={() => onUpdateConfig({ ...config, rowHeightPx: undefined })}
@@ -453,6 +457,9 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 onChangeExpandedPosterPx={(px) => onUpdateConfig({ ...config, expandedPosterPx: px })}
                 onChangeExpandedHeaderScalePct={(pct) =>
                   onUpdateConfig({ ...config, expandedHeaderScalePct: pct })
+                }
+                onChangeExpandedIconScalePct={(pct) =>
+                  onUpdateConfig({ ...config, expandedIconScalePct: pct })
                 }
                 onChangeExpandedShowDesc={(show) => onUpdateConfig({ ...config, expandedShowDesc: show })}
               />

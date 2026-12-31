@@ -47,6 +47,7 @@ export interface RowDisplaySettings {
   rowViewMode?: RowViewMode;
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
+  expandedIconScalePct?: number;
   expandedShowDesc?: boolean;
 }
 
@@ -95,6 +96,7 @@ export interface CustomTablePresetSnapshot {
   rowViewMode?: RowViewMode;
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
+  expandedIconScalePct?: number;
   expandedShowDesc?: boolean;
 }
 
@@ -111,6 +113,7 @@ export interface TableV2Config {
   rowViewMode?: RowViewMode;
   expandedPosterPx?: number;
   expandedHeaderScalePct?: number;
+  expandedIconScalePct?: number;
   expandedShowDesc?: boolean;
   dateFormat: DateFormatKindV2;
   checkboxMode: CheckboxShowMode;

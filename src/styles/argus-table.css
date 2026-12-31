@@ -750,7 +750,8 @@
 }
 
 .vt-exp-top-tr .vt-act-btn {
-  transform: scale(calc(0.95 + (var(--exp-scale, 1) - 1) * 0.4));
+  width: calc(26px * var(--exp-icon-scale, 1));
+  height: calc(24px * var(--exp-icon-scale, 1));
 }
 
 .vt-table tbody.vt-exp-tbody tr.vt-exp-desc-tr {

@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.83"
+version: "1.6.84"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.84 (масштаб только значков действий до 200%, динамическая граница описания и закрытие левой панели до края):
+  1) `tableV2.ts`, `mediaText.ts`, `tablePresets.ts`, `RowSizeSliders.tsx`, `TablesConfigSubPanel.tsx`, `TableV2Modal.tsx`, `TableCellRenderer.tsx`, `argus-table.css`, `UnifiedTableV2.tsx` — добавлен отдельный `expandedIconScalePct` (`80%..200%`, шаг 5%), масштабирует только SVG-значки и кнопки действий (автоширина колонок без обрезки), граница между верхней строкой и описанием плавно опускается с ростом значков (оставляя `>= 40 px` под описание).
+  2) `LeftSidebar.tsx`, `App.tsx`, `EdgeRestoreHandle.tsx` (`panelLabel`), `argus-layout.css` — закрытие левой панели перетаскиванием до `rawW < 110 px` (без потери `left_nav_px`), двойной клик по разделителю, язычок возврата посередине края (клик + вытягивание к центру, вкл. `swapped`).
+  3) `AboutUpdatesPanel.tsx` (`icon_scale_200_and_left_edge_v84`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.83 → 1.6.84`.
+  Следующий шаг: запушить `v1.6.84` в GitHub и дождаться CI-сборки.
   v1.6.83 (DnD всех верхних виджетов, выпадающие «Топы» в Фильмах и LibreGet, удаление полос MoviesTopBar/LibreGetTopBar, закрытие правой панели до края + язычок возврата):
   1) `HeaderStatusBar.tsx`, `topStatusRegistry.ts`, `litePresetSnapshot.ts` — все виджеты (вкл. `module_vpn`, `theme_toggle`, `context_status`, `hum_*`, `lg_*`, `movies_top`, `libreget_top`) в едином массиве `perSection[section]` с pointer-drag (порог 6 px, линия вставки, защита от случайного клика) и миграцией `asrx.top_status_drag_all_v1`.
   2) `ActiveTopFeedWidget.tsx`, `topFeedsCatalog.ts`, `ActivePlaylistWidget.tsx`, `App.tsx`, `LibreGetView.tsx` — удалены `MoviesTopBar.tsx` и `LibreGetTopBar.tsx`; добавлены раскрывающиеся виджеты «Топы» (Фильмы) и «Топ клипов»/«Подборки» (LibreGet).

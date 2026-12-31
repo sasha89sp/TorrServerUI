@@ -27,6 +27,7 @@ interface TableCellRendererProps {
   onToggleCheck: (id: string) => void;
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
   rowPlayState?: 'playing' | 'paused' | 'idle';
+  actionIconSize?: number;
   onOpenSeriesPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
 }
 
@@ -138,6 +139,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   onToggleCheck,
   onRowAction,
   rowPlayState = 'idle',
+  actionIconSize = 13,
   onOpenSeriesPicker,
 }) => {
   if (spec.id === 'select_cb') {
@@ -217,7 +219,7 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
         aria-label={isPlayAct || isPauseAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
         aria-pressed={isPlayAct ? isPlayingNow : isPauseAct ? isRowPaused : undefined}
       >
-        <ArgusIcon name={glyph} size={13} />
+        <ArgusIcon name={glyph} size={actionIconSize} />
       </button>
     );
   }

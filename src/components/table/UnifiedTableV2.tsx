@@ -3,7 +3,11 @@ import { MASTER_COLUMN_CATALOG, findColumnSpec } from '../../data/tableCatalog';
 import { computeAutoVisibleColumns } from '../../data/tablePresets';
 import type { DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { ColumnPin, ColumnRuntimeState, TableV2Config } from '../../types/tableV2';
-import { clampExpandedHeaderScalePct, clampExpandedPosterPx } from '../../utils/mediaText';
+import {
+  clampExpandedHeaderScalePct,
+  clampExpandedIconScalePct,
+  clampExpandedPosterPx,
+} from '../../utils/mediaText';
 import { logUiAction } from '../../utils/activityLogger';
 import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
@@ -210,6 +214,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   const isExpandedView = config.rowViewMode === 'expanded_poster';
   const expandedPosterPx = clampExpandedPosterPx(config.expandedPosterPx);
   const expandedHeaderScalePct = clampExpandedHeaderScalePct(config.expandedHeaderScalePct);
+  const expandedIconScalePct = clampExpandedIconScalePct(config.expandedIconScalePct);
+  const expandedIconScale = expandedIconScalePct / 100;
+  const expandedActionIconPx = Math.round(13 * expandedIconScale);
   const expandedShowDesc = config.expandedShowDesc ?? true;
   const expandedMediaKind = useMemo<'poster' | 'square' | 'clip'>(() => {
     if (
@@ -254,9 +261,12 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         : Math.round((expandedPosterPx * 2) / 3);
   const rowHeight = config.rowHeightPx ?? design.sizes.table_row_px ?? 38;
   const effectiveRowHeight = isExpandedView ? expandedPosterPx + 12 : rowHeight;
+  const baseTopRowH = Math.max(36, Math.round(effectiveRowHeight / 3));
+  const iconNeededTopH = Math.ceil(26 * expandedIconScale + 22);
+  const maxTopRowH = Math.max(baseTopRowH, effectiveRowHeight - 40);
   const expandedTopRowH = isExpandedView
     ? expandedShowDesc
-      ? Math.max(36, Math.round(effectiveRowHeight / 3))
+      ? Math.min(maxTopRowH, Math.max(baseTopRowH, iconNeededTopH))
       : effectiveRowHeight
     : rowHeight;
   const expandedDescRowH =
@@ -301,9 +311,13 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
             : c.widthPx;
         return minPosterColW > c.widthPx ? { ...c, widthPx: minPosterColW } : c;
       }
+      if (isExpandedView && expandedIconScale > 1 && findColumnSpec(c.id)?.dataType === 'action_btn') {
+        const minActColW = Math.ceil(26 * expandedIconScale + 12);
+        return minActColW > c.widthPx ? { ...c, widthPx: minActColW } : c;
+      }
       return c;
     });
-  }, [config, viewportW, widthScale, isExpandedView, expandedPosterW, clampedPosterPx]);
+  }, [config, viewportW, widthScale, isExpandedView, expandedPosterW, clampedPosterPx, expandedIconScale]);
 
   const totalTableMinWidth = useMemo(
     () => visibleCols.reduce((sum, c) => sum + c.widthPx, 0) + 34,
@@ -1184,6 +1198,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                       style={
                         {
                           '--exp-scale': String(expandedHeaderScalePct / 100),
+                          '--exp-icon-scale': String(expandedIconScale),
                           '--exp-top-h': `${expandedTopRowH}px`,
                           '--exp-desc-h': `${expandedDescRowH}px`,
                           ...(isActiveRow ? { boxShadow: 'inset 2px 0 0 var(--accent)' } : undefined),
@@ -1295,6 +1310,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                 onToggleCheck={onToggleCheck}
                                 onRowAction={handleCellRowAction}
                                 rowPlayState={rowPlayState}
+                                actionIconSize={expandedActionIconPx}
                                 onOpenSeriesPicker={handleOpenSeriesPicker}
                               />
                               {showProg && !expandedShowDesc && spec.id === 'title' && (
