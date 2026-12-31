@@ -5,7 +5,7 @@ import {
   isWidgetRelevantForTab,
   splitRow1RightOverflow,
 } from '../data/headerRegistry';
-import type { DesignConfig, LayoutConfig, LiveTelemetry, SearchMusicSourceFilter, SearchPresetId, TabId, ZoneId } from '../types/argus';
+import type { DesignConfig, LayoutConfig, LiveTelemetry, SearchMusicSourceFilter, SearchPresetId, SearchQueryOptions, TabId, ZoneId } from '../types/argus';
 import type { DownloadBackendKind } from '../types/modules234';
 import type { HeaderConfig } from '../types/tableV2';
 import { ArgusIcon } from './ArgusIcon';
@@ -20,6 +20,7 @@ import {
 } from './workspace/SearchHeaderWidgets';
 import { MusicWaveFilterFields, type WaveFilterState } from './workspace/MusicWaveFilterBar';
 import { DualSearchBar } from './workspace/DualSearchBar';
+import { SearchOptionsPopover } from './workspace/SearchOptionsPopover';
 
 interface UnifiedHeaderProps {
   activeTab: TabId;
@@ -96,6 +97,9 @@ interface UnifiedHeaderProps {
   showQuick2Slot?: boolean;
   onHideCenterSlot?: (slot: 'search' | 'quick_1' | 'quick_2') => void;
   belowSearchSlot?: React.ReactNode;
+  searchQueryOptions?: SearchQueryOptions;
+  onSearchQueryOptionsChange?: (next: SearchQueryOptions) => void;
+  onApplySearchOptions?: (next: SearchQueryOptions) => void;
 }
 
 function fmtSpeed(bps: number): string {
@@ -178,6 +182,9 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   showQuick2Slot = true,
   onHideCenterSlot,
   belowSearchSlot,
+  searchQueryOptions,
+  onSearchQueryOptionsChange,
+  onApplySearchOptions,
 }) => {
   const headerRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
@@ -648,6 +655,63 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                         : 'Поиск фильмов, торрентов, музыки…'
             }
             submitBusy={searchBusy}
+            searchInnerRight={
+              searchQueryOptions && onSearchQueryOptionsChange ? (
+                <SearchOptionsPopover
+                  query={searchQuery}
+                  options={searchQueryOptions}
+                  onChange={onSearchQueryOptionsChange}
+                  onApply={(next) => {
+                    onSearchQueryOptionsChange(next);
+                    onApplySearchOptions?.(next);
+                  }}
+                  preset={isMusic ? 'music' : activeTab === 'offline_downloads' ? 'all_torrents' : searchPreset}
+                  extraFiltersCount={extraFilterCount}
+                  extraFiltersContent={
+                    !isSearchTab ? (
+                      <>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Качество</span>
+                          <UiSelect
+                            compact
+                            value={qualityFilter}
+                            onChange={onQualityFilterChange}
+                            options={[
+                              { value: 'Все', label: 'Все' },
+                              { value: '2160p', label: '2160p (4K)' },
+                              { value: '1080p', label: '1080p' },
+                              { value: 'Офлайн', label: 'Офлайн' },
+                            ]}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <span style={{ fontSize: 10.2, color: 'var(--text-dim)' }}>Трекер</span>
+                          <UiSelect
+                            compact
+                            value={searchTracker}
+                            onChange={setSearchTracker}
+                            options={[
+                              { value: 'all', label: 'Все трекеры' },
+                              { value: 'rutor', label: 'RuTor' },
+                              { value: 'rutracker', label: 'RuTracker' },
+                              { value: 'jacred', label: 'JacRed' },
+                            ]}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="vt-ctx-item"
+                          onClick={() => (onToggleOnlyMine ? onToggleOnlyMine() : onToast('Фильтр «Мой»'))}
+                        >
+                          <ArgusIcon name={onlyMine ? 'check-square' : 'square'} size={13} />
+                          <span>Только из «Мой»</span>
+                        </button>
+                      </>
+                    ) : undefined
+                  }
+                />
+              ) : undefined
+            }
             submitLabel={
               isMagnet
                 ? '+ Добавить'

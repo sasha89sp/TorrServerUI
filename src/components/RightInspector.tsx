@@ -55,6 +55,7 @@ interface RightInspectorProps {
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
+const checkedMetaInSession = new Set<string>();
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
   row,
@@ -123,6 +124,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     if (!row || posterRefreshing) return;
     setPosterRefreshing(true);
     setPosterCandIdx(0);
+    const metaSessionKey = `${row.infohash || row.title}|${isLikelySeriesRow(row)}`;
+    checkedMetaInSession.delete(metaSessionKey);
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
     void metadataBridge
@@ -181,7 +184,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const hasCompleteMeta =
       Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
     const policy = metaCfg.selected_fetch_policy || 'cache_first';
-    if (policy === 'cache_first' && hasCompleteMeta) return;
+    const metaSessionKey = `${row.infohash || row.title}|${isLikelySeriesRow(row)}`;
+    if (policy === 'cache_first' && (hasCompleteMeta || checkedMetaInSession.has(metaSessionKey))) return;
+    checkedMetaInSession.add(metaSessionKey);
     let alive = true;
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);

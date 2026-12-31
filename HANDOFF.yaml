@@ -1,8 +1,34 @@
 project: AsrX
-version: "1.6.60"
+version: "1.6.62"
 current_stage: 8
-last_updated: "2026-12-30"
+last_updated: "2026-12-31"
 next_action: >
+  v1.6.62 (компактная кнопка «Поиск и сортировка» в строке поиска + безопасное сжатие RAM TorrServer в простое:
+  1) `SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `argus.ts`, `tauriBridge.ts`,
+  `App.tsx` — тихая кнопка-ползунки справа внутри поиска (подсвечивается на сложных запросах/кавычках/4+ слов
+  или активных опциях), RuTor-поповер совпадений/области/категорий/сортировки с «Доп. фильтры»;
+  2) `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `search_presets.rs`, `commands_media.rs` —
+  прямые параметры `/search/0/{cat}/{mode}/{sort}/...` для RuTor, единая локальная фильтрация/сортировка
+  по всем трекерам, авторежим `exact` для кавычек и лог активных параметров в «Реальный монитор»;
+  3) `webview_suspend.rs`, `webview_trim.rs`, `matrix.rs` — безопасный `K32EmptyWorkingSet` для `matrix`
+  при сне окна и раз в 60 с (> 48 МБ) строго при простое (`!player_active && is_matrix_idle`) с логом).
+  Следующий шаг: собрать Windows x64 в GitHub Actions, проверить работу кнопки поиска/сортировки на
+  запросах вроде «праздники» и в кавычках, а также запись «Сжатие RAM TorrServer (простой)» после > 20 с в трее.
+  v1.6.61 (комплексное исправление по логам и скриншотам v1.6.60 #242:
+  1) `webview_suspend.rs` — защита от ложного взвода сна WebView2 во время стартовой заставки;
+  2) `mpv_ipc.rs`, `player_tracker.rs`, `parityBridge.ts`, `App.tsx` — проба `pause` вместо `time-pos`
+  при буферизации MatriX и передача `error_hint` (OS pipe + хвост `mpv-last.log`) в лог таймаута;
+  3) `boot.rs`, `mod.rs`, `commands.rs`, `argus.ts`, `App.tsx`, `RightInspector.tsx` — флаг
+  `engines_booted`, ожидание старта движков/VPN (таймаут 9.5 с) перед `MetaQueue` и фоновыми чартами
+  музыки, а также сессионная дедупликация `cache_first` запросов инспектора при смене вкладок;
+  4) `metadata_cascade.rs`, `metadata_ratings.rs`, `metadata_open_ratings.rs`, `metadata_wikidata.rs`,
+  `ExpandedMediaCard.tsx` — строгий фильтр `y_hint` (`±2` года), `TVMaze` только для сериалов, кэш `v8`,
+  проверка cooldown Wikidata по каждому маршруту, отказ от `loading="lazy"` + проверка размеров постера;
+  5) `music_resolve.rs`, `music_providers.rs`, `commands_music.rs` — обновлённый парсер SoundCloud
+  `client_id`, зеркало Audius, таймаут Sefon 5 с и пропуск холодного `yt-dlp` при загрузке чартов).
+  Следующий шаг: собрать Windows x64 в GitHub Actions, проверить по «Копировать сессию» отсутствие
+  ложного сна на старте, подключение трекера `mpv`, корректный постер/описание для «Праздники» (2023)
+  и отсутствие спама `MetaDedup` / стартового `cooldown_429`.
   v1.6.60 (исправление `webview=0` в автоусыплении WebView2: новый модуль
   `src-tauri/src/platform/webview_trim.rs` находит все процессы `msedgewebview2.exe` текущего
   инстанса `AsrX` не только по `ParentProcessId`, но и по командной строке `--webview-exe-name` /

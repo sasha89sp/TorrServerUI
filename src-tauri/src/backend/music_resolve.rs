@@ -282,6 +282,34 @@ fn sc_cid_cache() -> &'static RwLock<Option<(String, Instant)>> {
     CACHE.get_or_init(|| RwLock::new(None))
 }
 
+fn extract_sc_client_id_from_js(js: &str) -> Option<String> {
+    for needle in [
+        "\"client_id\":\"",
+        "\"client_id\": \"",
+        "client_id:\"",
+        "client_id: \"",
+        "client_id=\"",
+        "client_id:'",
+        "client_id: '",
+    ] {
+        let mut rest = js;
+        while let Some(idx) = rest.find(needle) {
+            let after = &rest[idx + needle.len()..];
+            let q = needle.chars().last().unwrap_or('"');
+            if let Some(end) = after.find(q) {
+                let cand = after[..end].trim();
+                if (20..=48).contains(&cand.len())
+                    && cand.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                {
+                    return Some(cand.to_string());
+                }
+            }
+            rest = &after[1.min(after.len())..];
+        }
+    }
+    None
+}
+
 async fn soundcloud_client_id(http: &Client) -> Option<String> {
     if let Ok(g) = sc_cid_cache().read() {
         if let Some((ref id, ts)) = *g {
@@ -290,35 +318,65 @@ async fn soundcloud_client_id(http: &Client) -> Option<String> {
             }
         }
     }
-    let html = http.get("https://soundcloud.com/discover").timeout(Duration::from_secs(7)).send().await.ok()?.text().await.ok()?;
+    let mut html = String::new();
+    for page in ["https://soundcloud.com/discover", "https://soundcloud.com"] {
+        let Ok(resp) = http
+            .get(page)
+            .header("User-Agent", crate::backend::metadata_match::BROWSER_UA)
+            .timeout(Duration::from_secs(6))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if resp.status().is_success() {
+            if let Ok(body) = resp.text().await {
+                if !body.is_empty() {
+                    html = body;
+                    break;
+                }
+            }
+        }
+    }
+    if html.is_empty() {
+        return None;
+    }
+    if let Some(direct) = extract_sc_client_id_from_js(&html) {
+        if let Ok(mut g) = sc_cid_cache().write() {
+            *g = Some((direct.clone(), Instant::now()));
+        }
+        return Some(direct);
+    }
     let mut urls = Vec::new();
     let mut rest = html.as_str();
     while let Some(pos) = rest.find("https://a-v2.sndcdn.com/assets/") {
         let sub = &rest[pos..];
-        let end = sub.find('"').or_else(|| sub.find('\'')).unwrap_or(sub.len().min(200));
-        let cand = &sub[..end];
-        if cand.ends_with(".js") {
+        let end = sub.find('"').or_else(|| sub.find('\'')).unwrap_or(sub.len().min(220));
+        let cand = sub[..end].split('?').next().unwrap_or(&sub[..end]);
+        if cand.ends_with(".js") && !urls.iter().any(|u| u == cand) {
             urls.push(cand.to_string());
         }
         rest = &sub[end.max(1)..];
     }
-    for js_url in urls.into_iter().rev().take(4) {
-        let Ok(resp) = http.get(&js_url).timeout(Duration::from_secs(6)).send().await else { continue; };
+    for js_url in urls.into_iter().rev().take(10) {
+        let Ok(resp) = http
+            .get(&js_url)
+            .header("User-Agent", crate::backend::metadata_match::BROWSER_UA)
+            .timeout(Duration::from_secs(5))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
         let Ok(js) = resp.text().await else { continue; };
-        for needle in ["client_id:\"", "client_id=\"", "client_id:'"] {
-            if let Some(idx) = js.find(needle) {
-                let after = &js[idx + needle.len()..];
-                let q = needle.chars().last().unwrap_or('"');
-                if let Some(end) = after.find(q) {
-                    let cand = after[..end].trim();
-                    if (20..=48).contains(&cand.len()) && cand.chars().all(|c| c.is_ascii_alphanumeric()) {
-                        if let Ok(mut g) = sc_cid_cache().write() {
-                            *g = Some((cand.to_string(), Instant::now()));
-                        }
-                        return Some(cand.to_string());
-                    }
-                }
+        if let Some(cand) = extract_sc_client_id_from_js(&js) {
+            if let Ok(mut g) = sc_cid_cache().write() {
+                *g = Some((cand.clone(), Instant::now()));
             }
+            return Some(cand);
         }
     }
     None

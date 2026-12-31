@@ -229,27 +229,127 @@ pub async fn fetch_rutor_top24(
     Err(last_err)
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SearchQueryOptions {
+    #[serde(default = "default_match_mode")]
+    pub match_mode: String, // "default" | "exact" | "all" | "any"
+    #[serde(default = "default_search_scope")]
+    pub scope: String, // "title" | "all"
+    #[serde(default = "default_cat")]
+    pub category: String, // "0" | "1" | "5" | "4" | "16" | "7" | "10"
+    #[serde(default = "default_sort_by")]
+    pub sort_by: String, // "seeds" | "date" | "size" | "name"
+    #[serde(default = "default_sort_dir")]
+    pub sort_dir: String, // "desc" | "asc"
+}
+
+fn default_match_mode() -> String { "default".to_string() }
+fn default_search_scope() -> String { "title".to_string() }
+fn default_cat() -> String { "0".to_string() }
+fn default_sort_by() -> String { "seeds".to_string() }
+fn default_sort_dir() -> String { "desc".to_string() }
+
+impl Default for SearchQueryOptions {
+    fn default() -> Self {
+        Self {
+            match_mode: default_match_mode(),
+            scope: default_search_scope(),
+            category: default_cat(),
+            sort_by: default_sort_by(),
+            sort_dir: default_sort_dir(),
+        }
+    }
+}
+
+impl SearchQueryOptions {
+    pub fn is_default(&self) -> bool {
+        self.match_mode == "default"
+            && self.scope == "title"
+            && (self.category.is_empty() || self.category == "0")
+            && self.sort_by == "seeds"
+            && self.sort_dir == "desc"
+    }
+
+    pub fn rutor_category_code(&self) -> &str {
+        match self.category.trim() {
+            "1" | "5" | "4" | "16" | "7" | "10" => self.category.trim(),
+            _ => "0",
+        }
+    }
+
+    pub fn rutor_mode_code(&self) -> &'static str {
+        let in_title = self.scope != "all";
+        match (in_title, self.match_mode.as_str()) {
+            (true, "all") => "110",
+            (true, "any") => "120",
+            (true, _) => "100",
+            (false, "all") => "010",
+            (false, "any") => "020",
+            (false, _) => "000",
+        }
+    }
+
+    pub fn rutor_sort_code(&self) -> &'static str {
+        let asc = self.sort_dir == "asc";
+        match self.sort_by.as_str() {
+            "date" => if asc { "1" } else { "0" },
+            "size" => if asc { "7" } else { "6" },
+            "name" => if asc { "9" } else { "8" },
+            _ => if asc { "3" } else { "2" },
+        }
+    }
+
+    pub fn diag_summary(&self) -> String {
+        format!(
+            "match={}|scope={}|cat={}|sort={}:{}",
+            self.match_mode,
+            self.scope,
+            self.rutor_category_code(),
+            self.sort_by,
+            self.sort_dir
+        )
+    }
+}
+
 pub async fn search_rutor_direct(
     client: &Client,
     rutor_url: &str,
     query: &str,
     tor_proxy: Option<&str>,
 ) -> Result<(Vec<Value>, String), String> {
+    search_rutor_direct_opts(client, rutor_url, query, tor_proxy, &SearchQueryOptions::default()).await
+}
+
+pub async fn search_rutor_direct_opts(
+    client: &Client,
+    rutor_url: &str,
+    query: &str,
+    tor_proxy: Option<&str>,
+    opts: &SearchQueryOptions,
+) -> Result<(Vec<Value>, String), String> {
     let mirrors = prioritize_mirrors(parse_mirror_list(rutor_url, DEFAULT_RUTOR_MIRRORS));
     if mirrors.is_empty() {
         return Err("Список зеркал RuTor пуст".to_string());
     }
-    let cleaned = clean_tracker_query(query);
+    let raw_unquoted = query.trim().trim_matches('"').trim_matches('«').trim_matches('»').trim();
+    let cleaned = if opts.match_mode == "exact" {
+        raw_unquoted.to_string()
+    } else {
+        clean_tracker_query(raw_unquoted)
+    };
     let q = if cleaned.is_empty() {
-        query.trim()
+        raw_unquoted
     } else {
         cleaned.as_str()
     };
     let encoded_q = percent_encode_basic(q);
+    let cat = opts.rutor_category_code();
+    let mode = opts.rutor_mode_code();
+    let sort = opts.rutor_sort_code();
     let mut last_err = "Зеркала RuTor недоступны".to_string();
 
     for base in mirrors {
-        let url = format!("{base}/search/0/0/100/2/{encoded_q}");
+        let url = format!("{base}/search/0/{cat}/{mode}/{sort}/{encoded_q}");
         match fetch_rutor_page(client, tor_proxy, &base, &url).await {
             Ok(items) => {
                 remember_mirror(&base);

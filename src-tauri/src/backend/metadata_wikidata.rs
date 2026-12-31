@@ -36,13 +36,8 @@ pub fn is_wikidata_route_cooling_down(client_label: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub fn is_wikidata_cooling_down() -> bool {
-    let now = now_ms();
-    let Ok(m) = wd_429_map().lock() else { return false; };
-    if m.is_empty() {
-        return false;
-    }
-    m.values().all(|&until| now < until)
+pub fn is_wikidata_cooling_down(clients: &[(String, Client)]) -> bool {
+    !clients.is_empty() && clients.iter().all(|(lbl, _)| is_wikidata_route_cooling_down(lbl))
 }
 
 pub fn record_wikidata_429_for(client_label: &str) {

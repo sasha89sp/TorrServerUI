@@ -46,6 +46,8 @@ pub struct TrackedPlayerStatus {
     pub paused: bool,
     /// One of `"mpv"`, `"vlc"`, or `"none"`.
     pub backend: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_hint: Option<String>,
 }
 
 fn read_player_settings_json(userdata_dir: &Path) -> Value {
@@ -496,6 +498,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
             duration_secs: 0.0,
             paused: false,
             backend: "vlc".to_string(),
+            error_hint: None,
         };
     };
     let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
@@ -567,6 +570,7 @@ fn query_vlc_http_status(port: u16, password: &str) -> TrackedPlayerStatus {
         duration_secs: length,
         paused: state == "paused",
         backend: "vlc".to_string(),
+        error_hint: None,
     }
 }
 
@@ -587,6 +591,7 @@ pub fn query_tracked_player_status() -> TrackedPlayerStatus {
                     duration_secs: dur,
                     paused,
                     backend: "exoplayer".to_string(),
+                    error_hint: None,
                 }
             } else {
                 TrackedPlayerStatus {
@@ -595,17 +600,31 @@ pub fn query_tracked_player_status() -> TrackedPlayerStatus {
                     duration_secs: 0.0,
                     paused: false,
                     backend: "none".to_string(),
+                    error_hint: Some("exoplayer:not_connected".to_string()),
                 }
             }
         }
         ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
             let st = query_mpv_status();
+            let error_hint = if st.connected {
+                None
+            } else {
+                let err = crate::backend::mpv_ipc::last_mpv_ipc_error();
+                let tail = crate::backend::mpv_ipc::last_mpv_log_tail();
+                match (err, tail) {
+                    (Some(e), Some(t)) => Some(format!("{e} | {t}")),
+                    (Some(e), None) => Some(e),
+                    (None, Some(t)) => Some(t),
+                    (None, None) => None,
+                }
+            };
             TrackedPlayerStatus {
                 connected: st.connected,
                 position_secs: st.position_secs,
                 duration_secs: st.duration_secs,
                 paused: st.paused,
                 backend: if st.connected { "mpv".to_string() } else { "none".to_string() },
+                error_hint,
             }
         }
     }

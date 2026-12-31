@@ -184,7 +184,7 @@ fn ipc_get_property(ipc_path: &str, prop: &str) -> Option<Value> {
 
 pub fn query_mpv_status() -> MpvPlaybackStatus {
     let ipc = active_ipc_path();
-    let Some(pos_val) = ipc_get_property(&ipc, "time-pos") else {
+    let Some(pause_val) = ipc_get_property(&ipc, "pause") else {
         return MpvPlaybackStatus {
             connected: false,
             position_secs: 0.0,
@@ -192,17 +192,13 @@ pub fn query_mpv_status() -> MpvPlaybackStatus {
             paused: false,
         };
     };
-    let dur = ipc_get_property(&ipc, "duration")
-        .and_then(|v| v.as_f64())
-        .unwrap_or(0.0);
-    let paused = ipc_get_property(&ipc, "pause")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    let pos = ipc_get_property(&ipc, "time-pos").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let dur = ipc_get_property(&ipc, "duration").and_then(|v| v.as_f64()).unwrap_or(0.0);
     MpvPlaybackStatus {
         connected: true,
-        position_secs: pos_val.as_f64().unwrap_or(0.0),
+        position_secs: pos,
         duration_secs: dur,
-        paused,
+        paused: pause_val.as_bool().unwrap_or(false),
     }
 }
 

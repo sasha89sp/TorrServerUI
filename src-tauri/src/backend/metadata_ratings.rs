@@ -203,8 +203,8 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
     if primary.len() < 2 {
         return existing;
     }
-    let strict_year = parsed_year.is_some();
     let y_hint = parsed_year.or(year_hint);
+    let strict_year = y_hint.is_some();
     let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
     let flags_mask = format!(
         "{}{}{}{}",
@@ -214,9 +214,9 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         u8::from(cfg.enable_imdb),
     );
     let key = format!(
-        "v7|{flags_mask}|{}|{}|{}",
+        "v8|{flags_mask}|{}|{}|{}",
         primary,
-        parsed_year.unwrap_or(0),
+        y_hint.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
     );
     let need_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
@@ -375,7 +375,7 @@ async fn fetch_ratings_fresh(
                 }
             }
         }
-        if (out.kp_id.is_none() || out.imdb_id.is_none()) && !crate::backend::metadata_wikidata::is_wikidata_cooling_down() {
+        if (out.kp_id.is_none() || out.imdb_id.is_none()) && !crate::backend::metadata_wikidata::is_wikidata_cooling_down(&clients) {
             if let Some(en_t) = en_query.clone() {
                 if !variants.iter().any(|v| v.eq_ignore_ascii_case(&en_t)) {
                     let (hit_opt, wd_diag) = lookup_wikidata(&clients, &en_t, y_hint, strict_year, "en").await;
@@ -388,7 +388,7 @@ async fn fetch_ratings_fresh(
             if let Some(tr_ru) = variants.first().and_then(|v| crate::backend::metadata_translit::translit_latin_to_ru(v)) {
                 diag.push(format!("tr_ru:{tr_ru}"));
                 let wd_fut = async {
-                    if crate::backend::metadata_wikidata::is_wikidata_cooling_down() { None }
+                    if crate::backend::metadata_wikidata::is_wikidata_cooling_down(&clients) { None }
                     else { Some(lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await) }
                 };
                 let (wd_opt, rw_opt) = tokio::join!(wd_fut, lookup_ruwiki_en_title(&clients, &tr_ru));

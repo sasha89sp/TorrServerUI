@@ -467,4 +467,63 @@ export interface RuntimeInfo {
   db_in_memory?: boolean;
   db_error?: string | null;
   db_path?: string;
+  engines_booted?: boolean;
 }
+
+export type SearchMatchMode = 'default' | 'exact' | 'all' | 'any';
+export type SearchScopeMode = 'title' | 'all';
+export type SearchSortBy = 'seeds' | 'date' | 'size' | 'name';
+export type SearchSortDir = 'desc' | 'asc';
+
+export interface SearchQueryOptions {
+  match_mode: SearchMatchMode;
+  scope: SearchScopeMode;
+  category: string;
+  sort_by: SearchSortBy;
+  sort_dir: SearchSortDir;
+}
+
+export const DEFAULT_SEARCH_QUERY_OPTIONS: SearchQueryOptions = {
+  match_mode: 'default',
+  scope: 'title',
+  category: '0',
+  sort_by: 'seeds',
+  sort_dir: 'desc',
+};
+
+export function isSearchQueryOptionsDefault(opts: SearchQueryOptions): boolean {
+  return (
+    opts.match_mode === 'default' &&
+    opts.scope === 'title' &&
+    (!opts.category || opts.category === '0') &&
+    opts.sort_by === 'seeds' &&
+    opts.sort_dir === 'desc'
+  );
+}
+
+export function hasQuotedSearchPhrase(raw: string): boolean {
+  const t = raw.trim();
+  return (
+    (t.startsWith('"') && t.endsWith('"') && t.length >= 3) ||
+    (t.startsWith('«') && t.endsWith('»') && t.length >= 3)
+  );
+}
+
+export function isComplexSearchQuery(raw: string): boolean {
+  const t = raw.trim();
+  if (!t || /^magnet:\?|^[0-9a-f]{32,40}$/i.test(t)) return false;
+  if (hasQuotedSearchPhrase(t) || /["«»]/.test(t)) return true;
+  const words = t.split(/\s+/).filter((w) => w.length >= 2);
+  return words.length >= 4;
+}
+
+export function resolveEffectiveSearchOptions(
+  query: string,
+  opts: SearchQueryOptions
+): SearchQueryOptions {
+  if (opts.match_mode === 'default' && hasQuotedSearchPhrase(query)) {
+    return { ...opts, match_mode: 'exact' };
+  }
+  return opts;
+}
+

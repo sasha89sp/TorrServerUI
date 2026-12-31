@@ -106,6 +106,7 @@ export interface DualSearchBarProps {
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   submitLabel?: string;
   submitBusy?: boolean;
+  searchInnerRight?: React.ReactNode;
   searchExtraAfter?: React.ReactNode;
   leftSlot?: React.ReactNode;
 
@@ -129,6 +130,7 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
   searchInputRef,
   submitLabel = 'Найти',
   submitBusy = false,
+  searchInnerRight,
   searchExtraAfter,
   leftSlot,
   tableFilter = '',
@@ -283,31 +285,47 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
               width: '100%',
               height: 40,
               paddingLeft: 38,
-              paddingRight: query ? 34 : 56,
+              paddingRight: searchInnerRight
+                ? (query ? 62 : 84)
+                : (query ? 34 : 56),
               fontSize: 14,
               background: 'transparent',
               border: 'none',
               boxShadow: 'none',
             }}
           />
-          {query ? (
-            <button
-              type="button"
-              className="btn-icon"
-              style={{ position: 'absolute', right: 6, width: 22, height: 22 }}
-              onClick={() => {
-                onQueryChange('');
-                searchInputRef?.current?.focus();
-              }}
-              title="Очистить запрос"
-            >
-              <ArgusIcon name="x" size={13} />
-            </button>
-          ) : (
-            <span className="search-kbd mono" style={{ right: 8, fontSize: 10 }}>
-              Ctrl+F
-            </span>
-          )}
+          <div
+            style={{
+              position: 'absolute',
+              right: 6,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              zIndex: 4,
+            }}
+          >
+            {searchInnerRight}
+            {query ? (
+              <button
+                type="button"
+                className="btn-icon"
+                style={{ width: 22, height: 22 }}
+                onClick={() => {
+                  onQueryChange('');
+                  searchInputRef?.current?.focus();
+                }}
+                title="Очистить запрос"
+              >
+                <ArgusIcon name="x" size={13} />
+              </button>
+            ) : (
+              <span className="search-kbd mono" style={{ position: 'static', fontSize: 10 }}>
+                Ctrl+F
+              </span>
+            )}
+          </div>
           {searchHistOpen && histEnabled && (
             <HistoryDropdown
               scope={searchHistoryScope}

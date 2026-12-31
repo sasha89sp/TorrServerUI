@@ -365,16 +365,25 @@ pub async fn search_torrents(
     query: String,
     mirror: Option<String>,
     preset: Option<String>,
+    options: Option<crate::backend::search_rutor::SearchQueryOptions>,
 ) -> Result<Vec<Value>, String> {
     let t0 = Instant::now();
     let matrix_url = backend.matrix_url.read().await.clone();
     let cfg = build_search_run_config(&backend, mirror, matrix_url);
     let active_preset = preset.unwrap_or_else(|| "movies".to_string());
-    let res = crate::backend::search_presets::run_search_with_preset(
+    let raw_opts = options.unwrap_or_default();
+    let eff_opts = crate::backend::search_query_opts::resolve_effective_search_opts(&query, &raw_opts);
+    let opts_note = if eff_opts.is_default() {
+        String::new()
+    } else {
+        format!(" | {}", eff_opts.diag_summary())
+    };
+    let res = crate::backend::search_presets::run_search_with_preset_opts(
         &backend,
         &query,
         &cfg,
         &active_preset,
+        &eff_opts,
     )
     .await;
     match res {
@@ -385,7 +394,7 @@ pub async fn search_torrents(
                 "Поиск",
                 "ok",
                 &format!("Поиск [{active_preset}]"),
-                &format!("«{query}» — найдено {}", rows.len()),
+                &format!("«{query}» — найдено {}{opts_note}", rows.len()),
                 &source,
                 t0.elapsed().as_millis() as u64,
                 None,
@@ -399,7 +408,7 @@ pub async fn search_torrents(
                 "Поиск",
                 "warn",
                 &format!("Поиск [{active_preset}]"),
-                &format!("Ошибка поиска «{query}»: {err}"),
+                &format!("Ошибка поиска «{query}»: {err}{opts_note}"),
                 "RuTor / JacRed / Музыка",
                 t0.elapsed().as_millis() as u64,
                 None,

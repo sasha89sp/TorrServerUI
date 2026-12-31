@@ -227,12 +227,18 @@ import type {
   RuntimeInfo,
   SearchMusicSourceFilter,
   SearchPresetId,
+  SearchQueryOptions,
   ServiceItem,
   SettingsTabId,
   TabId,
   TelemetryBarPosition,
   WorkspacePreset,
   ZoneId,
+} from './types/argus';
+import {
+  DEFAULT_SEARCH_QUERY_OPTIONS,
+  isSearchQueryOptionsDefault,
+  resolveEffectiveSearchOptions,
 } from './types/argus';
 import type {
   HeaderConfig,
@@ -354,6 +360,7 @@ export default function App() {
   const [searchFeedMode, setSearchFeedMode] = useState<'top24' | 'query'>(
     initialSearchState.searchFeedMode === 'query' ? 'query' : 'top24'
   );
+  const [searchQueryOptions, setSearchQueryOptions] = useState<SearchQueryOptions>(DEFAULT_SEARCH_QUERY_OPTIONS);
   const [searchPreset, setSearchPreset] = useState<SearchPresetId>(() => {
     try {
       const raw = window.localStorage.getItem('asrx_search_preset_v1');
@@ -625,7 +632,9 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.60');
+  const [appVersion, setAppVersion] = useState<string>('1.6.62');
+  const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
+  const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -961,7 +970,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.60',
+            version: '1.6.62',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1002,6 +1011,10 @@ export default function App() {
         }
         const mergedMedia = instantMedia;
         setIsTauri(info.is_tauri);
+        if (!info.is_tauri || info.engines_booted) {
+          enginesBootedRef.current = true;
+          setEnginesBooted(true);
+        }
         if (info.started_minimized) {
           setShowSplash(false);
         }
@@ -1090,15 +1103,13 @@ export default function App() {
         }
         setServices(svcs);
 
-        // STAGE 2: non-blocking background fetches (defer music charts if user is on another tab so boot stays instant)
-        const musicDelayMs =
+        // STAGE 2: non-blocking background fetches (wait for engines/VPN boot before music charts on other tabs)
+        const onMusicTabAtBoot =
           activeTabRef.current === 'music' ||
           activeTabRef.current === 'my_wave' ||
           activeTabRef.current === 'my_music' ||
-          activeTabRef.current === 'hum'
-            ? 0
-            : 1200;
-        window.setTimeout(() => {
+          activeTabRef.current === 'hum';
+        const fireMusicCharts = () => {
           if (!alive) return;
           void tauriBridge
             .getMusicRows()
@@ -1110,7 +1121,22 @@ export default function App() {
                 pushToast(`Музыка не загрузилась: ${err instanceof Error ? err.message : String(err)}`);
               }
             });
-        }, musicDelayMs);
+        };
+        if (onMusicTabAtBoot || !info.is_tauri || info.engines_booted || enginesBootedRef.current) {
+          fireMusicCharts();
+        } else {
+          const musicWaitStart = Date.now();
+          const waitTimer = window.setInterval(() => {
+            if (!alive) {
+              window.clearInterval(waitTimer);
+              return;
+            }
+            if (enginesBootedRef.current || Date.now() - musicWaitStart >= 9500) {
+              window.clearInterval(waitTimer);
+              fireMusicCharts();
+            }
+          }, 250);
+        }
         if (info.is_tauri) {
           void (async () => {
             const syncT0 = performance.now();
@@ -1582,6 +1608,8 @@ export default function App() {
     if (!isTauri) return;
     void refreshRunningSidecars();
     const unsubBooted = tauriBridge.subscribeEnginesBooted(() => {
+      enginesBootedRef.current = true;
+      setEnginesBooted(true);
       void refreshRunningSidecars();
       void parityBridge
         .getLanBridgeStatus()
@@ -1592,12 +1620,19 @@ export default function App() {
         })
         .catch(() => undefined);
     });
+    const bootWatchdog = window.setTimeout(() => {
+      if (!enginesBootedRef.current) {
+        enginesBootedRef.current = true;
+        setEnginesBooted(true);
+      }
+    }, 9500);
     const timer = window.setInterval(() => {
       if (!document.hidden && !document.documentElement.classList.contains('asrx-webview-sleeping')) {
         void refreshRunningSidecars();
       }
     }, 15000);
     return () => {
+      window.clearTimeout(bootWatchdog);
       window.clearInterval(timer);
       unsubBooted();
     };
@@ -1622,6 +1657,10 @@ export default function App() {
       telemetry.tor_on ||
       runningSidecars.includes('amnezia_box') ||
       runningSidecars.includes('tor');
+    if (proxyUp && !enginesBootedRef.current) {
+      enginesBootedRef.current = true;
+      setEnginesBooted(true);
+    }
     if (proxyUp && !prevProxyUpRef.current) {
       const noPosterKeys = new Set<string>();
       for (const r of [...mediaRows, ...searchRows, ...historyRows, ...rqbitRows]) {
@@ -1902,7 +1941,7 @@ export default function App() {
   const missingPlaylistRowsRef = useRef<MediaRow[]>([]);
 
   useEffect(() => {
-    if (!isTauri || !metaCfg.auto_fetch) return;
+    if (!isTauri || !metaCfg.auto_fetch || !enginesBooted) return;
     const devProf = layout.active_device_profile;
     const isRel = activeTab === 'releases';
     const isRelFeed = isRel && Boolean(inlineTabFeed.releases);
@@ -2219,6 +2258,7 @@ export default function App() {
     showMissingPlaylistRows,
     releasePlaylist,
     layout.active_device_profile,
+    enginesBooted,
   ]);
 
   useEffect(() => {
@@ -4439,7 +4479,8 @@ export default function App() {
   const runSearchQuery = (
     rawQuery: string,
     presetOverride?: SearchPresetId,
-    targetTabOverride?: TabId
+    targetTabOverride?: TabId,
+    optionsOverride?: SearchQueryOptions
   ) => {
     const q = rawQuery.trim();
     const curTab = targetTabOverride ?? activeTabRef.current;
@@ -4480,7 +4521,10 @@ export default function App() {
           searchCfg.jacred_url && searchCfg.jacred_url !== 'auto'
             ? searchCfg.jacred_url
             : undefined;
-        const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror, effectivePreset));
+        const effOpts = resolveEffectiveSearchOptions(q, optionsOverride ?? searchQueryOptions);
+        const found = mergeDbStates(
+          await tauriBridge.searchTorrents(q, mirror, effectivePreset, effOpts)
+        );
         setSearchRows(found);
         setInlineTabFeed((prev) => ({
           ...prev,
@@ -4496,11 +4540,14 @@ export default function App() {
             : effectivePreset === 'music'
               ? 'Музыка'
               : 'Кино и Сериалы';
+        const optsNote = isSearchQueryOptionsDefault(effOpts)
+          ? ''
+          : ` | ${effOpts.match_mode}/${effOpts.scope}/cat=${effOpts.category}/${effOpts.sort_by}:${effOpts.sort_dir}`;
         logUiAction(
           'Поиск',
           'ok',
           `Встроенный поиск [${presetLabel}]`,
-          `«${q}» → ${found.length} результатов (${inlineSlot})`
+          `«${q}» → ${found.length} результатов (${inlineSlot})${optsNote}`
         );
         pushToast(
           found.length > 0
@@ -4703,7 +4750,10 @@ export default function App() {
                       window.clearInterval(pollId);
                       if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
                     } else if (polls >= 20) {
-                      logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`);
+                      logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`, {
+                        source: sourceLabel,
+                        details: st.error_hint || undefined,
+                      });
                       setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
                       window.clearInterval(pollId);
                       if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
@@ -4729,8 +4779,12 @@ export default function App() {
                   }
                   lastPaused = st.paused;
                 })
-                .catch(() => {
+                .catch((err) => {
                   if (polls >= 20) {
+                    logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`, {
+                      source: sourceLabel,
+                      details: err instanceof Error ? err.message : String(err),
+                    });
                     setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
                     window.clearInterval(pollId);
                     if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
@@ -7880,6 +7934,27 @@ export default function App() {
                       searchBusy={searchBusy}
                       onToast={pushToast}
                       searchPreset={searchPreset}
+                      searchQueryOptions={searchQueryOptions}
+                      onSearchQueryOptionsChange={setSearchQueryOptions}
+                      onApplySearchOptions={(nextOpts) => {
+                        const q = activeSearchQuery.trim();
+                        if (q && !/^magnet:\?|^[0-9a-f]{32,40}$/i.test(q)) {
+                          const targetPreset: SearchPresetId = isMusic
+                            ? 'music'
+                            : activeTab === 'offline_downloads'
+                              ? 'all_torrents'
+                              : activeTab === 'releases'
+                                ? 'movies'
+                                : searchPreset;
+                          runSearchQuery(q, targetPreset, activeTab, nextOpts);
+                        } else {
+                          pushToast(
+                            isSearchQueryOptionsDefault(nextOpts)
+                              ? 'Параметры поиска и сортировки сброшены'
+                              : 'Параметры поиска сохранены для следующего запроса'
+                          );
+                        }
+                      }}
                       onSelectSearchPreset={(nextPreset) => {
                         updateSearchPreset(nextPreset);
                         setQualityFilter('Все');

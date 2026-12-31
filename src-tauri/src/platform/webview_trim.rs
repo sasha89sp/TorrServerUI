@@ -300,3 +300,58 @@ pub fn trim_asrx_working_set(userdata_dir: &Path) -> TrimStats {
 pub fn trim_asrx_working_set(_userdata_dir: &Path) -> TrimStats {
     TrimStats::default()
 }
+
+#[cfg(target_os = "windows")]
+pub fn measure_pid_working_set_mb(pid: u32) -> f64 {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    if pid == 0 {
+        return 0.0;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if h.is_null() {
+            return 0.0;
+        }
+        let mb = bytes_to_mb(query_ws_bytes(h));
+        CloseHandle(h);
+        mb
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn measure_pid_working_set_mb(_pid: u32) -> f64 {
+    0.0
+}
+
+#[cfg(target_os = "windows")]
+pub fn trim_pid_working_set(pid: u32) -> Option<(f64, f64)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FALSE};
+    use windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
+    };
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, FALSE, pid);
+        if h.is_null() {
+            return None;
+        }
+        let before = query_ws_bytes(h);
+        let ok = K32EmptyWorkingSet(h) != 0;
+        let after = query_ws_bytes(h);
+        CloseHandle(h);
+        if ok {
+            Some((bytes_to_mb(before), bytes_to_mb(after)))
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn trim_pid_working_set(_pid: u32) -> Option<(f64, f64)> {
+    None
+}

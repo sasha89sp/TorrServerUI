@@ -107,6 +107,7 @@ export interface TrackedPlayerStatus {
   duration_secs: number;
   paused: boolean;
   backend: 'mpv' | 'vlc' | 'none' | string;
+  error_hint?: string | null;
 }
 
 export type ModuleVpnKey =

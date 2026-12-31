@@ -15,7 +15,13 @@ import type {
   ProfileSnapshot,
   RuntimeInfo,
   SearchPresetId,
+  SearchQueryOptions,
   ServiceItem,
+} from '../types/argus';
+import {
+  DEFAULT_SEARCH_QUERY_OPTIONS,
+  isSearchQueryOptionsDefault,
+  resolveEffectiveSearchOptions,
 } from '../types/argus';
 import type {
   AboutBundlePayload,
@@ -476,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.60-tauri-preview',
+      version: '1.6.62-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -908,28 +914,61 @@ export const tauriBridge = {
     return `http://127.0.0.1:8090/stream?link=${encodeURIComponent(infohash)}&index=${fileIndex}&play`;
   },
 
-  async searchTorrents(query: string, mirror?: string, preset?: SearchPresetId): Promise<MediaRow[]> {
+  async searchTorrents(
+    query: string,
+    mirror?: string,
+    preset?: SearchPresetId,
+    options?: SearchQueryOptions
+  ): Promise<MediaRow[]> {
+    const effOpts = resolveEffectiveSearchOptions(query, options ?? DEFAULT_SEARCH_QUERY_OPTIONS);
     if (isTauriRuntime()) {
-      return invokeTauri<MediaRow[]>('search_torrents', { query, mirror, preset });
+      return invokeTauri<MediaRow[]>('search_torrents', {
+        query,
+        mirror,
+        preset,
+        options: isSearchQueryOptionsDefault(effOpts) ? undefined : effOpts,
+      });
     }
-    const q = query.trim().toLowerCase();
+    const qClean = query.trim().replace(/^["«]+|["»]+$/g, '').trim().toLowerCase();
+    const tokens = qClean.split(/\s+/).filter((w) => w.length >= 2);
     const base = preset === 'music' ? getMockMusicRows() : getMockMediaRows();
-    const filtered = q
-      ? base.filter(
-          (r) =>
-            r.title.toLowerCase().includes(q) ||
-            r.raw_name.toLowerCase().includes(q) ||
-            r.tracker.toLowerCase().includes(q) ||
-            (r.artist || '').toLowerCase().includes(q) ||
-            (r.album || '').toLowerCase().includes(q)
-        )
-      : base;
+    const filtered = qClean
+      ? base.filter((r) => {
+          const hay = [
+            r.title,
+            r.raw_name,
+            r.tracker,
+            r.artist || '',
+            r.album || '',
+            effOpts.scope === 'all' ? r.description || '' : '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (effOpts.match_mode === 'exact') return hay.includes(qClean);
+          if (effOpts.match_mode === 'all') return tokens.every((t) => hay.includes(t));
+          if (effOpts.match_mode === 'any') return tokens.some((t) => hay.includes(t));
+          return hay.includes(qClean);
+        })
+      : [...base];
+    const asc = effOpts.sort_dir === 'asc';
+    filtered.sort((a, b) => {
+      let ord = 0;
+      if (effOpts.sort_by === 'date') ord = (b.date_ts || 0) - (a.date_ts || 0);
+      else if (effOpts.sort_by === 'size') ord = (b.size_gb || 0) - (a.size_gb || 0);
+      else if (effOpts.sort_by === 'name') ord = a.title.localeCompare(b.title, 'ru');
+      else ord = (b.seeds || 0) - (a.seeds || 0);
+      if (effOpts.sort_by === 'name') return asc ? ord : -ord;
+      return asc ? -ord : ord;
+    });
+    const optsNote = isSearchQueryOptionsDefault(effOpts)
+      ? ''
+      : ` | ${effOpts.match_mode}/${effOpts.scope}/${effOpts.sort_by}:${effOpts.sort_dir}`;
     pushMockActivity({
       trace_id: `tr-srch-${Date.now()}`,
       action_title: 'Агрегированный поиск',
       module: 'Поиск',
       status: 'ok',
-      message: `«${query}» (${preset || 'movies'}) — найдено ${filtered.length} (preview)`,
+      message: `«${query}» (${preset || 'movies'}) — найдено ${filtered.length}${optsNote} (preview)`,
       source: preset === 'music' ? 'Парсеры + Трекеры (preview)' : 'RuTor + JacRed (preview)',
       duration_ms: 85,
     });
@@ -1233,13 +1272,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.60 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.62 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.60',
-      latest_version: 'v1.6.60',
+      current_version: '1.6.62',
+      latest_version: 'v1.6.62',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1331,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.60',
-      changelog: '## [1.6.60]\n- **Полный захват и сжатие всех процессов WebView2 (`webview_trim.rs`, `webview_suspend.rs`, `diagnostics_procs.rs`):** поиск процессов `msedgewebview2.exe` дополнен анализом командной строки (`--webview-exe-name`, `WEBVIEW2_USER_DATA_FOLDER`, `UserData/WebView2`) и обходом всех дочерних ветвей, чтобы гарантированно находить и сжимать все 7 процессов WebView2 (Диспетчер, GPU, Renderer, Network, Storage, Audio, Crashpad), даже когда их `ParentProcessId` оторван от `AsrX.exe`. Добавлены периодический контроль и повторное сжатие раз в 60 с во сне, пауза фоновых таймеров и `AsrxIconCanvas` по классу `asrx-webview-sleeping`, а также диагностика запуска таймера сна в «Реальный монитор».\n\n## [1.6.59]\n- **Полный паритет Android (Tauri v2, arm64) с Windows:** встроенный оверлей Kotlin/Gradle (`src-tauri/android-overlay/` + `LocalBridgeServer` на `127.0.0.1` с токеном `X-Asrx-Token`), нативный видеоплеер Media3 (`ExoPlayerActivity` с свайп-жестами, выбором дорожек/субтитров и отслеживанием таймкода), системный VPN TUN (`AsrxVpnService` + `hev-socks5-tunnel` поверх `libamneziabox.so`), встроенный `WebViewActivity` с `ProxyController` (AWG/Tor) и мостом LibreGet `:18765`, встроенные `youtubedl-android` + Python `gallery-dl` + `libffmpeg.so`, `AsrxForegroundService` wake-lock, нативное автообновление `.apk` и полная упаковка 9 Android сайдкаров в `build-android` CI.\n\n## [1.6.58]\n- **Ускорение сборок GitHub Actions (`build-tauri.yml`, `src-tauri/Cargo.toml`):** удалён неиспользуемый `staticlib`, для десктопа (Windows/macOS/Linux) отключён лишний `cdylib` (`crate-type = ["rlib"]`, для Android сохранено `["cdylib", "rlib"]`), выставлено `codegen-units = 4`, добавлены исключения Windows Defender на раннере и умный ключ кэша зависимостей Rust без реакции на инкремент `version` (пропускает перезаливку `Post Cache` на обычных коммитах) + кэш `node_modules`/`~/.npm`.',
+      version: '1.6.62',
+      changelog: '## [1.6.62]\n- **Компактная кнопка «Поиск и сортировка» рядом с поиском (`SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `commands_media.rs`):** аккуратная кнопка-ползунки внутри строки поиска, выключенная по умолчанию и подсвечивающаяся при сложных запросах (кавычки, 4+ слов) или активных параметрах. В поповере доступны режим совпадения (По умолчанию / Фразу полностью / Все слова / Любое слово), область поиска (В названии / В названии и описании), категория и сортировка (Сиды / Дата / Размер / Название, ↑/↓), объединённые с параметрами фильтрации. Параметры передаются напрямую в RuTor (`/search/0/{cat}/{mode}/{sort}/...`) и единообразно применяются ко всем трекерам.\n- **Безопасное сжатие ОЗУ `TorrServer` в простое (`webview_suspend.rs`, `webview_trim.rs`, `matrix.rs`):** при уходе окна в сон и на периодическом контроле в фоне сжимается Working Set процесса `TorrServer-windows-amd64.exe` строго при отсутствии активного плеера (`mpv`) и нулевой активности MatriX (`is_matrix_idle`), с записью результата в «Реальный монитор».\n\n## [1.6.61]\n- **Защита сна WebView2 на заставке (`webview_suspend.rs`):** таймер усыпления больше не взводится во время показа стартового сплэша.\n- **Фикс таймаута трекера `mpv` (`mpv_ipc.rs`, `player_tracker.rs`, `App.tsx`):** готовность IPC определяется по свойству `pause` вместо `time-pos` (устраняет ложный таймаут 60 с при буферизации MatriX), а в предупреждение добавлен `error_hint` с ошибкой канала и хвостом лога `mpv`.\n- **Синхронизация старта с движками и дедупликация инспектора (`boot.rs`, `mod.rs`, `commands.rs`, `App.tsx`, `RightInspector.tsx`):** добавлен флаг `engines_booted`; `MetaQueue` и фоновая загрузка чартов музыки ждут запуска движков/VPN (таймаут 9.5 с), а `RightInspector` не повторяет `cache_first` запросы при переключении вкладок.\n- **Точность метаданных, постеры и музыка (`metadata_cascade.rs`, `metadata_ratings.rs`, `metadata_open_ratings.rs`, `metadata_wikidata.rs`, `ExpandedMediaCard.tsx`, `music_resolve.rs`, `music_providers.rs`, `commands_music.rs`):** строгий фильтр года `±2` от `year_hint`, TVMaze только для сериалов, кэш метаданных повышен до `v8`, проверка `is_wikidata_cooling_down` по каждому маршруту, удалён `loading="lazy"` и добавлена проверка размеров картинки в карточках; улучшен поиск SoundCloud `client_id`, добавлено зеркало Audius, убран медленный холодный `yt-dlp` из загрузки чартов.\n\n## [1.6.60]\n- **Полный захват и сжатие всех процессов WebView2 (`webview_trim.rs`, `webview_suspend.rs`, `diagnostics_procs.rs`):** поиск процессов `msedgewebview2.exe` дополнен анализом командной строки (`--webview-exe-name`, `WEBVIEW2_USER_DATA_FOLDER`, `UserData/WebView2`) и обходом всех дочерних ветвей, чтобы гарантированно находить и сжимать все 7 процессов WebView2 (Диспетчер, GPU, Renderer, Network, Storage, Audio, Crashpad), даже когда их `ParentProcessId` оторван от `AsrX.exe`. Добавлены периодический контроль и повторное сжатие раз в 60 с во сне, пауза фоновых таймеров и `AsrxIconCanvas` по классу `asrx-webview-sleeping`, а также диагностика запуска таймера сна в «Реальный монитор».',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

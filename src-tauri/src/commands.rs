@@ -38,6 +38,7 @@ pub struct RuntimeInfo {
     pub db_in_memory: bool,
     pub db_error: Option<String>,
     pub db_path: String,
+    pub engines_booted: bool,
 }
 
 fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
@@ -94,6 +95,7 @@ pub fn get_runtime_info(
         db_in_memory,
         db_error,
         db_path,
+        engines_booted: backend.engines_booted.load(Ordering::Acquire),
     }
 }
 

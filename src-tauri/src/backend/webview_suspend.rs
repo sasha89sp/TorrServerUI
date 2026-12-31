@@ -12,7 +12,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::backend::BackendState;
 #[cfg(desktop)]
 use crate::platform::webview_trim::{
-    measure_asrx_working_set_mb, trim_asrx_working_set, TrimStats,
+    measure_asrx_working_set_mb, measure_pid_working_set_mb, trim_asrx_working_set,
+    trim_pid_working_set, TrimStats,
 };
 
 #[cfg(desktop)]
@@ -22,11 +23,98 @@ const RETRIM_INTERVAL_SECS: u64 = 60;
 #[cfg(desktop)]
 const RETRIM_THRESHOLD_MB: f64 = 36.0;
 #[cfg(desktop)]
+const MATRIX_RETRIM_THRESHOLD_MB: f64 = 48.0;
+#[cfg(desktop)]
 const RETRIM_LOG_MIN_FREED_MB: f64 = 5.0;
+
+#[cfg(desktop)]
+fn spawn_idle_matrix_trim(app: AppHandle, trigger: &'static str, is_retrim: bool) {
+    let Some(backend_state) = app.try_state::<std::sync::Arc<BackendState>>() else {
+        return;
+    };
+    let backend = std::sync::Arc::clone(&*backend_state);
+    let Some(mtx_pid) = backend
+        .process_mgr
+        .list_running(&backend.userdata_dir)
+        .into_iter()
+        .find(|p| p.id == "matrix")
+        .map(|p| p.pid)
+    else {
+        return;
+    };
+    if is_retrim && measure_pid_working_set_mb(mtx_pid) <= MATRIX_RETRIM_THRESHOLD_MB {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        if crate::backend::player_tracker::query_tracked_player_status().connected {
+            if !is_retrim {
+                crate::backend::activity::emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "Система",
+                    "skip",
+                    "Сжатие RAM TorrServer пропущено",
+                    &format!("trigger={trigger} | pid={mtx_pid} | reason=player_active"),
+                    "WebViewSleep",
+                    0,
+                    None,
+                );
+            }
+            return;
+        }
+        let matrix_url = backend.matrix_url.read().await.clone();
+        if !crate::backend::matrix::is_matrix_idle(&backend.http, &matrix_url).await {
+            if !is_retrim {
+                crate::backend::activity::emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "Система",
+                    "skip",
+                    "Сжатие RAM TorrServer пропущено",
+                    &format!("trigger={trigger} | pid={mtx_pid} | reason=matrix_busy"),
+                    "WebViewSleep",
+                    0,
+                    None,
+                );
+            }
+            return;
+        }
+        if let Some((before, after)) = trim_pid_working_set(mtx_pid) {
+            let freed = ((before - after).max(0.0) * 10.0).round() / 10.0;
+            if !is_retrim || freed >= RETRIM_LOG_MIN_FREED_MB {
+                let mode = if is_retrim { "retrim" } else { "sleep" };
+                crate::backend::activity::emit_activity(
+                    &app,
+                    &backend.userdata_dir,
+                    "Система",
+                    "ok",
+                    "Сжатие RAM TorrServer (простой)",
+                    &format!(
+                        "mode={mode} | trigger={trigger} | pid={mtx_pid} | matrix={before:.1}->{after:.1} MB | freed={freed:.1} MB"
+                    ),
+                    "WebViewSleep",
+                    0,
+                    None,
+                );
+            }
+        }
+    });
+}
+
+#[cfg(desktop)]
+fn startup_ready_for_sleep(app: &AppHandle, boot_ready: bool) -> bool {
+    static START_AT: OnceLock<Instant> = OnceLock::new();
+    let started = START_AT.get_or_init(Instant::now);
+    if app.get_webview_window("splash").is_some() {
+        return false;
+    }
+    boot_ready || started.elapsed() >= Duration::from_secs(4)
+}
 
 #[derive(Debug)]
 struct SleepRuntime {
     enabled: bool,
+    boot_ready: bool,
     audio_active: bool,
     hidden_since: Option<Instant>,
     hidden_kind: &'static str,
@@ -41,6 +129,7 @@ impl Default for SleepRuntime {
     fn default() -> Self {
         Self {
             enabled: true,
+            boot_ready: false,
             audio_active: false,
             hidden_since: None,
             hidden_kind: "tray",
@@ -194,6 +283,7 @@ fn classify_hidden_kind(win: &tauri::WebviewWindow) -> Option<&'static str> {
 
 pub fn on_main_window_hidden(kind: &'static str) {
     if let Ok(mut rt) = runtime().lock() {
+        rt.boot_ready = true;
         if !rt.enabled {
             return;
         }
@@ -208,14 +298,21 @@ pub fn on_main_window_hidden(kind: &'static str) {
 pub fn on_main_window_activity(app: &AppHandle) {
     #[cfg(desktop)]
     {
+        if app.get_webview_window("splash").is_some() {
+            return;
+        }
         if let Some(win) = app.get_webview_window("main") {
             if let Some(kind) = classify_hidden_kind(&win) {
-                on_main_window_hidden(kind);
+                let boot_ready = runtime().lock().map(|rt| rt.boot_ready).unwrap_or(false);
+                if startup_ready_for_sleep(app, boot_ready) {
+                    on_main_window_hidden(kind);
+                }
                 return;
             }
         }
     }
     let wake_secs = if let Ok(mut rt) = runtime().lock() {
+        rt.boot_ready = true;
         rt.hidden_since = None;
         rt.arm_logged = false;
         rt.last_trim_at = None;
@@ -247,6 +344,10 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
     }
     #[cfg(desktop)]
     {
+        let boot_ready = runtime().lock().map(|rt| rt.boot_ready).unwrap_or(false);
+        if !startup_ready_for_sleep(app, boot_ready) {
+            return;
+        }
         let hidden_kind = app
             .get_webview_window("main")
             .and_then(|w| classify_hidden_kind(&w));
@@ -362,6 +463,7 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
                     0,
                     None,
                 );
+                spawn_idle_matrix_trim(app.clone(), trigger, false);
             }
             PendingAction::PeriodicRetrim(trigger) => {
                 let cur_ws = measure_asrx_working_set_mb(&backend.userdata_dir);
@@ -385,6 +487,7 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
                         );
                     }
                 }
+                spawn_idle_matrix_trim(app.clone(), trigger, true);
             }
         }
     }

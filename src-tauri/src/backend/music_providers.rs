@@ -115,7 +115,7 @@ async fn search_hitmotop(http: &Client, query: &str, limit: usize) -> Result<Vec
             .get(format!("{base}/search?q={q}"))
             .header("User-Agent", BROWSER_UA)
             .header("Referer", format!("{base}/"))
-            .timeout(Duration::from_secs(7))
+            .timeout(Duration::from_secs(5))
             .send()
             .await
         {
@@ -190,24 +190,41 @@ async fn search_sefon(http: &Client, query: &str, limit: usize) -> Result<Vec<Va
 }
 
 async fn search_audius(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {
-    let url = format!("https://api.audius.co/v1/tracks/search?query={}&app_name=AsrX", percent_encode_basic(query));
-    let resp = http.get(&url).timeout(Duration::from_secs(7)).send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() { return Err(format!("Audius HTTP {}", resp.status())); }
-    let val: Value = resp.json().await.map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    if let Some(arr) = val.get("data").and_then(Value::as_array) {
-        for item in arr.iter().take(limit) {
-            let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue; };
-            let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim();
-            if title.is_empty() { continue; }
-            let artist = item.pointer("/user/name").and_then(Value::as_str).unwrap_or("Audius").trim();
-            let dur = item.get("duration").and_then(Value::as_u64).unwrap_or(0);
-            let cover = item.pointer("/artwork/480x480").or_else(|| item.pointer("/artwork/150x150")).and_then(Value::as_str).unwrap_or("");
-            let stream_url = format!("https://api.audius.co/v1/tracks/{id}/stream?app_name=AsrX");
-            out.push(make_music_row(format!("aud-{id}"), title, artist, "Audius", "MP3", 320, dur, "Audius", &stream_url, cover, "192, 132, 252", out.len()));
+    let q_enc = percent_encode_basic(query);
+    let mut last_err = String::new();
+    for host in ["https://api.audius.co", "https://discoveryprovider.audius.co"] {
+        let url = format!("{host}/v1/tracks/search?query={q_enc}&app_name=AsrX");
+        let resp = match http.get(&url).timeout(Duration::from_secs(4)).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                last_err = format!("Audius HTTP {}", r.status());
+                continue;
+            }
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        let Ok(val) = resp.json::<Value>().await else {
+            last_err = "Audius JSON".to_string();
+            continue;
+        };
+        let mut out = Vec::new();
+        if let Some(arr) = val.get("data").and_then(Value::as_array) {
+            for item in arr.iter().take(limit) {
+                let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue; };
+                let title = item.get("title").and_then(Value::as_str).unwrap_or("").trim();
+                if title.is_empty() { continue; }
+                let artist = item.pointer("/user/name").and_then(Value::as_str).unwrap_or("Audius").trim();
+                let dur = item.get("duration").and_then(Value::as_u64).unwrap_or(0);
+                let cover = item.pointer("/artwork/480x480").or_else(|| item.pointer("/artwork/150x150")).and_then(Value::as_str).unwrap_or("");
+                let stream_url = format!("{host}/v1/tracks/{id}/stream?app_name=AsrX");
+                out.push(make_music_row(format!("aud-{id}"), title, artist, "Audius", "MP3", 320, dur, "Audius", &stream_url, cover, "192, 132, 252", out.len()));
+            }
         }
+        return Ok(out);
     }
-    Ok(out)
+    Err(if last_err.is_empty() { "Audius unavailable".to_string() } else { last_err })
 }
 
 async fn search_archive(http: &Client, query: &str, limit: usize) -> Result<Vec<Value>, String> {

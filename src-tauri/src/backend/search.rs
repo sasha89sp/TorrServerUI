@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 use reqwest::Client;
 use serde_json::Value;
 
-use crate::backend::search_rutor::{fetch_rutor_top24, search_rutor_direct};
+use crate::backend::search_query_opts::{apply_search_query_options, resolve_effective_search_opts};
+use crate::backend::search_rutor::{
+    fetch_rutor_top24, search_rutor_direct_opts, SearchQueryOptions,
+};
 use crate::backend::search_rutracker::search_rutracker_direct;
 use crate::backend::search_smart::{build_http_client, build_smart_subqueries, filter_rows_fuzzy};
 
@@ -187,10 +190,20 @@ pub async fn run_search_full(
     query: &str,
     cfg: &SearchRunConfig,
 ) -> Result<(Vec<Value>, String), String> {
+    run_search_full_opts(default_http, query, cfg, &SearchQueryOptions::default()).await
+}
+
+pub async fn run_search_full_opts(
+    default_http: &Client,
+    query: &str,
+    cfg: &SearchRunConfig,
+    opts: &SearchQueryOptions,
+) -> Result<(Vec<Value>, String), String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok((Vec::new(), "empty".to_string()));
     }
+    let eff_opts = resolve_effective_search_opts(trimmed, opts);
 
     let client = match cfg.vpn_proxy.as_deref() {
         Some(px) => build_http_client(Some(px), 10).unwrap_or_else(|_| default_http.clone()),
@@ -199,9 +212,25 @@ pub async fn run_search_full(
 
     let rutor_fut = async {
         if cfg.enable_rutor {
-            let res = search_rutor_direct(&client, &cfg.rutor_url, trimmed, cfg.tor_proxy.as_deref()).await;
+            let res = search_rutor_direct_opts(
+                &client,
+                &cfg.rutor_url,
+                trimmed,
+                cfg.tor_proxy.as_deref(),
+                &eff_opts,
+            )
+            .await;
             if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
-                Some(search_rutor_direct(default_http, &cfg.rutor_url, trimmed, cfg.tor_proxy.as_deref()).await)
+                Some(
+                    search_rutor_direct_opts(
+                        default_http,
+                        &cfg.rutor_url,
+                        trimmed,
+                        cfg.tor_proxy.as_deref(),
+                        &eff_opts,
+                    )
+                    .await,
+                )
             } else {
                 Some(res)
             }
@@ -289,8 +318,8 @@ pub async fn run_search_full(
         }
     }
 
-    // Level 2: smart subqueries with fuzzy filter if primary returned < 3 hits
-    if combined.len() < 3 && cfg.enable_jacred {
+    // Level 2: smart subqueries with fuzzy filter if primary returned < 3 hits (skip for exact phrase mode)
+    if combined.len() < 3 && cfg.enable_jacred && eff_opts.match_mode != "exact" {
         let subqueries = build_smart_subqueries(trimmed);
         if !subqueries.is_empty() {
             let mut broad = Vec::new();
@@ -335,7 +364,8 @@ pub async fn run_search_full(
         }
     }
 
-    let rows = deduplicate_and_sort_rows(combined);
+    let deduped = deduplicate_and_sort_rows(combined);
+    let rows = apply_search_query_options(deduped, trimmed, &eff_opts);
     if !rows.is_empty() || !sources.is_empty() {
         return Ok((rows, sources.join(" + ")));
     }

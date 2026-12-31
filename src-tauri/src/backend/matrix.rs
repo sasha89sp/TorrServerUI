@@ -95,6 +95,39 @@ pub async fn list_torrents(http: &Client, base_url: &str) -> Result<Vec<Value>, 
     Ok(arr.into_iter().map(matrix_item_to_media_row).collect())
 }
 
+/// Returns `true` only when MatriX responds cleanly and has no active transfer speeds or peers.
+pub async fn is_matrix_idle(http: &Client, base_url: &str) -> bool {
+    let endpoint = format!("{}/torrents", base_url.trim_end_matches('/'));
+    let Ok(resp) = http
+        .post(&endpoint)
+        .json(&json!({ "action": "list" }))
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+    else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(val) = resp.json::<Value>().await else {
+        return false;
+    };
+    let Some(arr) = val.as_array() else {
+        return false;
+    };
+    !arr.iter().any(|item| {
+        let dl = item.get("download_speed").and_then(Value::as_f64).unwrap_or(0.0);
+        let ul = item.get("upload_speed").and_then(Value::as_f64).unwrap_or(0.0);
+        let peers = item.get("active_peers").and_then(Value::as_u64).unwrap_or(0);
+        let stat = item.get("stat_string").and_then(Value::as_str).unwrap_or("");
+        dl > 1024.0
+            || ul > 1024.0
+            || peers > 0
+            || matches!(stat, "Torrent working" | "Torrent getting info" | "Torrent preload")
+    })
+}
+
 pub async fn add_torrent(
     http: &Client,
     base_url: &str,

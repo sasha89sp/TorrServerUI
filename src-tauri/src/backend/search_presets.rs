@@ -5,7 +5,8 @@
 
 use serde_json::{json, Value};
 
-use crate::backend::search::{run_search_full, SearchRunConfig};
+use crate::backend::search::{run_search_full_opts, SearchRunConfig};
+use crate::backend::search_rutor::SearchQueryOptions;
 use crate::backend::BackendState;
 use crate::commands_music::search_all_music_sources;
 
@@ -194,6 +195,16 @@ pub async fn run_search_with_preset(
     cfg: &SearchRunConfig,
     preset: &str,
 ) -> Result<(Vec<Value>, String), String> {
+    run_search_with_preset_opts(backend, query, cfg, preset, &SearchQueryOptions::default()).await
+}
+
+pub async fn run_search_with_preset_opts(
+    backend: &BackendState,
+    query: &str,
+    cfg: &SearchRunConfig,
+    preset: &str,
+    opts: &SearchQueryOptions,
+) -> Result<(Vec<Value>, String), String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok((Vec::new(), "empty".to_string()));
@@ -201,7 +212,7 @@ pub async fn run_search_with_preset(
 
     match preset.trim().to_ascii_lowercase().as_str() {
         "all_torrents" | "all" => {
-            let (rows, src) = run_search_full(&backend.http, trimmed, cfg).await?;
+            let (rows, src) = run_search_full_opts(&backend.http, trimmed, cfg, opts).await?;
             Ok((normalize_all_torrents_rows(rows), format!("Без ограничений · {src}")))
         }
         "music" => {
@@ -212,8 +223,8 @@ pub async fn run_search_with_preset(
             };
             let (parsers_res, direct_torrents_res, tagged_torrents_res) = tokio::join!(
                 search_all_music_sources(backend, trimmed, 35),
-                run_search_full(&backend.http, trimmed, cfg),
-                run_search_full(&backend.http, &music_query_torrents, cfg)
+                run_search_full_opts(&backend.http, trimmed, cfg, opts),
+                run_search_full_opts(&backend.http, &music_query_torrents, cfg, opts)
             );
 
             let mut out: Vec<Value> = Vec::new();
@@ -275,7 +286,7 @@ pub async fn run_search_with_preset(
             Ok((Vec::new(), "Музыка + Трекеры".to_string()))
         }
         "movies" | "cinema" | "" => {
-            let (rows, src) = run_search_full(&backend.http, trimmed, cfg).await?;
+            let (rows, src) = run_search_full_opts(&backend.http, trimmed, cfg, opts).await?;
             let filtered: Vec<Value> = rows
                 .into_iter()
                 .filter(|row| {
@@ -289,6 +300,6 @@ pub async fn run_search_with_preset(
                 .collect();
             Ok((filtered, src))
         }
-        _ => run_search_full(&backend.http, trimmed, cfg).await,
+        _ => run_search_full_opts(&backend.http, trimmed, cfg, opts).await,
     }
 }

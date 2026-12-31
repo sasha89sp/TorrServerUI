@@ -68,10 +68,11 @@ pub(crate) async fn search_all_music_sources(
     search_all_music_sources_diag(backend, query, limit).await.0
 }
 
-pub(crate) async fn search_all_music_sources_diag(
+pub(crate) async fn search_all_music_sources_diag_opts(
     backend: &BackendState,
     query: &str,
     limit: usize,
+    allow_ytdlp: bool,
 ) -> (Result<Vec<Value>, String>, String) {
     let cfg: MusicSettings = load_section(&backend.userdata_dir, "music_settings.json", "music");
     let client = music_http_client(backend);
@@ -80,7 +81,7 @@ pub(crate) async fn search_all_music_sources_diag(
         &backend.userdata_dir,
         query,
         limit,
-        cfg.ytdlp_enabled,
+        allow_ytdlp && cfg.ytdlp_enabled,
         &cfg.providers,
     )
     .await;
@@ -99,13 +100,21 @@ pub(crate) async fn search_all_music_sources_diag(
     (Ok(merge_unique_tracks(primary, fallback, limit)), format!("{diag_str}{fb_note}"))
 }
 
+pub(crate) async fn search_all_music_sources_diag(
+    backend: &BackendState,
+    query: &str,
+    limit: usize,
+) -> (Result<Vec<Value>, String>, String) {
+    search_all_music_sources_diag_opts(backend, query, limit, true).await
+}
+
 async fn fetch_charts_with_fallback_diag(
     backend: &BackendState,
     limit: usize,
 ) -> (Result<Vec<Value>, String>, String) {
     let client = music_http_client(backend);
     let ((ru_res, ru_diag), chart_res) = tokio::join!(
-        search_all_music_sources_diag(backend, "русские хиты", limit),
+        search_all_music_sources_diag_opts(backend, "русские хиты", limit, false),
         fetch_music_charts(&client, limit)
     );
     let ru_rows: Vec<Value> = ru_res.unwrap_or_default();

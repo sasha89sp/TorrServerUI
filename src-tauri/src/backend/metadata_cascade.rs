@@ -96,51 +96,33 @@ fn round_one(val: f64) -> f64 {
     (val * 10.0).round() / 10.0
 }
 
-async fn try_itunes_ru(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
+async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Option<u16>, strict_year: bool) -> Option<ResolvedMetadata> {
     let mut u = url::Url::parse("https://itunes.apple.com/search").ok()?;
-    u.query_pairs_mut()
-        .append_pair("term", term)
-        .append_pair("country", "ru")
-        .append_pair("media", "movie")
-        .append_pair("limit", "1");
+    u.query_pairs_mut().append_pair("term", term).append_pair("country", "ru").append_pair("media", "movie").append_pair("limit", "4");
     for (_, http) in clients {
         let Ok(resp) = http.get(u.clone()).timeout(Duration::from_secs(6)).send().await else { continue; };
         if !resp.status().is_success() { continue; }
         let Ok(val) = resp.json::<Value>().await else { continue; };
-        let Some(item) = val.get("results").and_then(Value::as_array).and_then(|a| a.first()) else { return None; };
-        let title = item.get("trackName").and_then(Value::as_str)?.trim().to_string();
-        let poster_url = item
-            .get("artworkUrl100")
-            .and_then(Value::as_str)
-            .map(|s| s.replace("100x100bb", "400x600bb"));
-        let year = item
-            .get("releaseDate")
-            .and_then(Value::as_str)
-            .and_then(|s| s.get(0..4))
-            .and_then(|y| y.parse::<u16>().ok());
-        let description = item
-            .get("longDescription")
-            .or_else(|| item.get("shortDescription"))
-            .and_then(Value::as_str)
-            .map(strip_html)
-            .unwrap_or_default()
-            .chars()
-            .take(360)
-            .collect::<String>();
-        return Some(ResolvedMetadata {
-            title,
-            year,
-            poster_url,
-            description,
-            kp_rating: None,
-            imdb_rating: None,
-            source: "Apple iTunes RU".to_string(),
-            cached: false,
-            latency_ms: 0,
-            fetched_at: Utc::now().timestamp(),
-            imdb_id: None,
-            diag: None,
-        });
+        let Some(arr) = val.get("results").and_then(Value::as_array) else { return None; };
+        let mut best: Option<(i32, ResolvedMetadata)> = None;
+        for item in arr {
+            let Some(title) = item.get("trackName").and_then(Value::as_str).map(|s| s.trim().to_string()) else { continue; };
+            let year = item.get("releaseDate").and_then(Value::as_str).and_then(|s| s.get(0..4)).and_then(|y| y.parse::<u16>().ok());
+            let sim = title_match_score(term, &title);
+            let y_ok = year_matches(year, year_hint, 2);
+            if sim < 48 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) { continue; }
+            let poster_url = item.get("artworkUrl100").and_then(Value::as_str).map(|s| s.replace("100x100bb", "400x600bb"));
+            let description = item.get("longDescription").or_else(|| item.get("shortDescription")).and_then(Value::as_str).map(strip_html).unwrap_or_default().chars().take(360).collect::<String>();
+            let score = sim + if year == year_hint && year_hint.is_some() { 20 } else if y_ok { 0 } else { -10 };
+            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, ResolvedMetadata {
+                    title, year, poster_url, description, kp_rating: None, imdb_rating: None,
+                    source: "Apple iTunes RU".to_string(), cached: false, latency_ms: 0,
+                    fetched_at: Utc::now().timestamp(), imdb_id: None, diag: None,
+                }));
+            }
+        }
+        return best.map(|(_, m)| m);
     }
     None
 }
@@ -188,8 +170,8 @@ async fn try_imdb_suggest(
             let title = cand.get("l").and_then(Value::as_str).unwrap_or("").trim().to_string();
             let year = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
             let sim = title_match_score(&latin_query, &title);
-            let y_ok = year_matches(year, year_hint, 1);
-            if sim < 48 || (strict_year && !y_ok) || (!strict_year && !y_ok && sim < 68) {
+            let y_ok = year_matches(year, year_hint, 2);
+            if sim < 48 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) || (!strict_year && !y_ok && sim < 68) {
                 continue;
             }
             let poster_url = cand
@@ -227,7 +209,7 @@ async fn try_imdb_suggest(
     None
 }
 
-async fn try_tvmaze(clients: &[(String, Client)], term: &str) -> Option<ResolvedMetadata> {
+async fn try_tvmaze(clients: &[(String, Client)], term: &str, year_hint: Option<u16>, strict_year: bool) -> Option<ResolvedMetadata> {
     let mut u = url::Url::parse("https://api.tvmaze.com/singlesearch/shows").ok()?;
     u.query_pairs_mut().append_pair("q", term);
     for (_, http) in clients {
@@ -245,6 +227,11 @@ async fn try_tvmaze(clients: &[(String, Client)], term: &str) -> Option<Resolved
             .and_then(Value::as_str)
             .and_then(|s| s.get(0..4))
             .and_then(|y| y.parse::<u16>().ok());
+        let sim = title_match_score(term, &title);
+        let y_ok = year_matches(year, year_hint, 2);
+        if sim < 50 || (strict_year && (!y_ok || (year.is_none() && sim < 92))) {
+            return None;
+        }
         let imdb_rating = item
             .get("rating")
             .and_then(|r| r.get("average"))
@@ -403,9 +390,9 @@ pub async fn resolve_media_metadata(
     if primary.len() < 2 {
         return None;
     }
-    let strict_year = parsed_year.is_some();
     let y_hint = parsed_year.or(year_hint);
-    let cache_key = format!("v7|{}|{}|{}", primary, parsed_year.unwrap_or(0), if is_series { "tv" } else { "mv" });
+    let strict_year = y_hint.is_some();
+    let cache_key = format!("v8|{}|{}|{}", primary, y_hint.unwrap_or(0), if is_series { "tv" } else { "mv" });
     if !force_refresh {
         if let Some(hit) = read_cached(userdata_dir, &cache_key) {
             return Some(hit);
@@ -423,15 +410,15 @@ pub async fn resolve_media_metadata(
     let ru_prio = ru_term.is_some() && cfg.prefer_ru_for_cyrillic;
     let it_term = if ru_prio { best_ru } else { best_en };
 
-    let (it_res, rw_res, mut tvm_res, imdb_res) = tokio::join!(
+    let (it_res, rw_res, tvm_res, imdb_res) = tokio::join!(
         async {
-            if cfg.enable_itunes { try_itunes_ru(&clients, it_term).await } else { None }
+            if cfg.enable_itunes { try_itunes_ru(&clients, it_term, y_hint, strict_year).await } else { None }
         },
         async {
             if cfg.enable_ruwiki { try_ruwiki(&clients, best_ru).await } else { None }
         },
         async {
-            if cfg.enable_tvmaze { try_tvmaze(&clients, best_en).await } else { None }
+            if cfg.enable_tvmaze && is_series { try_tvmaze(&clients, best_en, y_hint, strict_year).await } else { None }
         },
         async {
             if cfg.enable_imdb && en_term.is_some() {
@@ -445,21 +432,19 @@ pub async fn resolve_media_metadata(
     if ru_prio {
         merge_cascade_meta(&mut result, it_res);
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
-        if !cascade_complete(&result) && is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
+        if !cascade_complete(&result) && is_series { merge_cascade_meta(&mut result, tvm_res); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
-        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
     } else {
-        if is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
+        if is_series { merge_cascade_meta(&mut result, tvm_res); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, imdb_res); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, it_res); }
-        if !cascade_complete(&result) && !is_series { merge_cascade_meta(&mut result, tvm_res.take()); }
         if !cascade_complete(&result) { merge_cascade_meta(&mut result, rw_res); }
     }
 
     if !cascade_complete(&result) && ru_term.is_none() {
         if let Some(tr_ru) = crate::backend::metadata_translit::translit_latin_to_ru(best_en) {
             let (tr_it, tr_rw) = tokio::join!(
-                async { if cfg.enable_itunes { try_itunes_ru(&clients, &tr_ru).await } else { None } },
+                async { if cfg.enable_itunes { try_itunes_ru(&clients, &tr_ru, y_hint, strict_year).await } else { None } },
                 async { if cfg.enable_ruwiki { try_ruwiki(&clients, &tr_ru).await } else { None } }
             );
             merge_cascade_meta(&mut result, tr_it);

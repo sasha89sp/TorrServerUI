@@ -74,8 +74,13 @@ export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(
           <img
             src={activeUrl}
             alt={row.title}
-            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
+            onLoad={(e) => {
+              if (e.currentTarget.naturalWidth < 8 || e.currentTarget.naturalHeight < 8) {
+                setCandIdx((prev) => prev + 1);
+              }
+            }}
             onError={() => {
               if (candIdx + 1 >= candidates.length) {
                 logPosterLoadFailure(row.poster_url || activeUrl, row.title);

@@ -83,6 +83,7 @@ pub mod screenshot_png;
 pub mod search;
 pub mod search_parse;
 pub mod search_presets;
+pub mod search_query_opts;
 pub mod search_rutor;
 pub mod search_rutracker;
 pub mod search_smart;
@@ -138,6 +139,7 @@ pub struct BackendState {
     pub lan_bridge: Arc<LanBridgeState>,
     pub libreget_runner: Arc<LibreGetRunnerState>,
     pub libreget_bridge: Arc<LibreGetBridgeState>,
+    pub engines_booted: std::sync::atomic::AtomicBool,
 }
 
 impl BackendState {
@@ -154,7 +156,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.6.60 (Tauri v2)")
+            .user_agent("AsrX/1.6.62 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 
@@ -178,6 +180,7 @@ impl BackendState {
             lan_bridge: Arc::new(LanBridgeState::default()),
             libreget_runner: Arc::new(LibreGetRunnerState::default()),
             libreget_bridge: Arc::new(LibreGetBridgeState::default()),
+            engines_booted: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
