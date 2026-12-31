@@ -477,6 +477,17 @@ export default function App() {
     offline_downloads?: { mode: 'query'; query: string; rows: MediaRow[] };
     music?: { mode: 'query'; query: string; rows: MediaRow[] };
   }>({});
+  const inlineTabFeedRef = useRef(inlineTabFeed);
+  inlineTabFeedRef.current = inlineTabFeed;
+  const isFreshAddSource = useCallback(() => {
+    const tab = activeTabRef.current;
+    if (tab === 'search_and_top' || tab === 'search' || tab === 'top' || tab === 'history') return true;
+    const feed = inlineTabFeedRef.current;
+    if (tab === 'releases' && Boolean(feed.releases)) return true;
+    if (tab === 'offline_downloads' && Boolean(feed.offline_downloads)) return true;
+    if (isMusicTab(tab) && Boolean(feed.music)) return true;
+    return false;
+  }, []);
   const [moviesTopBusy, setMoviesTopBusy] = useState(false);
   const searchQuery = tabFilterQueries[activeTab] || '';
   const activeSearchQuery = tabSearchQueries[activeTab] || '';
@@ -688,7 +699,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.79');
+  const [appVersion, setAppVersion] = useState<string>('1.6.80');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1032,7 +1043,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.79',
+            version: '1.6.80',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2876,8 +2887,7 @@ export default function App() {
           setHistoryRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, liked: assigned } : r)));
         }
         try {
-          const fromSearch = activeTabRef.current === 'search_and_top';
-          if (assigned && !fromSearch) {
+          if (assigned && !isFreshAddSource()) {
             const srcMusicPl =
               activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null;
             await modulesExtBridge.transferMusicPlaylistTrack(srcMusicPl, playlistId, row, false, true);
@@ -2938,8 +2948,7 @@ export default function App() {
         void tauriBridge.toggleMediaFlag(targetHash, 'in_lib', assigned);
       }
       try {
-        const fromSearch = activeTabRef.current === 'search_and_top';
-        if (assigned && !fromSearch) {
+        if (assigned && !isFreshAddSource()) {
           const srcPlId =
             activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
               ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
@@ -2991,7 +3000,7 @@ export default function App() {
       if (isMusicRow(row)) {
         try {
           const rec = await modulesExtBridge.createMusicPlaylist(name);
-          if (activeTabRef.current !== 'search_and_top') {
+          if (!isFreshAddSource()) {
             const srcMusicPl =
               activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null;
             await modulesExtBridge.transferMusicPlaylistTrack(srcMusicPl, rec.id, row, false, true);
@@ -3018,7 +3027,7 @@ export default function App() {
         } catch {
           matrixPending = true;
         }
-        if (activeTabRef.current !== 'search_and_top') {
+        if (!isFreshAddSource()) {
           const srcPlId =
             activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
               ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
@@ -6201,7 +6210,7 @@ export default function App() {
                       // fallback to SQLite even if MatriX is unavailable
                     }
                   }
-                  if (nowOn && activeTabRef.current !== 'search_and_top') {
+                  if (nowOn && !isFreshAddSource()) {
                     const srcPlId =
                       activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
                         ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
@@ -6229,7 +6238,7 @@ export default function App() {
           }
           if (isTauri && (isMusicRow(row) || isMusic)) {
             const favPromise =
-              nowOn && activeTabRef.current !== 'search_and_top'
+              nowOn && !isFreshAddSource()
                 ? modulesExtBridge.transferMusicPlaylistTrack(
                     activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null,
                     SYSTEM_MUSIC_FAVORITES_ID,
