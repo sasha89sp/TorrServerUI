@@ -332,6 +332,24 @@ export const modulesExtBridge = {
     });
   },
 
+  async transferMusicPlaylistTrack(
+    fromPlaylistId: string | null,
+    toPlaylistId: string,
+    track: import('../types/argus').MediaRow,
+    removeSource: boolean,
+    preserveDate = true
+  ): Promise<number> {
+    if (!isTauriRuntime()) return Math.floor(Date.now() / 1000);
+    return invokeTauri<number>('transfer_music_playlist_track', {
+      fromPlaylistId,
+      toPlaylistId,
+      trackId: track.id || track.infohash,
+      trackJson: JSON.stringify(track),
+      removeSource,
+      preserveDate,
+    });
+  },
+
   async resolveMusicStreamUrl(streamUrl: string, artist?: string, title?: string): Promise<string> {
     if (!isTauriRuntime()) return streamUrl;
     return invokeTauri<string>('music_resolve_stream_url', { streamUrl, artist, title });

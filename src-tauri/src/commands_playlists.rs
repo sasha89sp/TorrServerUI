@@ -105,6 +105,45 @@ pub fn toggle_torrent_playlist(
 }
 
 #[tauri::command]
+pub fn transfer_torrent_playlist(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    from_playlist_id: Option<String>,
+    to_playlist_id: String,
+    torrent_hash: String,
+    remove_source: bool,
+    preserve_date: bool,
+) -> Result<i64, String> {
+    let (added_at, preserved) = backend.db.transfer_torrent_playlist(
+        from_playlist_id.as_deref(),
+        &to_playlist_id,
+        &torrent_hash,
+        remove_source,
+        preserve_date,
+    )?;
+    let from_lbl = from_playlist_id.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("-");
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Плейлисты",
+        "ok",
+        if remove_source { "Перенос между плейлистами" } else { "Копирование в плейлист" },
+        &format!(
+            "hash={} · {} → {} · date={} · preserved={}",
+            &torrent_hash.chars().take(10).collect::<String>(),
+            from_lbl,
+            to_playlist_id,
+            added_at,
+            preserved
+        ),
+        "SQLite",
+        0,
+        None,
+    );
+    Ok(added_at)
+}
+
+#[tauri::command]
 pub fn reorder_playlist_torrents(
     backend: State<'_, Arc<BackendState>>,
     playlist_id: String,

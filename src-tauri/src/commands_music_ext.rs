@@ -139,3 +139,37 @@ pub fn toggle_music_playlist_track(
     );
     Ok(())
 }
+
+#[tauri::command]
+pub fn transfer_music_playlist_track(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    from_playlist_id: Option<String>,
+    to_playlist_id: String,
+    track_id: String,
+    track_json: String,
+    remove_source: bool,
+    preserve_date: bool,
+) -> Result<i64, String> {
+    let (added_at, preserved) = backend.db.transfer_music_playlist_track(
+        from_playlist_id.as_deref(),
+        &to_playlist_id,
+        &track_id,
+        &track_json,
+        remove_source,
+        preserve_date,
+    )?;
+    let from_lbl = from_playlist_id.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or("-");
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Музыка",
+        "ok",
+        if remove_source { "Перенос трека между плейлистами" } else { "Копирование трека в плейлист" },
+        &format!("track={track_id} · {from_lbl} → {to_playlist_id} · date={added_at} · preserved={preserved}"),
+        "SQLite/Music",
+        0,
+        None,
+    );
+    Ok(added_at)
+}

@@ -415,6 +415,7 @@ pub fn run() {
             commands_playlists::reorder_playlists,
             commands_playlists::set_playlist_sort_mode,
             commands_playlists::toggle_torrent_playlist,
+            commands_playlists::transfer_torrent_playlist,
             commands_playlists::reorder_playlist_torrents,
             commands_playlists::import_playlists_from_slint_db,
             commands_playlists::export_playlists_json,
@@ -491,7 +492,7 @@ pub fn run() {
             commands_playback::save_media_position, commands_playback::get_media_episode_position, commands_playback::get_player_auto_resume, commands_playback::set_player_auto_resume, commands_playback::launch_tracked_player_cmd, commands_playback::tracked_player_status, commands_vpn_routes::get_all_module_vpn_routes, commands_vpn_routes::set_module_vpn_mode, commands_vpn_routes::toggle_tracked_player_pause_cmd, commands_vpn_routes::get_lampa_tv_clients, commands_playback::list_browser_bookmarks, commands_playback::add_browser_bookmark, commands_playback::remove_browser_bookmark, commands_playback::get_browser_network_status,
             commands_playback::get_engine_restore_mode, commands_playback::set_engine_restore_mode,
             commands_playback::load_smart_playlists_prefs, commands_playback::save_smart_playlists_prefs, commands_playback::apply_secret_store_mode,
-            commands_playback::get_window_state_remember, commands_playback::set_window_state_remember, commands_playback::get_playlist_meta_cache, commands_playback::save_playlist_meta_cache, commands_playback::load_ui_state, commands_playback::save_ui_state, commands_music_ext::music_record_feedback, commands_music_ext::music_get_taste_summary, commands_music_ext::create_music_playlist, commands_music_ext::rename_music_playlist, commands_music_ext::delete_music_playlist, commands_music_ext::list_music_playlist_tracks, commands_music_ext::list_music_playlist_links, commands_music_ext::toggle_music_playlist_track,
+            commands_playback::get_window_state_remember, commands_playback::set_window_state_remember, commands_playback::get_playlist_meta_cache, commands_playback::save_playlist_meta_cache, commands_playback::load_ui_state, commands_playback::save_ui_state, commands_music_ext::music_record_feedback, commands_music_ext::music_get_taste_summary, commands_music_ext::create_music_playlist, commands_music_ext::rename_music_playlist, commands_music_ext::delete_music_playlist, commands_music_ext::list_music_playlist_tracks, commands_music_ext::list_music_playlist_links, commands_music_ext::toggle_music_playlist_track, commands_music_ext::transfer_music_playlist_track,
         ])
         .build(tauri::generate_context!())
         .expect("error while building AsrX Tauri v2 application")

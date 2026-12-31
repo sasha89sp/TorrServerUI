@@ -340,20 +340,20 @@ export const PlaylistsSettingsPanel: React.FC<PlaylistsSettingsPanelProps> = ({
 
     if (collection === 'releases') {
       for (const it of targets) {
-        await tauriBridge.toggleTorrentPlaylist(toPlaylistId, it.key, true);
-        if (moving && sourcePlaylistId) {
-          await tauriBridge.toggleTorrentPlaylist(sourcePlaylistId, it.key, false);
-        }
+        await tauriBridge.transferTorrentPlaylist(sourcePlaylistId || null, toPlaylistId, it.key, moving, true);
       }
       await onRefreshPlaylists();
     } else if (collection === 'music_playlists') {
       for (const it of targets) {
         const row = it.raw as MediaRow | undefined;
         if (!row) continue;
-        await modulesExtBridge.toggleMusicPlaylistTrack(toPlaylistId, row, true);
-        if (moving && sourcePlaylistId) {
-          await modulesExtBridge.toggleMusicPlaylistTrack(sourcePlaylistId, row, false);
-        }
+        await modulesExtBridge.transferMusicPlaylistTrack(
+          sourcePlaylistId || null,
+          toPlaylistId,
+          row,
+          moving,
+          true
+        );
       }
       await onRefreshPlaylists();
     } else {

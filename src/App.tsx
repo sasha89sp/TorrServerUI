@@ -687,7 +687,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.76');
+  const [appVersion, setAppVersion] = useState<string>('1.6.77');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1031,7 +1031,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.76',
+            version: '1.6.77',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2875,7 +2875,14 @@ export default function App() {
           setHistoryRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, liked: assigned } : r)));
         }
         try {
-          await modulesExtBridge.toggleMusicPlaylistTrack(playlistId, row, assigned);
+          const fromSearch = activeTabRef.current === 'search_and_top';
+          if (assigned && !fromSearch) {
+            const srcMusicPl =
+              activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null;
+            await modulesExtBridge.transferMusicPlaylistTrack(srcMusicPl, playlistId, row, false, true);
+          } else {
+            await modulesExtBridge.toggleMusicPlaylistTrack(playlistId, row, assigned);
+          }
           await refreshPlaylists();
           if (selectedMusicPlaylistId === playlistId) {
             const refreshed = await modulesExtBridge.listMusicPlaylistTracks(playlistId).catch(() => []);
@@ -2930,7 +2937,16 @@ export default function App() {
         void tauriBridge.toggleMediaFlag(targetHash, 'in_lib', assigned);
       }
       try {
-        await tauriBridge.toggleTorrentPlaylist(playlistId, targetHash, assigned);
+        const fromSearch = activeTabRef.current === 'search_and_top';
+        if (assigned && !fromSearch) {
+          const srcPlId =
+            activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
+              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
+              : null;
+          await tauriBridge.transferTorrentPlaylist(srcPlId, playlistId, targetHash, false, true);
+        } else {
+          await tauriBridge.toggleTorrentPlaylist(playlistId, targetHash, assigned);
+        }
         await refreshPlaylists();
         pushToast(
           assigned
@@ -2953,6 +2969,7 @@ export default function App() {
       playlistsState.playlists,
       pushToast,
       refreshPlaylists,
+      releasePlaylist,
       selectedMusicPlaylistId,
     ]
   );
@@ -2973,7 +2990,13 @@ export default function App() {
       if (isMusicRow(row)) {
         try {
           const rec = await modulesExtBridge.createMusicPlaylist(name);
-          await modulesExtBridge.toggleMusicPlaylistTrack(rec.id, row, true);
+          if (activeTabRef.current !== 'search_and_top') {
+            const srcMusicPl =
+              activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null;
+            await modulesExtBridge.transferMusicPlaylistTrack(srcMusicPl, rec.id, row, false, true);
+          } else {
+            await modulesExtBridge.toggleMusicPlaylistTrack(rec.id, row, true);
+          }
           await refreshPlaylists();
           setSelectedMusicPlaylistId((cur) => cur || rec.id);
           pushToast(`Создан муз. плейлист «${rec.name}» и добавлен трек`);
@@ -2994,7 +3017,15 @@ export default function App() {
         } catch {
           matrixPending = true;
         }
-        await tauriBridge.toggleTorrentPlaylist(rec.id, targetHash, true);
+        if (activeTabRef.current !== 'search_and_top') {
+          const srcPlId =
+            activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
+              ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
+              : null;
+          await tauriBridge.transferTorrentPlaylist(srcPlId, rec.id, targetHash, false, true);
+        } else {
+          await tauriBridge.toggleTorrentPlaylist(rec.id, targetHash, true);
+        }
         pushToast(
           matrixPending
             ? `Создан «${rec.name}» (SQLite; MatriX недоступен)`
@@ -3007,7 +3038,15 @@ export default function App() {
         if (recCreated) await refreshPlaylists();
       }
     },
-    [ensureRowInMatrix, isMusicRow, pushToast, refreshPlaylists]
+    [
+      ensureRowInMatrix,
+      isMusicRow,
+      playlistsState.playlists,
+      pushToast,
+      refreshPlaylists,
+      releasePlaylist,
+      selectedMusicPlaylistId,
+    ]
   );
 
   const handleDeleteMusicPlaylist = useCallback(
@@ -3055,10 +3094,11 @@ export default function App() {
       if (isMusicRow(row)) {
         const toName = playlistsState.music_playlists.find((p) => p.id === toPlaylistId)?.name || toPlaylistId;
         try {
-          await modulesExtBridge.toggleMusicPlaylistTrack(toPlaylistId, row, true);
-          if (fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== toPlaylistId) {
-            await modulesExtBridge.toggleMusicPlaylistTrack(fromPlaylistId, row, false);
-          }
+          const srcMusicPl =
+            fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== toPlaylistId
+              ? fromPlaylistId
+              : null;
+          await modulesExtBridge.transferMusicPlaylistTrack(srcMusicPl, toPlaylistId, row, Boolean(srcMusicPl), true);
           if (toPlaylistId === SYSTEM_MUSIC_FAVORITES_ID || fromPlaylistId === SYSTEM_MUSIC_FAVORITES_ID) {
             const nextLiked = toPlaylistId === SYSTEM_MUSIC_FAVORITES_ID;
             setMusicRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, liked: nextLiked } : r)));
@@ -3089,10 +3129,11 @@ export default function App() {
         // fallback to SQLite even if MatriX is unavailable
       }
       try {
-        await tauriBridge.toggleTorrentPlaylist(toPlaylistId, targetHash, true);
-        if (fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== 'Все' && fromPlaylistId !== toPlaylistId) {
-          await tauriBridge.toggleTorrentPlaylist(fromPlaylistId, targetHash, false);
-        }
+        const srcPlId =
+          fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== 'Все' && fromPlaylistId !== toPlaylistId
+            ? fromPlaylistId
+            : null;
+        await tauriBridge.transferTorrentPlaylist(srcPlId, toPlaylistId, targetHash, Boolean(srcPlId), true);
         if (toPlaylistId === SYSTEM_FAVORITES_ID || fromPlaylistId === SYSTEM_FAVORITES_ID) {
           const nextFav = toPlaylistId === SYSTEM_FAVORITES_ID;
           dbStatesRef.current[targetHash] = { ...dbStatesRef.current[targetHash], in_lib: nextFav };
@@ -6019,7 +6060,15 @@ export default function App() {
                       // fallback to SQLite even if MatriX is unavailable
                     }
                   }
-                  await tauriBridge.toggleTorrentPlaylist(SYSTEM_FAVORITES_ID, targetHash, nowOn);
+                  if (nowOn && activeTabRef.current !== 'search_and_top') {
+                    const srcPlId =
+                      activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
+                        ? playlistsState.playlists.find((p) => p.name === releasePlaylist)?.id || null
+                        : null;
+                    await tauriBridge.transferTorrentPlaylist(srcPlId, SYSTEM_FAVORITES_ID, targetHash, false, true);
+                  } else {
+                    await tauriBridge.toggleTorrentPlaylist(SYSTEM_FAVORITES_ID, targetHash, nowOn);
+                  }
                   await refreshPlaylists();
                 } catch {
                   // ignore playlist sync errors
@@ -6038,8 +6087,17 @@ export default function App() {
             recordMusicFeedback(row, nowOn ? 'like' : 'unlike');
           }
           if (isTauri && (isMusicRow(row) || isMusic)) {
-            void modulesExtBridge
-              .toggleMusicPlaylistTrack(SYSTEM_MUSIC_FAVORITES_ID, row, nowOn)
+            const favPromise =
+              nowOn && activeTabRef.current !== 'search_and_top'
+                ? modulesExtBridge.transferMusicPlaylistTrack(
+                    activeTabRef.current === 'music_playlists' ? selectedMusicPlaylistId || null : null,
+                    SYSTEM_MUSIC_FAVORITES_ID,
+                    row,
+                    false,
+                    true
+                  )
+                : modulesExtBridge.toggleMusicPlaylistTrack(SYSTEM_MUSIC_FAVORITES_ID, row, nowOn);
+            void favPromise
               .then(async () => {
                 await refreshPlaylists();
                 if (activeTabRef.current === 'music_playlists' && selectedMusicPlaylistId === SYSTEM_MUSIC_FAVORITES_ID) {

@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.76"
+version: "1.6.77"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.77 (атомарный перенос/копирование в плейлистах с сохранением added_at):
+  1) `src-tauri/src/backend/db_playlists_move.rs`, `commands_playlists.rs`, `commands_music_ext.rs`, `lib.rs` — транзакционные команды `transfer_torrent_playlist` и `transfer_music_playlist_track` с сохранением `added_at` из исходного плейлиста (или `MIN(added_at)` по записям) и логированием в «Реальный монитор».
+  2) `tauriBridge.ts`, `modulesExtBridge.ts`, `App.tsx`, `PlaylistsSettingsPanel.tsx` — перенос, копирование, создание нового плейлиста из строки и добавление в `★ Избранное` из плейлистов сохраняют исходную дату; добавление из «Поиска» ставит текущую дату; локальные вкладки (`offline_downloads`, `hum`, `libreget`) не тронуты.
+  3) Обновлены `AboutUpdatesPanel.tsx` (`playlist_preserve_date_v77`), `CHANGELOG.md`, `SPEC.md`, `ATLAS.md`; версия `1.6.76 → 1.6.77`.
+  Следующий шаг: запушить `v1.6.77` в GitHub и дождаться прохождения CI.
   v1.6.76 (фикс TS1381 в src/App.tsx — восстановлено {tracePopOpen && ( перед ActivityTracePopover):
   1) `src/App.tsx` — возвращено условие `{tracePopOpen && (`, случайно затронутое при удалении `BulkPlaylistMovePopover` в `v1.6.74`.
   2) Версия синхронно повышена `1.6.75 → 1.6.76`.
