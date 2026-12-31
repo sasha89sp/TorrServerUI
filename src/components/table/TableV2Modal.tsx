@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { SUMMARY_METRICS } from '../../data/summaryRegistry';
 import { COLUMN_GROUP_LABELS, MASTER_COLUMN_CATALOG, findColumnSpec } from '../../data/tableCatalog';
 import { BUILTIN_PRESETS, MANAGED_TABS, buildTableV2Preset } from '../../data/tablePresets';
 import type {
@@ -17,7 +16,7 @@ interface TableV2ModalProps {
   isPerTabScope: boolean;
   config: TableV2Config;
   defaultRowHeightPx?: number;
-  initialTab?: 'columns' | 'view' | 'summary';
+  initialTab?: 'columns' | 'view';
   onUpdateConfig: (next: TableV2Config) => void;
   onToggleScope: (perTab: boolean) => void;
   onApplyToTabs: (targetTabIds: string[]) => void;
@@ -85,7 +84,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
   onApplyToTabs,
   onClose,
 }) => {
-  const [modalTab, setModalTab] = useState<'columns' | 'view' | 'summary'>(initialTab);
+  const [modalTab, setModalTab] = useState<'columns' | 'view'>(initialTab);
   const [groupFilter, setGroupFilter] = useState<'all' | ColumnGroup>('all');
   const [colSearch, setColSearch] = useState('');
   const [presetName, setPresetName] = useState('');
@@ -182,14 +181,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const toggleSummary = (key: string) => {
-    const has = config.enabledSummaries.includes(key);
-    const next = has
-      ? config.enabledSummaries.filter((k) => k !== key)
-      : [...config.enabledSummaries, key];
-    onUpdateConfig({ ...config, enabledSummaries: next });
-  };
-
   const saveCustomPreset = () => {
     const trimmed = presetName.trim();
     if (!trimmed) return;
@@ -241,7 +232,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           {[
             { id: 'columns' as const, label: `Столбцы (${visibleCount})` },
             { id: 'view' as const, label: 'Вид и поведение' },
-            { id: 'summary' as const, label: `Сводка (${config.enabledSummaries.length}/26)` },
           ].map((t) => (
             <button
               key={t.id}
@@ -252,6 +242,9 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
               {t.label}
             </button>
           ))}
+          <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-dim)', alignSelf: 'center', paddingRight: 4 }}>
+            Метрики сводки → «Виджеты (верх)»
+          </span>
         </div>
 
         <div className="modal-body">
@@ -576,51 +569,6 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                 </button>
               </div>
             </div>
-          )}
-
-          {modalTab === 'summary' && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                  <input
-                    type="checkbox"
-                    checked={config.showSummary}
-                    onChange={() => onUpdateConfig({ ...config, showSummary: !config.showSummary })}
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  Показывать сводку метрик в Зоне 4 (HeaderStatusBar)
-                </label>
-                <button
-                  type="button"
-                  className="argus-btn xs"
-                  onClick={() =>
-                    onUpdateConfig({
-                      ...config,
-                      enabledSummaries: SUMMARY_METRICS.filter((m) => m.defaultEnabled).map((m) => m.key),
-                    })
-                  }
-                >
-                  Сброс к базовым
-                </button>
-              </div>
-              <div className="v2-chip-grid">
-                {SUMMARY_METRICS.map((m) => {
-                  const active = config.enabledSummaries.includes(m.key);
-                  return (
-                    <label key={m.key} className={`v2-sum-card${active ? ' active' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() => toggleSummary(m.key)}
-                        style={{ accentColor: 'var(--accent)' }}
-                      />
-                      <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>#{m.index}</span>
-                      <span>{m.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </>
           )}
         </div>
       </div>

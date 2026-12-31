@@ -1,9 +1,10 @@
 //! Multi-provider keyless music search orchestrator honoring `music_settings.json`
 //! (toggles, drag-and-drop priority order, custom URL template, and bundled `yt-dlp`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use serde_json::Value;
@@ -383,6 +384,48 @@ impl ProviderDiag {
     }
 }
 
+const DEAD_PROVIDER_COOLDOWN: Duration = Duration::from_secs(15 * 60);
+
+fn provider_cooldowns() -> &'static Mutex<HashMap<String, Instant>> {
+    static MAP: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn is_provider_in_cooldown(name: &str) -> bool {
+    let Ok(mut guard) = provider_cooldowns().lock() else {
+        return false;
+    };
+    if let Some(until) = guard.get(name) {
+        if Instant::now() < *until {
+            return true;
+        }
+        guard.remove(name);
+    }
+    false
+}
+
+fn record_provider_outcome(name: &str, err: Option<&str>) {
+    let Ok(mut guard) = provider_cooldowns().lock() else {
+        return;
+    };
+    match err {
+        None => {
+            guard.remove(name);
+        }
+        Some(msg) => {
+            let low = msg.to_ascii_lowercase();
+            let hard_fail = low.contains("403")
+                || low.contains("404")
+                || low.contains("error sending request")
+                || low.contains("timed out")
+                || low.contains("dns");
+            if hard_fail {
+                guard.insert(name.to_string(), Instant::now() + DEAD_PROVIDER_COOLDOWN);
+            }
+        }
+    }
+}
+
 pub async fn search_configured_providers_with_diag(
     http: &Client,
     userdata_dir: &Path,
@@ -400,39 +443,69 @@ pub async fn search_configured_providers_with_diag(
         return (Vec::new(), Vec::new());
     }
     let ytdlp_bin = if ytdlp_enabled { find_ytdlp_exe(userdata_dir) } else { None };
+    let mut diags: Vec<ProviderDiag> = Vec::new();
     let mut set: JoinSet<(String, Result<Vec<Value>, String>, u64)> = JoinSet::new();
 
     for id in enabled {
         let cl = http.clone();
         let q = clean.to_string();
         let t0 = std::time::Instant::now();
+        let check_cd = |lbl: &str, ds: &mut Vec<ProviderDiag>| -> bool {
+            if is_provider_in_cooldown(lbl) {
+                ds.push(ProviderDiag {
+                    provider: lbl.to_string(),
+                    count: 0,
+                    error: Some("cooldown_15m".to_string()),
+                    ms: 0,
+                });
+                true
+            } else {
+                false
+            }
+        };
         match id {
             MusicProviderId::Hitmotop => {
-                set.spawn(async move { ("Hitmotop".into(), search_hitmotop(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("Hitmotop", &mut diags) {
+                    set.spawn(async move { ("Hitmotop".into(), search_hitmotop(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::Sefon => {
-                set.spawn(async move { ("Sefon".into(), search_sefon(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("Sefon", &mut diags) {
+                    set.spawn(async move { ("Sefon".into(), search_sefon(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::Audius => {
-                set.spawn(async move { ("Audius".into(), search_audius(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("Audius", &mut diags) {
+                    set.spawn(async move { ("Audius".into(), search_audius(&cl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::SoundCloud => {
-                set.spawn(async move { ("SoundCloud".into(), search_soundcloud(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("SoundCloud", &mut diags) {
+                    set.spawn(async move { ("SoundCloud".into(), search_soundcloud(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::YouTubeMusic => {
-                set.spawn(async move { ("YTM".into(), search_youtube_music(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("YTM", &mut diags) {
+                    set.spawn(async move { ("YTM".into(), search_youtube_music(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::Drivemusic => {
-                set.spawn(async move { ("Drivemusic".into(), search_drivemusic(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("Drivemusic", &mut diags) {
+                    set.spawn(async move { ("Drivemusic".into(), search_drivemusic(&cl, &q, 8).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::InternetArchive => {
-                set.spawn(async move { ("Archive".into(), search_archive(&cl, &q, 6).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd("Archive", &mut diags) {
+                    set.spawn(async move { ("Archive".into(), search_archive(&cl, &q, 6).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::Custom => {
                 let cname = providers.custom_name.clone();
                 let ctpl = providers.custom_url_template.clone();
                 let lbl = if cname.trim().is_empty() { "Custom".to_string() } else { cname.trim().to_string() };
-                set.spawn(async move { (lbl, search_custom(&cl, &cname, &ctpl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                if !check_cd(&lbl, &mut diags) {
+                    set.spawn(async move { (lbl, search_custom(&cl, &cname, &ctpl, &q, 10).await, t0.elapsed().as_millis() as u64) });
+                }
             }
             MusicProviderId::YtDlp => {
                 if let Some(ref bin) = ytdlp_bin {
@@ -444,7 +517,6 @@ pub async fn search_configured_providers_with_diag(
     }
 
     let mut scored: Vec<(i32, Value)> = Vec::new();
-    let mut diags: Vec<ProviderDiag> = Vec::new();
     let mut alive_sources = HashSet::new();
     let deadline = tokio::time::sleep(Duration::from_secs(9));
     tokio::pin!(deadline);
@@ -453,6 +525,7 @@ pub async fn search_configured_providers_with_diag(
             _ = &mut deadline => break,
             joined = set.join_next() => match joined {
                 Some(Ok((prov, Ok(list), ms))) => {
+                    record_provider_outcome(&prov, None);
                     let raw_len = list.len();
                     if raw_len > 0 { alive_sources.insert(prov.clone()); }
                     diags.push(ProviderDiag { provider: prov, count: raw_len, error: None, ms });
@@ -467,6 +540,7 @@ pub async fn search_configured_providers_with_diag(
                     }
                 }
                 Some(Ok((prov, Err(err), ms))) => {
+                    record_provider_outcome(&prov, Some(&err));
                     diags.push(ProviderDiag { provider: prov, count: 0, error: Some(err), ms });
                 }
                 Some(Err(_)) => {}

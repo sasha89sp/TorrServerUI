@@ -106,6 +106,7 @@ export const TablesPanelsSettingsPanel: React.FC<TablesPanelsSettingsPanelProps>
           onUpdateConfig={onUpdateTableConfig}
           onToggleScope={onToggleTableScope}
           onApplyToTabs={onApplyTableToTabs}
+          onOpenTopStatus={() => setSub('top_status')}
           onToast={onToast}
         />
       )}

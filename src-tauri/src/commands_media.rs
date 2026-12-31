@@ -280,7 +280,7 @@ pub async fn inspect_torrent_files(
         let fetched = match fetched {
             Some(hit) => Some(hit),
             None => tokio::time::timeout(
-                std::time::Duration::from_secs(5),
+                std::time::Duration::from_millis(if t_url.is_empty() { 2500 } else { 5000 }),
                 crate::backend::playlist_restore::fetch_torrent_cache_bytes(&clients, &hash),
             )
             .await

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.77"
+version: "1.6.78"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.78 (Вариант А для «Сводки» + фиксы по логам v1.6.76 и скриншотам):
+  1) `TablesConfigSubPanel.tsx`, `TablesPanelsSettingsPanel.tsx`, `TableV2Modal.tsx`, `App.tsx` — удалена неработающая вкладка «Сводка» из настроек таблиц, добавлена кнопка перехода «Виджеты и сводка →» в «Виджеты (верх)».
+  2) `commands.rs` — создание окна браузера/трейлера на главном потоке (`run_on_main_thread`) + ASCII-профиль `%LOCALAPPDATA%\\AsrX\\WebView2Browser_*` перед откатом на Direct при `0x8007139F`.
+  3) `App.tsx` (`lampaSortStatus` → янтарный `Мой · пусто (0)`), `commands_media.rs` (таймаут автопоиска файлов без `topic_url` 5 с → 2.5 с), `music_providers.rs` (15-мин cooldown на `403`/connect errors), `tableCatalog.ts` (`kp`/`imdb` `58→62`, `min 48→52`).
+  4) Обновлены `AboutUpdatesPanel.tsx` (`summary_single_source_v78`), `CHANGELOG.md`, `HANDOFF.yaml`; версия `1.6.77 → 1.6.78`.
+  Следующий шаг: запушить `v1.6.78`, дождаться CI-сборки и проверить: «Виджеты (верх) → В библиотеке», открытие трейлера через AWG, статус `Lampa TV` и отсутствие `Drivemusic`/`Sefon` тормозов.
   v1.6.77 (атомарный перенос/копирование в плейлистах с сохранением added_at):
   1) `src-tauri/src/backend/db_playlists_move.rs`, `commands_playlists.rs`, `commands_music_ext.rs`, `lib.rs` — транзакционные команды `transfer_torrent_playlist` и `transfer_music_playlist_track` с сохранением `added_at` из исходного плейлиста (или `MIN(added_at)` по записям) и логированием в «Реальный монитор».
   2) `tauriBridge.ts`, `modulesExtBridge.ts`, `App.tsx`, `PlaylistsSettingsPanel.tsx` — перенос, копирование, создание нового плейлиста из строки и добавление в `★ Избранное` из плейлистов сохраняют исходную дату; добавление из «Поиска» ставит текущую дату; локальные вкладки (`offline_downloads`, `hum`, `libreget`) не тронуты.

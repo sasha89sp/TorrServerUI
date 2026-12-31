@@ -514,7 +514,7 @@ export default function App() {
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [tableModalOpen, setTableModalOpen] = useState(false);
-  const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view' | 'summary'>('columns');
+  const [tableModalInitialTab, setTableModalInitialTab] = useState<'columns' | 'view'>('columns');
   const [addTorrentOpen, setAddTorrentOpen] = useState(false);
   const [playlistsState, setPlaylistsState] = useState<PlaylistsStatePayload>({
     playlists: [],
@@ -687,7 +687,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.77');
+  const [appVersion, setAppVersion] = useState<string>('1.6.78');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1031,7 +1031,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.77',
+            version: '1.6.78',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4153,22 +4153,30 @@ export default function App() {
       tableStore.perTab.releases;
     const libTop = scopeCfg?.sortStack?.[0];
     const libMapped = libTop ? mapTableColToLampaSort(libTop.colId, libTop.desc, false) : null;
-    const isFallback = Boolean(libMapped?.fallback && mode === 'new' && desc);
+    const targetPlCount = targetPl ? (playlistsState.links[targetPl.id] || []).length : -1;
+    const isEmptyPl = Boolean(targetPl && targetPlCount === 0);
+    const isFallback = Boolean((libMapped?.fallback && mode === 'new' && desc) || isEmptyPl);
 
-    const sourceName = targetPl ? `Плейлист «${targetPl.name}»` : 'Все раздачи';
+    const sourceName = targetPl ? `Плейлист «${targetPl.name}» (${targetPlCount})` : 'Все раздачи';
+    const emptyNote = isEmptyPl
+      ? `\nВНИМАНИЕ: плейлист «${targetPl!.name}», выбранный для Lampa TV, сейчас пуст (0 записей). Перенесите фильмы обратно или выберите другой плейлист (например, «★ Избранное»).`
+      : '';
     const openOtherNote =
       activeReleasePlaylist && activeReleasePlaylist.id !== rawPlId
         ? `\nСейчас в таблице открыт другой плейлист «${activeReleasePlaylist.name}». В статус-баре отображается только плейлист, который сейчас транслируется на ТВ.`
         : '';
-    const fbNote = isFallback
-      ? `\nАвтооткат: в таблице выбрана колонка «${libTop?.colId}» (в Lampa нет такой сортировки) → на ТВ отдаётся «По дате (новые → старые)».`
-      : '';
+    const fbNote =
+      libMapped?.fallback && mode === 'new' && desc
+        ? `\nАвтооткат: в таблице выбрана колонка «${libTop?.colId}» (в Lampa нет такой сортировки) → на ТВ отдаётся «По дате (новые → старые)».`
+        : '';
     const howItWorks =
       'Порт Lampa TV: указывайте :8091 (НЕ :8090 MatriX напрямую). 6 колонок таблицы (Дата/Добавлено, Название, Сиды, Размер, КП, Порядок #) зеркалятся 1-в-1; любая другая колонка (IMDb, Год, Качество и др.) на ТВ автоматически идёт по дате (новые → старые).';
     const prefix = targetPl ? `${targetPl.name} · ` : 'Все · ';
-    const shortValue = isFallback
-      ? `${prefix}Новые ↓ (откат)`
-      : `${prefix}${modeLabel}${arrow}`;
+    const shortValue = isEmptyPl
+      ? `${prefix}пусто (0)`
+      : isFallback
+        ? `${prefix}Новые ↓ (откат)`
+        : `${prefix}${modeLabel}${arrow}`;
     return {
       mode,
       desc,
@@ -4176,7 +4184,7 @@ export default function App() {
       shortValue,
       isFallback,
       tableColId: libTop?.colId || '',
-      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${openOtherNote}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
+      detailText: `Сортировка Lampa TV (:8091): ${fullLabel}\nИсточник ТВ: ${sourceName}${emptyNote}${openOtherNote}${fbNote}\n\n${howItWorks}\n\nНажмите, чтобы открыть настройки Lampa TV`,
     };
   }, [
     activeReleasePlaylist,
@@ -4184,6 +4192,7 @@ export default function App() {
     lampaTvPrefs.lampa_sort_col,
     lampaTvPrefs.lampa_sort_desc,
     lampaTvPrefs.playlist_sort_dirs,
+    playlistsState.links,
     playlistsState.playlists,
     tableStore.perTab,
   ]);

@@ -231,52 +231,88 @@ fn build_browser_window_safe(
         .join("_");
     let profile_dir = userdata_dir.join(format!("WebView2Browser_{route_slug}"));
     let _ = std::fs::create_dir_all(&profile_dir);
+    let alt_profile_dir = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("AsrX")
+        .join(format!("WebView2Browser_{route_slug}"));
     let proxied_script = crate::backend::browser_bar::build_browser_toolbar_script(libreget_port, px_mode, px_label);
-    let try_build = |use_dir: bool, use_px: Option<&str>, script_str: &str| {
-        let (nav_app, nav_ud, lbl) = (app.clone(), userdata_dir.to_path_buf(), label.to_string());
-        let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
-            .title(title).inner_size(1180.0, 760.0).resizable(true).center()
-            .initialization_script(script_str)
-            .on_navigation(move |u| crate::backend::browser_bar::handle_browser_nav_action(&nav_app, &lbl, &nav_ud, u));
-        if use_dir { b = b.data_directory(profile_dir.clone()); }
-        if let Some(p) = use_px.and_then(|s| Url::parse(s).ok()) { b = b.proxy_url(p); }
-        b.build()
+    let try_build = |use_dir: Option<std::path::PathBuf>, use_px: Option<&str>, script_str: &str| -> Result<(), String> {
+        let app_c = app.clone();
+        let nav_app = app.clone();
+        let nav_ud = userdata_dir.to_path_buf();
+        let lbl = label.to_string();
+        let lbl_nav = lbl.clone();
+        let ttl = title.to_string();
+        let url_c = url.clone();
+        let px_owned = use_px.map(|s| s.to_string());
+        let scr_owned = script_str.to_string();
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+        app.run_on_main_thread(move || {
+            let mut b = WebviewWindowBuilder::new(&app_c, &lbl, WebviewUrl::External(url_c))
+                .title(&ttl)
+                .inner_size(1180.0, 760.0)
+                .resizable(true)
+                .center()
+                .initialization_script(&scr_owned)
+                .on_navigation(move |u| crate::backend::browser_bar::handle_browser_nav_action(&nav_app, &lbl_nav, &nav_ud, u));
+            if let Some(dir) = use_dir {
+                let _ = std::fs::create_dir_all(&dir);
+                b = b.data_directory(dir);
+            }
+            if let Some(p) = px_owned.as_deref().and_then(|s| Url::parse(s).ok()) {
+                b = b.proxy_url(p);
+            }
+            let _ = tx.send(b.build().map(|_| ()).map_err(|e| e.to_string()));
+        })
+        .map_err(|e| format!("run_on_main_thread: {e}"))?;
+        rx.recv_timeout(std::time::Duration::from_secs(12))
+            .map_err(|_| "WebView2 init timeout (12s)".to_string())?
     };
     let log = |lvl: &str, ttl: &str, msg: &str| {
         crate::backend::activity::emit_activity(app, userdata_dir, "Браузер", lvl, ttl, msg, "BrowserProxy", 0, None);
     };
-    match try_build(true, px_opt, &proxied_script) {
-        Ok(_) => {
+    match try_build(Some(profile_dir.clone()), px_opt, &proxied_script) {
+        Ok(()) => {
             crate::backend::browser_bar::set_browser_direct_fallback(false);
             log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (профиль WebView2Browser_{route_slug})"));
             Ok(())
         }
         Err(e1) => {
-            log("warn", "Откат профиля WebView2 браузера", &format!("{px_label}: {e1}"));
-            match try_build(false, px_opt, &proxied_script) {
-                Ok(_) => {
+            log("warn", "Откат профиля WebView2 браузера", &format!("{px_label} ({}): {e1}", profile_dir.display()));
+            if px_opt.is_some() {
+                match try_build(Some(alt_profile_dir.clone()), px_opt, &proxied_script) {
+                    Ok(()) => {
+                        crate::backend::browser_bar::set_browser_direct_fallback(false);
+                        log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (ASCII-профиль {})", alt_profile_dir.display()));
+                        return Ok(());
+                    }
+                    Err(e2) => {
+                        let direct_script = crate::backend::browser_bar::build_browser_toolbar_script(
+                            libreget_port,
+                            "direct",
+                            "Прямое (без VPN)",
+                        );
+                        let res = try_build(None, None, &direct_script);
+                        if res.is_ok() {
+                            crate::backend::browser_bar::set_browser_direct_fallback(true);
+                            let warn_msg = format!("Браузер открыт напрямую (без {px_label}) из-за ограничения WebView2: main={e1} | alt={e2}");
+                            log("warn", "Открыт встроенный браузер (Direct, без VPN)", &warn_msg);
+                            let _ = app.emit("asrx://browser-proxy-fallback", serde_json::json!({
+                                "intended": px_label,
+                                "reason": format!("{e2}"),
+                                "message": format!("Встроенный браузер открыт напрямую (без {px_label})"),
+                            }));
+                        }
+                        return res.map_err(|e3| format!("Не удалось открыть встроенный браузер: {e3}"));
+                    }
+                }
+            }
+            match try_build(None, None, &proxied_script) {
+                Ok(()) => {
                     crate::backend::browser_bar::set_browser_direct_fallback(false);
                     log("ok", "Открыт встроенный браузер", &format!("Маршрут: {px_label} (общий профиль)"));
                     Ok(())
-                }
-                Err(e2) if px_opt.is_some() => {
-                    let direct_script = crate::backend::browser_bar::build_browser_toolbar_script(
-                        libreget_port,
-                        "direct",
-                        "Прямое (без VPN)",
-                    );
-                    let res = try_build(false, None, &direct_script);
-                    if res.is_ok() {
-                        crate::backend::browser_bar::set_browser_direct_fallback(true);
-                        let warn_msg = format!("Браузер открыт напрямую (без {px_label}) из-за ограничения WebView2: {e2}");
-                        log("warn", "Открыт встроенный браузер (Direct, без VPN)", &warn_msg);
-                        let _ = app.emit("asrx://browser-proxy-fallback", serde_json::json!({
-                            "intended": px_label,
-                            "reason": format!("{e2}"),
-                            "message": format!("Встроенный браузер открыт напрямую (без {px_label})"),
-                        }));
-                    }
-                    res.map(|_| ()).map_err(|e3| format!("Не удалось открыть встроенный браузер: {e3}"))
                 }
                 Err(e2) => Err(format!("Не удалось открыть встроенный браузер: {e2}")),
             }

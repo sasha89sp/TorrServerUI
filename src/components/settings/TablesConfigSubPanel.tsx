@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SUMMARY_METRICS } from '../../data/summaryRegistry';
 import { COLUMN_GROUP_LABELS, MASTER_COLUMN_CATALOG, findColumnSpec } from '../../data/tableCatalog';
 import {
   BUILTIN_PRESETS,
@@ -29,6 +28,7 @@ interface TablesConfigSubPanelProps {
   onUpdateConfig: (tabId: string, next: TableV2Config) => void;
   onToggleScope: (tabId: string, perTab: boolean) => void;
   onApplyToTabs: (sourceTabId: string, targetTabIds: string[]) => void;
+  onOpenTopStatus?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -89,9 +89,10 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
   onUpdateConfig,
   onToggleScope,
   onApplyToTabs,
+  onOpenTopStatus,
   onToast,
 }) => {
-  const [innerTab, setInnerTab] = useState<'view' | 'columns' | 'summary'>('view');
+  const [innerTab, setInnerTab] = useState<'view' | 'columns'>('view');
   const [groupFilter, setGroupFilter] = useState<'all' | ColumnGroup>('all');
   const [colSearch, setColSearch] = useState('');
   const [presetName, setPresetName] = useState('');
@@ -192,16 +193,6 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
     window.addEventListener('pointercancel', onUp);
   };
 
-  const toggleSummary = (key: string) => {
-    const has = config.enabledSummaries.includes(key);
-    updateCfg({
-      ...config,
-      enabledSummaries: has
-        ? config.enabledSummaries.filter((k) => k !== key)
-        : [...config.enabledSummaries, key],
-    });
-  };
-
   const saveCustomPreset = () => {
     const trimmed = presetName.trim();
     if (!trimmed) return;
@@ -262,7 +253,6 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
             {[
               { id: 'view' as const, label: 'Вид и размеры' },
               { id: 'columns' as const, label: `Столбцы (${visibleCount})` },
-              { id: 'summary' as const, label: `Сводка (${config.enabledSummaries.length})` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -275,6 +265,15 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
               </button>
             ))}
           </div>
+          {onOpenTopStatus && (
+            <UiButton
+              size="xs"
+              onClick={onOpenTopStatus}
+              title="Все 26 метрик сводки (вкл. «В библиотеке»), графики и плитка Lampa TV настраиваются в «Виджеты (верх)»"
+            >
+              Виджеты и сводка →
+            </UiButton>
+          )}
         </div>
       </div>
 
@@ -623,50 +622,6 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                       <ArgusIcon name="pin" size={12} />
                     </button>
                   </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        {innerTab === 'summary' && (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                <input
-                  type="checkbox"
-                  checked={config.showSummary}
-                  onChange={() => updateCfg({ ...config, showSummary: !config.showSummary })}
-                  style={{ accentColor: 'var(--accent)' }}
-                />
-                Показывать сводку метрик в полосе виджетов (Слот 1)
-              </label>
-              <UiButton
-                size="xs"
-                onClick={() =>
-                  updateCfg({
-                    ...config,
-                    enabledSummaries: SUMMARY_METRICS.filter((m) => m.defaultEnabled).map((m) => m.key),
-                  })
-                }
-              >
-                Сброс к базовым
-              </UiButton>
-            </div>
-            <div className="v2-chip-grid">
-              {SUMMARY_METRICS.map((m) => {
-                const active = config.enabledSummaries.includes(m.key);
-                return (
-                  <label key={m.key} className={`v2-sum-card${active ? ' active' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => toggleSummary(m.key)}
-                      style={{ accentColor: 'var(--accent)' }}
-                    />
-                    <span className="mono" style={{ fontSize: 10, color: 'var(--text-dim)' }}>#{m.index}</span>
-                    <span>{m.label}</span>
-                  </label>
                 );
               })}
             </div>
