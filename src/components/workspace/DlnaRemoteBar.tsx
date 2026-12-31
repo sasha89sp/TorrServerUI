@@ -35,6 +35,14 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
   const [epLoading, setEpLoading] = React.useState(false);
   const autoLoadedKeyRef = React.useRef('');
   const lastSeekCommitRef = React.useRef<{ at: number; val: number }>({ at: 0, val: -1 });
+  const seekTimerRef = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    return () => {
+      if (seekTimerRef.current !== null) {
+        window.clearTimeout(seekTimerRef.current);
+      }
+    };
+  }, []);
   const commitSeek = React.useCallback(
     (rawVal: number) => {
       const val = Math.max(0, Math.floor(rawVal));
@@ -42,8 +50,15 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
       if (now - lastSeekCommitRef.current.at < 160 && lastSeekCommitRef.current.val === val) {
         return;
       }
-      lastSeekCommitRef.current = { at: now, val };
-      void remote.handleSeek(val);
+      if (seekTimerRef.current !== null) {
+        window.clearTimeout(seekTimerRef.current);
+      }
+      // Coalesce rapid slider scrubs / +-30s clicks into one SOAP Seek so older TVs don't return 701/429.
+      seekTimerRef.current = window.setTimeout(() => {
+        seekTimerRef.current = null;
+        lastSeekCommitRef.current = { at: Date.now(), val };
+        void remote.handleSeek(val);
+      }, 220);
     },
     [remote]
   );
@@ -188,7 +203,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             </div>
           )}
           <div className="lite-dlna-transport">
-            <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" disabled={remote.busyRemux} onClick={() => void remote.handleSeek(Math.max(0, remote.curPos - 30))} title="Назад 30 секунд">
+            <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" disabled={remote.busyRemux} onClick={() => commitSeek(Math.max(0, remote.curPos - 30))} title="Назад 30 секунд">
               <span>−30с</span>
             </button>
             <button type="button" className="lite-btn lite-btn-play lite-btn-sm" disabled={remote.busyRemux} onClick={() => void remote.handleControl(remote.isPaused || remote.isStopped ? 'play' : 'pause')} title={remote.isPaused || remote.isStopped ? 'Продолжить на ТВ' : 'Пауза на ТВ'}>
@@ -199,7 +214,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
               <ArgusIcon name="square" size={13} />
               <span>Стоп</span>
             </button>
-            <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" disabled={remote.busyRemux} onClick={() => void remote.handleSeek(remote.curPos + 30)} title="Вперёд 30 секунд">
+            <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" disabled={remote.busyRemux} onClick={() => commitSeek(remote.curPos + 30)} title="Вперёд 30 секунд">
               <span>+30с</span>
             </button>
           </div>
@@ -347,7 +362,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             type="button"
             className="argus-btn xs"
             disabled={remote.busyRemux}
-            onClick={() => void remote.handleSeek(Math.max(0, remote.curPos - 30))}
+            onClick={() => commitSeek(Math.max(0, remote.curPos - 30))}
             title="Назад 30 сек"
           >
             -30с
@@ -374,7 +389,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             type="button"
             className="argus-btn xs"
             disabled={remote.busyRemux}
-            onClick={() => void remote.handleSeek(remote.curPos + 30)}
+            onClick={() => commitSeek(remote.curPos + 30)}
             title="Вперёд 30 сек"
           >
             +30с

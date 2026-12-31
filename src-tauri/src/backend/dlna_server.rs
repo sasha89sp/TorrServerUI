@@ -137,7 +137,7 @@ pub fn spawn_ssdp_responder(
         let mcast_addr: SocketAddr = (SSDP_MCAST, 1900).into();
         // Warm LAN interface enumeration off the async worker thread before binding SSDP.
         let _ = tokio::task::spawn_blocking(crate::backend::net_lan::detect_all_lan_ipv4s).await;
-        let (sock, can_listen) = match bind_ssdp_multicast_socket() {
+        let (mut sock, mut can_listen) = match bind_ssdp_multicast_socket() {
             Ok(s) => (s, true),
             Err(_) => {
                 let Ok(s) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return; };
@@ -145,6 +145,7 @@ pub fn spawn_ssdp_responder(
                 (s, false)
             }
         };
+        let mut last_lan_ip = detect_lan_ip_fast();
 
         if dlna_enabled.load(Ordering::Relaxed) {
             send_ssdp_notify(&sock, mcast_addr, port, "ssdp:alive").await;
@@ -157,6 +158,14 @@ pub fn spawn_ssdp_responder(
                 tokio::select! {
                     _ = &mut shutdown_rx => break,
                     _ = notify_tick.tick() => {
+                        let cur_ip = detect_lan_ip_fast();
+                        if cur_ip != "127.0.0.1" {
+                            if let Ok(new_sock) = bind_ssdp_multicast_socket() {
+                                sock = new_sock;
+                                can_listen = true;
+                                last_lan_ip = cur_ip;
+                            }
+                        }
                         if dlna_enabled.load(Ordering::Relaxed) {
                             send_ssdp_notify(&sock, mcast_addr, port, "ssdp:alive").await;
                         }
@@ -167,6 +176,14 @@ pub fn spawn_ssdp_responder(
             tokio::select! {
                 _ = &mut shutdown_rx => break,
                 _ = notify_tick.tick() => {
+                    // Rejoin SSDP multicast group when LAN IP changes (sleep/wake, Wi-Fi switch, VPN toggle).
+                    let cur_ip = detect_lan_ip_fast();
+                    if cur_ip != "127.0.0.1" && cur_ip != last_lan_ip {
+                        if let Ok(new_sock) = bind_ssdp_multicast_socket() {
+                            sock = new_sock;
+                            last_lan_ip = cur_ip;
+                        }
+                    }
                     if dlna_enabled.load(Ordering::Relaxed) {
                         send_ssdp_notify(&sock, mcast_addr, port, "ssdp:alive").await;
                     }

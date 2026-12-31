@@ -392,6 +392,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: 'Нажмите «Обновить инфо» на спорных фильмах: «Праздники (2023)» и «Праздники / Holi Day (2023)», «1917 (2019)» / «2012 (2009)», свежих новинках 2026 года → откройте «Реальный монитор».',
     expected: 'В Мониторе видны теги orig=ru|foreign|unk и rejected(year:...) при конфликте; омонимы «Праздники» не перезаписывают друг друга в кэше; для «1917 (2019)» берётся год 2019; RuWiki/IMDb/Cinemeta не подставляют чужой год или статью без года; новинки без оценок перепроверяются через 12 ч.',
   },
+  {
+    id: 'dlna_stability_v86',
+    module: 'Smart TV',
+    title: 'Параллельный опрос DLNA, debounce перемотки, перевход в SSDP multicast, LG/Sony и пульт для музыки',
+    steps: '1) Отправьте фильм на DLNA ТВ и быстро нажмите «+30с»/подвигайте ползунок. 2) Отправьте трек с панели музыки на ТВ. 3) Переключите Wi-Fi/выведите ПК из сна и проверьте, что ТВ снова видит AsrX.',
+    expected: 'Запросы позиции и статуса идут параллельно (быстрее отклик пульта), серия перемоток схлопывается в один Seek без 701/429, при касте музыки открывается DlnaRemoteBar с паузой/перемоткой, старые LG/Sony распознаются корректно, SSDP multicast переподключается при смене LAN IP.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -426,7 +433,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.85',
+    version: '1.6.86',
     build_number: null,
     changelog: '',
     credits: [],

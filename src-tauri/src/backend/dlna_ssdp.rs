@@ -23,6 +23,9 @@ pub fn detect_legacy_tv_model(name: &str, model: &str, manufacturer: &str) -> bo
         "netcast",
         "saphi",
         "dlna 1.0",
+        "webos 1",
+        "webos 2",
+        "bravia internet",
     ]
     .iter()
     .any(|tok| combo.contains(tok))
@@ -49,10 +52,24 @@ pub fn detect_legacy_tv_model(name: &str, model: &str, manufacturer: &str) -> bo
         }
     }
     // Classic Philips TVs from ~2010-2016: e.g. 42PFL6008, 49PUS6501, 32PFH4100.
+    // Classic LG pre-webOS3 TVs: e.g. 32LB580, 42LA660, 42LN540, 47LM620, 42LW5500, 32LS560, 32LK430, 42LD420.
     for raw in combo.split(|c: char| !c.is_ascii_alphanumeric()) {
         if raw.len() >= 6 && raw.as_bytes()[0].is_ascii_digit() && raw.as_bytes()[1].is_ascii_digit() {
             let tail = &raw[2..];
             if tail.starts_with("pfl") || tail.starts_with("pfh") || tail.starts_with("pft") || tail.starts_with("pfk") {
+                return true;
+            }
+            if ["la", "lb", "ln", "lm", "lw", "ls", "lk", "ld"]
+                .iter()
+                .any(|p| tail.starts_with(p) && tail.as_bytes().get(2).map(|b| b.is_ascii_digit()).unwrap_or(false))
+            {
+                return true;
+            }
+        }
+        // Classic Sony Bravia KDL-* series (~2009-2016): e.g. KDL-40W605, KDL42W705, KDL40EX500.
+        if let Some(after_kdl) = raw.strip_prefix("kdl") {
+            let bytes = after_kdl.as_bytes();
+            if bytes.len() >= 3 && bytes[0].is_ascii_digit() && bytes[1].is_ascii_digit() {
                 return true;
             }
         }
@@ -308,4 +325,23 @@ pub async fn discover_tvs_with_stats(
 
     devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok((devices, stats))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_legacy_tv_model;
+
+    #[test]
+    fn detects_legacy_samsung_philips_lg_sony() {
+        assert!(detect_legacy_tv_model("Samsung UE40H6400", "", "Samsung"));
+        assert!(detect_legacy_tv_model("Philips 42PFL6008", "", "Philips"));
+        assert!(detect_legacy_tv_model("LG 32LB580V", "", "LG"));
+        assert!(detect_legacy_tv_model("LG 42LA660V", "", "LG"));
+        assert!(detect_legacy_tv_model("Sony KDL-40W605B", "", "Sony"));
+        assert!(detect_legacy_tv_model("Sony KDL42W705", "", "Sony"));
+        assert!(!detect_legacy_tv_model("LG OLED55C1RLA", "", "LG"));
+        assert!(!detect_legacy_tv_model("Samsung QE55Q80AAU", "", "Samsung"));
+        assert!(!detect_legacy_tv_model("Sony KD-55X85J", "", "Sony"));
+        assert!(!detect_legacy_tv_model("Sony XR-65A80K", "", "Sony"));
+    }
 }

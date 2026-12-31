@@ -710,7 +710,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.85');
+  const [appVersion, setAppVersion] = useState<string>('1.6.86');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1054,7 +1054,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.85',
+            version: '1.6.86',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -8353,10 +8353,26 @@ export default function App() {
                             const savedCtrl = getPreferredDlnaTv();
                             if (savedCtrl) {
                               try {
-                                await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, {
+                                const cachedTv = getCachedDlnaTv(savedCtrl);
+                                const castRes = await parityBridge.castUrlToTv(savedCtrl, playable, trackTitle, {
                                   posterUrl: track.poster_url,
                                 });
+                                if (dlnaRemoteEnabled) {
+                                  setDlnaSession({
+                                    controlUrl: savedCtrl,
+                                    renderingControlUrl: cachedTv?.rendering_control_url || '',
+                                    tvName: cachedTv?.name || 'Smart TV',
+                                    mediaUrl: playable,
+                                    title: trackTitle,
+                                    posterUrl: track.poster_url,
+                                    initialRemuxActive: Boolean(castRes?.remux_active),
+                                    initialOffsetSecs: castRes?.start_secs ?? 0,
+                                    initialDurationSecs: castRes?.duration_secs ?? 0,
+                                    startedAt: Date.now(),
+                                  });
+                                }
                                 deck.toggleTvCast();
+                                logUiAction('Smart TV', 'ok', 'Каст музыки на DLNA ТВ', `${cachedTv?.name || 'ТВ'}: ${trackTitle}`);
                                 pushToast(`Аудио отправлено на ТВ: ${track.title}`);
                                 return;
                               } catch {
@@ -8369,10 +8385,25 @@ export default function App() {
                               pushToast('DLNA ТВ не найден — ссылка на аудио скопирована');
                               return;
                             }
-                            await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, {
+                            const castRes = await parityBridge.castUrlToTv(tvs[0].control_url, playable, trackTitle, {
                               posterUrl: track.poster_url,
                             });
+                            if (dlnaRemoteEnabled) {
+                              setDlnaSession({
+                                controlUrl: tvs[0].control_url,
+                                renderingControlUrl: tvs[0].rendering_control_url || '',
+                                tvName: tvs[0].name,
+                                mediaUrl: playable,
+                                title: trackTitle,
+                                posterUrl: track.poster_url,
+                                initialRemuxActive: Boolean(castRes?.remux_active),
+                                initialOffsetSecs: castRes?.start_secs ?? 0,
+                                initialDurationSecs: castRes?.duration_secs ?? 0,
+                                startedAt: Date.now(),
+                              });
+                            }
                             deck.toggleTvCast();
+                            logUiAction('Smart TV', 'ok', 'Каст музыки на DLNA ТВ', `${tvs[0].name}: ${trackTitle}`);
                             pushToast(`Аудио отправлено на ${tvs[0].name}: ${track.title}`);
                           } catch (err) {
                             pushToast(`Ошибка DLNA-аудио: ${err instanceof Error ? err.message : String(err)}`);

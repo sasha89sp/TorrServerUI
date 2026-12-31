@@ -64,7 +64,15 @@ pub async fn get_position_info(control_url: &str) -> Result<DlnaPositionInfo, St
     let pos_body = format!(
         "<u:GetPositionInfo xmlns:u=\"{AVT_URN}\"><InstanceID>0</InstanceID></u:GetPositionInfo>"
     );
-    let pos_xml = soap_call(control_url, AVT_URN, "GetPositionInfo", pos_body, 3200).await?;
+    let state_body = format!(
+        "<u:GetTransportInfo xmlns:u=\"{AVT_URN}\"><InstanceID>0</InstanceID></u:GetTransportInfo>"
+    );
+    // Run both SOAP queries in parallel so worst-case poll time drops from 5.4 s to 3.2 s.
+    let (pos_res, state_res) = tokio::join!(
+        soap_call(control_url, AVT_URN, "GetPositionInfo", pos_body, 3200),
+        soap_call(control_url, AVT_URN, "GetTransportInfo", state_body, 2200)
+    );
+    let pos_xml = pos_res?;
 
     let rel_raw = extract_xml_tag_ci(&pos_xml, "RelTime").unwrap_or_default();
     let dur_raw = extract_xml_tag_ci(&pos_xml, "TrackDuration").unwrap_or_default();
@@ -73,11 +81,7 @@ pub async fn get_position_info(control_url: &str) -> Result<DlnaPositionInfo, St
     let rel_time_secs = parse_hhmmss_to_secs(&rel_raw);
     let duration_secs = parse_hhmmss_to_secs(&dur_raw);
 
-    let state_body = format!(
-        "<u:GetTransportInfo xmlns:u=\"{AVT_URN}\"><InstanceID>0</InstanceID></u:GetTransportInfo>"
-    );
-    let transport_state = soap_call(control_url, AVT_URN, "GetTransportInfo", state_body, 2200)
-        .await
+    let transport_state = state_res
         .ok()
         .and_then(|xml| extract_xml_tag_ci(&xml, "CurrentTransportState"))
         .unwrap_or_else(|| "UNKNOWN".to_string());

@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.85"
+version: "1.6.86"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.86 (улучшения стабильности DLNA и Smart TV):
+  1) `dlna_remote.rs` — параллельные `GetPositionInfo` + `GetTransportInfo` (`tokio::join!`).
+  2) `dlna_server.rs` — перевход в SSDP multicast при смене `lan_ip` (после сна/смены Wi-Fi/VPN) и повторный бинд при ошибке старта.
+  3) `dlna_ssdp.rs` — расширен `detect_legacy_tv_model` (LG `LA/LB/LN/LM/LW/LS/LK/LD`, Sony `KDL-*`, `webOS 1/2`, `bravia internet`) + unit-тесты.
+  4) `DlnaRemoteBar.tsx` (`220 мс` trailing debounce для `Seek` и `±30с`) и `App.tsx` (`MusicDeckBar` открывает `DlnaRemoteBar` при касте музыки с логом в Монитор).
+  5) `AboutUpdatesPanel.tsx` (`dlna_stability_v86`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.85 → 1.6.86`.
+  Следующий шаг: запушить `v1.6.86` в GitHub и дождаться CI-сборки.
   v1.6.85 (строгий парсинг года, единый кэш v11, OriginHint и защита от «франкенштейна» в метаданных):
   1) Новый `src-tauri/src/backend/metadata_parse.rs` (приоритет `(YYYY)`/`[YYYY]`, `OriginHint`, безопасная UTF-8 чистка `от ...`/`| ...`, `max_year_diff_for_query`, `is_recent_release_year`, unit-тесты) + подключён в `mod.rs` и `metadata_match.rs`.
   2) `metadata_ratings.rs` и `metadata_cascade.rs` — общий ключ `v11|` с `disambig` (`en_title`), TTL `12 ч` для новинок без оценок, тег `orig=ru|foreign|unk`, запрет смешивания кандидатов с расхождением года `> 1`.
