@@ -366,7 +366,7 @@ pub async fn run_android_libreget_task(
 
     let (cancel_tx, mut cancel_rx) = tokio::sync::oneshot::channel::<()>();
     backend.libreget_runner.register_android(&task.id, cancel_tx);
-    let mut cancelled = false;
+    let cancelled;
     let mut exit_code: i64 = -1;
     let mut out_snapshot = String::new();
     let mut err_snapshot = String::new();

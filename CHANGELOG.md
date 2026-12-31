@@ -12,6 +12,7 @@
   - Убрана подстановка `total_peers` в `seeds` (`matrix.rs`) и `peers` в `leechers` (`commands_tv.rs`); `refresh_torrent_seeds` теперь использует `build_search_run_config` + `run_search_full` (с учётом AWG/Tor, зеркал, `api_key`, `rutracker_cookie`), чистит двуязычные названия через `clean_media_title` и **не перезаписывает** кэш SQLite нулями `(0, 0)` при промахе поиска. В `SeedRefresh` логируются `не найдено=...` и активный маршрут (`сеть=...`).
 - **Негативный кэш проб файлов (`commands_media.rs`):**
   - При пустом `topic_url` в `inspect_torrent_files` добавлен 15-минутный in-memory кэш промахов (`source: "miss_cached"`, лимит 1000 записей) и таймаут `5 s` для `fetch_torrent_cache_bytes`.
+- **Чистка предупреждений (`android_tools.rs`):** убрано лишнее начальное присваивание `cancelled = false` (`unused_assignments`).
 - **Версия (`1.6.62 → 1.6.63`):** синхронно повышена на `+0.01`.
 
 ## [1.6.62] - 2026-12-31
