@@ -8,7 +8,7 @@ use rusqlite::params;
 use serde_json::Value;
 
 use crate::backend::db::AppDb;
-use crate::backend::db_playlists::{ensure_playlist_tables, MusicPlaylistRecord};
+use crate::backend::db_playlists::{ensure_playlist_tables, MusicPlaylistRecord, MUSIC_FAVORITES_ID};
 
 fn make_music_playlist_id(name: &str) -> String {
     let mut slug = String::new();
@@ -66,6 +66,9 @@ impl AppDb {
     }
 
     pub fn delete_music_playlist(&self, playlist_id: &str) -> Result<(), String> {
+        if playlist_id.trim() == MUSIC_FAVORITES_ID {
+            return Err("Системный плейлист «★ Избранное» нельзя удалить".to_string());
+        }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         ensure_playlist_tables(&conn)?;
         conn.execute(

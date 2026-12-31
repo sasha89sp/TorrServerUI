@@ -210,7 +210,7 @@ export const NAV_ITEMS: { id: TabId; label: string; subLabel?: string; icon: str
   { id: 'hum', label: 'Музыка', subLabel: 'hum', icon: 'radio' },
   { id: 'libreget', label: 'Видеоклипы', icon: 'libreget' },
   { id: 'community', label: 'Сообщество (iroh P2P)', icon: 'users' },
-  { id: 'history', label: 'История и Избранное', icon: 'clock' },
+  { id: 'history', label: 'История', icon: 'clock' },
   { id: 'trash', label: 'Корзина', icon: 'trash' },
   { id: 'settings', label: 'Настройки', icon: 'settings' },
 ];

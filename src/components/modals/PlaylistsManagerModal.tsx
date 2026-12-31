@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import type { PlaylistRecord } from '../../types/stage3';
+import {
+  SYSTEM_FAVORITES_ID,
+  getStartupPlaylistPolicy,
+  setStartupPlaylistPolicy,
+  type StartupPlaylistPolicy,
+  type StartupPlaylistPolicyMode,
+} from '../../utils/tabPlaylistsStore';
 import { ArgusIcon } from '../ArgusIcon';
 
 interface PlaylistsManagerModalProps {
@@ -44,6 +51,25 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
   const [overId, setOverId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [startupPolicy, setStartupPolicyState] = useState<StartupPlaylistPolicy>(() =>
+    getStartupPlaylistPolicy('releases')
+  );
+
+  const startupSelectValue =
+    startupPolicy.mode === 'specific' && startupPolicy.specificId
+      ? `specific:${startupPolicy.specificId}`
+      : startupPolicy.mode;
+
+  const handleStartupPolicyChange = (val: string) => {
+    let next: StartupPlaylistPolicy;
+    if (val.startsWith('specific:')) {
+      next = { mode: 'specific', specificId: val.slice('specific:'.length) };
+    } else {
+      next = { mode: val as StartupPlaylistPolicyMode };
+    }
+    setStartupPolicyState(next);
+    setStartupPlaylistPolicy(next, 'releases');
+  };
 
   const runSafe = async (fn: () => Promise<void>) => {
     setError(null);
@@ -136,6 +162,41 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                 Муз. плейлистов в БД: {musicPlaylistsCount}
               </span>
             )}
+          </div>
+
+          {/* Startup playlist policy */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'wrap',
+              padding: '7px 10px',
+              borderRadius: 6,
+              background: 'var(--bg-input)',
+              border: '1px solid var(--border-soft)',
+            }}
+          >
+            <span style={{ fontSize: 11.4, color: 'var(--text-muted)' }}>
+              При открытии вкладки «Фильмы» открывать:
+            </span>
+            <select
+              className="argus-inp"
+              value={startupSelectValue}
+              onChange={(e) => handleStartupPolicyChange(e.target.value)}
+              style={{ height: 26, fontSize: 11.2, padding: '0 8px', minWidth: 210, maxWidth: '100%' }}
+              title="Какой плейлист открывать при запуске или переходе во вкладку «Фильмы»"
+            >
+              <option value="last_used">Последний открытый (старт: ★ Избранное)</option>
+              <option value="always_favorites">Всегда «★ Избранное»</option>
+              <option value="all">Все раздачи (без фильтра)</option>
+              {playlists.map((pl) => (
+                <option key={pl.id} value={`specific:${pl.id}`}>
+                  Всегда: {pl.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Create form */}
@@ -283,18 +344,20 @@ export const PlaylistsManagerModal: React.FC<PlaylistsManagerModalProps> = ({
                   <option value="kp">КП</option>
                 </select>
 
-                <button
-                  type="button"
-                  className="btn-icon"
-                  style={{ width: 22, height: 22 }}
-                  onClick={() => {
-                    setEditingId(pl.id);
-                    setEditDraft(pl.name);
-                  }}
-                  title="Переименовать"
-                >
-                  <ArgusIcon name="edit" size={11} />
-                </button>
+                {pl.id !== SYSTEM_FAVORITES_ID && (
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    style={{ width: 22, height: 22 }}
+                    onClick={() => {
+                      setEditingId(pl.id);
+                      setEditDraft(pl.name);
+                    }}
+                    title="Переименовать"
+                  >
+                    <ArgusIcon name="edit" size={11} />
+                  </button>
+                )}
                 {!pl.is_system && (
                   <button
                     type="button"

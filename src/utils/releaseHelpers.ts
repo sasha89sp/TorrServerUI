@@ -26,7 +26,15 @@ export function loadPlaylistMetaCache(): Record<string, CachedPlaylistMeta> {
     const raw = window.localStorage.getItem(PLAYLIST_META_CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, CachedPlaylistMeta>) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const map = parsed as Record<string, CachedPlaylistMeta>;
+    for (const k of Object.keys(map)) {
+      const m = map[k];
+      if (m && m.year === 2025 && !String(m.title || '').includes('2025')) {
+        map[k] = { ...m, year: 0 };
+      }
+    }
+    return map;
   } catch {
     return {};
   }

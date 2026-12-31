@@ -163,7 +163,7 @@ fn build_client(proxy_url: Option<&str>) -> Option<Client> {
     let mut b = Client::builder()
         .timeout(Duration::from_secs(9))
         .connect_timeout(Duration::from_secs(4))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.6.69");
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AsrX/1.6.70");
     if let Some(px) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         if let Ok(p) = Proxy::all(px) {
             b = b.proxy(p);

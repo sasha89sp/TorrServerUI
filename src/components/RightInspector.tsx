@@ -34,7 +34,10 @@ interface RightInspectorProps {
   onSwapSides?: () => void;
   playlists?: PlaylistRecord[];
   playlistLinks?: Record<string, string[]>;
+  activePlaylistId?: string;
+  activePlaylistName?: string;
   onToggleTorrentPlaylist?: (playlistId: string, infohash: string, assigned: boolean) => void;
+  onMoveBetweenPlaylists?: (fromPlaylistId: string, toPlaylistId: string, row: MediaRow) => Promise<void> | void;
   onOpenPlaylistsManager?: () => void;
   onRefreshInfo?: (row: MediaRow) => void;
   onCastToTv?: (row: MediaRow, controlUrl?: string) => void;
@@ -80,7 +83,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onSwapSides,
   playlists,
   playlistLinks,
+  activePlaylistId,
+  activePlaylistName,
   onToggleTorrentPlaylist,
+  onMoveBetweenPlaylists,
   onOpenPlaylistsManager,
   onRefreshInfo,
   onCastToTv,
@@ -536,21 +542,50 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           .map((pl) => {
                             const hashLower = row.infohash.toLowerCase();
                             const assigned = Boolean(playlistLinks?.[pl.id]?.includes(hashLower));
+                            const inActivePlaylist = Boolean(
+                              activePlaylistId &&
+                                activePlaylistId !== 'all' &&
+                                playlistLinks?.[activePlaylistId]?.includes(hashLower)
+                            );
+                            const canMoveHere = Boolean(
+                              onMoveBetweenPlaylists &&
+                                activePlaylistId &&
+                                pl.id !== activePlaylistId &&
+                                inActivePlaylist
+                            );
                             return (
-                              <UiButton
-                                key={pl.id}
-                                size="xs"
-                                variant={assigned ? 'accent' : 'default'}
-                                onClick={() => {
-                                  if (onToggleTorrentPlaylist) {
-                                    onToggleTorrentPlaylist(pl.id, hashLower, !assigned);
-                                  } else {
-                                    onToast(`Плейлист «${pl.name}» ${assigned ? 'снят' : 'назначен'}`);
-                                  }
-                                }}
-                              >
-                                {assigned ? `✓ ${pl.name}` : `+ ${pl.name}`}
-                              </UiButton>
+                              <div key={pl.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                                <UiButton
+                                  size="xs"
+                                  variant={assigned ? 'accent' : 'default'}
+                                  onClick={() => {
+                                    if (onToggleTorrentPlaylist) {
+                                      onToggleTorrentPlaylist(pl.id, hashLower, !assigned);
+                                    } else {
+                                      onToast(`Плейлист «${pl.name}» ${assigned ? 'снят' : 'назначен'}`);
+                                    }
+                                  }}
+                                >
+                                  {assigned ? `✓ ${pl.name}` : `+ ${pl.name}`}
+                                </UiButton>
+                                {canMoveHere && activePlaylistId && (
+                                  <button
+                                    type="button"
+                                    className="btn-icon"
+                                    style={{
+                                      width: 20,
+                                      height: 20,
+                                      border: '1px solid var(--border-soft)',
+                                      borderRadius: 4,
+                                      color: 'var(--accent)',
+                                    }}
+                                    title={`Переместить в «${pl.name}» (убрать из «${activePlaylistName || activePlaylistId}»)`}
+                                    onClick={() => void onMoveBetweenPlaylists?.(activePlaylistId, pl.id, row)}
+                                  >
+                                    <ArgusIcon name="refresh" size={10} />
+                                  </button>
+                                )}
+                              </div>
                             );
                           })}
                         {(!playlists || playlists.length === 0) && (

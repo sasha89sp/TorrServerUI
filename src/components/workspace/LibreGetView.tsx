@@ -5,7 +5,12 @@ import type { LibreGetWorkspaceController, QueueFilter } from '../../hooks/useLi
 import type { CenterSlotKey, DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { LibreGetQualityPreset, LibreGetToolChoice } from '../../types/libreget';
 import type { TableV2Config } from '../../types/tableV2';
+import {
+  SYSTEM_FAVORITES_ID,
+  type StartupPlaylistPolicyMode,
+} from '../../utils/tabPlaylistsStore';
 import { ArgusIcon } from '../ArgusIcon';
+import { PlaylistPickerPopover } from '../table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
 import { LibreGetTopBar } from './LibreGetTopBar';
@@ -78,6 +83,10 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   onOpenTableConfig,
 }) => {
   const [showMore, setShowMore] = useState(false);
+  const [newPlOpen, setNewPlOpen] = useState(false);
+  const [newPlDraft, setNewPlDraft] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const moreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -464,11 +473,115 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            {ws.tabPlaylists.map((pl) => {
+              const isSystem = pl.is_system || pl.id === SYSTEM_FAVORITES_ID;
+              const filterKey = isSystem ? SYSTEM_FAVORITES_ID : `pl:${pl.id}`;
+              const active = ws.filter === filterKey;
+              if (renamingId === pl.id) {
+                return (
+                  <input
+                    key={pl.id}
+                    type="text"
+                    className="argus-inp"
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={() => {
+                      if (renameDraft.trim()) ws.handleRenamePlaylist(pl.id, renameDraft.trim());
+                      setRenamingId(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        if (renameDraft.trim()) ws.handleRenamePlaylist(pl.id, renameDraft.trim());
+                        setRenamingId(null);
+                      }
+                      if (e.key === 'Escape') setRenamingId(null);
+                    }}
+                    style={{ height: 22, width: 120, fontSize: 11, padding: '0 6px' }}
+                  />
+                );
+              }
+              return (
+                <div key={pl.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  <button
+                    type="button"
+                    className={`argus-btn xs${active ? ' accent' : ''}`}
+                    onClick={() => ws.setFilter(filterKey)}
+                    onDoubleClick={() => {
+                      if (!isSystem) {
+                        setRenamingId(pl.id);
+                        setRenameDraft(pl.name);
+                      }
+                    }}
+                    title={isSystem ? 'Приоритетный плейлист LibreGet' : 'Двойной клик для переименования'}
+                  >
+                    {pl.name} ({isSystem ? ws.favoriteItems.length : pl.itemKeys.length})
+                  </button>
+                  {active && !isSystem && (
+                    <button
+                      type="button"
+                      className="btn-icon"
+                      style={{ width: 18, height: 18, color: 'var(--rose)' }}
+                      onClick={() => ws.handleDeletePlaylist(pl.id)}
+                      title={`Удалить «${pl.name}»`}
+                    >
+                      <ArgusIcon name="x" size={10} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {newPlOpen ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (newPlDraft.trim()) ws.handleCreatePlaylist(newPlDraft.trim());
+                  setNewPlDraft('');
+                  setNewPlOpen(false);
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                <input
+                  type="text"
+                  className="argus-inp"
+                  autoFocus
+                  value={newPlDraft}
+                  onChange={(e) => setNewPlDraft(e.target.value)}
+                  placeholder="Новый плейлист…"
+                  style={{ height: 22, width: 120, fontSize: 11, padding: '0 6px' }}
+                />
+                <button type="submit" className="argus-btn xs primary" disabled={!newPlDraft.trim()}>
+                  OK
+                </button>
+                <button
+                  type="button"
+                  className="argus-btn xs"
+                  onClick={() => {
+                    setNewPlOpen(false);
+                    setNewPlDraft('');
+                  }}
+                >
+                  <ArgusIcon name="x" size={10} />
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="argus-btn xs"
+                onClick={() => setNewPlOpen(true)}
+                title="Создать свой плейлист LibreGet"
+              >
+                <ArgusIcon name="plus" size={10} /> Плейлист
+              </button>
+            )}
+
+            <span style={{ width: 1, height: 14, background: 'var(--border)', margin: '0 2px' }} />
+
             {(
               [
                 ['search', `Результаты (${ws.searchResults.length})`],
                 ['all', `Все (${ws.counts.all})`],
-                ['favorites', `★ Избранное (${ws.favoriteItems.length})`],
                 ['active', `Активные (${ws.counts.active})`],
                 ['done', `Готовые (${ws.counts.done})`],
                 ['error', `Ошибки (${ws.counts.error})`],
@@ -485,7 +598,34 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+            <select
+              className="argus-inp"
+              value={
+                ws.startupPolicy.mode === 'specific' && ws.startupPolicy.specificId
+                  ? `specific:${ws.startupPolicy.specificId}`
+                  : ws.startupPolicy.mode
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                ws.handleChangeStartupPolicy(
+                  v.startsWith('specific:')
+                    ? { mode: 'specific', specificId: v.slice('specific:'.length) }
+                    : { mode: v as StartupPlaylistPolicyMode }
+                );
+              }}
+              style={{ height: 22, fontSize: 10.6, padding: '0 6px' }}
+              title="Что открывать по умолчанию во вкладке «Видеоклипы / LibreGet»"
+            >
+              <option value="last_used">Старт: Последний</option>
+              <option value="always_favorites">Старт: ★ Избранное</option>
+              <option value="all">Старт: Все загрузки</option>
+              {ws.tabPlaylists.map((pl) => (
+                <option key={pl.id} value={`specific:${pl.id}`}>
+                  Старт: {pl.name}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               className="slot-hide-btn"
@@ -510,15 +650,42 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
         checkedIds={checkedIds}
         skeletonMode={skeletonMode}
         editMode={editMode}
+        playlistMemberHashes={ws.playlistMemberHashes}
         onSelect={onSelectRow}
         onToggleCheck={onToggleCheck}
         onToggleCheckAll={onToggleCheckAll}
         onRowAction={ws.handleRowAction}
+        onOpenPlaylistPicker={(row, anchor) => ws.setPlaylistPicker({ row, anchor })}
         onUpdateConfig={onUpdateTableConfig}
         onOpenTableConfig={onOpenTableConfig}
         getRowPlayState={ws.getRowPlayState}
         emptyText={ws.emptyText}
       />
+
+      {ws.playlistPicker && (
+        <PlaylistPickerPopover
+          row={ws.playlistPicker.row}
+          anchor={ws.playlistPicker.anchor}
+          playlists={ws.playlistRecordsForPicker}
+          playlistLinks={ws.playlistLinksForPicker}
+          lampaPlaylistId=""
+          isInMatrix={false}
+          mode="local"
+          subtitle="Личные плейлисты LibreGet"
+          currentPlaylistId={ws.activePlaylistId}
+          currentPlaylistName={
+            ws.activePlaylistId
+              ? ws.tabPlaylists.find((p) => p.id === ws.activePlaylistId)?.name
+              : undefined
+          }
+          onToggle={ws.handleToggleItemPlaylist}
+          onMoveToPlaylist={ws.handleMoveBetweenPlaylists}
+          onCreateAndAdd={ws.handleCreateAndAddPlaylist}
+          onToggleLampaPlaylist={() => undefined}
+          onDeleteMusicPlaylist={async (plId) => ws.handleDeletePlaylist(plId)}
+          onClose={() => ws.setPlaylistPicker(null)}
+        />
+      )}
     </div>
   );
 };

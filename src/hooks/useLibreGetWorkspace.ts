@@ -14,11 +14,13 @@ import type {
   LibreGetToolUpdateInfo,
 } from '../types/libreget';
 import type { MediaRow } from '../types/argus';
+import type { PlaylistRecord } from '../types/stage3';
 import type { LibreGetRightTab } from '../components/workspace/LibreGetRightPanel';
 import { logUiAction } from '../utils/activityLogger';
 import {
   LIBREGET_FAVORITES_EVENT,
   loadLibreGetFavorites,
+  saveLibreGetFavorites,
   toggleLibreGetFavorite,
 } from '../utils/libregetFavoritesStore';
 import {
@@ -27,9 +29,27 @@ import {
   type LibreGetViewMode,
 } from '../utils/libreGetTableAdapter';
 import { addSearchHistory } from '../utils/searchHistoryStore';
+import {
+  SYSTEM_FAVORITES_ID,
+  TAB_PLAYLISTS_CHANGED_EVENT,
+  createLocalTabPlaylist,
+  deleteLocalTabPlaylist,
+  getLastUsedTabPlaylist,
+  getStartupPlaylistPolicy,
+  loadLocalTabPlaylists,
+  moveLocalTabPlaylistItem,
+  renameLocalTabPlaylist,
+  setActiveLocalTabPlaylist,
+  setLastUsedTabPlaylist,
+  setStartupPlaylistPolicy,
+  syncFavoritesItemKeys,
+  toggleLocalTabPlaylistItem,
+  type LocalTabPlaylist,
+  type StartupPlaylistPolicy,
+} from '../utils/tabPlaylistsStore';
 import { readTabState, writeTabState } from '../utils/tabStateStore';
 
-export type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search' | 'favorites';
+export type QueueFilter = 'all' | 'active' | 'done' | 'error' | 'search' | 'favorites' | string;
 export type LibreGetVideoPlayerMode = 'embedded_mpv' | 'builtin_browser' | 'external_player';
 
 const LIBREGET_PLAYER_MODE_KEY = 'asrx.libreget.video_player_mode';
@@ -59,6 +79,20 @@ function toQueueItem(item: LibreGetSearchResult): LibreGetQueueItem {
   };
 }
 
+function taskToSearchSnapshot(task: LibreGetTask): LibreGetSearchResult {
+  return {
+    id: task.id,
+    title: task.title || task.url,
+    url: task.file_path || task.url,
+    uploader: task.extractor || task.tool || 'LibreGet',
+    duration_sec: 0,
+    duration_str: '',
+    view_count: 0,
+    thumbnail: task.thumb_url || '',
+    provider: task.extractor || task.tool || 'LibreGet',
+  };
+}
+
 interface LibreGetPersistedState {
   urlInput: string;
   toolChoice: LibreGetToolChoice;
@@ -83,7 +117,7 @@ export function useLibreGetWorkspace(
       readTabState<LibreGetPersistedState>('libreget', {
         urlInput: '',
         toolChoice: 'auto',
-        filter: 'all',
+        filter: SYSTEM_FAVORITES_ID,
         taskSearch: '',
         searchResults: [],
         searchProvider: 'auto',
@@ -93,6 +127,16 @@ export function useLibreGetWorkspace(
         rightTab: 'probe',
       }),
     []
+  );
+
+  const [tabPlaylists, setTabPlaylists] = useState<LocalTabPlaylist[]>(
+    () => loadLocalTabPlaylists('libreget').playlists
+  );
+  const [itemsByKey, setItemsByKey] = useState<Record<string, unknown>>(
+    () => loadLocalTabPlaylists('libreget').itemsByKey
+  );
+  const [startupPolicy, setStartupPolicyState] = useState<StartupPlaylistPolicy>(() =>
+    getStartupPlaylistPolicy('libreget')
   );
 
   const [viewMode, setViewMode] = useState<LibreGetViewMode>(() => {
@@ -133,11 +177,48 @@ export function useLibreGetWorkspace(
   const [embedSubs, setEmbedSubs] = useState(false);
 
   const [tasks, setTasks] = useState<LibreGetTask[]>([]);
-  const [filter, setFilter] = useState<QueueFilter>(initState.filter);
+  const [filter, setFilterState] = useState<QueueFilter>(() => {
+    const policy = getStartupPlaylistPolicy('libreget');
+    const local = loadLocalTabPlaylists('libreget');
+    if (policy.mode === 'always_favorites') return SYSTEM_FAVORITES_ID;
+    if (policy.mode === 'all') return 'all';
+    if (policy.mode === 'specific' && policy.specificId) {
+      if (policy.specificId === SYSTEM_FAVORITES_ID) return SYSTEM_FAVORITES_ID;
+      if (policy.specificId === 'all') return 'all';
+      if (local.playlists.some((p) => p.id === policy.specificId)) {
+        return `pl:${policy.specificId}`;
+      }
+    }
+    const last = getLastUsedTabPlaylist('libreget');
+    if (last) {
+      if (last.startsWith('pl:')) {
+        const plId = last.slice(3);
+        if (local.playlists.some((p) => p.id === plId)) return last;
+        return SYSTEM_FAVORITES_ID;
+      }
+      return last;
+    }
+    return initState.filter || SYSTEM_FAVORITES_ID;
+  });
+
+  const setFilter = useCallback((next: QueueFilter) => {
+    setFilterState(next);
+    setLastUsedTabPlaylist('libreget', next);
+    if (next === SYSTEM_FAVORITES_ID) {
+      setActiveLocalTabPlaylist('libreget', SYSTEM_FAVORITES_ID);
+    } else if (next.startsWith('pl:')) {
+      setActiveLocalTabPlaylist('libreget', next.slice(3));
+    }
+  }, []);
+
   const [taskSearch, setTaskSearch] = useState(initState.taskSearch);
 
   const [searchResults, setSearchResults] = useState<LibreGetSearchResult[]>(initState.searchResults);
   const [favoriteItems, setFavoriteItems] = useState<LibreGetSearchResult[]>(() => loadLibreGetFavorites());
+  const [playlistPicker, setPlaylistPicker] = useState<{
+    row: MediaRow;
+    anchor: { x: number; y: number };
+  } | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchProvider, setSearchProvider] = useState<'auto' | 'youtube' | 'soundcloud'>(
     initState.searchProvider
@@ -162,6 +243,30 @@ export function useLibreGetWorkspace(
   const [cookieDomain, setCookieDomain] = useState('');
   const [cookieText, setCookieText] = useState('');
   const [browserUrl, setBrowserUrl] = useState('https://www.youtube.com');
+
+  const syncLocalPlaylistsFromStore = useCallback(() => {
+    const loaded = loadLocalTabPlaylists('libreget');
+    setTabPlaylists(loaded.playlists);
+    setItemsByKey(loaded.itemsByKey);
+    setStartupPolicyState(getStartupPlaylistPolicy('libreget'));
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener(TAB_PLAYLISTS_CHANGED_EVENT, syncLocalPlaylistsFromStore);
+    return () => window.removeEventListener(TAB_PLAYLISTS_CHANGED_EVENT, syncLocalPlaylistsFromStore);
+  }, [syncLocalPlaylistsFromStore]);
+
+  useEffect(() => {
+    const snap: Record<string, LibreGetSearchResult> = {};
+    for (const item of favoriteItems) {
+      snap[item.url.toLowerCase()] = item;
+    }
+    syncFavoritesItemKeys(
+      'libreget',
+      favoriteItems.map((i) => i.url.toLowerCase()),
+      snap
+    );
+  }, [favoriteItems]);
 
   useEffect(() => {
     writeTabState<LibreGetPersistedState>('libreget', {
@@ -308,7 +413,7 @@ export function useLibreGetWorkspace(
         setIsSearching(false);
       }
     },
-    [urlInput, mediaCategory, searchProvider, onToast]
+    [urlInput, mediaCategory, searchProvider, setFilter, onToast]
   );
 
   const handleDownloadSearchResult = useCallback(
@@ -329,7 +434,7 @@ export function useLibreGetWorkspace(
         onToast(err instanceof Error ? err.message : String(err));
       }
     },
-    [quality, onToast]
+    [quality, setFilter, onToast]
   );
 
   const handleDownloadQueueItem = useCallback(
@@ -417,7 +522,7 @@ export function useLibreGetWorkspace(
         onToast(err instanceof Error ? err.message : String(err));
       }
     },
-    [probe, urlInput, toolChoice, quality, selectedFormatId, embedSubs, onToast]
+    [probe, urlInput, toolChoice, quality, selectedFormatId, embedSubs, setFilter, onToast]
   );
 
   const handleInstallTool = useCallback(
@@ -526,9 +631,99 @@ export function useLibreGetWorkspace(
     [onToast]
   );
 
-  const favoriteUrlSet = useMemo(() => new Set(favoriteItems.map((c) => c.url)), [favoriteItems]);
-  const activeCatalogList = filter === 'favorites' ? favoriteItems : searchResults;
-  const isCatalogView = filter === 'search' || filter === 'favorites';
+  const handleCreatePlaylist = useCallback(
+    (name: string) => {
+      try {
+        const rec = createLocalTabPlaylist('libreget', name);
+        syncLocalPlaylistsFromStore();
+        setFilter(`pl:${rec.id}`);
+        onToast(`Плейлист «${rec.name}» создан`);
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [syncLocalPlaylistsFromStore, setFilter, onToast]
+  );
+
+  const handleRenamePlaylist = useCallback(
+    (playlistId: string, name: string) => {
+      try {
+        renameLocalTabPlaylist('libreget', playlistId, name);
+        syncLocalPlaylistsFromStore();
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [syncLocalPlaylistsFromStore, onToast]
+  );
+
+  const handleDeletePlaylist = useCallback(
+    (playlistId: string) => {
+      try {
+        deleteLocalTabPlaylist('libreget', playlistId);
+        if (filter === `pl:${playlistId}`) {
+          setFilter(SYSTEM_FAVORITES_ID);
+        }
+        syncLocalPlaylistsFromStore();
+        onToast('Плейлист удалён');
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [filter, setFilter, syncLocalPlaylistsFromStore, onToast]
+  );
+
+  const handleChangeStartupPolicy = useCallback(
+    (policy: StartupPlaylistPolicy) => {
+      setStartupPlaylistPolicy(policy, 'libreget');
+      setStartupPolicyState(policy);
+      onToast('Настройка стартового плейлиста LibreGet сохранена');
+    },
+    [onToast]
+  );
+
+  const activeCustomPlaylistId = filter.startsWith('pl:') ? filter.slice(3) : null;
+  const activePlaylistId =
+    filter === SYSTEM_FAVORITES_ID
+      ? SYSTEM_FAVORITES_ID
+      : activeCustomPlaylistId || undefined;
+
+  const favoriteUrlSet = useMemo(
+    () => new Set(favoriteItems.map((c) => c.url.toLowerCase())),
+    [favoriteItems]
+  );
+
+  const customPlaylistCatalog = useMemo<LibreGetSearchResult[]>(() => {
+    if (!activeCustomPlaylistId) return [];
+    const pl = tabPlaylists.find((p) => p.id === activeCustomPlaylistId);
+    if (!pl) return [];
+    const knownByKey = new Map<string, LibreGetSearchResult>();
+    for (const item of [...favoriteItems, ...searchResults]) {
+      knownByKey.set(item.url.toLowerCase(), item);
+    }
+    for (const t of tasks) {
+      knownByKey.set(t.id.toLowerCase(), taskToSearchSnapshot(t));
+      knownByKey.set((t.file_path || t.url).toLowerCase(), taskToSearchSnapshot(t));
+    }
+    const list: LibreGetSearchResult[] = [];
+    for (const key of pl.itemKeys) {
+      const kLow = key.toLowerCase();
+      const stored = (itemsByKey[kLow] ?? itemsByKey[key]) as LibreGetSearchResult | undefined;
+      const resolved =
+        stored && typeof stored.url === 'string' ? stored : knownByKey.get(kLow);
+      if (resolved) list.push(resolved);
+    }
+    return list;
+  }, [activeCustomPlaylistId, tabPlaylists, favoriteItems, searchResults, tasks, itemsByKey]);
+
+  const activeCatalogList =
+    filter === SYSTEM_FAVORITES_ID
+      ? favoriteItems
+      : activeCustomPlaylistId
+        ? customPlaylistCatalog
+        : searchResults;
+  const isCatalogView =
+    filter === 'search' || filter === SYSTEM_FAVORITES_ID || Boolean(activeCustomPlaylistId);
   const queueItemsFromSearch = useMemo(() => activeCatalogList.map(toQueueItem), [activeCatalogList]);
 
   const visibleTasks = useMemo(() => {
@@ -586,7 +781,7 @@ export function useLibreGetWorkspace(
         const isCurrent = audioPlayer.currentTrack?.url === item.url;
         const row = libreSearchToMediaRow(item, idx, {
           viewMode,
-          isFav: favoriteUrlSet.has(item.url),
+          isFav: favoriteUrlSet.has(item.url.toLowerCase()),
           isCurrent,
           isPlaying: isCurrent && audioPlayer.isPlaying,
         });
@@ -596,7 +791,9 @@ export function useLibreGetWorkspace(
       return { rows: adapted, searchLookup: sMap, taskLookup: tMap };
     }
     const adapted = visibleTasks.map((t) => {
-      const row = libreTaskToMediaRow(t, viewMode);
+      const snapUrl = (t.file_path || t.url).toLowerCase();
+      const isFav = favoriteUrlSet.has(snapUrl) || favoriteUrlSet.has(t.url.toLowerCase());
+      const row = { ...libreTaskToMediaRow(t, viewMode), in_lib: isFav, liked: isFav };
       tMap.set(row.id, t);
       return row;
     });
@@ -610,6 +807,135 @@ export function useLibreGetWorkspace(
     audioPlayer.currentTrack?.url,
     audioPlayer.isPlaying,
   ]);
+
+  const resolveSnapshotAndKey = useCallback(
+    (row: MediaRow): { key: string; snapshot: LibreGetSearchResult } => {
+      const sItem = searchLookup.get(row.id);
+      if (sItem) {
+        return { key: sItem.url.toLowerCase(), snapshot: sItem };
+      }
+      const task = taskLookup.get(row.id);
+      if (task) {
+        const snap = taskToSearchSnapshot(task);
+        return { key: snap.url.toLowerCase(), snapshot: snap };
+      }
+      const fallbackUrl = row.stream_url || row.topic_url || row.infohash || row.id;
+      const snap: LibreGetSearchResult = {
+        id: row.id,
+        title: row.title,
+        url: fallbackUrl,
+        uploader: row.artist || 'LibreGet',
+        duration_sec: 0,
+        duration_str: row.duration && row.duration !== '—' ? row.duration : '',
+        view_count: 0,
+        thumbnail: row.poster_url || '',
+        provider: row.album || row.tracker || 'LibreGet',
+      };
+      return { key: fallbackUrl.toLowerCase(), snapshot: snap };
+    },
+    [searchLookup, taskLookup]
+  );
+
+  const handleToggleItemPlaylist = useCallback(
+    async (playlistId: string, row: MediaRow, assigned: boolean) => {
+      const { key, snapshot } = resolveSnapshotAndKey(row);
+      if (playlistId === SYSTEM_FAVORITES_ID) {
+        const exists = favoriteItems.some((c) => c.url.toLowerCase() === key);
+        if (exists !== assigned) {
+          const next = assigned
+            ? [snapshot, ...favoriteItems]
+            : favoriteItems.filter((c) => c.url.toLowerCase() !== key);
+          saveLibreGetFavorites(next);
+          setFavoriteItems(next);
+        }
+        onToast(assigned ? `Добавлено в «★ Избранное»: ${snapshot.title}` : `Убрано из «★ Избранное»: ${snapshot.title}`);
+        return;
+      }
+      toggleLocalTabPlaylistItem('libreget', playlistId, key, assigned, snapshot);
+      syncLocalPlaylistsFromStore();
+      const plName = tabPlaylists.find((p) => p.id === playlistId)?.name || 'плейлист';
+      onToast(assigned ? `Добавлено в «${plName}»: ${snapshot.title}` : `Убрано из «${plName}»: ${snapshot.title}`);
+    },
+    [resolveSnapshotAndKey, favoriteItems, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
+  const handleMoveBetweenPlaylists = useCallback(
+    async (fromPlaylistId: string, toPlaylistId: string, row: MediaRow) => {
+      if (!fromPlaylistId || fromPlaylistId === toPlaylistId) return;
+      const { key, snapshot } = resolveSnapshotAndKey(row);
+      if (toPlaylistId === SYSTEM_FAVORITES_ID) {
+        if (!favoriteItems.some((c) => c.url.toLowerCase() === key)) {
+          const nextFavs = [snapshot, ...favoriteItems];
+          saveLibreGetFavorites(nextFavs);
+          setFavoriteItems(nextFavs);
+        }
+        if (fromPlaylistId !== SYSTEM_FAVORITES_ID) {
+          toggleLocalTabPlaylistItem('libreget', fromPlaylistId, key, false, snapshot);
+        }
+      } else {
+        moveLocalTabPlaylistItem(
+          'libreget',
+          fromPlaylistId === SYSTEM_FAVORITES_ID ? undefined : fromPlaylistId,
+          toPlaylistId,
+          key,
+          snapshot
+        );
+        if (fromPlaylistId === SYSTEM_FAVORITES_ID) {
+          const nextFavs = favoriteItems.filter((c) => c.url.toLowerCase() !== key);
+          saveLibreGetFavorites(nextFavs);
+          setFavoriteItems(nextFavs);
+        }
+      }
+      syncLocalPlaylistsFromStore();
+      const toName = tabPlaylists.find((p) => p.id === toPlaylistId)?.name || 'плейлист';
+      onToast(`Перемещено в «${toName}»: ${snapshot.title}`);
+    },
+    [resolveSnapshotAndKey, favoriteItems, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
+  const handleCreateAndAddPlaylist = useCallback(
+    async (name: string, row: MediaRow) => {
+      const { key, snapshot } = resolveSnapshotAndKey(row);
+      const rec = createLocalTabPlaylist('libreget', name);
+      toggleLocalTabPlaylistItem('libreget', rec.id, key, true, snapshot);
+      syncLocalPlaylistsFromStore();
+      onToast(`Создан «${rec.name}» и добавлено: ${snapshot.title}`);
+    },
+    [resolveSnapshotAndKey, syncLocalPlaylistsFromStore, onToast]
+  );
+
+  const playlistRecordsForPicker = useMemo<PlaylistRecord[]>(
+    () =>
+      tabPlaylists.map((p, idx) => ({
+        id: p.id,
+        name: p.name,
+        is_system: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+        revision: 1,
+        updated_at: p.createdAt,
+        position: idx,
+        sort_mode: 'new',
+        count: p.itemKeys.length,
+      })),
+    [tabPlaylists]
+  );
+
+  const playlistLinksForPicker = useMemo<Record<string, string[]>>(() => {
+    const out: Record<string, string[]> = {};
+    for (const p of tabPlaylists) {
+      out[p.id] = p.itemKeys.map((k) => k.trim().toLowerCase());
+    }
+    return out;
+  }, [tabPlaylists]);
+
+  const playlistMemberHashes = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of tabPlaylists) {
+      for (const k of p.itemKeys) {
+        set.add(k.trim().toLowerCase());
+      }
+    }
+    return set;
+  }, [tabPlaylists]);
 
   const getRowPlayState = useCallback(
     (row: MediaRow): 'playing' | 'paused' | 'idle' => {
@@ -625,6 +951,14 @@ export function useLibreGetWorkspace(
 
   const handleRowAction = useCallback(
     (actionId: string, row: MediaRow) => {
+      if (actionId === 'act_add_playlist') {
+        setPlaylistPicker({
+          row,
+          anchor: { x: Math.round(window.innerWidth * 0.45), y: 180 },
+        });
+        return;
+      }
+
       const searchItem = searchLookup.get(row.id);
       if (searchItem) {
         const isCurrent = audioPlayer.currentTrack?.url === searchItem.url;
@@ -680,6 +1014,22 @@ export function useLibreGetWorkspace(
           case 'act_like':
             setFavoriteItems(toggleLibreGetFavorite(searchItem));
             break;
+          case 'act_remove_list':
+          case 'act_delete_disk':
+            if (filter === SYSTEM_FAVORITES_ID) {
+              setFavoriteItems(toggleLibreGetFavorite(searchItem));
+            } else if (activeCustomPlaylistId) {
+              toggleLocalTabPlaylistItem(
+                'libreget',
+                activeCustomPlaylistId,
+                searchItem.url.toLowerCase(),
+                false,
+                searchItem
+              );
+              syncLocalPlaylistsFromStore();
+              onToast(`Убрано из плейлиста: ${searchItem.title}`);
+            }
+            break;
           case 'act_copy_magnet':
           case 'act_share':
             handleCopyUrl(searchItem.url);
@@ -721,6 +1071,10 @@ export function useLibreGetWorkspace(
                 .catch((err) => onToast(err instanceof Error ? err.message : String(err)));
             }
           }
+          break;
+        case 'act_favorite':
+        case 'act_like':
+          setFavoriteItems(toggleLibreGetFavorite(taskToSearchSnapshot(task)));
           break;
         case 'act_pause':
           if (task.status === 'downloading' || task.status === 'queued') {
@@ -770,6 +1124,10 @@ export function useLibreGetWorkspace(
       refreshAll,
       handleCastTask,
       onToast,
+      videoPlayerMode,
+      filter,
+      activeCustomPlaylistId,
+      syncLocalPlaylistsFromStore,
     ]
   );
 
@@ -778,12 +1136,24 @@ export function useLibreGetWorkspace(
       if (filter === 'search' && isSearching) {
         return `Поиск «${lastSearchQuery}» через ${searchProvider === 'soundcloud' ? 'SoundCloud' : 'YouTube'}…`;
       }
-      return filter === 'favorites'
-        ? 'В «Избранном» пока пусто. Нажимайте звёздочку рядом с клипами или треками.'
-        : 'Ничего не найдено. Выберите подборку сверху или уточните запрос.';
+      if (filter === SYSTEM_FAVORITES_ID) {
+        return 'В «★ Избранном» пока пусто. Нажимайте звёздочку рядом с клипами или треками.';
+      }
+      if (activeCustomPlaylistId) {
+        return 'В этом плейлисте пока пусто. Нажмите «+ в плейлист» у любого ролика или трека.';
+      }
+      return 'Ничего не найдено. Выберите подборку сверху или уточните запрос.';
     }
     return `Очередь LibreGet пуста. Мост расширений: ${bridge?.endpoint || 'http://127.0.0.1:18765'}`;
-  }, [isCatalogView, filter, isSearching, lastSearchQuery, searchProvider, bridge?.endpoint]);
+  }, [
+    isCatalogView,
+    filter,
+    activeCustomPlaylistId,
+    isSearching,
+    lastSearchQuery,
+    searchProvider,
+    bridge?.endpoint,
+  ]);
 
   return {
     viewMode,
@@ -808,6 +1178,21 @@ export function useLibreGetWorkspace(
     setTaskSearch,
     searchResults,
     favoriteItems,
+    tabPlaylists,
+    startupPolicy,
+    activePlaylistId,
+    playlistPicker,
+    setPlaylistPicker,
+    playlistRecordsForPicker,
+    playlistLinksForPicker,
+    playlistMemberHashes,
+    handleCreatePlaylist,
+    handleRenamePlaylist,
+    handleDeletePlaylist,
+    handleChangeStartupPolicy,
+    handleToggleItemPlaylist,
+    handleMoveBetweenPlaylists,
+    handleCreateAndAddPlaylist,
     isSearching,
     searchProvider,
     setSearchProvider,
@@ -858,3 +1243,4 @@ export function useLibreGetWorkspace(
 }
 
 export type LibreGetWorkspaceController = ReturnType<typeof useLibreGetWorkspace>;
+

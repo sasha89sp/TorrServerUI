@@ -482,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.69-tauri-preview',
+      version: '1.6.70-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1272,13 +1272,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.69 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.70 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.69',
-      latest_version: 'v1.6.69',
+      current_version: '1.6.70',
+      latest_version: 'v1.6.70',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1331,8 +1331,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.69',
-      changelog: '## [1.6.69]\n- **Бесключевой перезапуск конвейера метаданных (RuWikipedia → QID → cached `wbgetentities`):** добавлен единый модуль `metadata_ruwiki.rs` (один запрос `langlinks|pageprops|extracts|pageimages` с фильтром не-медиа и проверкой года), а `metadata_wikidata.rs` переведён на кэшированный `lookup_wikidata_by_qid` вместо массового `wbsearchentities` (убирает шторм `HTTP 429`).\n- **Автовосстановление `topic_url` на RuTor и чистые годы (`metadata_rutor_lookup.rs`, `search_*.rs`, `rqbit_client.rs`, `metadata_match.rs`):** убран синтетический год `2025` из парсеров (`unwrap_or(0)`), добавлены хвосты `web-rip`/`rip-hevc` в очистку названий, и добавлено автовосстановление `topic_url` с `rutor.info`/`rutor.is` по точному `infohash` или строгому совпадению названия и года.\n- **Гигиена кэшей `v9`/`v3`, защита от `429` и перезапись по кнопке «Обновить инфо» (`metadata_cascade.rs`, `metadata_ratings.rs`, `metaCheckedStore.ts`, `RightInspector.tsx`, `App.tsx`):** дисковые кэши подняты до `v9|`, кэши проверок фронта — до `v3`/`v2`, временные ошибки (`429`/таймаут/WAF) больше не пишутся как промах, очередь ограничена до `2` потоков (`18/24` элементов), а «Обновить инфо» запускает `forceRefresh=true` с полной перезаписью постера, оценок, года и описания.\n\n## [1.6.68]\n- **Портал «Недавние запросы» и слой шапки (`DualSearchBar.tsx`, `argus-layout.css`):** список истории поиска и фильтров вынесен в портал `document.body` (`position: fixed`, расчёт от поля ввода и клампинг по экрану), а `.z3-header` поднят до `z-index: 40` (выше липких колонок `32` и шестерёнки `34`).\n- **Точность метаданных по году, инспектор и старт `AWG` (`App.tsx`, `RightInspector.tsx`, `metadata_wikidata.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`):** год включён в ключи и сопоставление метаданных (`Праздники 2023 ≠ 2026`), `resolvedMeta` в `RightInspector` привязан к `row.id` (без утечки чужого постера при смене строки), авто-запрос инспектора ждёт `enginesBooted`, фоновый `top24` на других вкладках стартует после подъёма движков/`AWG`, `lookup_ruwiki_en_title` проверяет медиа-статьи и год через `extracts` (отсекая `Праздники → Holiday` и старые экранизации), а для однословных запросов в IMDb Suggest и Cinemeta допуск года сужен до `±1`.\n- **Автоскрытие дублирующей колонки `peers` (`tablePresets.ts`):** разовая мягкая миграция `asrx.hide_dup_peers_v1` скрывает `peers` на `releases`, где уже включена `seeds` (колонка остаётся доступной в каталоге).\n\n## [1.6.67]\n- **Исправление перекрытия окна «Поиск и сортировка» и переноса длинных хэшей (`SearchOptionsPopover.tsx`, `argus-layout.css`, `RightInspector.tsx`):** выпадающая панель параметров поиска переведена в портал `document.body` с автопозиционированием внутри экрана (больше не обрезается полосой «Топ и подборки» и липкой шапкой таблицы), для `.z3-header` задан `z-index: 25`, а в блоке «Описание» инспектора добавлен перенос длинных `infohash`.\n- **Целостность постеров и убран дубликат колонки «Пиры» (`poster_proxy.rs`, `tablePresets.ts`):** локальный прокси постеров проверяет `Content-Length` и маркеры окончания JPEG/PNG/WebP (удаляя битые/обрезанные файлы из кэша и не сохраняя их на 14 дней), а дублирующая колонка `peers` убрана из пресета `releases` по умолчанию (остаётся в каталоге и пресете `extended`).\n- **Бережное автообновление метаданных, cooldown Wikidata 429 и ожидание старта AWG (`metaCheckedStore.ts`, `metadata_wikidata.rs`, `App.tsx`):** заполненные карточки (постер + хотя бы одна оценка) пропускаются на 30 дней, частичные — на 7 дней, пустые промахи уходят в бэкофф `1д → 7д → 30д` (вместо 15 мин), пауза после `HTTP 429` от `wikidata.org` стала ступенчатой (`5 → 15 → 45 мин`, с учётом `wbgetentities` и сбросом при `200 OK`), а автоопрос выбранной строки на старте ждёт готовности движков/`AWG`.\n\n## [1.6.66]\n- **Настройки совместимости DLNA для Philips / старых ТВ и 4K/HEVC (`tv_remux_video.rs`, `tv_remux.rs`, `lan_bridge.rs`, `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `DownloadsLampaPanel.tsx`, `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`):** добавлен разбор видеодорожки (`codec`, `WxH`, `10-bit`, `HDR10`), пересжатие `4K/HEVC/AV1/VP9/10-bit → H.264 1080p` (`level 4.1`, GPU `VideoToolbox`/`NVENC`/`QSV`/`AMF` с откатом на `libx264`), разделение аудио по марке ТВ (Samsung сохраняет `AC3/EAC3/AAC`, Philips в `Авто` переводит `EAC3→AC3 5.1`), `CaptionInfoEx` только для Samsung TV и 3 новые строки настроек (`Видео 4K/HEVC → H.264 1080p`, `Аудио для старых ТВ`, `Кодировщик видео`).',
+      version: '1.6.70',
+      changelog: '## [1.6.70]\n- **Общие «История» и «Корзина» + личное приоритетное «★ Избранное» во всех вкладках (`Фильмы`, `Офлайн загрузки`, `Муз. плейлисты`, `Hum`, `LibreGet`):** убран отдельный раздел «Избранное» из левого меню, «История и Избранное» переименовано в «История». В каждой медиа-вкладке закреплён защищённый системный плейлист «★ Избранное» первым в списке (без авто-миграции старых записей), клик по ★/♥ добавляет и убирает строго из «★ Избранного» текущей вкладки, Lampa TV и новые пользователи стартуют с «★ Избранного», добавлена память последнего открытого плейлиста и политика запуска (*Последний / Всегда ★ / Все / Конкретный*).\n- **Явное перемещение «Переместить в…» (`⇄`) и «Поделиться» + автоочистка поиска (`PlaylistPickerPopover.tsx`, `RightInspector.tsx`, `AddTorrentModal.tsx`, `App.tsx`):** добавлена кнопка перемещения между плейлистами (добавляет в целевой и убирает из текущего) при сохранении мульти-плейлист чекбоксов для Lampa TV; кнопка «Поделиться» дополняет magnet-ссылку параметром `&dn=`, `AddTorrentModal` подставляет имя из `&dn=`, а поиск автоматически очищается после успешного добавления magnet/`.torrent`.\n- **3 бесключевых фикса конвейера метаданных (`metadata_ratings.rs`, `metadata_ruwiki.rs`, `App.tsx`):** `kp_xml` имеет приоритет над рейтингом RuTor HTML, на чистых латинских названиях пропускается `wbsearchentities` (`wd:skip(latin)`), добавлен `lookup_ruwiki_meta_diag` (`rw:miss`/`rw:429`/`rw:cooldown_429`), и скрабятся устаревшие запечённые годы `year === 2025`.\n\n## [1.6.69]\n- **Бесключевой перезапуск конвейера метаданных (RuWikipedia → QID → cached `wbgetentities`):** добавлен единый модуль `metadata_ruwiki.rs` (один запрос `langlinks|pageprops|extracts|pageimages` с фильтром не-медиа и проверкой года), а `metadata_wikidata.rs` переведён на кэшированный `lookup_wikidata_by_qid` вместо массового `wbsearchentities` (убирает шторм `HTTP 429`).\n- **Автовосстановление `topic_url` на RuTor и чистые годы (`metadata_rutor_lookup.rs`, `search_*.rs`, `rqbit_client.rs`, `metadata_match.rs`):** убран синтетический год `2025` из парсеров (`unwrap_or(0)`), добавлены хвосты `web-rip`/`rip-hevc` в очистку названий, и добавлено автовосстановление `topic_url` с `rutor.info`/`rutor.is` по точному `infohash` или строгому совпадению названия и года.\n- **Гигиена кэшей `v9`/`v3`, защита от `429` и перезапись по кнопке «Обновить инфо» (`metadata_cascade.rs`, `metadata_ratings.rs`, `metaCheckedStore.ts`, `RightInspector.tsx`, `App.tsx`):** дисковые кэши подняты до `v9|`, кэши проверок фронта — до `v3`/`v2`, временные ошибки (`429`/таймаут/WAF) больше не пишутся как промах, очередь ограничена до `2` потоков (`18/24` элементов), а «Обновить инфо» запускает `forceRefresh=true` с полной перезаписью постера, оценок, года и описания.\n\n## [1.6.68]\n- **Портал «Недавние запросы» и слой шапки (`DualSearchBar.tsx`, `argus-layout.css`):** список истории поиска и фильтров вынесен в портал `document.body` (`position: fixed`, расчёт от поля ввода и клампинг по экрану), а `.z3-header` поднят до `z-index: 40` (выше липких колонок `32` и шестерёнки `34`).\n- **Точность метаданных по году, инспектор и старт `AWG` (`App.tsx`, `RightInspector.tsx`, `metadata_wikidata.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`):** год включён в ключи и сопоставление метаданных (`Праздники 2023 ≠ 2026`), `resolvedMeta` в `RightInspector` привязан к `row.id` (без утечки чужого постера при смене строки), авто-запрос инспектора ждёт `enginesBooted`, фоновый `top24` на других вкладках стартует после подъёма движков/`AWG`, `lookup_ruwiki_en_title` проверяет медиа-статьи и год через `extracts` (отсекая `Праздники → Holiday` и старые экранизации), а для однословных запросов в IMDb Suggest и Cinemeta допуск года сужен до `±1`.\n- **Автоскрытие дублирующей колонки `peers` (`tablePresets.ts`):** разовая мягкая миграция `asrx.hide_dup_peers_v1` скрывает `peers` на `releases`, где уже включена `seeds` (колонка остаётся доступной в каталоге).',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },
@@ -2021,22 +2021,50 @@ export const tauriBridge = {
 const MOCK_PLAYLISTS_KEY = 'asrx.playlists.v1';
 
 function readMockPlaylists(): PlaylistsStatePayload {
+  const defaultFavorites = {
+    id: 'favorites',
+    name: '★ Избранное',
+    is_system: true,
+    revision: 1,
+    updated_at: 1,
+    position: -1,
+    sort_mode: 'new',
+    count: 0,
+  };
+  const defaultMusicFavorites = {
+    id: 'mpl-favorites',
+    name: '★ Избранное',
+    source_url: '',
+    created_at: 1,
+    updated_at: 1,
+    track_count: 0,
+  };
   try {
     const raw = localStorage.getItem(MOCK_PLAYLISTS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as PlaylistsStatePayload;
-      if (parsed && Array.isArray(parsed.playlists)) return parsed;
+      if (parsed && Array.isArray(parsed.playlists)) {
+        const hasFav = parsed.playlists.some((p) => p.id === 'favorites');
+        const playlists = hasFav ? parsed.playlists : [defaultFavorites, ...parsed.playlists];
+        const links = { ...(parsed.links || {}) };
+        if (!links.favorites) links.favorites = [];
+        const musicList = Array.isArray(parsed.music_playlists) ? parsed.music_playlists : [];
+        const hasMusicFav = musicList.some((m) => m.id === 'mpl-favorites');
+        const music_playlists = hasMusicFav ? musicList : [defaultMusicFavorites, ...musicList];
+        return { ...parsed, playlists, links, music_playlists };
+      }
     }
   } catch {
     // ignore corrupt preview cache
   }
   return {
     playlists: [
+      defaultFavorites,
       { id: 'mine', name: 'Мой', is_system: true, revision: 1, updated_at: 1, position: 0, sort_mode: 'new', count: 0 },
       { id: 'shared', name: 'Общее', is_system: true, revision: 1, updated_at: 1, position: 1, sort_mode: 'new', count: 0 },
     ],
-    links: { mine: [], shared: [] },
-    music_playlists: [],
+    links: { favorites: [], mine: [], shared: [] },
+    music_playlists: [defaultMusicFavorites],
   };
 }
 

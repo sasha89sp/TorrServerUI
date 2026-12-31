@@ -138,7 +138,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
               onClose();
             }}
           >
-            <ArgusIcon name="bookmark" size={13} /> В плейлист…
+            <ArgusIcon name="bookmark" size={13} /> В плейлист / Переместить…
           </button>
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_favorite', menu.row); onClose(); }}>
             <ArgusIcon name="star" size={13} /> {menu.row.in_lib ? 'Убрать из избранного' : 'В избранное'}

@@ -842,38 +842,19 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
               />
             )}
 
-            {isVisibleAt('mode_switch', 'row1_left') && (activeTab === 'history' || activeTab === 'favorites') && (
+            {isVisibleAt('mode_switch', 'row1_left') && activeTab === 'history' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div className="seg-row" style={{ width: 'auto' }}>
-                  <button
-                    type="button"
-                    className={`seg-btn${activeTab === 'history' ? ' active' : ''}`}
-                    style={{ padding: '0 10px' }}
-                    onClick={() => onSelectTab('history')}
-                  >
-                    Вся история ({historyCount})
-                  </button>
-                  <button
-                    type="button"
-                    className={`seg-btn${activeTab === 'favorites' ? ' active' : ''}`}
-                    style={{ padding: '0 10px' }}
-                    onClick={() => onSelectTab('favorites')}
-                  >
-                    Избранное ★ ({favoritesCount})
-                  </button>
-                </div>
-                {activeTab === 'history' && (
-                  <UiButton
-                    size="xs"
-                    disabled={historyCount === 0}
-                    onClick={() => {
-                      if (onClearHistory) onClearHistory();
-                      else onToast('История просмотров очищена');
-                    }}
-                  >
-                    Очистить историю
-                  </UiButton>
-                )}
+                <UiBadge tone="default">Общая история ({historyCount})</UiBadge>
+                <UiButton
+                  size="xs"
+                  disabled={historyCount === 0}
+                  onClick={() => {
+                    if (onClearHistory) onClearHistory();
+                    else onToast('История просмотров очищена');
+                  }}
+                >
+                  Очистить историю
+                </UiButton>
               </div>
             )}
 
@@ -921,6 +902,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                   ...(playlists && playlists.length > 0
                     ? playlists.map((p) => ({ value: p.name, label: p.name }))
                     : [
+                        { value: '★ Избранное', label: '★ Избранное' },
                         { value: 'Мой', label: 'Мой' },
                         { value: 'Общее', label: 'Общее' },
                       ]),

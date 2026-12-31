@@ -5,7 +5,12 @@ import type { HumWorkspaceController } from '../../hooks/useHumWorkspace';
 import type { CenterSlotKey, DesignConfig, LayoutConfig, MediaRow } from '../../types/argus';
 import type { HumAlbum, HumArtist, HumPlaylist, HumSearchFilter } from '../../types/hum';
 import type { TableV2Config } from '../../types/tableV2';
+import {
+  SYSTEM_FAVORITES_ID,
+  type StartupPlaylistPolicyMode,
+} from '../../utils/tabPlaylistsStore';
 import { ArgusIcon } from '../ArgusIcon';
+import { PlaylistPickerPopover } from '../table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
 
@@ -124,6 +129,10 @@ export const HumView: React.FC<HumViewProps> = ({
   onToast,
 }) => {
   const [tableFilter, setTableFilter] = useState('');
+  const [newPlOpen, setNewPlOpen] = useState(false);
+  const [newPlDraft, setNewPlDraft] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
 
   const curAlbums: HumAlbum[] =
     ws.subView === 'explore'
@@ -357,13 +366,63 @@ export const HumView: React.FC<HumViewProps> = ({
             {ws.subView === 'library' && (
               <>
                 <span style={{ width: 1, height: 14, background: 'var(--border)', margin: '0 2px' }} />
-                <button
-                  type="button"
-                  className={`argus-btn xs${ws.libTab === 'liked' ? ' accent' : ''}`}
-                  onClick={() => ws.setLibTab('liked')}
-                >
-                  Любимые ({ws.likedTracks.length})
-                </button>
+                {ws.tabPlaylists.map((pl) => {
+                  const active = ws.libTab === pl.id;
+                  const isSystem = pl.is_system || pl.id === SYSTEM_FAVORITES_ID;
+                  if (renamingId === pl.id) {
+                    return (
+                      <input
+                        key={pl.id}
+                        type="text"
+                        className="argus-inp"
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => {
+                          if (renameDraft.trim()) ws.handleRenamePlaylist(pl.id, renameDraft.trim());
+                          setRenamingId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            if (renameDraft.trim()) ws.handleRenamePlaylist(pl.id, renameDraft.trim());
+                            setRenamingId(null);
+                          }
+                          if (e.key === 'Escape') setRenamingId(null);
+                        }}
+                        style={{ height: 22, width: 120, fontSize: 11, padding: '0 6px' }}
+                      />
+                    );
+                  }
+                  return (
+                    <div key={pl.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                      <button
+                        type="button"
+                        className={`argus-btn xs${active ? ' accent' : ''}`}
+                        onClick={() => ws.setLibTab(pl.id)}
+                        onDoubleClick={() => {
+                          if (!isSystem) {
+                            setRenamingId(pl.id);
+                            setRenameDraft(pl.name);
+                          }
+                        }}
+                        title={isSystem ? 'Приоритетный плейлист Hum' : 'Двойной клик для переименования'}
+                      >
+                        {pl.name} ({isSystem ? ws.likedTracks.length : pl.itemKeys.length})
+                      </button>
+                      {active && !isSystem && (
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          style={{ width: 18, height: 18, color: 'var(--rose)' }}
+                          onClick={() => ws.handleDeletePlaylist(pl.id)}
+                          title={`Удалить «${pl.name}»`}
+                        >
+                          <ArgusIcon name="x" size={10} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
                 <button
                   type="button"
                   className={`argus-btn xs${ws.libTab === 'history' ? ' accent' : ''}`}
@@ -371,6 +430,75 @@ export const HumView: React.FC<HumViewProps> = ({
                 >
                   История ({ws.historyTracks.length})
                 </button>
+                {newPlOpen ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (newPlDraft.trim()) ws.handleCreatePlaylist(newPlDraft.trim());
+                      setNewPlDraft('');
+                      setNewPlOpen(false);
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                  >
+                    <input
+                      type="text"
+                      className="argus-inp"
+                      autoFocus
+                      value={newPlDraft}
+                      onChange={(e) => setNewPlDraft(e.target.value)}
+                      placeholder="Название…"
+                      style={{ height: 22, width: 115, fontSize: 11, padding: '0 6px' }}
+                    />
+                    <button type="submit" className="argus-btn xs primary" disabled={!newPlDraft.trim()}>
+                      OK
+                    </button>
+                    <button
+                      type="button"
+                      className="argus-btn xs"
+                      onClick={() => {
+                        setNewPlOpen(false);
+                        setNewPlDraft('');
+                      }}
+                    >
+                      <ArgusIcon name="x" size={10} />
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    className="argus-btn xs"
+                    onClick={() => setNewPlOpen(true)}
+                    title="Создать свой плейлист Hum"
+                  >
+                    <ArgusIcon name="plus" size={10} /> Плейлист
+                  </button>
+                )}
+                <select
+                  className="argus-inp"
+                  value={
+                    ws.startupPolicy.mode === 'specific' && ws.startupPolicy.specificId
+                      ? `specific:${ws.startupPolicy.specificId}`
+                      : ws.startupPolicy.mode
+                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    ws.handleChangeStartupPolicy(
+                      v.startsWith('specific:')
+                        ? { mode: 'specific', specificId: v.slice('specific:'.length) }
+                        : { mode: v as StartupPlaylistPolicyMode }
+                    );
+                  }}
+                  style={{ height: 22, fontSize: 10.6, padding: '0 6px' }}
+                  title="Какой плейлист Hum открывать по умолчанию"
+                >
+                  <option value="last_used">Старт: Последний</option>
+                  <option value="always_favorites">Старт: ★ Избранное</option>
+                  {ws.tabPlaylists.map((pl) => (
+                    <option key={pl.id} value={`specific:${pl.id}`}>
+                      Старт: {pl.name}
+                    </option>
+                  ))}
+                </select>
                 {ws.libTab === 'history' && ws.historyTracks.length > 0 && (
                   <button
                     type="button"
@@ -609,15 +737,42 @@ export const HumView: React.FC<HumViewProps> = ({
         checkedIds={checkedIds}
         skeletonMode={skeletonMode}
         editMode={editMode}
+        playlistMemberHashes={ws.playlistMemberHashes}
         onSelect={onSelectRow}
         onToggleCheck={onToggleCheck}
         onToggleCheckAll={onToggleCheckAll}
         onRowAction={ws.handleRowAction}
+        onOpenPlaylistPicker={(row, anchor) => ws.setPlaylistPicker({ row, anchor })}
         onUpdateConfig={onUpdateTableConfig}
         onOpenTableConfig={onOpenTableConfig}
         getRowPlayState={ws.getRowPlayState}
         emptyText={ws.emptyText}
       />
+
+      {ws.playlistPicker && (
+        <PlaylistPickerPopover
+          row={ws.playlistPicker.row}
+          anchor={ws.playlistPicker.anchor}
+          playlists={ws.playlistRecordsForPicker}
+          playlistLinks={ws.playlistLinksForPicker}
+          lampaPlaylistId=""
+          isInMatrix={false}
+          mode="local"
+          subtitle="Личные плейлисты Hum"
+          currentPlaylistId={ws.subView === 'library' && ws.libTab !== 'history' ? ws.libTab : undefined}
+          currentPlaylistName={
+            ws.subView === 'library' && ws.libTab !== 'history'
+              ? ws.tabPlaylists.find((p) => p.id === ws.libTab)?.name
+              : undefined
+          }
+          onToggle={ws.handleTogglePlaylistTrack}
+          onMoveToPlaylist={ws.handleMoveBetweenPlaylists}
+          onCreateAndAdd={ws.handleCreateAndAddPlaylist}
+          onToggleLampaPlaylist={() => undefined}
+          onDeleteMusicPlaylist={async (plId) => ws.handleDeletePlaylist(plId)}
+          onClose={() => ws.setPlaylistPicker(null)}
+        />
+      )}
     </div>
   );
 };

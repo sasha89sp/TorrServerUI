@@ -160,6 +160,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
           cnt: playlistLinks?.[pl.id]?.length ?? pl.count,
         }))
       : [
+          { id: 'favorites', name: '★ Избранное', cnt: counts.fav },
           { id: 'mine', name: 'Мой', cnt: counts.fav },
           { id: 'shared', name: 'Общее', cnt: Math.max(0, counts.all - counts.fav) },
         ];

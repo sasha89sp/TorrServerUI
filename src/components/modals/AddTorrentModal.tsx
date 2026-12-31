@@ -2,8 +2,21 @@ import React, { useState } from 'react';
 import type { AddTorrentPayload, PlaylistRecord } from '../../types/stage3';
 import { ArgusIcon } from '../ArgusIcon';
 
+function extractDnFromMagnet(raw: string): string {
+  const s = raw.trim();
+  if (!/^magnet:\?/i.test(s)) return '';
+  const m = s.match(/[?&]dn=([^&]+)/i);
+  if (!m?.[1]) return '';
+  try {
+    return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim();
+  } catch {
+    return '';
+  }
+}
+
 interface AddTorrentModalProps {
   initialLink?: string;
+  defaultPlaylistName?: string;
   isTauri: boolean;
   targetEngine?: 'matrix' | 'rqbit';
   playlists?: PlaylistRecord[];
@@ -14,6 +27,7 @@ interface AddTorrentModalProps {
 
 export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
   initialLink = '',
+  defaultPlaylistName,
   isTauri,
   targetEngine = 'matrix',
   playlists,
@@ -24,10 +38,14 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
   const plOptions =
     playlists && playlists.length > 0
       ? playlists.map((p) => p.name)
-      : ['Мой', 'Фильмы', 'Сериалы', 'Общее'];
+      : ['★ Избранное', 'Мой', 'Фильмы', 'Сериалы', 'Общее'];
   const [link, setLink] = useState(initialLink);
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState(plOptions[0] || 'Мой');
+  const [title, setTitle] = useState(() => extractDnFromMagnet(initialLink));
+  const [category, setCategory] = useState(() =>
+    defaultPlaylistName && plOptions.includes(defaultPlaylistName)
+      ? defaultPlaylistName
+      : plOptions[0] || '★ Избранное'
+  );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -73,7 +91,7 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="v2-modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+      <div className="v2-modal" style={{ width: 'min(520px, calc(100vw - 24px))', maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ArgusIcon name="plus" size={15} />
@@ -100,12 +118,19 @@ export const AddTorrentModal: React.FC<AddTorrentModalProps> = ({
               className="argus-inp mono"
               autoFocus
               value={link}
-              onChange={(e) => setLink(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setLink(nextVal);
+                if (!title.trim()) {
+                  const dn = extractDnFromMagnet(nextVal);
+                  if (dn) setTitle(dn);
+                }
+              }}
               placeholder="magnet:?xt=urn:btih:... или 40 символов hex"
             />
           </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11.8 }}>
               <span>Название (необязательно)</span>
               <input

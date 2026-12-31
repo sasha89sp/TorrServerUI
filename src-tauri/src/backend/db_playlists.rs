@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::backend::db::AppDb;
 
+pub const PLAYLIST_FAVORITES_ID: &str = "favorites";
 pub const PLAYLIST_MINE_ID: &str = "mine";
 pub const PLAYLIST_SHARED_ID: &str = "shared";
+pub const MUSIC_FAVORITES_ID: &str = "mpl-favorites";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaylistRecord {
@@ -113,6 +115,12 @@ pub fn ensure_playlist_tables(conn: &Connection) -> Result<(), String> {
 
     conn.execute(
         "INSERT OR IGNORE INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
+         VALUES(?1, ?2, 1, 1, ?3, -1, 'new')",
+        params![PLAYLIST_FAVORITES_ID, "★ Избранное", now],
+    )
+    .ok();
+    conn.execute(
+        "INSERT OR IGNORE INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
          VALUES(?1, ?2, 1, 1, ?3, 0, 'new')",
         params![PLAYLIST_MINE_ID, "Мой", now],
     )
@@ -121,6 +129,12 @@ pub fn ensure_playlist_tables(conn: &Connection) -> Result<(), String> {
         "INSERT OR IGNORE INTO playlists(id, name, is_system, revision, updated_at, position, sort_mode)
          VALUES(?1, ?2, 1, 1, ?3, 1, 'new')",
         params![PLAYLIST_SHARED_ID, "Общее", now],
+    )
+    .ok();
+    conn.execute(
+        "INSERT OR IGNORE INTO music_custom_playlists(id, name, source_url, created_at, updated_at)
+         VALUES(?1, ?2, '', ?3, ?3)",
+        params![MUSIC_FAVORITES_ID, "★ Избранное", now],
     )
     .ok();
     deduplicate_playlists(conn);
@@ -282,7 +296,7 @@ impl AppDb {
                     "SELECT p.id, p.name, p.source_url, p.created_at, p.updated_at,
                             (SELECT COUNT(*) FROM music_custom_playlist_tracks t WHERE t.playlist_id = p.id)
                      FROM music_custom_playlists p
-                     ORDER BY p.updated_at DESC, p.created_at DESC",
+                     ORDER BY CASE WHEN p.id = 'mpl-favorites' THEN 0 ELSE 1 END, p.updated_at DESC, p.created_at DESC",
                 )
                 .map_err(|e| format!("list music playlists prepare: {e}"))?;
             let iter = stmt
@@ -377,8 +391,8 @@ impl AppDb {
     }
 
     pub fn delete_playlist(&self, id: &str) -> Result<(), String> {
-        if id == PLAYLIST_MINE_ID || id == PLAYLIST_SHARED_ID {
-            return Err("Системные плейлисты «Мой» и «Общее» нельзя удалить".to_string());
+        if id == PLAYLIST_FAVORITES_ID || id == PLAYLIST_MINE_ID || id == PLAYLIST_SHARED_ID {
+            return Err("Системные плейлисты «★ Избранное», «Мой» и «Общее» нельзя удалить".to_string());
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         conn.execute("DELETE FROM playlist_torrents WHERE playlist_id = ?1", params![id])

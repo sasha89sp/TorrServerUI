@@ -25,7 +25,7 @@ use crate::backend::metadata_open_ratings::{
     search_cinemeta_rating,
 };
 use crate::backend::metadata_rutor_lookup::recover_rutor_topic_url;
-use crate::backend::metadata_ruwiki::lookup_ruwiki_meta;
+use crate::backend::metadata_ruwiki::lookup_ruwiki_meta_diag;
 use crate::backend::metadata_wikidata::{
     is_wikidata_cooling_down, lookup_wikidata, lookup_wikidata_by_qid,
 };
@@ -238,7 +238,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         u8::from(cfg.enable_imdb),
     );
     let key = format!(
-        "v9|{flags_mask}|{}|{}|{}",
+        "v10|{flags_mask}|{}|{}|{}",
         primary,
         y_hint.unwrap_or(0),
         if is_series { "tv" } else { "mv" }
@@ -314,12 +314,25 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
     None
 }
 
-fn apply_rutor_meta(out: &mut CachedRatings, diag: &mut Vec<String>, rt: RutorTopicMeta, suffix: &str) {
+fn apply_rutor_meta(
+    out: &mut CachedRatings,
+    diag: &mut Vec<String>,
+    rt: RutorTopicMeta,
+    suffix: &str,
+    rutor_html_kp: &mut bool,
+    rutor_html_imdb: &mut bool,
+) {
     if let Some(d) = rt.diag { diag.push(if suffix.is_empty() { d } else { format!("{d}{suffix}") }); }
     if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
     if out.imdb_id.is_none() { out.imdb_id = rt.imdb_id; }
-    if out.kp_rating.is_none() { out.kp_rating = rt.kp_rating; }
-    if out.imdb_rating.is_none() { out.imdb_rating = rt.imdb_rating; }
+    if out.kp_rating.is_none() && rt.kp_rating.is_some() {
+        out.kp_rating = rt.kp_rating;
+        *rutor_html_kp = true;
+    }
+    if out.imdb_rating.is_none() && rt.imdb_rating.is_some() {
+        out.imdb_rating = rt.imdb_rating;
+        *rutor_html_imdb = true;
+    }
     if out.poster_url.is_none() { out.poster_url = rt.poster_url; }
     if out.description.is_none() { out.description = rt.description; }
 }
@@ -360,20 +373,23 @@ async fn fetch_ratings_fresh(
     let clients = build_proxy_client_list(http, userdata_dir, process_mgr);
     let mut diag: Vec<String> = vec![format!("v={}", variants.join("/"))];
 
+    let mut rutor_html_kp = false;
+    let mut rutor_html_imdb = false;
+
     // 0. Direct RuTor topic page (prefetched, explicit URL, or auto-recovered for Cyrillic/missing-ID titles).
     if !cfg.enable_tracker_html {
         diag.push("rutor=skipped(disabled)".into());
     } else if let Some(rt) = prefetched_rutor {
-        apply_rutor_meta(&mut out, &mut diag, rt, "(pre)");
+        apply_rutor_meta(&mut out, &mut diag, rt, "(pre)", &mut rutor_html_kp, &mut rutor_html_imdb);
     } else if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
-        apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, url).await, "");
+        apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, url).await, "", &mut rutor_html_kp, &mut rutor_html_imdb);
     } else if let Some(first_v) = variants.first() {
         let should_recover = has_cyrillic(first_v) && out.kp_id.is_none() && out.imdb_id.is_none();
         if should_recover {
             if let Some(rec_url) = recover_rutor_topic_url(&clients, first_v, infohash, y_hint).await {
                 out.from_topic = true;
                 diag.push("rutor_rec=ok".into());
-                apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, &rec_url).await, "(rec)");
+                apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, &rec_url).await, "(rec)", &mut rutor_html_kp, &mut rutor_html_imdb);
             } else {
                 diag.push("rutor=no_topic_url".into());
             }
@@ -385,7 +401,7 @@ async fn fetch_ratings_fresh(
     }
 
     // 1. RuWikipedia single-request lookup (EN langlink + Wikidata QID + year + RU poster/desc)
-    //    -> direct Wikidata QID `wbgetentities` (skips `wbsearchentities` 429 storm!).
+    //    -> direct Wikidata QID `wbgetentities` (skips `wbsearchentities` 429 storm for Latin titles!).
     let mut en_query: Option<String> = None;
     let mut rw_qid: Option<String> = None;
     if !cfg.enable_ruwiki {
@@ -393,8 +409,9 @@ async fn fetch_ratings_fresh(
     } else if out.kp_id.is_none() || out.imdb_id.is_none() {
         let ru_v = variants.iter().find(|v| has_cyrillic(v)).map(String::as_str);
         if let Some(rv) = ru_v {
-            if let Some(rw) = lookup_ruwiki_meta(&clients, rv, y_hint).await {
-                diag.push(rw.diag);
+            let (rw_opt, rw_diag) = lookup_ruwiki_meta_diag(&clients, rv, y_hint).await;
+            diag.push(rw_diag);
+            if let Some(rw) = rw_opt {
                 if out.year.is_none() { out.year = rw.year; }
                 if out.poster_url.is_none() { out.poster_url = rw.poster_url; }
                 if out.description.is_none() { out.description = rw.description; }
@@ -411,23 +428,25 @@ async fn fetch_ratings_fresh(
             if let Some(hit) = hit_opt {
                 apply_wd_hit(&mut out, &mut en_query, hit);
             }
-        } else if !is_wikidata_cooling_down(&clients) {
-            if let Some(first_v) = variants.first() {
-                let lang = if has_cyrillic(first_v) { "ru" } else { "en" };
-                let (hit_opt, wd_diag) = lookup_wikidata(&clients, first_v, y_hint, strict_year, lang).await;
+        } else if let Some(first_v) = variants.first() {
+            if !has_cyrillic(first_v) {
+                diag.push("wd:skip(latin)".into());
+            } else if !is_wikidata_cooling_down(&clients) {
+                let (hit_opt, wd_diag) = lookup_wikidata(&clients, first_v, y_hint, strict_year, "ru").await;
                 diag.push(wd_diag);
                 if let Some(hit) = hit_opt {
                     apply_wd_hit(&mut out, &mut en_query, hit);
                 }
+            } else {
+                diag.push("wd:cooldown_429".into());
             }
-        } else {
-            diag.push("wd:cooldown_429".into());
         }
         if out.kp_id.is_none() && out.imdb_id.is_none() && ru_v.is_none() && en_query.is_none() {
             if let Some(tr_ru) = variants.first().and_then(|v| crate::backend::metadata_translit::translit_latin_to_ru(v)) {
                 diag.push(format!("tr_ru:{tr_ru}"));
-                if let Some(rw) = lookup_ruwiki_meta(&clients, &tr_ru, y_hint).await {
-                    diag.push(rw.diag);
+                let (rw_opt, rw_diag) = lookup_ruwiki_meta_diag(&clients, &tr_ru, y_hint).await;
+                diag.push(rw_diag);
+                if let Some(rw) = rw_opt {
                     if out.year.is_none() { out.year = rw.year; }
                     if out.poster_url.is_none() { out.poster_url = rw.poster_url; }
                     if out.description.is_none() { out.description = rw.description; }
@@ -463,9 +482,11 @@ async fn fetch_ratings_fresh(
         }
     }
 
-    // 2 + 3. Wave A: KP XML + IMDb Suggest in parallel.
-    let need_kp_xml = out.kp_id.is_some() && cfg.enable_kp_xml_rating && (out.kp_rating.is_none() || out.imdb_rating.is_none());
-    let need_suggest = cfg.enable_imdb && out.imdb_id.is_none() && out.imdb_rating.is_none();
+    // 2 + 3. Wave A: KP XML (overwrites RuTor HTML guesses) + IMDb Suggest in parallel.
+    let need_kp_xml = out.kp_id.is_some()
+        && cfg.enable_kp_xml_rating
+        && (out.kp_rating.is_none() || rutor_html_kp || out.imdb_rating.is_none() || rutor_html_imdb);
+    let need_suggest = cfg.enable_imdb && out.imdb_id.is_none() && (out.imdb_rating.is_none() || rutor_html_imdb);
     let kp_id_val = out.kp_id.unwrap_or(0);
     if out.kp_id.is_some() && !cfg.enable_kp_xml_rating {
         diag.push("kp_xml=skipped(disabled)".into());
@@ -487,9 +508,16 @@ async fn fetch_ratings_fresh(
     );
     if let Some((kp_r, imdb_r, xml_diag)) = kp_xml_res {
         diag.push(xml_diag);
-        if out.kp_rating.is_none() { out.kp_rating = kp_r; }
-        if out.imdb_rating.is_none() { out.imdb_rating = imdb_r; }
+        if kp_r.is_some() && (out.kp_rating.is_none() || rutor_html_kp) {
+            out.kp_rating = kp_r;
+            rutor_html_kp = false;
+        }
+        if imdb_r.is_some() && (out.imdb_rating.is_none() || rutor_html_imdb) {
+            out.imdb_rating = imdb_r;
+            rutor_html_imdb = false;
+        }
     }
+    let _ = (rutor_html_kp, rutor_html_imdb);
     if !suggest_res.1.is_empty() { diag.extend(suggest_res.1); }
     if out.imdb_id.is_none() { out.imdb_id = suggest_res.0; }
 

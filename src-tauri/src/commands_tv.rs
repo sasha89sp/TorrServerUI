@@ -483,13 +483,25 @@ impl Default for LampaTvPrefs {
     }
 }
 
+impl LampaTvPrefs {
+    pub fn default_for_new_user() -> Self {
+        Self {
+            lampa_playlist_id: crate::backend::db_playlists::PLAYLIST_FAVORITES_ID.to_string(),
+            ..Self::default()
+        }
+    }
+}
+
 #[tauri::command]
 pub fn load_lampa_tv_prefs(backend: State<'_, Arc<BackendState>>) -> LampaTvPrefs {
     let path = backend.userdata_dir.join("lampa_tv_prefs.json");
+    if !path.exists() {
+        return LampaTvPrefs::default_for_new_user();
+    }
     std::fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str::<LampaTvPrefs>(&raw).ok())
-        .unwrap_or_default()
+        .unwrap_or_else(LampaTvPrefs::default_for_new_user)
 }
 
 #[tauri::command]

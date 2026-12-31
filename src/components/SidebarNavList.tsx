@@ -56,8 +56,7 @@ export const SidebarNavList: React.FC<SidebarNavListProps> = ({
 
   const isItemActive = (id: TabId): boolean =>
     activeTab === id ||
-    (id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top')) ||
-    (id === 'history' && activeTab === 'favorites');
+    (id === 'search_and_top' && (activeTab === 'search' || activeTab === 'top'));
 
   const showTip = (e: React.MouseEvent<HTMLButtonElement>, id: TabId, label: string) => {
     const rect = e.currentTarget.getBoundingClientRect();

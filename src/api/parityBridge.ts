@@ -710,7 +710,7 @@ export const parityBridge = {
         // ignore storage errors
       }
       return {
-        lampa_playlist_id: '',
+        lampa_playlist_id: 'favorites',
         seeds_refresh_minutes: 60,
         lampa_sort_col: '',
         lampa_sort_desc: true,

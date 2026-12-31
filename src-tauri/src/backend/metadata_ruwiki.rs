@@ -164,14 +164,18 @@ async fn fetch_ruwiki_page_meta(
     page_title: &str,
     year_hint: Option<u16>,
     original_query: &str,
-) -> Option<RuWikiMeta> {
+) -> (Option<RuWikiMeta>, String) {
     let url = format!(
         "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks|pageprops|extracts|pageimages&ppprop=wikibase_item|disambiguation&piprop=thumbnail&pithumbsize=400&exintro=1&explaintext=1&exchars=360&lllang=en&redirects=1&titles={}&format=json",
         percent_encode_basic(page_title)
     );
     let max_y_diff = if original_query.split_whitespace().count() <= 1 { 1 } else { 2 };
+    let mut saw_cooldown = false;
+    let mut saw_429 = false;
+    let mut saw_err = false;
     for (label, http) in clients {
         if ruwiki_cooling_down(label) {
+            saw_cooldown = true;
             continue;
         }
         let Ok(resp) = http
@@ -181,19 +185,25 @@ async fn fetch_ruwiki_page_meta(
             .send()
             .await
         else {
+            saw_err = true;
             continue;
         };
         if resp.status().as_u16() == 429 {
             mark_ruwiki_429(label);
+            saw_429 = true;
             continue;
         }
         if !resp.status().is_success() {
+            saw_err = true;
             continue;
         }
         clear_ruwiki_429(label);
-        let Ok(val) = resp.json::<Value>().await else { continue; };
+        let Ok(val) = resp.json::<Value>().await else {
+            saw_err = true;
+            continue;
+        };
         let Some(pages) = val.pointer("/query/pages").and_then(Value::as_object) else {
-            return None;
+            return (None, "rw:miss".to_string());
         };
         for page in pages.values() {
             if page.get("missing").is_some() {
@@ -244,19 +254,66 @@ async fn fetch_ruwiki_page_meta(
                 en_title.as_deref().unwrap_or("-"),
                 wikidata_qid.as_deref().unwrap_or("-")
             );
-            return Some(RuWikiMeta {
-                en_title,
-                wikidata_qid,
-                year: page_year,
-                poster_url,
-                description,
-                page_title: title_str.to_string(),
+            return (
+                Some(RuWikiMeta {
+                    en_title,
+                    wikidata_qid,
+                    year: page_year,
+                    poster_url,
+                    description,
+                    page_title: title_str.to_string(),
+                    diag: diag.clone(),
+                }),
                 diag,
-            });
+            );
         }
-        return None;
+        return (None, "rw:miss".to_string());
     }
-    None
+    let err_diag = if saw_429 {
+        "rw:429"
+    } else if saw_cooldown {
+        "rw:cooldown_429"
+    } else if saw_err {
+        "rw:err"
+    } else {
+        "rw:miss"
+    };
+    (None, err_diag.to_string())
+}
+
+/// Fetches RuWikipedia metadata with diagnostic status (`rw(...)`, `rw:miss`, `rw:cooldown_429`, `rw:429`).
+pub async fn lookup_ruwiki_meta_diag(
+    clients: &[(String, Client)],
+    ru_title: &str,
+    year_hint: Option<u16>,
+) -> (Option<RuWikiMeta>, String) {
+    let (hit0, mut last_diag) = fetch_ruwiki_page_meta(clients, ru_title, year_hint, ru_title).await;
+    if let Some(hit) = hit0 {
+        let d = hit.diag.clone();
+        return (Some(hit), d);
+    }
+    if last_diag == "rw:429" || last_diag == "rw:cooldown_429" {
+        return (None, last_diag);
+    }
+    if let Some(yh) = year_hint.filter(|&y| y > 1900) {
+        for suf in [format!("{ru_title} (фильм, {yh})"), format!("{ru_title} (сериал, {yh})")] {
+            let (hit_s, d_s) = fetch_ruwiki_page_meta(clients, &suf, year_hint, ru_title).await;
+            last_diag = d_s;
+            if let Some(hit) = hit_s {
+                let d = hit.diag.clone();
+                return (Some(hit), d);
+            }
+            if last_diag == "rw:429" || last_diag == "rw:cooldown_429" {
+                return (None, last_diag);
+            }
+        }
+    }
+    if let Some(cand) = search_ruwiki_media_title(clients, ru_title).await {
+        if !cand.eq_ignore_ascii_case(ru_title) {
+            return fetch_ruwiki_page_meta(clients, &cand, year_hint, ru_title).await;
+        }
+    }
+    (None, last_diag)
 }
 
 /// Fetches RuWikipedia metadata (EN langlink, Wikidata QID, year, RU poster & intro) in one request.
@@ -266,22 +323,7 @@ pub async fn lookup_ruwiki_meta(
     ru_title: &str,
     year_hint: Option<u16>,
 ) -> Option<RuWikiMeta> {
-    if let Some(hit) = fetch_ruwiki_page_meta(clients, ru_title, year_hint, ru_title).await {
-        return Some(hit);
-    }
-    if let Some(yh) = year_hint.filter(|&y| y > 1900) {
-        for suf in [format!("{ru_title} (фильм, {yh})"), format!("{ru_title} (сериал, {yh})")] {
-            if let Some(hit) = fetch_ruwiki_page_meta(clients, &suf, year_hint, ru_title).await {
-                return Some(hit);
-            }
-        }
-    }
-    if let Some(cand) = search_ruwiki_media_title(clients, ru_title).await {
-        if !cand.eq_ignore_ascii_case(ru_title) {
-            return fetch_ruwiki_page_meta(clients, &cand, year_hint, ru_title).await;
-        }
-    }
-    None
+    lookup_ruwiki_meta_diag(clients, ru_title, year_hint).await.0
 }
 
 /// Convenience wrapper returning only the verified English title from RuWikipedia.

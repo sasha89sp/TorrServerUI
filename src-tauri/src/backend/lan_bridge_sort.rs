@@ -57,6 +57,13 @@ pub fn default_desc_for_mode(mode: &str) -> bool {
 
 pub fn read_lampa_sort_prefs(userdata_dir: &Path) -> LampaSortPrefs {
     let path = userdata_dir.join("lampa_tv_prefs.json");
+    if !path.exists() {
+        return LampaSortPrefs {
+            playlist_id: crate::backend::db_playlists::PLAYLIST_FAVORITES_ID.to_string(),
+            fallback_desc: true,
+            ..Default::default()
+        };
+    }
     let Ok(raw) = std::fs::read_to_string(path) else {
         return LampaSortPrefs {
             fallback_desc: true,
