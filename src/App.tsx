@@ -137,6 +137,7 @@ import { ActivityTracePopover } from './components/ActivityTracePopover';
 import { ArgusIcon } from './components/ArgusIcon';
 import { BottomStatusBar, type LampaSortStatusBadge } from './components/BottomStatusBar';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
+import type { ActivePlaylistControl } from './components/workspace/ActivePlaylistWidget';
 import { LeftSidebar } from './components/LeftSidebar';
 import { PanelSplitter } from './components/PanelSplitter';
 import { RightInspector } from './components/RightInspector';
@@ -687,7 +688,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.78');
+  const [appVersion, setAppVersion] = useState<string>('1.6.79');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1031,7 +1032,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.78',
+            version: '1.6.79',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5932,6 +5933,137 @@ export default function App() {
     }
   });
 
+  const activePlaylistControl = useMemo<ActivePlaylistControl | undefined>(() => {
+    const onManage = () => openSettingsAt('playlists');
+    if (activeTab === 'releases') {
+      const options = [
+        { id: 'Все', name: 'Все', count: mediaRows.length, isSystem: true },
+        ...playlistsState.playlists.map((p) => ({
+          id: p.name,
+          name: p.name,
+          count: (playlistsState.links[p.id] || []).length,
+          isSystem: p.is_system,
+        })),
+      ];
+      const curOpt = options.find((o) => o.id === releasePlaylist) || options[0];
+      return {
+        currentId: curOpt.id,
+        currentName: curOpt.name,
+        currentCount: curOpt.count,
+        options,
+        onSelect: (id) => handleChangeReleasePlaylist(id),
+        onManage,
+      };
+    }
+    if (activeTab === 'offline_downloads') {
+      const options = [
+        { id: 'all', name: 'Все', count: dlCombinedPool.length, isSystem: true },
+        ...dlPlaylistsState.playlists.map((p) => ({
+          id: p.id,
+          name: p.name,
+          count: p.itemKeys.length,
+          isSystem: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+        })),
+      ];
+      const curOpt = options.find((o) => o.id === dlPlaylistId) || options[0];
+      return {
+        currentId: curOpt.id,
+        currentName: curOpt.name,
+        currentCount: curOpt.count,
+        options,
+        onSelect: (id) => {
+          setCheckedIds(new Set());
+          setDlPlaylistId(id);
+          setActiveLocalTabPlaylist('offline_downloads', id);
+        },
+        onManage,
+      };
+    }
+    if (activeTab === 'music_playlists') {
+      const options = playlistsState.music_playlists.map((mp) => ({
+        id: mp.id,
+        name: mp.name,
+        count: (musicPlaylistLinks[mp.id] || []).length || mp.track_count,
+        isSystem: mp.id === SYSTEM_MUSIC_FAVORITES_ID,
+      }));
+      if (options.length === 0) return undefined;
+      const curOpt = options.find((o) => o.id === selectedMusicPlaylistId) || options[0];
+      return {
+        currentId: curOpt.id,
+        currentName: curOpt.name,
+        currentCount: curOpt.count,
+        options,
+        onSelect: (id) => {
+          setCheckedIds(new Set());
+          setSelectedMusicPlaylistId(id);
+          setLastUsedTabPlaylist('music_playlists', id);
+        },
+        onManage,
+      };
+    }
+    if (activeTab === 'hum') {
+      const options = humWs.tabPlaylists.map((p) => ({
+        id: p.id,
+        name: p.name,
+        count: p.id === SYSTEM_FAVORITES_ID ? humWs.likedTracks.length : p.itemKeys.length,
+        isSystem: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+      }));
+      if (options.length === 0) return undefined;
+      const curOpt =
+        options.find((o) => o.id === humWs.libTab) ||
+        { id: humWs.libTab, name: humWs.libTab === 'history' ? 'История' : options[0].name, count: humWs.rows.length };
+      return {
+        currentId: curOpt.id,
+        currentName: curOpt.name,
+        currentCount: curOpt.count,
+        options,
+        onSelect: (id) => humWs.setLibTab(id),
+        onManage,
+      };
+    }
+    if (activeTab === 'libreget') {
+      const options = [
+        { id: 'all', name: 'Все', count: libreWs.rows.length, isSystem: true },
+        ...libreWs.tabPlaylists.map((p) => ({
+          id: p.id,
+          name: p.name,
+          count: p.id === SYSTEM_FAVORITES_ID ? libreWs.favoriteItems.length : p.itemKeys.length,
+          isSystem: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+        })),
+      ];
+      const curId = libreWs.activePlaylistId || 'all';
+      const curOpt = options.find((o) => o.id === curId) || options[0];
+      return {
+        currentId: curOpt.id,
+        currentName: curOpt.name,
+        currentCount: curOpt.count,
+        options,
+        onSelect: (id) =>
+          libreWs.setFilter(
+            id === 'all' ? 'all' : id === SYSTEM_FAVORITES_ID ? SYSTEM_FAVORITES_ID : `pl:${id}`
+          ),
+        onManage,
+      };
+    }
+    return undefined;
+  }, [
+    activeTab,
+    dlCombinedPool.length,
+    dlPlaylistId,
+    dlPlaylistsState.playlists,
+    handleChangeReleasePlaylist,
+    humWs,
+    libreWs,
+    mediaRows.length,
+    musicPlaylistLinks,
+    openSettingsAt,
+    playlistsState.links,
+    playlistsState.music_playlists,
+    playlistsState.playlists,
+    releasePlaylist,
+    selectedMusicPlaylistId,
+  ]);
+
   const [lastAudioOwner, setLastAudioOwner] = useState<AudioOwnerId | null>(() =>
     readLastAudioOwner()
   );
@@ -8110,6 +8242,7 @@ export default function App() {
                   onUpdateDesign={updateDesign}
                   lampaSortStatus={lampaSortStatus}
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
+                  activePlaylistControl={activePlaylistControl}
                   humExtras={
                     activeTab === 'hum' ? (
                       <>

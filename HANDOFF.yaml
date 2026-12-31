@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.78"
+version: "1.6.79"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.79 (кликабельный виджет активного плейлиста в верхнем статус-баре):
+  1) `src/components/workspace/ActivePlaylistWidget.tsx` — карточка 64 px / пилюля 26 px с выпадающим портальным меню (без обрезки `overflow-x`), переключением плейлиста с логом в «Реальный монитор» и переходом в «Настройки → Плейлисты».
+  2) `src/data/topStatusRegistry.ts`, `src/components/HeaderStatusBar.tsx`, `src/App.tsx` — добавлен виджет `active_playlist` в каталог и пресеты для `releases`, `offline_downloads`, `my_wave`, `hum`, `libreget` (разовая миграция `asrx.top_status_add_active_pl_v1`).
+  3) Обновлены `AboutUpdatesPanel.tsx` (`active_playlist_widget_v79`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.78 → 1.6.79`.
+  Следующий шаг: запушить `v1.6.79` в GitHub и дождаться CI-сборки.
   v1.6.78 (Вариант А для «Сводки» + фиксы по логам v1.6.76 и скриншотам):
   1) `TablesConfigSubPanel.tsx`, `TablesPanelsSettingsPanel.tsx`, `TableV2Modal.tsx`, `App.tsx` — удалена неработающая вкладка «Сводка» из настроек таблиц, добавлена кнопка перехода «Виджеты и сводка →» в «Виджеты (верх)».
   2) `commands.rs` — создание окна браузера/трейлера на главном потоке (`run_on_main_thread`) + ASCII-профиль `%LOCALAPPDATA%\\AsrX\\WebView2Browser_*` перед откатом на Direct при `0x8007139F`.

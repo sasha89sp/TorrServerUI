@@ -25,6 +25,7 @@ export const TOP_CHART_WIDGETS: TopStatusWidgetMeta[] = [
 
 export const TOP_STATUS_CATALOG: TopStatusWidgetMeta[] = [
   ...TOP_CHART_WIDGETS,
+  { id: 'active_playlist', label: 'Активный плейлист (переключатель)', isChart: false },
   { id: 'lampa_tv', label: 'Lampa TV (статус сортировки)', isChart: false },
   ...SUMMARY_METRICS.map((m) => ({ id: m.key, label: m.label, isChart: false })),
 ];
@@ -42,18 +43,19 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
 };
 
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
-  my_wave: ['format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy'],
-  offline_downloads: ['speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode'],
-  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'lampa_tv'],
+  my_wave: ['active_playlist', 'format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy'],
+  offline_downloads: ['active_playlist', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode'],
+  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'lampa_tv'],
   search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library'],
   history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration'],
   trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy'],
-  hum: ['format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy'],
-  libreget: ['speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy'],
+  hum: ['active_playlist', 'format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy'],
+  libreget: ['active_playlist', 'speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy'],
   settings: ['active_engine_proxy', 'disk_gauge', 'ram_gauge', 'speed_chart'],
 };
 
 const STORAGE_KEY = 'asrx.top_status_config.v1';
+const MIGRATE_ACTIVE_PL_KEY = 'asrx.top_status_add_active_pl_v1';
 
 export function buildDefaultTopStatusConfig(): TopStatusConfig {
   return {
@@ -131,7 +133,29 @@ export function loadTopStatusConfig(): TopStatusConfig {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return def;
-    return normalizeTopStatusConfig(JSON.parse(raw));
+    const cfg = normalizeTopStatusConfig(JSON.parse(raw));
+    if (!localStorage.getItem(MIGRATE_ACTIVE_PL_KEY)) {
+      localStorage.setItem(MIGRATE_ACTIVE_PL_KEY, '1');
+      const insertPl = (list: string[], beforeId?: string) => {
+        if (list.includes('active_playlist')) return list;
+        if (beforeId) {
+          const idx = list.indexOf(beforeId);
+          if (idx >= 0) {
+            const next = [...list];
+            next.splice(idx, 0, 'active_playlist');
+            return next;
+          }
+        }
+        return ['active_playlist', ...list];
+      };
+      cfg.perSection.releases = insertPl(cfg.perSection.releases, 'lampa_tv');
+      cfg.perSection.offline_downloads = insertPl(cfg.perSection.offline_downloads);
+      cfg.perSection.my_wave = insertPl(cfg.perSection.my_wave);
+      cfg.perSection.hum = insertPl(cfg.perSection.hum);
+      cfg.perSection.libreget = insertPl(cfg.perSection.libreget);
+      saveTopStatusConfig(cfg);
+    }
+    return cfg;
   } catch {
     return def;
   }

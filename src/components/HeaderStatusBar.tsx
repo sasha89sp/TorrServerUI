@@ -12,6 +12,10 @@ import type { LampaSortStatusBadge } from './BottomStatusBar';
 import { UiStatusWidget } from './primitives/UiStatusWidget';
 import { UiSurface } from './primitives/UiSurface';
 import {
+  ActivePlaylistWidget,
+  type ActivePlaylistControl,
+} from './workspace/ActivePlaylistWidget';
+import {
   FormatMixTile,
   GaugeTile,
   LampaTvTile,
@@ -48,6 +52,7 @@ interface HeaderStatusBarProps {
   onToast?: (msg: string) => void;
   lampaSortStatus?: LampaSortStatusBadge;
   onOpenLampaSettings?: () => void;
+  activePlaylistControl?: ActivePlaylistControl;
 }
 
 const SEMANTIC_TONE: Record<number, 'default' | 'emerald' | 'accent' | 'amber' | 'rose'> = {
@@ -84,6 +89,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onToast,
   lampaSortStatus,
   onOpenLampaSettings,
+  activePlaylistControl,
 }) => {
   const section = resolveTopStatusSection(activeTab) ?? 'settings';
   const vpnModule = resolveModuleVpnKeyFromTab(activeTab) ?? 'movies';
@@ -274,6 +280,16 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           if (id === 'ratings_spark') {
             return <RatingsTile key={id} kpAvg={stats.kpAvg} imdbAvg={stats.imdbAvg} />;
           }
+          if (id === 'active_playlist') {
+            if (!activePlaylistControl) return null;
+            return (
+              <ActivePlaylistWidget
+                key={id}
+                control={activePlaylistControl}
+                variant="card"
+              />
+            );
+          }
           if (id === 'lampa_tv') {
             return (
               <LampaTvTile
@@ -331,6 +347,16 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
               label="КП / IMDb"
               value={`${stats.kpAvg ? stats.kpAvg.toFixed(1) : '—'} / ${stats.imdbAvg ? stats.imdbAvg.toFixed(1) : '—'}`}
               tone="amber"
+            />
+          );
+        }
+        if (id === 'active_playlist') {
+          if (!activePlaylistControl) return null;
+          return (
+            <ActivePlaylistWidget
+              key={id}
+              control={activePlaylistControl}
+              variant="chip"
             />
           );
         }
