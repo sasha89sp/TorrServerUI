@@ -343,11 +343,44 @@ pub fn save_position_and_history_from_userdata(
             } else {
                 input.title.trim().to_string()
             };
+            let poster_code: String = title
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .take(2)
+                .collect::<String>()
+                .to_uppercase();
+            let src_label = if input.source.is_empty() { "LAN" } else { input.source.as_str() };
             let payload = json!({
                 "id": format!("his-{hash}"),
                 "infohash": hash,
                 "title": title,
-                "studio": if input.source.is_empty() { "LAN" } else { input.source.as_str() },
+                "raw_name": title,
+                "year": 0,
+                "studio": src_label,
+                "tracker": src_label,
+                "playlist": "История",
+                "quality": "—",
+                "hdr": "—",
+                "kp": null,
+                "imdb": null,
+                "seeds": 0,
+                "leechers": 0,
+                "peers": 0,
+                "size_gb": 0.0,
+                "downloaded_gb": 0.0,
+                "speed_dl_mb": 0.0,
+                "speed_ul_mb": 0.0,
+                "progress": 0,
+                "ratio": 0.0,
+                "eta": "—",
+                "in_lib": false,
+                "watched": false,
+                "opens": 1,
+                "poster_tint": "148, 163, 184",
+                "poster_code": if poster_code.is_empty() { "HS" } else { poster_code.as_str() },
+                "note": "",
+                "files": [],
+                "description": "",
                 "resume": res.resume_text,
                 "status": "Просмотр",
                 "type": if input.episode_idx > 0 { "Сериал" } else { "Фильм" },

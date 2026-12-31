@@ -711,7 +711,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.90');
+  const [appVersion, setAppVersion] = useState<string>('1.6.91');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -764,21 +764,53 @@ export default function App() {
         !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${r.raw_name || ''} ${r.title || ''}`)
           ? 0
           : meta?.year || 0;
+      const safeFiles = Array.isArray(r.files) ? r.files : (Array.isArray(meta?.files) ? meta.files : []);
+      const safeTitle = r.title || r.raw_name || (h ? `${h.slice(0, 10)}…` : 'Без названия');
+      const normalized: MediaRow = {
+        ...r,
+        id: r.id || (h ? `row-${h}` : safeTitle),
+        title: safeTitle,
+        raw_name: r.raw_name || safeTitle,
+        files: safeFiles,
+        description: typeof r.description === 'string' ? r.description : (meta?.description || ''),
+        note: typeof r.note === 'string' ? r.note : '',
+        tracker: r.tracker || meta?.tracker || '—',
+        studio: r.studio || meta?.studio || '—',
+        playlist: r.playlist || '',
+        quality: r.quality || meta?.quality || '—',
+        hdr: r.hdr || meta?.hdr || '—',
+        eta: r.eta || '—',
+        poster_code: r.poster_code || 'HS',
+        poster_tint: r.poster_tint || '148, 163, 184',
+        year: Number.isFinite(r.year) ? r.year : 0,
+        seeds: Number.isFinite(r.seeds) ? r.seeds : 0,
+        leechers: Number.isFinite(r.leechers) ? r.leechers : 0,
+        peers: Number.isFinite(r.peers) ? r.peers : 0,
+        size_gb: Number.isFinite(r.size_gb) ? r.size_gb : 0,
+        downloaded_gb: Number.isFinite(r.downloaded_gb) ? r.downloaded_gb : 0,
+        speed_dl_mb: Number.isFinite(r.speed_dl_mb) ? r.speed_dl_mb : 0,
+        speed_ul_mb: Number.isFinite(r.speed_ul_mb) ? r.speed_ul_mb : 0,
+        progress: Number.isFinite(r.progress) ? r.progress : 0,
+        ratio: Number.isFinite(r.ratio) ? r.ratio : 0,
+        opens: Number.isFinite(r.opens) ? r.opens : 0,
+        in_lib: Boolean(r.in_lib),
+        watched: Boolean(r.watched),
+      };
       const withMeta: MediaRow = meta
         ? {
-            ...r,
-            poster_url: r.poster_url || meta.poster_url || undefined,
-            topic_url: r.topic_url || meta.topic_url || undefined,
-            kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : (meta.kp_id && meta.kp_id > 0 ? meta.kp_id : undefined),
-            imdb_id: r.imdb_id || meta.imdb_id || undefined,
-            kp: r.kp && r.kp > 0 ? r.kp : (meta.kp ?? r.kp),
-            imdb: r.imdb && r.imdb > 0 ? r.imdb : (meta.imdb ?? r.imdb),
-            description: r.description && r.description.trim() ? r.description : (meta.description || r.description),
-            year: r.year > 0 ? r.year : cleanMetaYear || r.year,
-            quality: r.quality && r.quality !== '—' ? r.quality : (meta.quality || r.quality),
-            hdr: r.hdr && r.hdr !== '—' ? r.hdr : (meta.hdr || r.hdr),
+            ...normalized,
+            poster_url: normalized.poster_url || meta.poster_url || undefined,
+            topic_url: normalized.topic_url || meta.topic_url || undefined,
+            kp_id: normalized.kp_id && normalized.kp_id > 0 ? normalized.kp_id : (meta.kp_id && meta.kp_id > 0 ? meta.kp_id : undefined),
+            imdb_id: normalized.imdb_id || meta.imdb_id || undefined,
+            kp: normalized.kp && normalized.kp > 0 ? normalized.kp : (meta.kp ?? normalized.kp),
+            imdb: normalized.imdb && normalized.imdb > 0 ? normalized.imdb : (meta.imdb ?? normalized.imdb),
+            description: normalized.description && normalized.description.trim() ? normalized.description : (meta.description || normalized.description),
+            year: normalized.year > 0 ? normalized.year : cleanMetaYear || normalized.year,
+            quality: normalized.quality && normalized.quality !== '—' ? normalized.quality : (meta.quality || normalized.quality),
+            hdr: normalized.hdr && normalized.hdr !== '—' ? normalized.hdr : (meta.hdr || normalized.hdr),
           }
-        : r;
+        : normalized;
       const st = h ? (map[h] as (Partial<MediaRow> & { resume_text?: string }) | undefined) : undefined;
       if (!st) return withMeta;
       const resume = st.resume_text && st.resume_text.trim() ? st.resume_text.trim() : withMeta.resume;
@@ -1059,7 +1091,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.90',
+            version: '1.6.91',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,

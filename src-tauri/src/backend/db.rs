@@ -267,6 +267,57 @@ impl AppDb {
             if let Ok(mut v) = serde_json::from_str::<Value>(&item.0) {
                 if let Some(obj) = v.as_object_mut() {
                     obj.insert("date_ts".to_string(), json!(item.1 * 1000));
+                    let title_fallback = obj
+                        .get("title")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let ih_fallback = obj
+                        .get("infohash")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if !obj.get("id").and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty()) {
+                        obj.insert("id".to_string(), json!(format!("his-{ih_fallback}")));
+                    }
+                    if !obj.get("raw_name").is_some_and(|x| x.is_string()) {
+                        obj.insert("raw_name".to_string(), json!(title_fallback));
+                    }
+                    if !obj.get("files").is_some_and(|x| x.is_array()) {
+                        obj.insert("files".to_string(), json!([]));
+                    }
+                    for (k, def) in [
+                        ("tracker", json!("История")),
+                        ("studio", json!("История")),
+                        ("playlist", json!("История")),
+                        ("quality", json!("—")),
+                        ("hdr", json!("—")),
+                        ("eta", json!("—")),
+                        ("status", json!("Просмотр")),
+                        ("type", json!("Фильм")),
+                        ("resume", json!("—")),
+                        ("note", json!("")),
+                        ("description", json!("")),
+                        ("poster_tint", json!("148, 163, 184")),
+                        ("poster_code", json!("HS")),
+                        ("year", json!(0)),
+                        ("seeds", json!(0)),
+                        ("leechers", json!(0)),
+                        ("peers", json!(0)),
+                        ("size_gb", json!(0.0)),
+                        ("downloaded_gb", json!(0.0)),
+                        ("speed_dl_mb", json!(0.0)),
+                        ("speed_ul_mb", json!(0.0)),
+                        ("progress", json!(0)),
+                        ("ratio", json!(0.0)),
+                        ("opens", json!(1)),
+                        ("in_lib", json!(false)),
+                        ("watched", json!(false)),
+                    ] {
+                        if !obj.contains_key(k) || obj.get(k).is_some_and(|x| x.is_null()) {
+                            obj.insert(k.to_string(), def);
+                        }
+                    }
                 }
                 out.push(v);
             }

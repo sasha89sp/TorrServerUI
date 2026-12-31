@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.91] - 2027-01-01
+- **Фикс сбоя при открытии вкладки «История» (`Cannot read properties of undefined (reading 'length')`):**
+  - **`db_media_pos.rs`:** при автозаписи позиции DLNA/LAN в `asrx_history` теперь записывается полный `MediaRow`-совместимый JSON (с `files: []`, `raw_name`, `year`, `tracker`, `quality`, `hdr`, `size_gb`, `progress`, `poster_code`, `poster_tint` и т.д.) вместо 7 урезанных полей.
+  - **`db.rs` (`list_history`):** автоматическое дозаполнение недостающих полей в уже существующих урезанных записях `asrx_history`, чтобы старые БД открывались без сброса.
+  - **`App.tsx` (`mergeDbStates`), `RightInspector.tsx`, `tableCellValue.ts`:** нормализация строк при слиянии и безопасные проверки `Array.isArray(row.files)` / `row.raw_name || row.title` (исправлены падения на `row.files.length` и `row.files.slice`).
+  - **`ErrorBoundary.tsx`:** логирование пойманного сбоя рендера (`stack` + `componentStack`) в «Реальный монитор» и вывод стека компонентов на экране ошибки.
+- **Версия (`1.6.90 → 1.6.91`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `history_partial_row_fix_v91`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.90] - 2027-01-01
 - **Фикс сборки Vite / Tailwind CSS (`src/styles/argus-layout.css`):** исправлен разорванный блок `.z7-bar` (в `v1.6.87` правило `.z7-bar.is-reordering-widgets` было вставлено внутрь `.z7-bar`, оставив свойства и закрывающую `}` вне селектора — `CssSyntaxError: Missing opening {`); убран дубликат `overflow-x: auto`.
 - **Версия (`1.6.89 → 1.6.90`):** синхронно повышена на `+0.01`.

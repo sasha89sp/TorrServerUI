@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.90"
+version: "1.6.91"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.91 (фикс сбоя при нажатии на «История» — reading 'length'):
+  1) `db_media_pos.rs` — запись полного MediaRow JSON в `asrx_history` вместо 7 урезанных полей.
+  2) `db.rs` (`list_history`) — автозаполнение отсутствующих полей для уже существующих записей в старых БД.
+  3) `App.tsx` (`mergeDbStates`), `RightInspector.tsx`, `tableCellValue.ts` — нормализация и защитные проверки `Array.isArray(row.files)` / `row.raw_name`.
+  4) `ErrorBoundary.tsx` — отправка стека и `componentStack` в «Реальный монитор» + показ в карточке ошибки.
+  5) `AboutUpdatesPanel.tsx` (`history_partial_row_fix_v91`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.90 → 1.6.91`.
+  Следующий шаг: запушить `v1.6.91` в GitHub и проверить, что вкладка «История» открывается без сбоя.
   v1.6.90 (фикс CssSyntaxError: Missing opening { в argus-layout.css):
   1) `src/styles/argus-layout.css` — восстановлен целый блок `.z7-bar` и вынесен `.z7-bar.is-reordering-widgets` после него (регрессия v1.6.87); убран дубликат `overflow-x: auto`.
   2) Версия `1.6.89 → 1.6.90` синхронизирована во всех файлах; `CHANGELOG.md` обновлён.

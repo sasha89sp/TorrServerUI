@@ -64,9 +64,9 @@ export function getCellRawValue(
     case 'user_tags': return row.hdr && row.hdr !== '—' ? row.hdr : '—';
     case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
     case 'note': return row.note || '—';
-    case 'raw_filename': return row.raw_name;
+    case 'raw_filename': return row.raw_name || row.title || '';
     case 'file_ext': {
-      const m = row.raw_name.match(/\.([a-z0-9]+)$/i);
+      const m = (row.raw_name || row.title || '').match(/\.([a-z0-9]+)$/i);
       return m ? m[1].toUpperCase() : '—';
     }
     case 'edition': return row.studio || '—';
@@ -77,7 +77,7 @@ export function getCellRawValue(
     case 'devices': return '—';
     case 'error_message': return '—';
     case 'release': return row.studio || '—';
-    case 'orig_title': return row.raw_name.split('.')[0] || row.title;
+    case 'orig_title': return (row.raw_name || row.title || '').split('.')[0] || row.title || '—';
     case 'director': return row.artist || '—';
     case 'year': return row.year || 0;
     case 'country': return '—';
@@ -101,8 +101,8 @@ export function getCellRawValue(
     case 'resume_pos': return row.resume && row.resume !== '00:00' ? row.resume : '—';
     case 'launch_count': return row.opens;
     case 'rec': return row.kp && row.kp >= 8.3 ? 'Топ' : '—';
-    case 'files_count': return row.files.length;
-    case 'description': return row.description;
+    case 'files_count': return Array.isArray(row.files) ? row.files.length : 0;
+    case 'description': return row.description || '';
     case 'artist': return row.artist || '—';
     case 'album': return row.album || '—';
     case 'track_no': return row.type === 'Трек' ? `${rowIdx + 1}` : '—';
@@ -228,7 +228,7 @@ export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): n
     case 'imdb': return row.imdb != null && Number.isFinite(row.imdb) ? row.imdb : -1;
     case 'my_rating': return row.kp ? Math.round(row.kp / 2) : 0;
     case 'video_bitrate': return 0;
-    case 'files_count': return row.files.length;
+    case 'files_count': return Array.isArray(row.files) ? row.files.length : 0;
     case 'bpm': return 0;
     case 'speed_dl': return row.speed_dl_mb || 0;
     case 'speed_ul': return row.speed_ul_mb || 0;

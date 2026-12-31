@@ -420,6 +420,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: 'Откройте раздачу и дождитесь загрузки метаданных (или нажмите «Обновить инфо») → перезапустите AsrX → снова откройте ту же раздачу и нажмите «Обновить инфо».',
     expected: 'В SQLite asrx_playlist_meta сохранены topic_url, kp_id и imdb_id; после перезапуска строка получает их мгновенно из кэша, а повторный запрос передаёт сохранённый topic_url без лишнего поиска по RuTor/RuWiki.',
   },
+  {
+    id: 'history_partial_row_fix_v91',
+    module: 'История и Корзина',
+    title: 'Открытие вкладки «История» без сбоя на записях DLNA/LAN',
+    steps: 'Посмотрите часть фильма/сериала через DLNA/LAN (или откройте старую БД) → перейдите во вкладку «История» → выберите запись и откройте вкладку «Файлы» в инспекторе.',
+    expected: 'Вкладка «История» открывается без ErrorBoundary (reading length); недостающие поля (files, raw_name, tracker, quality и др.) подставляются автоматически; если когда-либо случится сбой рендера — стек записывается в «Реальный монитор».',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -454,7 +461,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.90',
+    version: '1.6.91',
     build_number: null,
     changelog: '',
     credits: [],

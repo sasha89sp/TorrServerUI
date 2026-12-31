@@ -188,7 +188,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       setSelectedFiles(new Set());
       return;
     }
-    setSelectedFiles(new Set(row.files.slice(0, 1)));
+    const initialFiles = Array.isArray(row.files) ? row.files : [];
+    setSelectedFiles(new Set(initialFiles.slice(0, 1)));
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
     if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch || !enginesBooted) return;
     const descTrim = (row.description || '').trim();
@@ -232,8 +233,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   const gridMode =
     layout.zones.inspector.grid === 'inherit' ? design.grid.mode : layout.zones.inspector.grid;
 
+  const rowFiles = Array.isArray(row?.files) ? row.files : [];
   const isMusicRow = row?.type === 'Трек' || row?.type === 'Альбом' || row?.type === 'Плейлист';
-  const isOnlineMusic = Boolean(isMusicRow && row && row.files.length === 0 && row.tracker !== 'rqbit');
+  const isOnlineMusic = Boolean(isMusicRow && row && rowFiles.length === 0 && row.tracker !== 'rqbit');
   const activeInspTab: InspectorTab = isOnlineMusic ? 'overview' : tab;
   const healthPct = row
     ? Math.max(5, Math.min(100, Math.round((row.seeds / Math.max(1, row.seeds + row.leechers)) * 100)))
@@ -279,7 +281,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     ? ([['overview', 'Обзор']] as [InspectorTab, string][])
                     : ([
                         ['overview', 'Обзор'],
-                        ['files', row && (row.files.length > 0 || row.size_gb <= 0) ? `Файлы (${row.files.length})` : 'Файлы'],
+                        ['files', row && (rowFiles.length > 0 || row.size_gb <= 0) ? `Файлы (${rowFiles.length})` : 'Файлы'],
                         ['peers', 'Пиры'],
                         ['frames', 'Кадры'],
                       ] as [InspectorTab, string][])
@@ -390,9 +392,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         ? `${row.artist || 'Неизвестный'} · ${row.album || row.source || row.tracker}`
                         : `${resolvedMeta?.year || row.year || '—'} · ${row.type} · ${row.tracker}`}
                     </div>
-                    {!isMusicRow && row.files && row.files.length > 0 && (() => {
+                    {!isMusicRow && rowFiles.length > 0 && (() => {
                       const primaryFile =
-                        row.files.find((f) => /\.(mkv|mp4|avi|mov|m4v|ts|m2ts)$/i.test(f)) || row.files[0];
+                        rowFiles.find((f) => /\.(mkv|mp4|avi|mov|m4v|ts|m2ts)$/i.test(f)) || rowFiles[0];
                       const base = (primaryFile || '').split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || '';
                       const norm = (s: string) => s.toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '');
                       const nb = norm(base);
@@ -663,15 +665,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <UiButton
                       size="xs"
                       onClick={() => {
-                        if (selectedFiles.size === row.files.length) setSelectedFiles(new Set());
-                        else setSelectedFiles(new Set(row.files));
+                        if (selectedFiles.size === rowFiles.length) setSelectedFiles(new Set());
+                        else setSelectedFiles(new Set(rowFiles));
                       }}
                     >
-                      {selectedFiles.size === row.files.length ? 'Снять всё' : 'Выбрать все'}
+                      {selectedFiles.size === rowFiles.length ? 'Снять всё' : 'Выбрать все'}
                     </UiButton>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {row.files.length === 0 && (
+                    {rowFiles.length === 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, color: 'var(--text-dim)', padding: '10px 8px', borderRadius: 4, border: '1px dashed var(--border-soft)', lineHeight: 1.45 }}>
                         <span>Список файлов пока пуст. Добавьте раздачу в MatriX, чтобы подтянуть список файлов.</span>
                         {!isMusicRow && (
@@ -681,7 +683,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         )}
                       </div>
                     )}
-                    {row.files
+                    {rowFiles
                       .filter((f) => !onlyVideo || /\.(mkv|mp4|avi|mov|ts|m2ts)$/i.test(f))
                       .map((f) => {
                       const checked = selectedFiles.has(f);
@@ -720,8 +722,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       style={{ flex: 1 }}
                       disabled={selectedFiles.size === 0}
                       onClick={() => {
-                        const firstSelected = row.files.find((f) => selectedFiles.has(f));
-                        const idx = firstSelected ? row.files.indexOf(firstSelected) + 1 : 1;
+                        const firstSelected = rowFiles.find((f) => selectedFiles.has(f));
+                        const idx = firstSelected ? rowFiles.indexOf(firstSelected) + 1 : 1;
                         if (onPlayFile) {
                           onPlayFile(row, idx);
                         } else {

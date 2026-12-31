@@ -1,21 +1,40 @@
 import React from 'react';
+import { logUiAction } from '../utils/activityLogger';
 
 interface ErrorBoundaryState {
   error: Error | null;
+  componentStack: string;
 }
 
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, componentStack: '' };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+    return { error, componentStack: '' };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    const stackShort = (error.stack || '').split('\n').slice(0, 6).join('\n');
+    const compShort = (info.componentStack || '').split('\n').filter(Boolean).slice(0, 6).join('\n');
+    this.setState({ componentStack: compShort });
     console.error('[AsrX UI ErrorBoundary]', error, info.componentStack);
+    try {
+      logUiAction(
+        'UI',
+        'error',
+        'Сбой отображения (ErrorBoundary)',
+        error.message || String(error),
+        {
+          source: 'ErrorBoundary',
+          details: [stackShort, compShort].filter(Boolean).join('\n---\n'),
+        }
+      );
+    } catch {
+      // ignore logger errors inside crash boundary
+    }
   }
 
   handleRescue = () => {
@@ -83,6 +102,7 @@ export class ErrorBoundary extends React.Component<
             }}
           >
             {this.state.error.message || String(this.state.error)}
+            {this.state.componentStack ? `\n${this.state.componentStack}` : ''}
           </pre>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
             <button
