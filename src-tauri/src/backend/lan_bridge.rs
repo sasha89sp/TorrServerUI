@@ -306,16 +306,6 @@ async fn stream_ffmpeg_remux(
     let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]) else {
         return write_simple_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found", head_only).await;
     };
-    let Ok(_remux_permit) = crate::backend::lan_security::remux_semaphore().try_acquire() else {
-        return write_simple_response(
-            stream,
-            "429 Too Many Requests",
-            "text/plain; charset=utf-8",
-            b"Too many concurrent ffmpeg remux streams",
-            head_only,
-        )
-        .await;
-    };
 
     let caption_hdr = match sub_idx {
         Some(s_idx) if is_samsung && (sub_codec.is_empty() || is_text_subtitle_codec(&sub_codec)) => {
@@ -344,6 +334,22 @@ async fn stream_ffmpeg_remux(
         stream.write_all(header.as_bytes()).await?;
         return stream.flush().await;
     }
+
+    let Ok(Ok(_remux_permit)) = tokio::time::timeout(
+        Duration::from_millis(2500),
+        crate::backend::lan_security::remux_semaphore().acquire(),
+    )
+    .await
+    else {
+        return write_simple_response(
+            stream,
+            "429 Too Many Requests",
+            "text/plain; charset=utf-8",
+            b"Too many concurrent ffmpeg remux streams",
+            head_only,
+        )
+        .await;
+    };
 
     let transcodes_video = force_h264_1080p || aspect_mode != "fit";
     let primary_enc = if transcodes_video {

@@ -694,7 +694,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.70');
+  const [appVersion, setAppVersion] = useState<string>('1.6.71');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1038,7 +1038,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.70',
+            version: '1.6.71',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5051,11 +5051,24 @@ export default function App() {
           const multiEp = isLikelySeriesRow(row) || rowEpisodes.length > 1;
           const epIdx = multiEp ? fileIndex : 0;
           const epLabel = multiEp ? `С${fileIndex}` : '';
+          const playFileName = row.files?.[fileIndex - 1] || row.files?.[0] || '';
+          const totalEps = multiEp ? rowEpisodes.length : 0;
+          const rememberPos = playerCfg.remember_position !== false;
           const prevState = hash ? dbStatesRef.current[hash] : undefined;
-          const sameEp = !multiEp || !prevState?.episode_idx || prevState.episode_idx === epIdx;
-          const savedPos = prevState?.position_secs ?? 0;
+          let sameEp = !multiEp || !prevState?.episode_idx || (epIdx <= 1 && prevState.episode_idx === 0) || prevState.episode_idx === epIdx;
+          let savedPos = sameEp ? (prevState?.position_secs ?? 0) : 0;
+          if (hash && multiEp && rememberPos) {
+            const epSaved = await parityBridge.getMediaEpisodePosition(hash, epIdx);
+            if (epSaved && epSaved.position_secs >= 5) {
+              savedPos = epSaved.position_secs;
+              sameEp = true;
+            } else if (epSaved && epSaved.position_secs === 0 && epIdx > 0 && prevState?.episode_idx !== epIdx) {
+              savedPos = 0;
+              sameEp = false;
+            }
+          }
           const startSecs =
-            autoResumeEnabled && playerCfg.remember_position && sameEp && savedPos >= 5
+            autoResumeEnabled && rememberPos && sameEp && savedPos >= 5
               ? Math.floor(savedPos)
               : undefined;
 
@@ -5073,6 +5086,7 @@ export default function App() {
             let hasTickPos = false;
 
             const flushPos = (pos: number, dur: number, src: string, force = false) => {
+              if (!rememberPos) return;
               const p = Math.floor(pos);
               const d = Math.floor(dur);
               if (p < 5) return;
@@ -5087,22 +5101,26 @@ export default function App() {
                   episode_idx: epIdx,
                   episode_label: epLabel,
                   is_movie: !multiEp,
+                  file_name: playFileName,
+                  total_episodes: totalEps,
                   source: src,
                 })
                 .catch(() => undefined);
             };
 
             setActiveVideoPlayback({ infohash: trackHash, source: sourceLabel, paused: false });
-            const pollId = window.setInterval(() => {
+            const runPollTick = (thisPollId: number) => {
+              if (mpvPollTimerRef.current !== thisPollId) return;
               polls += 1;
-              if (unmountedRef.current || polls > 2880) {
-                window.clearInterval(pollId);
-                if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+              if (unmountedRef.current || polls > 4320) {
+                window.clearInterval(thisPollId);
+                if (mpvPollTimerRef.current === thisPollId) mpvPollTimerRef.current = null;
                 return;
               }
               void parityBridge
                 .trackedPlayerStatus()
                 .then((st) => {
+                  if (mpvPollTimerRef.current !== thisPollId) return;
                   const activeSrc = st.backend === 'vlc' ? 'vlc' : sourceLabel;
                   if (!st.connected) {
                     if (wasConnected) {
@@ -5114,16 +5132,16 @@ export default function App() {
                         : `${row.title} · до первого тика (старт ${Math.floor(startPosHint)}с, ${activeSrc})`;
                       logUiAction('Плеер', 'ok', 'Плеер закрыт', closeSummary);
                       setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
-                      window.clearInterval(pollId);
-                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
-                    } else if (polls >= 20) {
+                      window.clearInterval(thisPollId);
+                      if (mpvPollTimerRef.current === thisPollId) mpvPollTimerRef.current = null;
+                    } else if (polls >= 30) {
                       logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`, {
                         source: sourceLabel,
                         details: st.error_hint || undefined,
                       });
                       setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
-                      window.clearInterval(pollId);
-                      if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                      window.clearInterval(thisPollId);
+                      if (mpvPollTimerRef.current === thisPollId) mpvPollTimerRef.current = null;
                     }
                     return;
                   }
@@ -5150,23 +5168,25 @@ export default function App() {
                   lastPaused = st.paused;
                 })
                 .catch((err) => {
-                  if (polls >= 20) {
+                  if (polls >= 30) {
                     logUiAction('Плеер', 'warn', 'Таймаут подключения к плееру', `${row.title} (${sourceLabel}) — 60с без ответа`, {
                       source: sourceLabel,
                       details: err instanceof Error ? err.message : String(err),
                     });
                     setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
-                    window.clearInterval(pollId);
-                    if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
+                    window.clearInterval(thisPollId);
+                    if (mpvPollTimerRef.current === thisPollId) mpvPollTimerRef.current = null;
                   }
                 });
-            }, 3000);
+            };
+            const pollId = window.setInterval(() => runPollTick(pollId), 2000);
             mpvPollTimerRef.current = pollId;
+            window.setTimeout(() => runPollTick(pollId), 900);
           };
 
           if (row.id.startsWith('rq-')) {
             const rqId = row.id.slice(3);
-            if (hash) {
+            if (hash && rememberPos) {
               void parityBridge
                 .saveMediaPosition({
                   infohash: hash,
@@ -5174,6 +5194,8 @@ export default function App() {
                   episode_idx: epIdx,
                   episode_label: epLabel,
                   is_movie: !multiEp,
+                  file_name: playFileName,
+                  total_episodes: totalEps,
                   source: 'mpv',
                 })
                 .catch(() => undefined);
@@ -5222,16 +5244,20 @@ export default function App() {
 
           if (hash) {
             const initialSrc = launched.mode === 'vlc_http' ? 'vlc' : launched.mode === 'mpv_ipc' ? 'mpv' : 'external';
-            void parityBridge
-              .saveMediaPosition({
-                infohash: hash,
-                title: row.title,
-                episode_idx: epIdx,
-                episode_label: epLabel,
-                is_movie: !multiEp,
-                source: initialSrc,
-              })
-              .catch(() => undefined);
+            if (rememberPos) {
+              void parityBridge
+                .saveMediaPosition({
+                  infohash: hash,
+                  title: row.title,
+                  episode_idx: epIdx,
+                  episode_label: epLabel,
+                  is_movie: !multiEp,
+                  file_name: playFileName,
+                  total_episodes: totalEps,
+                  source: initialSrc,
+                })
+                .catch(() => undefined);
+            }
             if (launched.tracked) {
               startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv', startSecs);
             }
@@ -5435,12 +5461,30 @@ export default function App() {
           const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
           const cachedFlags = inferDlnaTvFlags(freshCachedTv);
           const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
-          const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
+          const [playerCfg, dlnaAutoResumeRaw] = isTauri
+            ? await Promise.all([
+                modulesBridge.loadPlayer().catch(() => ({ remember_position: true })),
+                parityBridge.getPlayerAutoResume(),
+              ])
+            : [{ remember_position: true }, true];
+          const dlnaRememberPos = playerCfg.remember_position !== false;
+          const dlnaAutoResume = dlnaAutoResumeRaw && dlnaRememberPos;
           const dlnaMultiEp = isLikelySeriesRow(effectiveRow) || episodes.length > 1;
-          const dlnaSavedPos =
-            dlnaHash && (!fileIdxOverride || savedEpIdx === inferredRawIdx)
-              ? dbStatesRef.current[dlnaHash]?.position_secs ?? 0
-              : 0;
+          let dlnaSavedPos = 0;
+          if (dlnaRememberPos && dlnaHash) {
+            if (dlnaMultiEp) {
+              const epSaved = await parityBridge.getMediaEpisodePosition(dlnaHash, inferredRawIdx);
+              if (epSaved && epSaved.position_secs >= 5) {
+                dlnaSavedPos = epSaved.position_secs;
+              } else if ((!fileIdxOverride || savedEpIdx === inferredRawIdx) && (!savedEpIdx || savedEpIdx === inferredRawIdx)) {
+                dlnaSavedPos = dbStatesRef.current[dlnaHash]?.position_secs ?? 0;
+              }
+            } else {
+              dlnaSavedPos = dbStatesRef.current[dlnaHash]?.position_secs ?? 0;
+            }
+          }
+          const dlnaStartSecs =
+            dlnaAutoResume && dlnaSavedPos >= 5 ? Math.floor(dlnaSavedPos) : undefined;
           const chosenLabel =
             labelOverride || chosenEp?.shortLabel || (dlnaMultiEp ? `С${inferredRawIdx}` : '');
           const castTitle =
@@ -5449,6 +5493,8 @@ export default function App() {
             targetKey,
             episodeIdx: dlnaMultiEp ? inferredRawIdx : 0,
             episodeLabel: dlnaMultiEp ? chosenLabel : '',
+            fileName: fileName || undefined,
+            totalEpisodes: dlnaMultiEp ? episodes.length : 0,
             episodes:
               episodes.length > 0
                 ? episodes.map((e) => ({
@@ -5460,6 +5506,7 @@ export default function App() {
                 : undefined,
             isMovie: !dlnaMultiEp,
             autoResume: dlnaAutoResume,
+            rememberPosition: dlnaRememberPos,
             savedPositionSecs: dlnaSavedPos >= 5 ? Math.floor(dlnaSavedPos) : 0,
           };
           if (mpvPollTimerRef.current !== null) {
@@ -5469,7 +5516,7 @@ export default function App() {
           if (isTauri) {
             if (savedCtrl) {
               try {
-                await parityBridge.castUrlToTv(savedCtrl, url, castTitle, {
+                const castRes = await parityBridge.castUrlToTv(savedCtrl, url, castTitle, {
                   posterUrl: effectiveRow.poster_url,
                   remuxLegacy,
                   remuxMode,
@@ -5478,6 +5525,7 @@ export default function App() {
                   encoderMode,
                   isLegacyTv: cachedFlags.isLegacyTv,
                   isSamsung: cachedFlags.isSamsung,
+                  startSecs: dlnaStartSecs,
                 });
                 if (effectiveRow.infohash) {
                   const h = effectiveRow.infohash.toLowerCase();
@@ -5500,6 +5548,8 @@ export default function App() {
                     posterUrl: effectiveRow.poster_url,
                     isLegacyTv: cachedFlags.isLegacyTv,
                     isSamsung: cachedFlags.isSamsung,
+                    initialRemuxActive: Boolean(castRes?.remux_active),
+                    initialOffsetSecs: castRes?.start_secs ?? 0,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
                   });
@@ -5532,7 +5582,7 @@ export default function App() {
             const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
             if (tvs.length > 0) {
               const tvFlags = inferDlnaTvFlags(tvs[0]);
-              await parityBridge.castUrlToTv(tvs[0].control_url, url, castTitle, {
+              const castRes = await parityBridge.castUrlToTv(tvs[0].control_url, url, castTitle, {
                 posterUrl: effectiveRow.poster_url,
                 remuxLegacy,
                 remuxMode,
@@ -5541,6 +5591,7 @@ export default function App() {
                 encoderMode,
                 isLegacyTv: tvFlags.isLegacyTv,
                 isSamsung: tvFlags.isSamsung,
+                startSecs: dlnaStartSecs,
               });
               if (effectiveRow.infohash) {
                 const h = effectiveRow.infohash.toLowerCase();
@@ -5563,6 +5614,8 @@ export default function App() {
                   posterUrl: effectiveRow.poster_url,
                   isLegacyTv: tvFlags.isLegacyTv,
                   isSamsung: tvFlags.isSamsung,
+                  initialRemuxActive: Boolean(castRes?.remux_active),
+                  initialOffsetSecs: castRes?.start_secs ?? 0,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
                 });
@@ -5618,8 +5671,16 @@ export default function App() {
           is_legacy_tv: dlnaSession.isLegacyTv,
           is_samsung: dlnaSession.isSamsung,
         });
+        const rememberEp = dlnaSession.rememberPosition !== false;
+        let epSavedSecs = 0;
+        if (rememberEp && dlnaSession.infohash) {
+          const epSaved = await parityBridge.getMediaEpisodePosition(dlnaSession.infohash, rawIdx);
+          if (epSaved && epSaved.position_secs >= 5) {
+            epSavedSecs = Math.floor(epSaved.position_secs);
+          }
+        }
         const castTitle = `${dlnaSession.title} · ${label}`;
-        await parityBridge.castUrlToTv(dlnaSession.controlUrl, url, castTitle, {
+        const castRes = await parityBridge.castUrlToTv(dlnaSession.controlUrl, url, castTitle, {
           posterUrl: dlnaSession.posterUrl,
           remuxLegacy,
           remuxMode,
@@ -5628,6 +5689,7 @@ export default function App() {
           encoderMode: getLegacyTvEncoderMode(),
           isLegacyTv: epFlags.isLegacyTv,
           isSamsung: epFlags.isSamsung,
+          startSecs: dlnaSession.autoResume && rememberEp && epSavedSecs >= 5 ? epSavedSecs : undefined,
         });
         setDlnaSession((prev) =>
           prev
@@ -5636,20 +5698,26 @@ export default function App() {
                 mediaUrl: url,
                 episodeIdx: rawIdx,
                 episodeLabel: label,
-                savedPositionSecs: 0,
+                fileName: epOpt?.fileName,
+                savedPositionSecs: epSavedSecs,
+                initialRemuxActive: Boolean(castRes?.remux_active),
+                initialOffsetSecs: castRes?.start_secs ?? 0,
                 startedAt: Date.now(),
               }
             : prev
         );
-        if (dlnaSession.infohash) {
+        if (dlnaSession.infohash && rememberEp) {
           void parityBridge
             .saveMediaPosition({
               infohash: dlnaSession.infohash,
               title: dlnaSession.title,
-              position_secs: 0,
+              position_secs: epSavedSecs,
               duration_secs: 0,
               episode_idx: rawIdx,
               episode_label: label,
+              file_name: epOpt?.fileName || '',
+              total_episodes: dlnaSession.totalEpisodes || dlnaSession.episodes?.length || 0,
+              device_label: dlnaSession.tvName,
               is_movie: false,
               source: 'dlna',
             })
@@ -5721,7 +5789,7 @@ export default function App() {
         if (isTauri) {
           if (savedCtrl) {
             try {
-              await parityBridge.castUrlToTv(savedCtrl, url, title, {
+              const castRes = await parityBridge.castUrlToTv(savedCtrl, url, title, {
                 posterUrl,
                 remuxLegacy,
                 remuxMode,
@@ -5741,6 +5809,8 @@ export default function App() {
                   posterUrl,
                   isLegacyTv: cachedFlags.isLegacyTv,
                   isSamsung: cachedFlags.isSamsung,
+                  initialRemuxActive: Boolean(castRes?.remux_active),
+                  initialOffsetSecs: castRes?.start_secs ?? 0,
                   startedAt: Date.now(),
                 });
               }
@@ -5753,7 +5823,7 @@ export default function App() {
           const tvs = await parityBridge.discoverTvs(2400).catch(() => []);
           if (tvs.length > 0) {
             const tvFlags = inferDlnaTvFlags(tvs[0]);
-            await parityBridge.castUrlToTv(tvs[0].control_url, url, title, {
+            const castRes = await parityBridge.castUrlToTv(tvs[0].control_url, url, title, {
               posterUrl,
               remuxLegacy,
               remuxMode,
@@ -5773,6 +5843,8 @@ export default function App() {
                 posterUrl,
                 isLegacyTv: tvFlags.isLegacyTv,
                 isSamsung: tvFlags.isSamsung,
+                initialRemuxActive: Boolean(castRes?.remux_active),
+                initialOffsetSecs: castRes?.start_secs ?? 0,
                 startedAt: Date.now(),
               });
             }

@@ -2,6 +2,18 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.71] - 2026-12-31
+- **Исправление перемотки DLNA Smart TV, ошибок `701` и `HTTP 429` (`dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `lan_bridge.rs`, `lan_security.rs`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`):**
+  - `dlna_cast_url` теперь принимает `start_secs` и возвращает `DlnaCastResult` (`mode`, `remux_active`, `start_secs`): при автоперепаковке (`remux(auto)`/`fallback`) поток сразу запускается с `&ss=<start_secs>`, исключая тройной каскад ошибок `DLNA Seek 701` на авто-продолжении.
+  - В `seek_tv` и `send_set_uri_and_play` добавлены проверка `GetTransportInfo` и повторы `701` (`[500, 900]` мс для `Seek`, `[350, 650, 1000]` мс для `Play` с паузой 260 мс после `Stop`); прямой поток больше не переводится в `ffmpeg remux` при временном `TRANSITIONING` во время быстрой перемотки.
+  - В `useDlnaRemote.ts` и `DlnaRemoteBar.tsx` убрана гонка `poll()` с зависимостью `seeking`, добавлена очередь слияния `recastWithRemux`, токен последовательности `seekSeqRef` и дедуп коммита ползунка (`onMouseUp` / `onTouchEnd` / `onKeyUp`).
+  - В `lan_security.rs` и `lan_bridge.rs` семафор `remux` расширен до 3 слотов с ожиданием до `2.5 с` вместо мгновенного `429` и пропуском захвата слота на `HEAD`-запросах ТВ.
+- **Запоминание позиции по сериям, откат с пульта ТВ и `remember_position` (`db_episodes.rs`, `db_media_pos.rs`, `commands_playback.rs`, `lib.rs`, `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`):**
+  - Добавлена команда `get_media_episode_position` и восстановление позиции конкретной серии из `asrx_episode_progress` при переключении серий (`App.tsx`, `apply_media_position`).
+  - В `useDlnaRemote.ts` вечный флаг `isFreshRegress` заменён временным окном `regressGuardUntilRef` (только при `TRANSITION` или 10 с после перемотки вперёд/запуска) — перемотка назад с физического пульта ТВ больше не замораживает таймер и сохранение в SQLite.
+  - Учёт настройки `remember_position` включён и для DLNA, и для локального плеера (`mpv`/`VLC`), добавлены сброс позиции при размонтировании пульта, стабильный ключ `localStorage` (`infohash:epIdx`), проброс `file_name` / `total_episodes` и поллинг трекинга раз в `2000 мс`.
+- **Версия (`1.6.70 → 1.6.71`):** синхронно повышена на `+0.01`, обновлены инструкция, `SPEC.md` и QA-чеклист в «О программе».
+
 ## [1.6.70] - 2026-12-31
 - **Общие «История» и «Корзина» + личный приоритетный плейлист «★ Избранное» во всех вкладках (`db_playlists.rs`, `db_music_playlists.rs`, `commands_tv.rs`, `lan_bridge_sort.rs`, `tabPlaylistsStore.ts`, `navTreeMeta.ts`, `SidebarNavList.tsx`, `UnifiedHeader.tsx`, `DownloadsControlBar.tsx`, `HumView.tsx`, `LibreGetView.tsx`, `App.tsx`):**
   - Убран отдельный раздел «Избранное» из левой навигации (`argusCatalog.ts`, `navTreeMeta.ts`); «История и Избранное» переименовано в общее «История» (рядом с общей «Корзиной»).

@@ -118,12 +118,35 @@ export interface DlnaRemoteSession {
   episodeIdx?: number;
   episodeLabel?: string;
   episodes?: DlnaEpisodeOption[];
+  fileName?: string;
+  totalEpisodes?: number;
   isMovie?: boolean;
   isLegacyTv?: boolean;
   isSamsung?: boolean;
   autoResume?: boolean;
+  rememberPosition?: boolean;
   savedPositionSecs?: number;
+  initialRemuxActive?: boolean;
+  initialOffsetSecs?: number;
   startedAt: number;
+}
+
+export interface DlnaCastResult {
+  mode: string;
+  remux_active: boolean;
+  start_secs: number;
+  video_transcode: boolean;
+  is_hdr: boolean;
+  audio_plan: string;
+  detail: string;
+}
+
+export interface EpisodeSavedPosition {
+  position_secs: number;
+  duration_secs: number;
+  episode_idx: number;
+  episode_label: string;
+  watched: boolean;
 }
 
 export interface SaveMediaPositionInput {
@@ -135,6 +158,9 @@ export interface SaveMediaPositionInput {
   episode_label?: string;
   source?: string;
   is_movie?: boolean;
+  file_name?: string;
+  total_episodes?: number;
+  device_label?: string;
 }
 
 export interface SaveMediaPositionResult {
@@ -438,9 +464,10 @@ export const parityBridge = {
       encoderMode?: LegacyTvEncoderMode;
       isLegacyTv?: boolean;
       isSamsung?: boolean;
+      startSecs?: number;
     }
-  ): Promise<void> {
-    await invokeTauri('dlna_cast_url', {
+  ): Promise<DlnaCastResult | null> {
+    return invokeTauri<DlnaCastResult>('dlna_cast_url', {
       controlUrl,
       mediaUrl,
       title,
@@ -452,6 +479,7 @@ export const parityBridge = {
       encoderMode: opts?.encoderMode ?? getLegacyTvEncoderMode(),
       isLegacyTv: opts?.isLegacyTv ?? false,
       isSamsung: opts?.isSamsung ?? false,
+      startSecs: opts?.startSecs && opts.startSecs >= 5 ? Math.floor(opts.startSecs) : null,
     });
   },
   async controlTv(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
@@ -746,6 +774,13 @@ export const parityBridge = {
   async saveMediaPosition(input: SaveMediaPositionInput): Promise<SaveMediaPositionResult | null> {
     if (!isTauriRuntime() || !input.infohash) return null;
     return invokeTauri<SaveMediaPositionResult>('save_media_position', { input });
+  },
+  async getMediaEpisodePosition(infohash: string, fileIndex: number): Promise<EpisodeSavedPosition | null> {
+    if (!isTauriRuntime() || !infohash) return null;
+    return invokeTauri<EpisodeSavedPosition>('get_media_episode_position', {
+      infohash,
+      fileIndex: Math.max(0, Math.floor(fileIndex)),
+    }).catch(() => null);
   },
   async listBrowserBookmarks(): Promise<BrowserBookmarkItem[]> {
     if (!isTauriRuntime()) return [];

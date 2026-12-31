@@ -66,6 +66,7 @@ impl Default for CastTvCompatOptions {
 #[derive(Debug, Clone, Default)]
 pub struct CastTvOutcome {
     pub mode: String,
+    pub start_secs: u64,
     pub video_transcode: bool,
     pub is_hdr: bool,
     pub audio_plan: String,
@@ -93,6 +94,11 @@ fn is_dlna_connection_error(err: &str) -> bool {
         || low.contains("timed out")
         || low.contains("broken pipe")
         || low.contains("reset")
+}
+
+pub(super) fn is_dlna_transition_701(err: &str) -> bool {
+    let low = err.to_ascii_lowercase();
+    low.contains("701") || low.contains("transition not available")
 }
 
 fn is_legacy_codec_rejection(err: &str) -> bool {
@@ -418,7 +424,27 @@ pub(super) async fn send_set_uri_and_play(
     soap_avt_retry(control_url, "SetAVTransportURI", set_body, 6000).await?;
 
     let play_body = "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>".to_string();
-    soap_avt_retry(control_url, "Play", play_body, 6000).await?;
+    let play_delays = [350u64, 650, 1000];
+    let mut attempt = 0usize;
+    loop {
+        match soap_avt_retry(control_url, "Play", play_body.clone(), 6000).await {
+            Ok(_) => break,
+            Err(err) if is_dlna_transition_701(&err) && attempt < play_delays.len() => {
+                // Samsung/Philips TVs often stay briefly in TRANSITIONING right after SetAVTransportURI.
+                let state_body = "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>".to_string();
+                if let Ok(xml) = soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "GetTransportInfo", state_body, 2000).await {
+                    if let Some(st) = extract_xml_tag_ci(&xml, "CurrentTransportState") {
+                        if st.trim().eq_ignore_ascii_case("PLAYING") {
+                            break;
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(play_delays[attempt])).await;
+                attempt += 1;
+            }
+            Err(err) => return Err(err),
+        }
+    }
     Ok(())
 }
 
@@ -432,6 +458,7 @@ pub async fn cast_url_to_tv(
     poster_url: Option<&str>,
     compat: &CastTvCompatOptions,
     lan_bridge_base: Option<&str>,
+    start_secs: Option<u64>,
 ) -> Result<CastTvOutcome, String> {
     let lan_ip = detect_lan_ip();
     let effective_url = rewrite_loopback_to_lan(media_url, &lan_ip);
@@ -451,7 +478,7 @@ pub async fn cast_url_to_tv(
     let stop_body = "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>".to_string();
     if soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "Stop", stop_body, 2000).await.is_ok() {
         // Older Philips & Samsung Orsay UPnP stacks often reset their TCP socket right after Stop.
-        tokio::time::sleep(Duration::from_millis(220)).await;
+        tokio::time::sleep(Duration::from_millis(260)).await;
     }
 
     let should_probe = !is_audio
@@ -500,8 +527,11 @@ pub async fn cast_url_to_tv(
         }
     };
 
-    let build_remux_url = |base: &str| -> String {
+    let build_remux_url = |base: &str, ss: u64| -> String {
         let mut qs = format!("url={}", percent_encode_basic(&effective_url));
+        if ss >= 5 {
+            qs.push_str(&format!("&ss={ss}"));
+        }
         if !audio_hint.is_empty() {
             qs.push_str(&format!("&acodec={}", percent_encode_basic(&audio_hint)));
         }
@@ -515,13 +545,15 @@ pub async fn cast_url_to_tv(
 
     let auto_remux_triggered = remux_mode == "always"
         || (remux_mode == "auto" && (need_video_transcode || (compat.is_legacy_tv && need_audio_transcode)));
+    let used_ss = start_secs.filter(|&s| s >= 5).unwrap_or(0);
 
     if auto_remux_triggered && !is_audio && has_ffmpeg && !effective_url.contains("/tv-remux/") {
         if let Some(base) = lan_bridge_base {
-            let remux_url = build_remux_url(base);
+            let remux_url = build_remux_url(base, used_ss);
             send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
             return Ok(CastTvOutcome {
                 mode: "remux".to_string(),
+                start_secs: used_ss,
                 video_transcode: need_video_transcode,
                 is_hdr,
                 audio_plan: audio_plan.to_string(),
@@ -539,6 +571,7 @@ pub async fn cast_url_to_tv(
     match send_set_uri_and_play(control_url, &effective_url, title, mime, poster_url, false, None).await {
         Ok(()) => Ok(CastTvOutcome {
             mode: "direct".to_string(),
+            start_secs: 0,
             video_transcode: false,
             is_hdr,
             audio_plan: "direct".to_string(),
@@ -549,10 +582,11 @@ pub async fn cast_url_to_tv(
         }),
         Err(err) if !is_audio && has_ffmpeg && remux_mode != "off" && is_legacy_codec_rejection(&err) => {
             if let Some(base) = lan_bridge_base {
-                let remux_url = build_remux_url(base);
+                let remux_url = build_remux_url(base, used_ss);
                 send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
                 Ok(CastTvOutcome {
                     mode: "remux_fallback".to_string(),
+                    start_secs: used_ss,
                     video_transcode: need_video_transcode,
                     is_hdr,
                     audio_plan: audio_plan.to_string(),

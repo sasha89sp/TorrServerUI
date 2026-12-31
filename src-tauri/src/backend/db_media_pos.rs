@@ -50,6 +50,15 @@ pub struct SaveMediaPositionResult {
     pub episode_label: String,
 }
 
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct EpisodeSavedPosition {
+    pub position_secs: i64,
+    pub duration_secs: i64,
+    pub episode_idx: i64,
+    pub episode_label: String,
+    pub watched: bool,
+}
+
 pub fn emit_media_position_updated(
     app_opt: Option<&tauri::AppHandle>,
     source: &str,
@@ -183,21 +192,6 @@ pub fn apply_media_position(
         )
         .unwrap_or((0, 0, 0, String::new(), 0));
 
-    let switching_episode = !input.is_movie && ep_idx > 0 && prev_ep_idx > 0 && ep_idx != prev_ep_idx;
-    let final_pos = if pos > 0 {
-        pos
-    } else if switching_episode {
-        0
-    } else {
-        prev_pos
-    };
-    let final_dur = if dur > 0 {
-        dur
-    } else if switching_episode {
-        0
-    } else {
-        prev_dur
-    };
     let parsed_ep = if input.is_movie {
         None
     } else {
@@ -213,6 +207,30 @@ pub fn apply_media_position(
         ep_num
     } else {
         prev_ep_idx
+    };
+    let switching_episode = !input.is_movie && final_ep_idx > 0 && prev_ep_idx > 0 && final_ep_idx != prev_ep_idx;
+    let saved_ep = if pos == 0 && !input.is_movie && final_ep_idx > 0 {
+        crate::backend::db_episodes::get_episode_saved_position(conn, &hash, final_ep_idx)
+    } else {
+        None
+    };
+    let final_pos = if pos > 0 {
+        pos
+    } else if let Some((ep_pos, _, _, _)) = saved_ep {
+        if ep_pos > 0 { ep_pos } else if switching_episode { 0 } else { prev_pos }
+    } else if switching_episode {
+        0
+    } else {
+        prev_pos
+    };
+    let final_dur = if dur > 0 {
+        dur
+    } else if let Some((_, ep_dur, _, _)) = saved_ep {
+        if ep_dur > 0 { ep_dur } else if switching_episode { 0 } else { prev_dur }
+    } else if switching_episode {
+        0
+    } else {
+        prev_dur
     };
     let final_ep_label = if input.is_movie {
         String::new()
@@ -348,6 +366,50 @@ impl AppDb {
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
         ensure_media_pos_columns(&conn)?;
         apply_media_position(&conn, input)
+    }
+
+    pub fn get_episode_saved_position(&self, infohash: &str, file_index: i64) -> Result<EpisodeSavedPosition, String> {
+        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        ensure_media_pos_columns(&conn)?;
+        let hash = infohash.trim().to_lowercase();
+        if hash.is_empty() {
+            return Ok(EpisodeSavedPosition::default());
+        }
+        let target_idx = file_index.max(0);
+        if let Some((pos, dur, code, watched)) =
+            crate::backend::db_episodes::get_episode_saved_position(&conn, &hash, target_idx)
+        {
+            if pos > 0 || watched {
+                return Ok(EpisodeSavedPosition {
+                    position_secs: pos,
+                    duration_secs: dur,
+                    episode_idx: target_idx,
+                    episode_label: code,
+                    watched,
+                });
+            }
+        }
+        let (st_pos, st_dur, st_ep, st_label, st_watched): (i64, i64, i64, String, i64) = conn
+            .query_row(
+                "SELECT position_secs, duration_secs, episode_idx, episode_label, watched
+                 FROM asrx_media_state WHERE infohash = ?1",
+                params![hash],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap_or((0, 0, 0, String::new(), 0));
+        if target_idx == 0 || st_ep == target_idx || (st_ep == 0 && target_idx <= 1) {
+            return Ok(EpisodeSavedPosition {
+                position_secs: st_pos,
+                duration_secs: st_dur,
+                episode_idx: if st_ep > 0 { st_ep } else { target_idx },
+                episode_label: st_label,
+                watched: st_watched != 0,
+            });
+        }
+        Ok(EpisodeSavedPosition {
+            episode_idx: target_idx,
+            ..EpisodeSavedPosition::default()
+        })
     }
 
     pub fn list_browser_bookmarks(&self) -> Result<Vec<BrowserBookmark>, String> {

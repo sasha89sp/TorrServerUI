@@ -287,6 +287,25 @@ pub fn upsert_episode_progress(
     get_episode_summary(conn, &hash, 0)
 }
 
+pub fn get_episode_saved_position(
+    conn: &Connection,
+    infohash: &str,
+    file_index: i64,
+) -> Option<(i64, i64, String, bool)> {
+    ensure_episode_tables(conn).ok()?;
+    let hash = infohash.trim().to_lowercase();
+    if hash.is_empty() {
+        return None;
+    }
+    conn.query_row(
+        "SELECT position_secs, duration_secs, episode_code, watched
+         FROM asrx_episode_progress WHERE infohash = ?1 AND file_index = ?2",
+        params![hash, file_index.max(0)],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)),
+    )
+    .ok()
+}
+
 pub fn get_episode_summary(conn: &Connection, infohash: &str, total_hint: i64) -> Result<EpisodeSummary, String> {
     ensure_episode_tables(conn)?;
     let hash = infohash.trim().to_lowercase();

@@ -137,6 +137,17 @@ pub async fn dlna_discover_tvs(
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DlnaCastResult {
+    pub mode: String,
+    pub remux_active: bool,
+    pub start_secs: u64,
+    pub video_transcode: bool,
+    pub is_hdr: bool,
+    pub audio_plan: String,
+    pub detail: String,
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn dlna_cast_url(
@@ -153,7 +164,8 @@ pub async fn dlna_cast_url(
     encoder_mode: Option<String>,
     is_legacy_tv: Option<bool>,
     is_samsung: Option<bool>,
-) -> Result<(), String> {
+    start_secs: Option<u64>,
+) -> Result<DlnaCastResult, String> {
     if !backend.lan_bridge.is_running() {
         let dl_cfg: torrserver_core::downloads::DownloadSettings =
             crate::backend::settings_modules::load_section(&backend.userdata_dir, "downloads_settings.json", "downloads");
@@ -192,6 +204,7 @@ pub async fn dlna_cast_url(
         poster_url.as_deref(),
         &compat,
         lan_base.as_deref(),
+        start_secs,
     )
     .await?;
     let ms = t0.elapsed().as_millis() as u64;
@@ -200,19 +213,32 @@ pub async fn dlna_cast_url(
     } else {
         ""
     };
+    let ss_note = if outcome.start_secs >= 5 {
+        format!(" · ss={}s", outcome.start_secs)
+    } else {
+        String::new()
+    };
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Smart TV",
         if outcome.video_transcode && outcome.is_hdr { "warn" } else { "ok" },
         "Отправлено на ТВ",
-        &format!("{title} · {}{hdr_note}", outcome.detail),
+        &format!("{title} · {}{ss_note}{hdr_note}", outcome.detail),
         "DLNA AVTransport",
         ms,
         None,
     );
     crate::platform::macos_power::refresh_backend_keepalive(Some(&app), &backend);
-    Ok(())
+    Ok(DlnaCastResult {
+        remux_active: outcome.mode != "direct",
+        mode: outcome.mode,
+        start_secs: outcome.start_secs,
+        video_transcode: outcome.video_transcode,
+        is_hdr: outcome.is_hdr,
+        audio_plan: outcome.audio_plan,
+        detail: outcome.detail,
+    })
 }
 
 #[tauri::command]
@@ -248,10 +274,34 @@ pub async fn dlna_seek(
     let res = crate::backend::dlna_remote::seek_tv(&control_url, target_secs).await;
     let ms = t0.elapsed().as_millis() as u64;
     match &res {
-        Ok(()) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "ok", "DLNA Seek", &format!("→ {target_secs}s ({ms} мс)"), "DLNA AVTransport", ms, None),
-        Err(err) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "warn", "DLNA Seek ошибка", &format!("{target_secs}s: {err}"), "DLNA AVTransport", ms, None),
+        Ok(attempts) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "ok",
+            "DLNA Seek",
+            &if *attempts > 1 {
+                format!("→ {target_secs}s (попытка {attempts}, {ms} мс)")
+            } else {
+                format!("→ {target_secs}s ({ms} мс)")
+            },
+            "DLNA AVTransport",
+            ms,
+            None,
+        ),
+        Err(err) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "warn",
+            "DLNA Seek ошибка",
+            &format!("{target_secs}s: {err}"),
+            "DLNA AVTransport",
+            ms,
+            None,
+        ),
     };
-    res
+    res.map(|_| ())
 }
 
 #[tauri::command]

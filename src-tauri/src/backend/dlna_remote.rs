@@ -3,7 +3,7 @@
 use serde::Serialize;
 use torrserver_core::percent_encode_basic;
 
-use crate::backend::dlna_cast::{send_set_uri_and_play, soap_call};
+use crate::backend::dlna_cast::{is_dlna_transition_701, send_set_uri_and_play, soap_call};
 use crate::backend::dlna_server::extract_xml_tag_ci;
 use crate::backend::net_lan::{detect_lan_ip, rewrite_loopback_to_lan};
 
@@ -92,14 +92,36 @@ pub async fn get_position_info(control_url: &str) -> Result<DlnaPositionInfo, St
     })
 }
 
-pub async fn seek_tv(control_url: &str, target_secs: u64) -> Result<(), String> {
+pub async fn seek_tv(control_url: &str, target_secs: u64) -> Result<u8, String> {
     let target = format_secs_hhmmss(target_secs);
     let body = format!(
         "<u:Seek xmlns:u=\"{AVT_URN}\"><InstanceID>0</InstanceID><Unit>REL_TIME</Unit><Target>{target}</Target></u:Seek>"
     );
-    soap_call(control_url, AVT_URN, "Seek", body, 4000)
-        .await
-        .map(|_| ())
+    let retry_delays = [500u64, 900];
+    let mut attempt = 0usize;
+    loop {
+        match soap_call(control_url, AVT_URN, "Seek", body.clone(), 4000).await {
+            Ok(_) => return Ok((attempt + 1) as u8),
+            Err(err) if is_dlna_transition_701(&err) && attempt < retry_delays.len() => {
+                let state_body = format!(
+                    "<u:GetTransportInfo xmlns:u=\"{AVT_URN}\"><InstanceID>0</InstanceID></u:GetTransportInfo>"
+                );
+                let state_upper = soap_call(control_url, AVT_URN, "GetTransportInfo", state_body, 1800)
+                    .await
+                    .ok()
+                    .and_then(|xml| extract_xml_tag_ci(&xml, "CurrentTransportState"))
+                    .map(|s| s.trim().to_ascii_uppercase())
+                    .unwrap_or_default();
+                // Retry only when the renderer is actually transitioning/buffering; if steady state rejects Seek, fail fast.
+                if !state_upper.is_empty() && !state_upper.contains("TRANSITION") {
+                    return Err(format!("{err} [state={state_upper}]"));
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(retry_delays[attempt])).await;
+                attempt += 1;
+            }
+            Err(err) => return Err(err),
+        }
+    }
 }
 
 pub async fn get_volume(rendering_control_url: &str) -> DlnaVolumeInfo {

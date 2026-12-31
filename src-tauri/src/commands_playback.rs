@@ -8,7 +8,8 @@ use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
 use crate::backend::db_media_pos::{
-    emit_media_position_updated, BrowserBookmark, SaveMediaPositionInput, SaveMediaPositionResult,
+    emit_media_position_updated, BrowserBookmark, EpisodeSavedPosition, SaveMediaPositionInput,
+    SaveMediaPositionResult,
 };
 use crate::backend::player_tracker::{
     launch_tracked_player, load_auto_resume_enabled, query_tracked_player_status,
@@ -94,6 +95,15 @@ pub fn save_media_position(
         }
     }
     Ok(res)
+}
+
+#[tauri::command]
+pub fn get_media_episode_position(
+    backend: State<'_, Arc<BackendState>>,
+    infohash: String,
+    file_index: i64,
+) -> Result<EpisodeSavedPosition, String> {
+    backend.db.get_episode_saved_position(&infohash, file_index)
 }
 
 #[tauri::command]

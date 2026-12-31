@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getLegacyTvAudioMode,
   getLegacyTvEncoderMode,
+  getLegacyTvRemuxMode,
   getLegacyTvVideoMode,
   inferDlnaTvFlags,
   parityBridge,
@@ -50,7 +51,7 @@ export function useDlnaRemote(
   const [posSecs, setPosSecs] = useState(0);
   const [durSecs, setDurSecs] = useState(0);
   const [transportState, setTransportState] = useState('PLAYING');
-  const [seeking, setSeeking] = useState<number | null>(null);
+  const [seeking, setSeekingState] = useState<number | null>(null);
   const [volSupported, setVolSupported] = useState(false);
   const [volWarning, setVolWarning] = useState<string | null>(null);
   const [volume, setVolume] = useState(50);
@@ -61,7 +62,7 @@ export function useDlnaRemote(
   const [selectedSub, setSelectedSub] = useState<number | null>(null);
   const [aspectMode, setAspectMode] = useState<DlnaAspectMode>('fit');
   const [busyRemux, setBusyRemux] = useState(false);
-  const [remuxActive, setRemuxActive] = useState(false);
+  const [remuxActive, setRemuxActive] = useState(Boolean(session.initialRemuxActive));
   const [resumePromptSec, setResumePromptSec] = useState<number | null>(null);
   const [nextEpPrompt, setNextEpPrompt] = useState(false);
 
@@ -71,24 +72,52 @@ export function useDlnaRemote(
   const pollErrCountRef = useRef(0);
   const maxPosSeenRef = useRef(0);
   const wasPlayingRef = useRef(false);
-  const remuxActiveRef = useRef(false);
-  const remuxOffsetSecsRef = useRef(0);
+  const remuxActiveRef = useRef(Boolean(session.initialRemuxActive));
+  const remuxOffsetSecsRef = useRef(Math.max(0, Math.floor(session.initialOffsetSecs ?? 0)));
   const pollPausedUntilRef = useRef(0);
   const pollInflightRef = useRef(false);
   const pollSeqRef = useRef(0);
+  const seekSeqRef = useRef(0);
+  const remuxSeqRef = useRef(0);
+  const remuxLockRef = useRef(false);
+  const queuedRemuxRef = useRef<{
+    seekSecs?: number;
+    audioIdx?: number;
+    subIdx?: number | null;
+    aspectMode?: DlnaAspectMode;
+  } | null>(null);
+  const regressGuardUntilRef = useRef(0);
+  const seekingRef = useRef<number | null>(null);
+  const durSecsRef = useRef(0);
   const lastEffectivePosRef = useRef(0);
   const lastConfirmedVolRef = useRef(50);
   const lastConfirmedMuteRef = useRef(false);
   const volWarnShownRef = useRef(false);
   const videoInfoRef = useRef<DlnaVideoStreamInfo | null>(null);
+  const onToastRef = useRef(onToast);
+  const onStateChangeRef = useRef(onStateChange);
+  onToastRef.current = onToast;
+  onStateChangeRef.current = onStateChange;
 
-  const mediaKey = session.mediaUrl || session.title;
+  const setSeeking = (val: number | null) => {
+    seekingRef.current = val;
+    setSeekingState(val);
+  };
+
+  // Stable storage key survives dynamic LAN IP changes when infohash is known; fallback uses mediaUrl/title.
+  const mediaKey = session.infohash
+    ? `${session.infohash.toLowerCase()}:${session.isMovie ? 0 : (session.episodeIdx ?? 0)}`
+    : session.mediaUrl || session.title;
+  const legacyUrlKey = session.mediaUrl || session.title;
+  const sessionKey = `${mediaKey}|${session.mediaUrl}|${session.controlUrl}`;
+  const rememberPosition = session.rememberPosition !== false;
 
   const persistDlnaPosition = (pos: number, dur: number, force = false) => {
+    if (!rememberPosition) return;
     const safePos = Math.floor(Math.max(0, pos));
     const safeDur = Math.floor(Math.max(0, dur));
-    if (!force && (safePos < 5 || Math.abs(safePos - lastSavedRef.current) < 5)) return;
-    if (safePos < 1 && !force) return;
+    if (safePos < 5) return;
+    if (!force && Math.abs(safePos - lastSavedRef.current) < 5) return;
     lastSavedRef.current = safePos;
     saveDlnaPosition(mediaKey, session.title, safePos, safeDur);
     if (session.infohash) {
@@ -101,11 +130,14 @@ export function useDlnaRemote(
           episode_idx: session.isMovie ? 0 : (session.episodeIdx ?? 0),
           episode_label: session.isMovie ? '' : (session.episodeLabel ?? ''),
           is_movie: Boolean(session.isMovie),
+          file_name: session.fileName || '',
+          total_episodes: session.totalEpisodes || 0,
+          device_label: session.tvName || '',
           source: 'dlna',
         })
         .then((res) => {
           if (res?.auto_watched) {
-            onToast(`Отмечено просмотренным (≥90%): ${session.title}`);
+            onToastRef.current(`Отмечено просмотренным (≥90%): ${session.title}`);
           }
         })
         .catch(() => undefined);
@@ -113,29 +145,41 @@ export function useDlnaRemote(
   };
 
   useEffect(() => {
-    setPosSecs(0);
+    const initRemux = Boolean(session.initialRemuxActive);
+    const initOffset = Math.max(0, Math.floor(session.initialOffsetSecs ?? 0));
+    setPosSecs(initOffset);
     setDurSecs(0);
+    durSecsRef.current = 0;
     setSelectedAudio(0);
     setSelectedSub(null);
     setAspectMode('fit');
-    setRemuxActive(false);
+    setRemuxActive(initRemux);
     setVolWarning(null);
+    setSeeking(null);
     lastSavedRef.current = 0;
-    autoSeekedRef.current = false;
+    autoSeekedRef.current = initRemux && initOffset >= 5;
     autoResumeAttemptsRef.current = 0;
     pollErrCountRef.current = 0;
-    maxPosSeenRef.current = 0;
+    maxPosSeenRef.current = initOffset;
     wasPlayingRef.current = false;
-    remuxActiveRef.current = false;
-    remuxOffsetSecsRef.current = 0;
-    pollPausedUntilRef.current = 0;
-    lastEffectivePosRef.current = 0;
+    remuxActiveRef.current = initRemux;
+    remuxOffsetSecsRef.current = initOffset;
+    pollPausedUntilRef.current = initOffset >= 5 ? Date.now() + 1800 : 0;
+    regressGuardUntilRef.current = initOffset >= 5 ? Date.now() + 10000 : 0;
+    lastEffectivePosRef.current = initOffset;
     volWarnShownRef.current = false;
     setNextEpPrompt(false);
-    const saved = getSavedDlnaPosition(mediaKey);
-    const dbSaved = session.savedPositionSecs && session.savedPositionSecs >= 15 ? session.savedPositionSecs : 0;
-    const candidate = dbSaved || (saved && saved.positionSecs >= 15 ? saved.positionSecs : 0);
-    setResumePromptSec(candidate >= 15 && !session.autoResume ? candidate : null);
+    queuedRemuxRef.current = null;
+    remuxLockRef.current = false;
+
+    if (!rememberPosition) {
+      setResumePromptSec(null);
+    } else {
+      const saved = getSavedDlnaPosition(mediaKey) || (legacyUrlKey !== mediaKey ? getSavedDlnaPosition(legacyUrlKey) : null);
+      const dbSaved = session.savedPositionSecs && session.savedPositionSecs >= 5 ? session.savedPositionSecs : 0;
+      const candidate = dbSaved || (saved && saved.positionSecs >= 5 ? saved.positionSecs : 0);
+      setResumePromptSec(candidate >= 5 && !session.autoResume && !(initRemux && initOffset >= 5) ? candidate : null);
+    }
 
     videoInfoRef.current = null;
     let cancelled = false;
@@ -189,16 +233,34 @@ export function useDlnaRemote(
     }
     return () => {
       cancelled = true;
+      if (lastEffectivePosRef.current >= 5 && rememberPosition) {
+        persistDlnaPosition(lastEffectivePosRef.current, durSecsRef.current, true);
+      }
     };
-  }, [mediaKey, session.autoResume, session.mediaUrl, session.renderingControlUrl, session.savedPositionSecs, session.tvName]);
+  }, [
+    legacyUrlKey,
+    mediaKey,
+    rememberPosition,
+    session.autoResume,
+    session.initialOffsetSecs,
+    session.initialRemuxActive,
+    session.mediaUrl,
+    session.renderingControlUrl,
+    session.savedPositionSecs,
+    session.tvName,
+    sessionKey,
+  ]);
 
   useEffect(() => {
     let alive = true;
-    const savedLocal = getSavedDlnaPosition(mediaKey);
-    const resumeTarget =
-      session.savedPositionSecs && session.savedPositionSecs >= 15
+    const savedLocal = rememberPosition
+      ? getSavedDlnaPosition(mediaKey) || (legacyUrlKey !== mediaKey ? getSavedDlnaPosition(legacyUrlKey) : null)
+      : null;
+    const resumeTarget = !rememberPosition
+      ? 0
+      : session.savedPositionSecs && session.savedPositionSecs >= 5
         ? session.savedPositionSecs
-        : savedLocal && savedLocal.positionSecs >= 15
+        : savedLocal && savedLocal.positionSecs >= 5
           ? savedLocal.positionSecs
           : 0;
 
@@ -215,11 +277,14 @@ export function useDlnaRemote(
           ? remuxOffsetSecsRef.current + p.rel_time_secs
           : p.rel_time_secs;
 
-        // Guard against stale regressive replies from Samsung HTTP stack during seeks/buffering.
+        // Guard against stale regressive replies ONLY during active transitions or a short post-forward-seek window.
+        // Outside that window, physical TV remote rewinds must update & persist normally!
         const stUpper = (p.transport_state || '').toUpperCase();
+        const guardActive = stUpper.includes('TRANSITION') || Date.now() < regressGuardUntilRef.current;
         const isFreshRegress =
           stUpper.includes('TRANSITION') ||
-          (lastEffectivePosRef.current >= 30 &&
+          (guardActive &&
+            lastEffectivePosRef.current >= 30 &&
             p.rel_time_secs >= 0 &&
             effectivePos + 20 < lastEffectivePosRef.current &&
             !remuxActiveRef.current);
@@ -234,11 +299,14 @@ export function useDlnaRemote(
         }
 
         lastEffectivePosRef.current = effectivePos;
-        if (seeking === null) setPosSecs(effectivePos);
-        if (p.duration_secs > 0) setDurSecs(p.duration_secs);
+        if (seekingRef.current === null) setPosSecs(effectivePos);
+        if (p.duration_secs > 0) {
+          durSecsRef.current = p.duration_secs;
+          setDurSecs(p.duration_secs);
+        }
         if (stUpper) {
           setTransportState(stUpper);
-          onStateChange?.(stUpper);
+          onStateChangeRef.current?.(stUpper);
         }
         if (effectivePos > maxPosSeenRef.current) {
           maxPosSeenRef.current = effectivePos;
@@ -261,27 +329,30 @@ export function useDlnaRemote(
         }
 
         if (
+          rememberPosition &&
           session.autoResume &&
           !autoSeekedRef.current &&
           !remuxActiveRef.current &&
-          resumeTarget >= 15 &&
+          resumeTarget >= 5 &&
           stUpper.includes('PLAY') &&
           p.rel_time_secs < 10
         ) {
           autoResumeAttemptsRef.current += 1;
           const attempt = autoResumeAttemptsRef.current;
-          pollPausedUntilRef.current = Date.now() + 2000;
+          pollPausedUntilRef.current = Date.now() + 2200;
           try {
             await parityBridge.dlnaSeek(session.controlUrl, resumeTarget);
             autoSeekedRef.current = true;
             lastEffectivePosRef.current = resumeTarget;
+            regressGuardUntilRef.current = Date.now() + 10000;
             setPosSecs(resumeTarget);
-            onToast(`DLNA: продолжено с ${fmtDlnaTime(resumeTarget)}`);
+            onToastRef.current(`DLNA: продолжено с ${fmtDlnaTime(resumeTarget)}`);
             logUiAction('Smart TV', 'ok', 'DLNA автопродолжение', `${session.title} → ${fmtDlnaTime(resumeTarget)} (попытка ${attempt})`);
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             const is701 = /701|Transition not available/i.test(msg);
-            if (is701 && attempt < 3) {
+            const isSteadyReject = /\[state=(PLAYING|PAUSED|STOPPED)/i.test(msg);
+            if (is701 && !isSteadyReject && attempt < 3) {
               logUiAction(
                 'Smart TV',
                 'retry',
@@ -332,9 +403,9 @@ export function useDlnaRemote(
       window.clearInterval(id);
     };
   }, [
+    legacyUrlKey,
     mediaKey,
-    onToast,
-    seeking,
+    rememberPosition,
     session.autoResume,
     session.controlUrl,
     session.episodeIdx,
@@ -343,6 +414,7 @@ export function useDlnaRemote(
     session.isMovie,
     session.savedPositionSecs,
     session.title,
+    sessionKey,
   ]);
 
   const isPaused = transportState.includes('PAUS');
@@ -354,10 +426,11 @@ export function useDlnaRemote(
       await parityBridge.controlTv(session.controlUrl, action);
       const nextSt = action === 'play' ? 'PLAYING' : action === 'pause' ? 'PAUSED_PLAYBACK' : 'STOPPED';
       setTransportState(nextSt);
-      onStateChange?.(nextSt);
+      onStateChangeRef.current?.(nextSt);
       logUiAction('Smart TV', 'ok', `DLNA пульт: ${action}`, session.title);
       if (action === 'pause' || action === 'stop') {
-        persistDlnaPosition(lastEffectivePosRef.current || posSecs, durSecs, (lastEffectivePosRef.current || posSecs) >= 5);
+        const flushPos = Math.max(0, lastEffectivePosRef.current || posSecs);
+        persistDlnaPosition(flushPos, durSecsRef.current, flushPos >= 5);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -367,7 +440,7 @@ export function useDlnaRemote(
           const realSt = (cur.transport_state || '').toUpperCase();
           if (realSt) {
             setTransportState(realSt);
-            onStateChange?.(realSt);
+            onStateChangeRef.current?.(realSt);
           }
           logUiAction(
             'Smart TV',
@@ -380,7 +453,7 @@ export function useDlnaRemote(
           // fall through to toast
         }
       }
-      onToast(`DLNA ${action}: ${msg}`);
+      onToastRef.current(`DLNA ${action}: ${msg}`);
     }
   };
 
@@ -390,6 +463,16 @@ export function useDlnaRemote(
     subIdx?: number | null;
     aspectMode?: DlnaAspectMode;
   }) => {
+    if (remuxLockRef.current) {
+      queuedRemuxRef.current = {
+        ...(queuedRemuxRef.current || {}),
+        ...(overrides || {}),
+      };
+      return;
+    }
+    remuxLockRef.current = true;
+    const myRemuxSeq = ++remuxSeqRef.current;
+
     const ss = Math.max(0, Math.floor(overrides?.seekSecs ?? (lastEffectivePosRef.current || posSecs)));
     const aIdx = overrides?.audioIdx ?? selectedAudio;
     const sIdx = overrides?.subIdx !== undefined ? overrides.subIdx : selectedSub;
@@ -418,18 +501,18 @@ export function useDlnaRemote(
           : false;
 
     if (videoH264 && vInfo?.is_hdr) {
-      onToast('HDR10 → SDR 8-bit без tone-mapping: цвета могут быть чуть блёклыми');
+      onToastRef.current('HDR10 → SDR 8-bit без tone-mapping: цвета могут быть чуть блёклыми');
       logUiAction('Smart TV', 'warn', 'DLNA HDR10→SDR без tone-mapping', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
     }
 
     if (sIdx !== null && isImageSubCodec(sCodecHint) && !isDvbSubCodec(sCodecHint)) {
-      onToast(`Субтитры #${sIdx + 1} (${sCodecHint?.split(' ')[0]}) — графические; DLNA на ТВ их не подгрузит как SRT`);
+      onToastRef.current(`Субтитры #${sIdx + 1} (${sCodecHint?.split(' ')[0]}) — графические; DLNA на ТВ их не подгрузит как SRT`);
     } else if (sIdx !== null && !tvFlags.isSamsung && !isDvbSubCodec(sCodecHint)) {
-      onToast(`Внешние SRT-субтитры (CaptionInfoEx) работают только на Samsung; на ${session.tvName} субтитры скрыты`);
+      onToastRef.current(`Внешние SRT-субтитры (CaptionInfoEx) работают только на Samsung; на ${session.tvName} субтитры скрыты`);
     }
 
     setBusyRemux(true);
-    pollPausedUntilRef.current = Date.now() + 3000;
+    pollPausedUntilRef.current = Date.now() + 3400;
     pollSeqRef.current += 1;
     try {
       await parityBridge.dlnaRecastRemux({
@@ -448,30 +531,45 @@ export function useDlnaRemote(
         encoderMode,
         isSamsung: tvFlags.isSamsung,
       });
+      if (myRemuxSeq !== remuxSeqRef.current) return;
       remuxActiveRef.current = true;
       remuxOffsetSecsRef.current = ss;
       lastEffectivePosRef.current = ss;
+      regressGuardUntilRef.current = Date.now() + 10000;
       setRemuxActive(true);
       setPosSecs(ss);
       setTransportState('PLAYING');
-      onStateChange?.('PLAYING');
+      onStateChangeRef.current?.('PLAYING');
       pollPausedUntilRef.current = Date.now() + 2600;
-      onToast(
+      if (ss >= 5) {
+        persistDlnaPosition(ss, durSecsRef.current, true);
+      }
+      onToastRef.current(
         `ТВ обновлён (${fmtDlnaTime(ss)} · звук #${aIdx + 1}${videoH264 ? ' · H.264 1080p' : ''}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`
       );
     } catch (err) {
-      onToast(`Ошибка remux на ТВ: ${err instanceof Error ? err.message : String(err)}`);
+      onToastRef.current(`Ошибка remux на ТВ: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
+      remuxLockRef.current = false;
       setBusyRemux(false);
+      const pending = queuedRemuxRef.current;
+      queuedRemuxRef.current = null;
+      if (pending) {
+        void applyRemux(pending);
+      }
     }
   };
 
   const handleSeek = async (targetRaw: number) => {
     const target = Math.max(0, Math.floor(targetRaw));
+    const prevEffective = lastEffectivePosRef.current;
+    const seq = ++seekSeqRef.current;
     setSeeking(null);
     setPosSecs(target);
     lastEffectivePosRef.current = target;
-    pollPausedUntilRef.current = Date.now() + 2600;
+    // Guard against stale pre-seek echoes only for forward seeks; backward seeks must accept lower positions immediately.
+    regressGuardUntilRef.current = target >= prevEffective ? Date.now() + 10000 : 0;
+    pollPausedUntilRef.current = Date.now() + 2800;
     pollSeqRef.current += 1;
 
     // MPEG-TS remux stream has DLNA.ORG_OP=00, so native Seek always returns 701.
@@ -482,24 +580,50 @@ export function useDlnaRemote(
 
     try {
       await parityBridge.dlnaSeek(session.controlUrl, target);
-      persistDlnaPosition(target, durSecs, true);
+      if (seq !== seekSeqRef.current) return;
+      persistDlnaPosition(target, durSecsRef.current, true);
     } catch (err) {
+      if (seq !== seekSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
-      if (/701|Transition not available/i.test(msg)) {
-        await new Promise((r) => window.setTimeout(r, 700));
+      const is701 = /701|Transition not available/i.test(msg);
+      const isSteadyReject = /\[state=(PLAYING|PAUSED|STOPPED)/i.test(msg);
+      const remuxAllowed = getLegacyTvRemuxMode() !== 'off';
+
+      if (is701 && !isSteadyReject) {
+        // TV is still TRANSITIONING from a previous scrub — wait briefly instead of corrupting a direct stream into remux.
+        await new Promise((r) => window.setTimeout(r, 850));
+        if (seq !== seekSeqRef.current) return;
         try {
           await parityBridge.dlnaSeek(session.controlUrl, target);
-          persistDlnaPosition(target, durSecs, true);
+          if (seq !== seekSeqRef.current) return;
+          persistDlnaPosition(target, durSecsRef.current, true);
           return;
         } catch (err2) {
+          if (seq !== seekSeqRef.current) return;
           const msg2 = err2 instanceof Error ? err2.message : String(err2);
-          onToast(`Перемотка ТВ недоступна напрямую — пробую через remux (${fmtDlnaTime(target)})`);
+          const steady2 = /\[state=(PLAYING|PAUSED|STOPPED)/i.test(msg2);
+          if (!steady2) {
+            onToastRef.current(`ТВ ещё буферизует, повторите перемотку (${fmtDlnaTime(target)})`);
+            logUiAction('Smart TV', 'warn', 'DLNA Seek: ТВ ещё в TRANSITIONING', `${session.title}: ${msg2}`);
+            return;
+          }
+          if (!remuxAllowed) {
+            onToastRef.current(`Перемотка ТВ недоступна (${msg2})`);
+            return;
+          }
+          onToastRef.current(`Перемотка ТВ недоступна напрямую — пробую через remux (${fmtDlnaTime(target)})`);
           logUiAction('Smart TV', 'warn', 'DLNA Seek fallback to remux', `${session.title}: ${msg2}`);
           void applyRemux({ seekSecs: target });
           return;
         }
       }
-      onToast(`Перемотка ТВ недоступна напрямую — пробую через remux (${fmtDlnaTime(target)})`);
+
+      if (!remuxAllowed) {
+        onToastRef.current(`Перемотка ТВ недоступна (${msg})`);
+        logUiAction('Smart TV', 'warn', 'DLNA Seek ошибка (remux выключен)', `${session.title}: ${msg}`);
+        return;
+      }
+      onToastRef.current(`Перемотка ТВ недоступна напрямую — пробую через remux (${fmtDlnaTime(target)})`);
       logUiAction('Smart TV', 'warn', 'DLNA Seek fallback to remux', `${session.title}: ${msg}`);
       void applyRemux({ seekSecs: target });
     }
@@ -510,7 +634,7 @@ export function useDlnaRemote(
     setVolWarning(hint);
     if (!volWarnShownRef.current) {
       volWarnShownRef.current = true;
-      onToast(hint);
+      onToastRef.current(hint);
     }
     logUiAction('Smart TV', 'warn', 'DLNA громкость не изменилась (HDMI-ARC?)', `${session.tvName}: ${reason}`);
   };
@@ -628,4 +752,3 @@ export function useDlnaRemote(
     handleAcceptResume,
   };
 }
-

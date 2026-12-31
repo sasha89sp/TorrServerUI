@@ -32,6 +32,19 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
   const remote = useDlnaRemote(session, onToast, onStateChange);
   const [epLoading, setEpLoading] = React.useState(false);
   const autoLoadedKeyRef = React.useRef('');
+  const lastSeekCommitRef = React.useRef<{ at: number; val: number }>({ at: 0, val: -1 });
+  const commitSeek = React.useCallback(
+    (rawVal: number) => {
+      const val = Math.max(0, Math.floor(rawVal));
+      const now = Date.now();
+      if (now - lastSeekCommitRef.current.at < 160 && lastSeekCommitRef.current.val === val) {
+        return;
+      }
+      lastSeekCommitRef.current = { at: now, val };
+      void remote.handleSeek(val);
+    },
+    [remote]
+  );
   const showEpArrows = remote.episodes.length > 1 && Boolean(onSwitchEpisode);
   const showEpSelect = Boolean(onSwitchEpisode);
   const epPickerDisabled = remote.busyRemux || !onSwitchEpisode;
@@ -197,8 +210,13 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
               max={remote.sliderMax}
               value={Math.min(remote.curPos, remote.sliderMax)}
               onChange={(e) => remote.setSeeking(Number(e.target.value))}
-              onMouseUp={(e) => void remote.handleSeek(Number((e.target as HTMLInputElement).value))}
-              onTouchEnd={(e) => void remote.handleSeek(Number((e.target as HTMLInputElement).value))}
+              onMouseUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+              onTouchEnd={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+              onKeyUp={(e) => {
+                if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                  commitSeek(Number((e.target as HTMLInputElement).value));
+                }
+              }}
               aria-label="Позиция на телевизоре"
             />
             <span className="lite-dlna-time muted">{remote.durSecs > 0 ? fmtDlnaTime(remote.durSecs) : '--:--'}</span>
@@ -371,8 +389,13 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             max={remote.sliderMax}
             value={Math.min(remote.curPos, remote.sliderMax)}
             onChange={(e) => remote.setSeeking(Number(e.target.value))}
-            onMouseUp={(e) => void remote.handleSeek(Number((e.target as HTMLInputElement).value))}
-            onTouchEnd={(e) => void remote.handleSeek(Number((e.target as HTMLInputElement).value))}
+            onMouseUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+            onTouchEnd={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+            onKeyUp={(e) => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                commitSeek(Number((e.target as HTMLInputElement).value));
+              }
+            }}
             style={{ flex: 1, minWidth: 60, accentColor: 'var(--accent)' }}
             aria-label="Позиция на телевизоре"
           />

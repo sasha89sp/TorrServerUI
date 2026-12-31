@@ -28,7 +28,7 @@ pub fn is_allowed_remux_url(raw: &str) -> bool {
 
 pub fn remux_semaphore() -> &'static Semaphore {
     static REMUX_SEM: OnceLock<Semaphore> = OnceLock::new();
-    REMUX_SEM.get_or_init(|| Semaphore::new(2))
+    REMUX_SEM.get_or_init(|| Semaphore::new(3))
 }
 
 const TRUSTED_LAMPA_HOSTS: &[&str] = &[
