@@ -157,18 +157,33 @@ pub async fn save_vpn_config(
     .flatten();
 
     let dur = t0.elapsed().as_millis() as u64;
-    if vpn_err.is_none() {
-        emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "VPN",
-            "ok",
-            "Настройки VPN/Tor сохранены",
-            &format!("mode={mode:?}, route={route_mode:?}, tor={tor_on}, socks=:{socks_port}, profile={active_id}"),
-            "VPN Config",
-            dur,
-            None,
-        );
+    match vpn_err {
+        None => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "VPN",
+                "ok",
+                "Настройки VPN/Tor сохранены",
+                &format!("mode={mode:?}, route={route_mode:?}, tor={tor_on}, socks=:{socks_port}, profile={active_id}"),
+                "VPN Config",
+                dur,
+                None,
+            );
+        }
+        Some(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "VPN",
+                "error",
+                "Настройки сохранены, но VPN не запустился",
+                &err,
+                "VPN Config",
+                dur,
+                None,
+            );
+        }
     }
     if let Some(err) = tor_err {
         emit_activity(&app, &backend.userdata_dir, "Tor", "error", "Сохранение VPN: ошибка запуска Tor", &err, "tor", dur, None);

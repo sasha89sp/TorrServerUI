@@ -167,8 +167,12 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   const onReorderRef = useRef(onReorderWidgets);
   onReorderRef.current = onReorderWidgets;
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
       dragStateRef.current = null;
     };
   }, []);
@@ -271,10 +275,13 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', cleanup);
+      dragCleanupRef.current = null;
       dragStateRef.current = null;
       setDraggingId(null);
       setDropTarget(null);
     };
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = cleanup;
 
     const onUp = () => {
       const cur = dragStateRef.current;

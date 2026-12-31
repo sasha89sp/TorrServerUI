@@ -423,18 +423,52 @@ pub async fn save_music_track_offline(
     }
     let dir = resolve_music_save_dir(userdata_dir);
     fs::create_dir_all(&dir).map_err(|e| format!("Не удалось создать папку Music: {e}"))?;
-    let fname = format!("{} - {}.mp3", sanitize_filename(artist), sanitize_filename(title));
-    let target = dir.join(fname);
-    let resp = http
+    let mut resp = http
         .get(url)
-        .timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(60))
         .send()
         .await
         .map_err(|e| format!("Ошибка скачивания трека: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("Сервер вернул HTTP {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| format!("Ошибка чтения потока: {e}"))?;
+    const MAX_AUDIO_BYTES: usize = 200 * 1024 * 1024;
+    if let Some(cl) = resp.content_length() {
+        if cl > MAX_AUDIO_BYTES as u64 {
+            return Err(format!("Аудиофайл слишком большой ({} МБ > 200 МБ)", cl / (1024 * 1024)));
+        }
+    }
+    let ct = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let url_low = url.split('?').next().unwrap_or(url).to_ascii_lowercase();
+    let ext = if ct.contains("flac") || url_low.ends_with(".flac") {
+        "flac"
+    } else if ct.contains("mp4") || ct.contains("aac") || url_low.ends_with(".m4a") {
+        "m4a"
+    } else if ct.contains("opus") || url_low.ends_with(".opus") {
+        "opus"
+    } else if ct.contains("ogg") || url_low.ends_with(".ogg") {
+        "ogg"
+    } else if ct.contains("wav") || url_low.ends_with(".wav") {
+        "wav"
+    } else {
+        "mp3"
+    };
+    let fname = format!("{} - {}.{ext}", sanitize_filename(artist), sanitize_filename(title));
+    let target = dir.join(fname);
+    let mut bytes = Vec::with_capacity(
+        resp.content_length().unwrap_or(1024 * 1024).min(MAX_AUDIO_BYTES as u64) as usize,
+    );
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Ошибка чтения потока: {e}"))? {
+        if bytes.len().saturating_add(chunk.len()) > MAX_AUDIO_BYTES {
+            return Err("Превышен лимит размера аудиофайла (200 МБ)".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
     fs::write(&target, &bytes).map_err(|e| format!("Ошибка записи файла: {e}"))?;
     Ok(target.to_string_lossy().to_string())
 }

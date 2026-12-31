@@ -448,6 +448,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) В MusicDeck переключите Next/Prev на списке из 1 трека; 2) В Hum нажмите Play → Stop → Play быстро; 3) В инспекторе на вкладке «Файлы» включите «Только видео» и нажмите «Воспр.»; 4) Перемещайтесь стрелками ↑/↓ в таблице; 5) Откройте меню тем у нижнего края экрана.',
     expected: 'Трек снова играет без пустого URL, Hum не блокирует повторный Play, «Воспр.» запускает только видимый видеофайл, строка не прячется под шапкой таблицы, меню тем переворачивается вверх и не обрезается.',
   },
+  {
+    id: 'pkg4_audit_final_v95',
+    module: 'Система и Стабильность',
+    title: 'Пакет 4: скорость rqbit, сохранение музыки, атомарность конфигов и preview',
+    steps: '1) Проверьте скорость скачивания в rqbit (МиБ/с); 2) Сохраните онлайн-трек (flac/m4a/mp3) в «Мои треки»; 3) Проверьте перезапуск/сохранение настроек и ошибку старта VPN в «Реальном мониторе».',
+    expected: 'Скорость rqbit отображается в МиБ/с (без завышения в 8×), трек сохраняется с верным расширением и лимитом 200 МБ, ошибка запуска VPN при сохранении видна в Мониторе, в браузерном preview работают fallback-настройки VPN/музыки/P2P.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -482,7 +489,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.94',
+    version: '1.6.95',
     build_number: null,
     changelog: '',
     credits: [],

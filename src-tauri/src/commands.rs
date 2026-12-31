@@ -46,16 +46,19 @@ fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|err| format!("Cannot create directory {}: {err}", parent.display()))?;
     }
-    let tmp_path = path.with_extension("json.tmp");
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("config.json");
+    let tmp_path = path.with_file_name(format!(".{file_name}.{}.{seq}.tmp", std::process::id()));
     let encoded = serde_json::to_string_pretty(value)
         .map_err(|err| format!("JSON serialization error: {err}"))?;
     fs::write(&tmp_path, encoded.as_bytes())
         .map_err(|err| format!("Failed writing temp file {}: {err}", tmp_path.display()))?;
-    if path.exists() {
-        let _ = fs::remove_file(path);
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed finalizing {}: {err}", path.display()));
     }
-    fs::rename(&tmp_path, path)
-        .map_err(|err| format!("Failed finalizing {}: {err}", path.display()))
+    Ok(())
 }
 
 fn read_json_or_default(path: &Path, fallback: Value) -> Result<Value, String> {

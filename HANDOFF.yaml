@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.94"
+version: "1.6.95"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.95 (Пакет 4 — финальное закрытие остатков аудита):
+  1) `lan_bridge.rs` (Android `libffmpeg.so`), `mpv_ipc.rs` (`child.try_wait()`), `music.rs` (лимит 200 МБ + реальное расширение), `rqbit_client.rs` (Мбит/с → МиБ/с).
+  2) `metadata_open_ratings.rs`, `metadata_cascade.rs` (перебор прокси при пустом 200), `music_providers.rs` (без 15-мин бана на 404/timeout), `commands.rs` (уникальный `.tmp` без `remove_file`), `commands_modules_ext.rs` (лог ошибки старта VPN).
+  3) `tabStateStore.ts`/`portableUiState.ts` (`invalidateTabStateMemCache`), `tabPlaylistsStore.ts` (дедуп `syncFavoritesItemKeys` и `setActiveLocalTabPlaylist`), `argusCatalog.ts` (`try/catch`), `modulesExtBridge.ts` (`isTauriRuntime()`), `BottomStatusBar.tsx`/`HeaderStatusBar.tsx` (unmount drag cleanup).
+  4) `AboutUpdatesPanel.tsx` (`pkg4_audit_final_v95`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.94 → 1.6.95`.
+  Следующий шаг: запушить `v1.6.95` в GitHub и дождаться зелёной CI-сборки.
   v1.6.94 (Пакет 3 — процессы, мосты, плееры, инспектор и таблицы по итогам аудита):
   1) `process_mgr.rs`, `boot.rs`, `updater_apply.rs`, `libreget_runner.rs` — PID exe-проверка, нет автоперезапуска отключённых сайдкаров, реальное ожидание `--wait-pid`, `lg_<ms>_<seq>`.
   2) `hum_audio_proxy.rs`, `lan_bridge.rs`, `libreget_bridge.rs` (стойкий `accept()`, `502` при отказе remux), `lan_bridge_sort.rs`/`matrix.rs` (`va ` по границе слова), `hum_audio_chunk.rs` (честный `206`), `hum_lyrics.rs` (не кэширует сбой сети), `torrent_bencode.rs` (`checked_add`), `tv_remux.rs` (дренаж `stderr`).

@@ -88,7 +88,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.94',
+  appVersion = '1.6.95',
   telemetry,
   speedHistory,
   design,
@@ -212,6 +212,12 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   activeWidgetsRef.current = activeWidgets;
   const onReorderRef = useRef(onReorderWidgets);
   onReorderRef.current = onReorderWidgets;
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = null;
+  }, []);
 
   const latest = events[events.length - 1];
   const hasRunning = useMemo(() => hasActiveRunningTask(events), [events]);
@@ -269,10 +275,13 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', cleanup);
+      dragCleanupRef.current = null;
       dragStateRef.current = null;
       setDraggingId(null);
       setDropTarget(null);
     };
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = cleanup;
 
     const onUp = () => {
       const cur = dragStateRef.current;

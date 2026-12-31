@@ -405,9 +405,13 @@ pub fn hum_mpv_play(
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
-    let child = cmd
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("Не удалось запустить mpv для Hum: {e}"))?;
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    if let Ok(Some(status)) = child.try_wait() {
+        return Err(format!("mpv для Hum завершился сразу (код: {status})"));
+    }
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "hum_mpv", pid);

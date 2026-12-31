@@ -346,7 +346,13 @@ async fn stream_ffmpeg_remux(
         )
         .await;
     }
-    let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]) else {
+    let bin_path = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"])
+        .map(|(p, _)| p)
+        .or_else(|| {
+            let info = crate::platform::android_tools::tools_info();
+            info.ffmpeg_path.filter(|p| p.is_file())
+        });
+    let Some(bin_path) = bin_path else {
         return write_simple_response(stream, "503 Service Unavailable", "text/plain; charset=utf-8", b"ffmpeg not found", head_only).await;
     };
 

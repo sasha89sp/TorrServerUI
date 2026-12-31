@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.95] - 2027-01-01
+- **Пакет 4 — финальное закрытие остатков аудита:**
+  - **Android `ffmpeg`, `mpv`, музыка и скорость `rqbit` (`lan_bridge.rs`, `mpv_ipc.rs`, `music.rs`, `rqbit_client.rs`):** поиск `libffmpeg.so` на Android в `stream_ffmpeg_remux`; проверка `child.try_wait()` в `hum_mpv_play`; потоковое сохранение музыки с лимитом `200 МБ` и реальным расширением вместо жёсткого `.mp3`; перевод `speed_dl_mb`/`speed_ul_mb` из Мбит/с в МиБ/с (убрано завышение в 8×).
+  - **Метаданные, провайдеры и атомарность (`metadata_open_ratings.rs`, `metadata_cascade.rs`, `music_providers.rs`, `commands.rs`, `commands_modules_ext.rs`):** продолжение перебора прокси при пустом `HTTP 200`; единичный `404`/`timed out` больше не банит муз. провайдера на 15 мин; уникальный PID+seq `.tmp` в `atomic_write_json` без предварительного `remove_file`; запись ошибки запуска VPN в «Реальный монитор» при `save_vpn_config`.
+  - **Фронтенд (`tabStateStore.ts`, `portableUiState.ts`, `tabPlaylistsStore.ts`, `argusCatalog.ts`, `modulesExtBridge.ts`, `BottomStatusBar.tsx`, `HeaderStatusBar.tsx`):** `invalidateTabStateMemCache()` при гидратации `ui_state.json`; пропуск пустых записей/событий в `syncFavoritesItemKeys` и устранение двойного диспатча в `setActiveLocalTabPlaylist`; `try/catch` для `LITE_PRESET_RAW_JSON`; `isTauriRuntime()` проверки во всех preview fallback методах `modulesExtBridge`; очистка `window` drag-листенеров при размонтировании статус-баров.
+- **Версия (`1.6.94 → 1.6.95`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `pkg4_audit_final_v95`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.94] - 2027-01-01
 - **Пакет 3 — процессы, локальные мосты, аудиоплееры, инспектор и таблицы (по итогам аудита):**
   - **Процессы и автообновление (`process_mgr.rs`, `boot.rs`, `updater_apply.rs`, `libreget_runner.rs`):** проверка `exe` перед `kill_pid_tree` по старым `.pid`; `boot.rs` не перезапускает отключённые сайдкары; `cleanup_after_update` реально ждёт завершения `--wait-pid` (до 10 с); добавлен счётчик `lg_<ms>_<seq>` против коллизий ID задач.

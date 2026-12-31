@@ -130,9 +130,13 @@ pub async fn fetch_kp_xml_ratings(
             };
             let kp_r = extract_xml_tag_f64(&xml, "kp_rating");
             let imdb_r = extract_xml_tag_f64(&xml, "imdb_rating");
-            if kp_r.is_none() && imdb_r.is_none() && attempt == 0 {
-                // rating.kinopoisk.ru intermittently returns empty XML with HTTP 200; retry once.
-                continue;
+            if kp_r.is_none() && imdb_r.is_none() {
+                if attempt == 0 {
+                    // rating.kinopoisk.ru intermittently returns empty XML with HTTP 200; retry once.
+                    continue;
+                }
+                notes.push(format!("{label}:empty({code})"));
+                break;
             }
             let kp_s = kp_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
             let im_s = imdb_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());

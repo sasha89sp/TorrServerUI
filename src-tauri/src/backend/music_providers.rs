@@ -442,9 +442,7 @@ fn record_provider_outcome(userdata_dir: &Path, name: &str, err: Option<&str>) {
         Some(msg) => {
             let low = msg.to_ascii_lowercase();
             let hard_fail = low.contains("403")
-                || low.contains("404")
                 || low.contains("error sending request")
-                || low.contains("timed out")
                 || low.contains("dns");
             if hard_fail {
                 guard.insert(name.to_string(), now + DEAD_PROVIDER_COOLDOWN_SECS);

@@ -247,7 +247,13 @@ function enableSeasonEpisodesAfterTitle(
 }
 
 function buildBuiltinLitePreset(): WorkspacePreset {
-  const parsed = JSON.parse(LITE_PRESET_RAW_JSON) as WorkspacePreset;
+  let parsed: Partial<WorkspacePreset> = { id: 'lite', label: 'Лайт' };
+  try {
+    const raw = JSON.parse(LITE_PRESET_RAW_JSON);
+    if (raw && typeof raw === 'object') parsed = raw as WorkspacePreset;
+  } catch {
+    // Fallback to minimal valid lite preset if snapshot JSON is ever corrupted.
+  }
   const rawStore = parsed.table_store
     ? normalizePerTabTableStore(parsed.table_store, true)
     : createDefaultPerTabStore();

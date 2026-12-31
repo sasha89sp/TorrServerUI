@@ -40,6 +40,18 @@ function ensureFlushListeners(): void {
   window.addEventListener('pagehide', flushAllTabStates);
 }
 
+export function invalidateTabStateMemCache(storageKey?: string): void {
+  if (!storageKey) {
+    memCache.clear();
+    return;
+  }
+  if (storageKey.startsWith(PREFIX)) {
+    memCache.delete(storageKey.slice(PREFIX.length));
+  } else {
+    memCache.delete(storageKey);
+  }
+}
+
 export function readTabState<T>(key: string, fallback: T): T {
   if (memCache.has(key)) {
     return memCache.get(key) as T;

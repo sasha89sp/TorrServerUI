@@ -5,6 +5,7 @@
  */
 
 import { isTauriRuntime, invokeTauri } from '../api/tauriBridge';
+import { invalidateTabStateMemCache } from './tabStateStore';
 
 const pendingPatch = new Map<string, string>();
 let flushTimer: number | null = null;
@@ -55,6 +56,7 @@ export async function initPortableUiState(): Promise<void> {
       }
     }
     if (imported > 0) {
+      invalidateTabStateMemCache();
       window.dispatchEvent(new CustomEvent('asrx:ui-state-hydrated', { detail: { count: imported } }));
     }
   } catch {

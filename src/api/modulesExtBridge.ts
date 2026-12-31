@@ -58,7 +58,7 @@ function parsePreviewEndpoint(raw: string): { endpoint: string; tag: string } {
 
 export const modulesExtBridge = {
   async loadVpnConfig(): Promise<AmneziaSettings> {
-    const res = await invokeTauri<AmneziaSettings>('load_vpn_config');
+    const res = isTauriRuntime() ? await invokeTauri<AmneziaSettings>('load_vpn_config') : null;
     if (res) {
       return {
         ...DEFAULT_AMNEZIA_SETTINGS,
@@ -93,27 +93,29 @@ export const modulesExtBridge = {
   },
 
   async saveVpnConfig(config: AmneziaSettings): Promise<AmneziaSettings> {
-    const res = await invokeTauri<AmneziaSettings>('save_vpn_config', { config });
+    const res = isTauriRuntime() ? await invokeTauri<AmneziaSettings>('save_vpn_config', { config }) : null;
     const next = res ?? config;
     writeJson(LS_VPN, next);
     return next;
   },
 
   async startVpn(): Promise<string> {
-    const res = await invokeTauri<string>('vpn_start_amnezia_box');
+    const res = isTauriRuntime() ? await invokeTauri<string>('vpn_start_amnezia_box') : null;
     return res ?? 'amnezia-box запущен (режим preview)';
   },
 
   async stopVpn(): Promise<string> {
-    const res = await invokeTauri<string>('vpn_stop_amnezia_box');
+    const res = isTauriRuntime() ? await invokeTauri<string>('vpn_stop_amnezia_box') : null;
     return res ?? 'amnezia-box остановлен';
   },
 
   async importVpnProfile(rawInput: string, suggestedName?: string): Promise<VpnImportResult> {
-    const res = await invokeTauri<VpnImportResult>('import_vpn_profile_text', {
-      rawInput,
-      suggestedName: suggestedName?.trim() || null,
-    });
+    const res = isTauriRuntime()
+      ? await invokeTauri<VpnImportResult>('import_vpn_profile_text', {
+          rawInput,
+          suggestedName: suggestedName?.trim() || null,
+        })
+      : null;
     if (res) return res;
     const trimmed = rawInput.trim();
     if (!trimmed) {
@@ -146,7 +148,7 @@ export const modulesExtBridge = {
   },
 
   async removeVpnProfile(profileId: string): Promise<AmneziaSettings> {
-    const res = await invokeTauri<AmneziaSettings>('remove_vpn_profile', { profileId });
+    const res = isTauriRuntime() ? await invokeTauri<AmneziaSettings>('remove_vpn_profile', { profileId }) : null;
     if (res) return res;
     const cur = await this.loadVpnConfig();
     const filtered = cur.configs_meta.filter((m) => m.id !== profileId);
@@ -165,7 +167,7 @@ export const modulesExtBridge = {
   },
 
   async resetVpnTrafficStats(): Promise<AmneziaSettings> {
-    const res = await invokeTauri<AmneziaSettings>('reset_vpn_traffic_stats');
+    const res = isTauriRuntime() ? await invokeTauri<AmneziaSettings>('reset_vpn_traffic_stats') : null;
     if (res) return res;
     const cur = await this.loadVpnConfig();
     const now = new Date();
@@ -191,17 +193,17 @@ export const modulesExtBridge = {
   },
 
   async startTor(): Promise<string> {
-    const res = await invokeTauri<string>('vpn_start_tor');
+    const res = isTauriRuntime() ? await invokeTauri<string>('vpn_start_tor') : null;
     return res ?? 'Tor запущен (режим preview)';
   },
 
   async stopTor(): Promise<string> {
-    const res = await invokeTauri<string>('vpn_stop_tor');
+    const res = isTauriRuntime() ? await invokeTauri<string>('vpn_stop_tor') : null;
     return res ?? 'Tor остановлен';
   },
 
   async torNewnym(): Promise<string> {
-    const res = await invokeTauri<string>('vpn_tor_newnym');
+    const res = isTauriRuntime() ? await invokeTauri<string>('vpn_tor_newnym') : null;
     return res ?? 'Новая цепочка Tor запрошена (режим preview)';
   },
 
@@ -211,7 +213,7 @@ export const modulesExtBridge = {
   },
 
   async loadMusicConfig(): Promise<MusicSettings> {
-    const res = await invokeTauri<MusicSettings>('load_music_config');
+    const res = isTauriRuntime() ? await invokeTauri<MusicSettings>('load_music_config') : null;
     const src = res ?? readJson(LS_MUSIC, DEFAULT_MUSIC_SETTINGS);
     return {
       ...DEFAULT_MUSIC_SETTINGS,
@@ -221,19 +223,19 @@ export const modulesExtBridge = {
   },
 
   async saveMusicConfig(config: MusicSettings): Promise<MusicSettings> {
-    const res = await invokeTauri<MusicSettings>('save_music_config', { config });
+    const res = isTauriRuntime() ? await invokeTauri<MusicSettings>('save_music_config', { config }) : null;
     const next = res ?? config;
     writeJson(LS_MUSIC, next);
     return next;
   },
 
   async resetMusicTasteCache(): Promise<string> {
-    const res = await invokeTauri<string>('reset_music_taste_cache');
+    const res = isTauriRuntime() ? await invokeTauri<string>('reset_music_taste_cache') : null;
     return res ?? 'Профиль музыкальных вкусов и история очищены (предпросмотр)';
   },
 
   async loadP2pConfig(): Promise<P2pSettings> {
-    const res = await invokeTauri<P2pSettings>('load_p2p_config');
+    const res = isTauriRuntime() ? await invokeTauri<P2pSettings>('load_p2p_config') : null;
     return { ...DEFAULT_P2P_SETTINGS, ...(res ?? readJson(LS_P2P, DEFAULT_P2P_SETTINGS)) };
   },
 
@@ -244,7 +246,7 @@ export const modulesExtBridge = {
       blobs_limit_gb: Math.max(1, Math.min(500, Math.round(config.blobs_limit_gb || 5))),
       custom_relays: config.custom_relays.map((s) => s.trim()).filter(Boolean),
     };
-    const res = await invokeTauri<P2pSettings>('save_p2p_config', { config: clamped });
+    const res = isTauriRuntime() ? await invokeTauri<P2pSettings>('save_p2p_config', { config: clamped }) : null;
     const next = res ?? clamped;
     writeJson(LS_P2P, next);
     return next;

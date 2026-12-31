@@ -115,7 +115,7 @@ function readStartupPolicies(): StoredStartupPolicies {
   return {};
 }
 
-function saveStartupPolicies(data: StoredStartupPolicies): void {
+function saveStartupPolicies(data: StoredStartupPolicies, silent = false): void {
   if (typeof window === 'undefined') return;
   try {
     const raw = JSON.stringify(data);
@@ -124,7 +124,7 @@ function saveStartupPolicies(data: StoredStartupPolicies): void {
   } catch {
     // ignore storage quota errors
   }
-  notifyTabPlaylistsChanged();
+  if (!silent) notifyTabPlaylistsChanged();
 }
 
 function ensureFavoritesInList(list?: LocalTabPlaylist[]): LocalTabPlaylist[] {
@@ -312,8 +312,10 @@ export function setActiveLocalTabPlaylist(
     playlists: ensureFavoritesInList(prev.playlists),
     activeId: playlistId,
   };
+  const policyData = readStartupPolicies();
+  policyData.lastUsed = { ...(policyData.lastUsed || {}), [tab]: playlistId };
+  saveStartupPolicies(policyData, true);
   saveStoredTabPlaylists(store);
-  setLastUsedTabPlaylist(tab, playlistId);
 }
 
 export function toggleLocalTabPlaylistItem(
@@ -397,13 +399,28 @@ export function syncFavoritesItemKeys(
 ): void {
   const store = readStoredTabPlaylists();
   const prev = store.tabs[tab] || { playlists: [], itemsByKey: {} };
+  const prevFav = ensureFavoritesInList(prev.playlists).find((p) => p.id === SYSTEM_FAVORITES_ID);
+  const prevKeys = prevFav?.itemKeys || [];
+  const keysSame =
+    prevKeys.length === itemKeys.length && prevKeys.every((k, i) => k === itemKeys[i]);
+  const prevSnap = prev.itemsByKey || {};
+  let snapChanged = false;
+  if (itemsByKey) {
+    for (const k of Object.keys(itemsByKey)) {
+      if (!(k in prevSnap)) {
+        snapChanged = true;
+        break;
+      }
+    }
+  }
+  if (keysSame && !snapChanged) return;
   const playlists = ensureFavoritesInList(prev.playlists).map((p) =>
     p.id === SYSTEM_FAVORITES_ID ? { ...p, itemKeys: [...itemKeys] } : p
   );
   store.tabs[tab] = {
     ...prev,
     playlists,
-    itemsByKey: itemsByKey ? { ...(prev.itemsByKey || {}), ...itemsByKey } : prev.itemsByKey || {},
+    itemsByKey: itemsByKey ? { ...prevSnap, ...itemsByKey } : prevSnap,
   };
   saveStoredTabPlaylists(store);
 }

@@ -136,7 +136,9 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Opti
                 }));
             }
         }
-        return best.map(|(_, m)| m);
+        if let Some((_, m)) = best {
+            return Some(m);
+        }
     }
     None
 }
@@ -221,7 +223,9 @@ async fn try_imdb_suggest(
                 ));
             }
         }
-        return best.map(|(_, m)| m);
+        if let Some((_, m)) = best {
+            return Some(m);
+        }
     }
     None
 }
