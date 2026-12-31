@@ -2,6 +2,10 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.90] - 2027-01-01
+- **Фикс сборки Vite / Tailwind CSS (`src/styles/argus-layout.css`):** исправлен разорванный блок `.z7-bar` (в `v1.6.87` правило `.z7-bar.is-reordering-widgets` было вставлено внутрь `.z7-bar`, оставив свойства и закрывающую `}` вне селектора — `CssSyntaxError: Missing opening {`); убран дубликат `overflow-x: auto`.
+- **Версия (`1.6.89 → 1.6.90`):** синхронно повышена на `+0.01`.
+
 ## [1.6.89] - 2027-01-01
 - **Сохранение `topic_url`, `kp_id` и `imdb_id` в SQLite (`asrx_playlist_meta`):**
   - **Схема и запись SQLite (`db_playlist_meta.rs`):** добавлены поля `topic_url`, `kp_id`, `imdb_id` с идемпотентными миграциями `ALTER TABLE`, защитой от перезаписи непустых значений при конфликте (`ON CONFLICT`), возвратом в `get_playlist_meta_map` и экспортом в `export_playlist_meta_for_ui`.

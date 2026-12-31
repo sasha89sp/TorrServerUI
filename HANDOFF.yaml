@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.6.89"
+version: "1.6.90"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.90 (фикс CssSyntaxError: Missing opening { в argus-layout.css):
+  1) `src/styles/argus-layout.css` — восстановлен целый блок `.z7-bar` и вынесен `.z7-bar.is-reordering-widgets` после него (регрессия v1.6.87); убран дубликат `overflow-x: auto`.
+  2) Версия `1.6.89 → 1.6.90` синхронизирована во всех файлах; `CHANGELOG.md` обновлён.
+  Следующий шаг: запушить `v1.6.90` в GitHub и дождаться зелёной CI-сборки.
   v1.6.89 (сохранение topic_url, kp_id и imdb_id в SQLite asrx_playlist_meta):
   1) `db_playlist_meta.rs` — добавлены `topic_url`, `kp_id`, `imdb_id` (идемпотентные `ALTER TABLE`, `ON CONFLICT` с сохранением непустых значений, экспорт в UI).
   2) `metadata_cascade.rs`, `metadata_ratings.rs` — добавлены и возвращаются `kp_id` и `topic_url` в `ResolvedMetadata` и `CachedRatings`.
