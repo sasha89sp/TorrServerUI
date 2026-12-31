@@ -413,6 +413,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: 'Нажмите «Обновить инфо» на «Garri.Potter.i.uznik.Azkabana.2004...», «Гарри Поттер (сериал)» и «Праздники» → проверьте «Реальный монитор».',
     expected: 'Для латинского транслита подтягивается тема RuTor/RuWiki (rutor_tr=...), при пустом ответе kp_xml HTTP 200 выполняется повтор через 300 мс (,r1), тег orig= не дублируется, нет пары одновременных IPC с разным isSeries на один infohash.',
   },
+  {
+    id: 'sqlite_topic_kp_imdb_persist_v89',
+    module: 'Фильмы и Плеер',
+    title: 'Сохранение topic_url, kp_id и imdb_id в SQLite между запусками',
+    steps: 'Откройте раздачу и дождитесь загрузки метаданных (или нажмите «Обновить инфо») → перезапустите AsrX → снова откройте ту же раздачу и нажмите «Обновить инфо».',
+    expected: 'В SQLite asrx_playlist_meta сохранены topic_url, kp_id и imdb_id; после перезапуска строка получает их мгновенно из кэша, а повторный запрос передаёт сохранённый topic_url без лишнего поиска по RuTor/RuWiki.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -447,7 +454,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.88',
+    version: '1.6.89',
     build_number: null,
     changelog: '',
     credits: [],

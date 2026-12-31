@@ -15,6 +15,9 @@ export interface CachedPlaylistMeta {
   imdb: number | null;
   tracker?: string;
   description?: string;
+  topic_url?: string;
+  kp_id?: number;
+  imdb_id?: string;
   files?: string[];
 }
 
@@ -64,6 +67,9 @@ export function updatePlaylistMetaCache(
       (r.size_gb > 0 && r.size_gb !== old.size_gb) ||
       (r.quality && r.quality !== '—' && r.quality !== old.quality) ||
       (r.year > 0 && r.year !== old.year) ||
+      (r.topic_url && r.topic_url !== old.topic_url) ||
+      (r.kp_id && r.kp_id !== old.kp_id) ||
+      (r.imdb_id && r.imdb_id !== old.imdb_id) ||
       ((r.files?.length ?? 0) > (old.files?.length ?? 0));
     if (!hasBetter) continue;
     if (!next) next = { ...prev };
@@ -82,6 +88,9 @@ export function updatePlaylistMetaCache(
       imdb: r.imdb ?? old?.imdb ?? null,
       tracker: r.tracker && r.tracker !== 'SQLite' ? r.tracker : old?.tracker,
       description: r.description || old?.description,
+      topic_url: r.topic_url || old?.topic_url,
+      kp_id: r.kp_id || old?.kp_id,
+      imdb_id: r.imdb_id || old?.imdb_id,
       files: r.files && r.files.length > 0 ? r.files : old?.files,
     };
     changed = true;
@@ -179,6 +188,9 @@ export function mergePlaylistRowsWithMissing(
         resume: '—',
         opens: 0,
         poster_url: m?.poster_url,
+        topic_url: m?.topic_url,
+        kp_id: m?.kp_id,
+        imdb_id: m?.imdb_id,
         poster_tint: m?.poster_tint || '148, 163, 184',
         poster_code: m?.poster_code || 'PL',
         not_in_matrix: true,

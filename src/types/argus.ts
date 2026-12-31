@@ -424,6 +424,7 @@ export interface MediaRow {
   poster_code: string;
   poster_url?: string;
   imdb_id?: string;
+  kp_id?: number;
   trailer_url?: string;
   magnet?: string;
   topic_url?: string;

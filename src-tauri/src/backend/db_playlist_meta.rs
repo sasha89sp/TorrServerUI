@@ -41,6 +41,12 @@ pub struct PlaylistMetaRecord {
     pub description: Option<String>,
     #[serde(default)]
     pub source: String,
+    #[serde(default)]
+    pub topic_url: Option<String>,
+    #[serde(default)]
+    pub kp_id: Option<u64>,
+    #[serde(default)]
+    pub imdb_id: Option<String>,
 }
 
 pub fn ensure_playlist_meta_table(conn: &Connection) -> Result<(), String> {
@@ -61,10 +67,18 @@ pub fn ensure_playlist_meta_table(conn: &Connection) -> Result<(), String> {
             imdb REAL,
             description TEXT NOT NULL DEFAULT '',
             source TEXT NOT NULL DEFAULT 'torrent',
-            updated_at INTEGER NOT NULL DEFAULT 0
+            updated_at INTEGER NOT NULL DEFAULT 0,
+            topic_url TEXT NOT NULL DEFAULT '',
+            kp_id INTEGER,
+            imdb_id TEXT NOT NULL DEFAULT ''
         );",
     )
-    .map_err(|e| format!("ensure_playlist_meta_table error: {e}"))
+    .map_err(|e| format!("ensure_playlist_meta_table error: {e}"))?;
+    // Idempotent migrations for existing databases.
+    let _ = conn.execute("ALTER TABLE asrx_playlist_meta ADD COLUMN topic_url TEXT NOT NULL DEFAULT ''", []);
+    let _ = conn.execute("ALTER TABLE asrx_playlist_meta ADD COLUMN kp_id INTEGER", []);
+    let _ = conn.execute("ALTER TABLE asrx_playlist_meta ADD COLUMN imdb_id TEXT NOT NULL DEFAULT ''", []);
+    Ok(())
 }
 
 impl AppDb {
@@ -73,7 +87,8 @@ impl AppDb {
         let mut stmt = conn
             .prepare(
                 "SELECT infohash, title, year, media_type, studio, tracker, quality, hdr,
-                        size_gb, files_json, poster_url, kp, imdb, description, source
+                        size_gb, files_json, poster_url, kp, imdb, description, source,
+                        topic_url, kp_id, imdb_id
                  FROM asrx_playlist_meta",
             )
             .map_err(|e| format!("get_playlist_meta_map prepare: {e}"))?;
@@ -84,6 +99,9 @@ impl AppDb {
                 let files: Vec<String> = serde_json::from_str(&files_raw).unwrap_or_default();
                 let poster_raw: String = r.get(10)?;
                 let desc_raw: String = r.get(13)?;
+                let topic_raw: String = r.get::<_, Option<String>>(15)?.unwrap_or_default();
+                let kp_id_raw: Option<i64> = r.get(16)?;
+                let imdb_id_raw: String = r.get::<_, Option<String>>(17)?.unwrap_or_default();
                 Ok(PlaylistMetaRecord {
                     infohash: r.get::<_, String>(0)?.to_lowercase(),
                     title: r.get(1)?,
@@ -100,6 +118,9 @@ impl AppDb {
                     imdb: r.get(12)?,
                     description: if desc_raw.trim().is_empty() { None } else { Some(desc_raw) },
                     source: r.get(14)?,
+                    topic_url: if topic_raw.trim().is_empty() { None } else { Some(topic_raw) },
+                    kp_id: kp_id_raw.filter(|&v| v > 0).map(|v| v as u64),
+                    imdb_id: if imdb_id_raw.trim().is_empty() { None } else { Some(imdb_id_raw) },
                 })
             })
             .map_err(|e| format!("get_playlist_meta_map query: {e}"))?;
@@ -126,11 +147,15 @@ impl AppDb {
             let files_json = serde_json::to_string(&item.files).unwrap_or_else(|_| "[]".to_string());
             let poster = item.poster_url.as_deref().unwrap_or("").trim();
             let desc = item.description.as_deref().unwrap_or("").trim();
+            let topic = item.topic_url.as_deref().unwrap_or("").trim();
+            let kp_id_i64: Option<i64> = item.kp_id.filter(|&v| v > 0).map(|v| v as i64);
+            let imdb_id = item.imdb_id.as_deref().unwrap_or("").trim();
             tx.execute(
                 "INSERT INTO asrx_playlist_meta(
                     infohash, title, year, media_type, studio, tracker, quality, hdr,
-                    size_gb, files_json, poster_url, kp, imdb, description, source, updated_at
-                 ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+                    size_gb, files_json, poster_url, kp, imdb, description, source, updated_at,
+                    topic_url, kp_id, imdb_id
+                 ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
                  ON CONFLICT(infohash) DO UPDATE SET
                     title = CASE WHEN excluded.title != '' THEN excluded.title ELSE asrx_playlist_meta.title END,
                     year = CASE WHEN excluded.year > 0 THEN excluded.year ELSE asrx_playlist_meta.year END,
@@ -146,7 +171,10 @@ impl AppDb {
                     imdb = COALESCE(excluded.imdb, asrx_playlist_meta.imdb),
                     description = CASE WHEN excluded.description != '' THEN excluded.description ELSE asrx_playlist_meta.description END,
                     source = CASE WHEN excluded.source != '' THEN excluded.source ELSE asrx_playlist_meta.source END,
-                    updated_at = excluded.updated_at",
+                    updated_at = excluded.updated_at,
+                    topic_url = CASE WHEN excluded.topic_url != '' THEN excluded.topic_url ELSE asrx_playlist_meta.topic_url END,
+                    kp_id = COALESCE(excluded.kp_id, asrx_playlist_meta.kp_id),
+                    imdb_id = CASE WHEN excluded.imdb_id != '' THEN excluded.imdb_id ELSE asrx_playlist_meta.imdb_id END",
                 params![
                     hash,
                     title,
@@ -164,6 +192,9 @@ impl AppDb {
                     desc,
                     item.source,
                     now,
+                    topic,
+                    kp_id_i64,
+                    imdb_id,
                 ],
             )
             .map_err(|e| format!("upsert_playlist_meta_batch error: {e}"))?;
@@ -221,6 +252,9 @@ impl AppDb {
                     "imdb": rec.imdb,
                     "tracker": rec.tracker,
                     "description": rec.description,
+                    "topic_url": rec.topic_url,
+                    "kp_id": rec.kp_id,
+                    "imdb_id": rec.imdb_id,
                 }),
             );
         }

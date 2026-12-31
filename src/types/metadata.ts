@@ -91,5 +91,7 @@ export interface ResolvedMetadata {
   latency_ms: number;
   fetched_at: number;
   imdb_id?: string | null;
+  kp_id?: number | null;
+  topic_url?: string | null;
   diag?: string | null;
 }

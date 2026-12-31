@@ -57,6 +57,8 @@ struct CachedRatings {
     pub diag: Option<String>,
     #[serde(default)]
     pub from_topic: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_url: Option<String>,
 }
 
 fn cache_allows_topic(c: &CachedRatings, need_topic: bool) -> bool {
@@ -282,6 +284,8 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         if meta.kp_rating.is_none() { meta.kp_rating = ratings.kp_rating; }
         if meta.imdb_rating.is_none() { meta.imdb_rating = ratings.imdb_rating; }
         if meta.imdb_id.is_none() { meta.imdb_id = ratings.imdb_id; }
+        if meta.kp_id.is_none() { meta.kp_id = ratings.kp_id; }
+        if meta.topic_url.is_none() { meta.topic_url = ratings.topic_url; }
         if meta.year.is_none() { meta.year = ratings.year; }
         if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(true) {
             meta.poster_url = ratings.poster_url;
@@ -345,6 +349,8 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
             latency_ms: 0,
             fetched_at: Utc::now().timestamp(),
             imdb_id: ratings.imdb_id,
+            kp_id: ratings.kp_id,
+            topic_url: ratings.topic_url,
             diag: ratings.diag,
         });
     }
@@ -404,6 +410,7 @@ async fn fetch_ratings_fresh(
         description: existing.map(|m| m.description.trim().to_string()).filter(|s| !s.is_empty()),
         fetched_at: Utc::now().timestamp(),
         from_topic: has_http_topic,
+        topic_url: topic_url.filter(|u| u.trim().starts_with("http")).map(|u| u.trim().to_string()),
         ..Default::default()
     };
     let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
@@ -436,6 +443,7 @@ async fn fetch_ratings_fresh(
             }
             if let Some(rec_url) = recover_rutor_topic_url(&clients, rec_query, infohash, y_hint).await {
                 out.from_topic = true;
+                out.topic_url = Some(rec_url.clone());
                 diag.push("rutor_rec=ok".into());
                 apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, &rec_url).await, "(rec)", &mut rutor_html_kp, &mut rutor_html_imdb);
             } else {

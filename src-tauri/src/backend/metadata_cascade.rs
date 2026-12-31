@@ -40,6 +40,10 @@ pub struct ResolvedMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imdb_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kp_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diag: Option<String>,
 }
 
@@ -127,7 +131,7 @@ async fn try_itunes_ru(clients: &[(String, Client)], term: &str, year_hint: Opti
                 best = Some((score, ResolvedMetadata {
                     title, year, poster_url, description, kp_rating: None, imdb_rating: None,
                     source: "Apple iTunes RU".to_string(), cached: false, latency_ms: 0,
-                    fetched_at: Utc::now().timestamp(), imdb_id: None,
+                    fetched_at: Utc::now().timestamp(), imdb_id: None, kp_id: None, topic_url: None,
                     diag: Some(format!("itunes_ru:ok(y={})", year.map(|v| v.to_string()).unwrap_or_else(|| "-".into()))),
                 }));
             }
@@ -210,6 +214,8 @@ async fn try_imdb_suggest(
                         latency_ms: 0,
                         fetched_at: Utc::now().timestamp(),
                         imdb_id: Some(id.to_string()),
+                        kp_id: None,
+                        topic_url: None,
                         diag: None,
                     },
                 ));
@@ -275,6 +281,8 @@ async fn try_tvmaze(clients: &[(String, Client)], term: &str, year_hint: Option<
             latency_ms: 0,
             fetched_at: Utc::now().timestamp(),
             imdb_id,
+            kp_id: None,
+            topic_url: None,
             diag: None,
         });
     }
@@ -298,6 +306,8 @@ async fn try_ruwiki(clients: &[(String, Client)], term: &str, year_hint: Option<
         latency_ms: 0,
         fetched_at: Utc::now().timestamp(),
         imdb_id: None,
+        kp_id: None,
+        topic_url: None,
         diag: Some(rw.diag),
     })
 }
@@ -321,6 +331,12 @@ fn merge_cascade_meta(acc: &mut Option<ResolvedMetadata>, cand: Option<ResolvedM
             }
             if cur.imdb_id.is_none() && c.imdb_id.is_some() {
                 cur.imdb_id = c.imdb_id;
+            }
+            if cur.kp_id.is_none() && c.kp_id.is_some() {
+                cur.kp_id = c.kp_id;
+            }
+            if cur.topic_url.is_none() && c.topic_url.is_some() {
+                cur.topic_url = c.topic_url;
             }
             if cur.imdb_rating.is_none() && c.imdb_rating.is_some() {
                 cur.imdb_rating = c.imdb_rating;

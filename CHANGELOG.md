@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.89] - 2027-01-01
+- **Сохранение `topic_url`, `kp_id` и `imdb_id` в SQLite (`asrx_playlist_meta`):**
+  - **Схема и запись SQLite (`db_playlist_meta.rs`):** добавлены поля `topic_url`, `kp_id`, `imdb_id` с идемпотентными миграциями `ALTER TABLE`, защитой от перезаписи непустых значений при конфликте (`ON CONFLICT`), возвратом в `get_playlist_meta_map` и экспортом в `export_playlist_meta_for_ui`.
+  - **Бэкенд метаданных (`metadata_cascade.rs`, `metadata_ratings.rs`):** в `ResolvedMetadata` добавлены `kp_id` и `topic_url` (сохраняется явный или восстановленный RuTor `topic_url` в `CachedRatings` и возвращается во фронтенд).
+  - **Фронтенд и мгновенная гидратация (`metadata.ts`, `argus.ts`, `releaseHelpers.ts`, `sqliteMediaRows.ts`, `parityBridge.ts`, `tauriBridge.ts`, `App.tsx`):** `topic_url`, `kp_id` и `imdb_id` гидратируются в `MediaRow` сразу из SQLite при холодном старте (`buildInstantMediaRowsFromSqlite` и `mergeDbStates`), сохраняются в `mediaRows` autosave, очереди метаданных, клик-фетче и обработчике `RightInspector`. Повторные открытия и «Обновить инфо» сразу передают сохранённый `topic_url`, избегая повторного поиска по RuTor/RuWiki.
+- **Версия (`1.6.88 → 1.6.89`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `sqlite_topic_kp_imdb_persist_v89`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.88] - 2027-01-01
 - **Исправления по логу `v1.6.86` (транслит длинных названий, повтор `kp_xml`, дубли `isSeries` и `orig=`):**
   - **Многословный транслит (`metadata_translit.rs` + unit-тесты):** лимит слов поднят `3 → 7` (и букв `32 → 60`), добавлены русские предлоги/маркеры транслита (`" i "`, `" v "`, `" na "`, `" po "`, `" iz "`, `" ot "`, `" s "`, `" k "`, `" uznik"` и др.) — теперь `Garri Potter i uznik Azkabana` переводится в `гарри поттер и узник азкабана` (английские названия вроде `Harry Potter and the Prisoner of Azkaban` по-прежнему пропускаются).

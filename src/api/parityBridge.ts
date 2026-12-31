@@ -958,6 +958,9 @@ export const parityBridge = {
         kp?: number | null;
         imdb?: number | null;
         description?: string | null;
+        topic_url?: string | null;
+        kp_id?: number | null;
+        imdb_id?: string | null;
         source: string;
       }
     >
@@ -981,6 +984,9 @@ export const parityBridge = {
       kp?: number | null;
       imdb?: number | null;
       description?: string | null;
+      topic_url?: string | null;
+      kp_id?: number | null;
+      imdb_id?: string | null;
       source: string;
     }>
   ): Promise<number> {

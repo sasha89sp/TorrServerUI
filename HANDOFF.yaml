@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.88"
+version: "1.6.89"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.89 (сохранение topic_url, kp_id и imdb_id в SQLite asrx_playlist_meta):
+  1) `db_playlist_meta.rs` — добавлены `topic_url`, `kp_id`, `imdb_id` (идемпотентные `ALTER TABLE`, `ON CONFLICT` с сохранением непустых значений, экспорт в UI).
+  2) `metadata_cascade.rs`, `metadata_ratings.rs` — добавлены и возвращаются `kp_id` и `topic_url` в `ResolvedMetadata` и `CachedRatings`.
+  3) `metadata.ts`, `argus.ts`, `releaseHelpers.ts`, `sqliteMediaRows.ts`, `parityBridge.ts`, `tauriBridge.ts`, `App.tsx` — гидратация при старте (`buildInstantMediaRowsFromSqlite`, `mergeDbStates`) и автосохранение/обновление из очереди, клик-фетча и инспектора.
+  4) `AboutUpdatesPanel.tsx` (`sqlite_topic_kp_imdb_persist_v89`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.88 → 1.6.89`.
+  Следующий шаг: запушить `v1.6.89` в GitHub и дождаться CI-сборки.
   v1.6.88 (исправления по логу v1.6.86: транслит, повтор kp_xml, дедуп isSeries, orig=):
   1) `metadata_translit.rs` — лимит слов `3 → 7`, букв `32 → 60`, русские предлоги/маркеры транслита + unit-тесты (`Garri Potter i uznik Azkabana` → `гарри поттер и узник азкабана`).
   2) `metadata_ratings.rs` — `recover_rutor_topic_url` для распознанного транслита (`rutor_tr=...`), убран дубль `orig=unk | orig=unk`, исправлена подпись `source` (`TVMaze` → `RuTor / KP`).

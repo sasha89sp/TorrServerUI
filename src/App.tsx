@@ -444,7 +444,8 @@ export default function App() {
     infohash: string; title: string; year: number; type: string; studio: string;
     tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
     poster_url?: string | null; kp?: number | null; imdb?: number | null;
-    description?: string | null; source: string;
+    description?: string | null; topic_url?: string | null; kp_id?: number | null;
+    imdb_id?: string | null; source: string;
   }>>({});
   const playlistMetaSavedSigRef = useRef<Map<string, string>>(new Map());
   const posterInFlightRef = useRef<Set<string>>(new Set());
@@ -710,7 +711,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.88');
+  const [appVersion, setAppVersion] = useState<string>('1.6.89');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -767,6 +768,9 @@ export default function App() {
         ? {
             ...r,
             poster_url: r.poster_url || meta.poster_url || undefined,
+            topic_url: r.topic_url || meta.topic_url || undefined,
+            kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : (meta.kp_id && meta.kp_id > 0 ? meta.kp_id : undefined),
+            imdb_id: r.imdb_id || meta.imdb_id || undefined,
             kp: r.kp && r.kp > 0 ? r.kp : (meta.kp ?? r.kp),
             imdb: r.imdb && r.imdb > 0 ? r.imdb : (meta.imdb ?? r.imdb),
             description: r.description && r.description.trim() ? r.description : (meta.description || r.description),
@@ -1055,7 +1059,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.88',
+            version: '1.6.89',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1879,9 +1883,16 @@ export default function App() {
       for (const r of mediaRows) {
         const h = (r.infohash || '').trim().toLowerCase();
         if (!h || !r.title) continue;
-        const hasRich = Boolean(r.poster_url) || (r.kp ?? 0) > 0 || (r.imdb ?? 0) > 0 || Boolean(r.description && r.description.trim());
+        const hasRich =
+          Boolean(r.poster_url) ||
+          (r.kp ?? 0) > 0 ||
+          (r.imdb ?? 0) > 0 ||
+          Boolean(r.description && r.description.trim()) ||
+          Boolean(r.topic_url && r.topic_url.trim()) ||
+          Boolean(r.kp_id && r.kp_id > 0) ||
+          Boolean(r.imdb_id && r.imdb_id.trim());
         if (!hasRich) continue;
-        const sig = `${r.poster_url || ''}|${r.kp ?? ''}|${r.imdb ?? ''}|${(r.description || '').slice(0, 60)}`;
+        const sig = `${r.poster_url || ''}|${r.kp ?? ''}|${r.imdb ?? ''}|${r.topic_url || ''}|${r.kp_id ?? ''}|${r.imdb_id || ''}|${(r.description || '').slice(0, 60)}`;
         if (playlistMetaSavedSigRef.current.get(h) === sig) continue;
         playlistMetaSavedSigRef.current.set(h, sig);
         const rec = {
@@ -1899,6 +1910,9 @@ export default function App() {
           kp: r.kp && r.kp > 0 ? r.kp : null,
           imdb: r.imdb && r.imdb > 0 ? r.imdb : null,
           description: r.description || null,
+          topic_url: r.topic_url || null,
+          kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : null,
+          imdb_id: r.imdb_id || null,
           source: 'matrix_cache',
         };
         sqliteMetaCacheRef.current[h] = rec;
@@ -2284,6 +2298,8 @@ export default function App() {
           if (row.id !== orig.id && !isSameTitleAndYear(row, orig)) return row;
           const nextPoster = forceOverwrite ? (res.poster_url || row.poster_url || undefined) : (row.poster_url || res.poster_url || undefined);
           const nextImdbId = forceOverwrite ? (res.imdb_id || row.imdb_id || undefined) : (row.imdb_id || res.imdb_id || undefined);
+          const nextKpId = forceOverwrite ? (res.kp_id || row.kp_id || undefined) : (row.kp_id || res.kp_id || undefined);
+          const nextTopicUrl = forceOverwrite ? (res.topic_url || row.topic_url || undefined) : (row.topic_url || res.topic_url || undefined);
           const nextKp = forceOverwrite ? (res.kp_rating ?? row.kp ?? null) : (row.kp ?? res.kp_rating ?? null);
           const nextImdb = forceOverwrite ? (res.imdb_rating ?? row.imdb ?? null) : (row.imdb ?? res.imdb_rating ?? null);
           const nextYear = forceOverwrite && res.year && res.year > 1900 ? res.year : resolveEffectiveYear(row.year, row.raw_name, row.title, res.year);
@@ -2292,6 +2308,8 @@ export default function App() {
           if (
             nextPoster === row.poster_url &&
             nextImdbId === row.imdb_id &&
+            nextKpId === row.kp_id &&
+            nextTopicUrl === row.topic_url &&
             nextKp === row.kp &&
             nextImdb === row.imdb &&
             nextYear === row.year &&
@@ -2303,6 +2321,8 @@ export default function App() {
             ...row,
             poster_url: nextPoster,
             imdb_id: nextImdbId,
+            kp_id: nextKpId,
+            topic_url: nextTopicUrl,
             kp: nextKp,
             imdb: nextImdb,
             year: nextYear,
@@ -2322,6 +2342,8 @@ export default function App() {
           ...orig,
           poster_url: orig.poster_url || res.poster_url || undefined,
           imdb_id: orig.imdb_id || res.imdb_id || undefined,
+          kp_id: orig.kp_id || res.kp_id || undefined,
+          topic_url: orig.topic_url || res.topic_url || undefined,
           kp: orig.kp ?? res.kp_rating ?? null,
           imdb: orig.imdb ?? res.imdb_rating ?? null,
           year: resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
@@ -2343,6 +2365,9 @@ export default function App() {
             kp: updated.kp,
             imdb: updated.imdb,
             description: updated.description ?? null,
+            topic_url: updated.topic_url ?? null,
+            kp_id: updated.kp_id ?? null,
+            imdb_id: updated.imdb_id ?? null,
             source: 'meta_backfill',
           });
         }
@@ -4561,6 +4586,8 @@ export default function App() {
             if (row.id !== target.id && !isSameTitleAndYear(row, target)) return row;
             const nextPoster = forceOverwrite ? (res.poster_url || row.poster_url || undefined) : (row.poster_url || res.poster_url || undefined);
             const nextImdbId = forceOverwrite ? (res.imdb_id || row.imdb_id || undefined) : (row.imdb_id || res.imdb_id || undefined);
+            const nextKpId = forceOverwrite ? (res.kp_id || row.kp_id || undefined) : (row.kp_id || res.kp_id || undefined);
+            const nextTopicUrl = forceOverwrite ? (res.topic_url || row.topic_url || undefined) : (row.topic_url || res.topic_url || undefined);
             const nextKp = forceOverwrite ? (res.kp_rating ?? row.kp ?? null) : (row.kp ?? res.kp_rating ?? null);
             const nextImdb = forceOverwrite ? (res.imdb_rating ?? row.imdb ?? null) : (row.imdb ?? res.imdb_rating ?? null);
             const nextYear =
@@ -4577,6 +4604,8 @@ export default function App() {
               ...row,
               poster_url: nextPoster,
               imdb_id: nextImdbId,
+              kp_id: nextKpId,
+              topic_url: nextTopicUrl,
               kp: nextKp,
               imdb: nextImdb,
               year: nextYear,
@@ -4593,6 +4622,8 @@ export default function App() {
           ...target,
           poster_url: forceOverwrite ? (res.poster_url || target.poster_url || undefined) : (target.poster_url || res.poster_url || undefined),
           imdb_id: forceOverwrite ? (res.imdb_id || target.imdb_id || undefined) : (target.imdb_id || res.imdb_id || undefined),
+          kp_id: forceOverwrite ? (res.kp_id || target.kp_id || undefined) : (target.kp_id || res.kp_id || undefined),
+          topic_url: forceOverwrite ? (res.topic_url || target.topic_url || undefined) : (target.topic_url || res.topic_url || undefined),
           kp: forceOverwrite ? (res.kp_rating ?? target.kp ?? null) : (target.kp ?? res.kp_rating ?? null),
           imdb: forceOverwrite ? (res.imdb_rating ?? target.imdb ?? null) : (target.imdb ?? res.imdb_rating ?? null),
           year: forceOverwrite && res.year && res.year > 1900 ? res.year : target.year > 1900 ? target.year : res.year || target.year,
@@ -8082,6 +8113,12 @@ export default function App() {
                           const nextImdbId = forceOverwrite
                             ? meta.imdb_id || item.imdb_id || undefined
                             : item.imdb_id || meta.imdb_id || undefined;
+                          const nextKpId = forceOverwrite
+                            ? meta.kp_id || item.kp_id || undefined
+                            : item.kp_id || meta.kp_id || undefined;
+                          const nextTopicUrl = forceOverwrite
+                            ? meta.topic_url || item.topic_url || undefined
+                            : item.topic_url || meta.topic_url || undefined;
                           const nextKp = forceOverwrite
                             ? meta.kp_rating ?? item.kp ?? null
                             : item.kp ?? meta.kp_rating ?? null;
@@ -8096,6 +8133,8 @@ export default function App() {
                           if (
                             nextPoster === item.poster_url &&
                             nextImdbId === item.imdb_id &&
+                            nextKpId === item.kp_id &&
+                            nextTopicUrl === item.topic_url &&
                             nextKp === item.kp &&
                             nextImdb === item.imdb &&
                             nextYear === item.year &&
@@ -8107,6 +8146,8 @@ export default function App() {
                             ...item,
                             poster_url: nextPoster,
                             imdb_id: nextImdbId,
+                            kp_id: nextKpId,
+                            topic_url: nextTopicUrl,
                             kp: nextKp,
                             imdb: nextImdb,
                             year: nextYear,
@@ -8130,6 +8171,12 @@ export default function App() {
                         imdb_id: forceOverwrite
                           ? meta.imdb_id || targetRow.imdb_id || undefined
                           : targetRow.imdb_id || meta.imdb_id || undefined,
+                        kp_id: forceOverwrite
+                          ? meta.kp_id || targetRow.kp_id || undefined
+                          : targetRow.kp_id || meta.kp_id || undefined,
+                        topic_url: forceOverwrite
+                          ? meta.topic_url || targetRow.topic_url || undefined
+                          : targetRow.topic_url || meta.topic_url || undefined,
                         kp: forceOverwrite
                           ? meta.kp_rating ?? targetRow.kp ?? null
                           : targetRow.kp ?? meta.kp_rating ?? null,

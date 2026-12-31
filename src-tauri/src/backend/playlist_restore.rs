@@ -408,6 +408,9 @@ pub async fn restore_playlist_hashes_batch(
                             imdb: None,
                             description: None,
                             source: via.clone(),
+                            topic_url: None,
+                            kp_id: None,
+                            imdb_id: None,
                         };
                         return (hash, pl_name, via, Ok(rec));
                     }
@@ -431,6 +434,9 @@ pub async fn restore_playlist_hashes_batch(
                             imdb: None,
                             description: None,
                             source: "history".to_string(),
+                            topic_url: None,
+                            kp_id: None,
+                            imdb_id: None,
                         };
                         return (hash, pl_name, "history".to_string(), Ok(rec));
                     }

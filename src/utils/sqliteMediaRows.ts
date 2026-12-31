@@ -16,6 +16,9 @@ export interface SqlitePlaylistMetaEntry {
   kp?: number | null;
   imdb?: number | null;
   description?: string | null;
+  topic_url?: string | null;
+  kp_id?: number | null;
+  imdb_id?: string | null;
   source: string;
 }
 
@@ -138,6 +141,9 @@ export function buildInstantMediaRowsFromSqlite(
       poster_tint: makePosterTint(hash),
       poster_code: makePosterCode(rec.title),
       poster_url: rec.poster_url || undefined,
+      topic_url: rec.topic_url || undefined,
+      kp_id: rec.kp_id && rec.kp_id > 0 ? rec.kp_id : undefined,
+      imdb_id: rec.imdb_id || undefined,
       not_in_matrix: true,
       infohash: hash,
       note: '',
