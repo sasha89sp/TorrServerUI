@@ -11,14 +11,18 @@ use torrserver_core::percent_encode_basic;
 
 use crate::backend::metadata_match::{title_match_score, year_matches, WIKIDATA_UA};
 
-const WD_COOLDOWN_MS: u64 = 45_000;
+const WD_COOLDOWN_TIERS_MS: [u64; 3] = [
+    5 * 60_000,  // 5 min on 1st 429
+    15 * 60_000, // 15 min on 2nd consecutive 429
+    45 * 60_000, // 45 min on 3rd+ consecutive 429
+];
 const WD_MIN_PACE_MS: u64 = 240;
 
-static WIKIDATA_429_BY_CLIENT: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+static WIKIDATA_429_BY_CLIENT: OnceLock<Mutex<HashMap<String, (u64, u8)>>> = OnceLock::new();
 static WIKIDATA_NEXT_SLOT_MS: OnceLock<tokio::sync::Mutex<u64>> = OnceLock::new();
 static WIKIDATA_SEM: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
 
-fn wd_429_map() -> &'static Mutex<HashMap<String, u64>> {
+fn wd_429_map() -> &'static Mutex<HashMap<String, (u64, u8)>> {
     WIKIDATA_429_BY_CLIENT.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -32,7 +36,7 @@ pub fn is_wikidata_route_cooling_down(client_label: &str) -> bool {
         .lock()
         .ok()
         .and_then(|m| m.get(client_label).copied())
-        .map(|until| now < until)
+        .map(|(until, _)| now < until)
         .unwrap_or(false)
 }
 
@@ -40,11 +44,29 @@ pub fn is_wikidata_cooling_down(clients: &[(String, Client)]) -> bool {
     !clients.is_empty() && clients.iter().all(|(lbl, _)| is_wikidata_route_cooling_down(lbl))
 }
 
-pub fn record_wikidata_429_for(client_label: &str) {
-    let until = now_ms().saturating_add(WD_COOLDOWN_MS);
+fn record_wikidata_429_with_secs(client_label: &str) -> u64 {
+    let mut cooldown_ms = WD_COOLDOWN_TIERS_MS[0];
     if let Ok(mut m) = wd_429_map().lock() {
-        m.insert(client_label.to_string(), until);
+        let strikes = m
+            .get(client_label)
+            .map(|(_, s)| s.saturating_add(1))
+            .unwrap_or(1);
+        let idx = (strikes.saturating_sub(1) as usize).min(WD_COOLDOWN_TIERS_MS.len() - 1);
+        cooldown_ms = WD_COOLDOWN_TIERS_MS[idx];
+        let until = now_ms().saturating_add(cooldown_ms);
+        m.insert(client_label.to_string(), (until, strikes));
     }
+    cooldown_ms / 1000
+}
+
+fn clear_wikidata_429_for(client_label: &str) {
+    if let Ok(mut m) = wd_429_map().lock() {
+        m.remove(client_label);
+    }
+}
+
+pub fn record_wikidata_429_for(client_label: &str) {
+    let _ = record_wikidata_429_with_secs(client_label);
 }
 
 async fn pace_wikidata_request() {
@@ -146,14 +168,16 @@ pub async fn lookup_wikidata(
         };
         let code = resp.status().as_u16();
         if code == 429 {
-            record_wikidata_429_for(client_label);
-            notes.push(format!("{client_label}:HTTP 429(cooldown)"));
+            let secs = record_wikidata_429_with_secs(client_label);
+            let mins = secs / 60;
+            notes.push(format!("{client_label}:HTTP 429(cooldown {mins}m)"));
             continue;
         }
         if !resp.status().is_success() {
             notes.push(format!("{client_label}:HTTP {code}"));
             continue;
         }
+        clear_wikidata_429_for(client_label);
         let Ok(val) = resp.json::<Value>().await else {
             return (None, format!("wd({lang}):json_err"));
         };
@@ -194,6 +218,12 @@ pub async fn lookup_wikidata(
             notes.push(format!("{client_label}:ent_err"));
             continue;
         };
+        if ent_resp.status().as_u16() == 429 {
+            let secs = record_wikidata_429_with_secs(client_label);
+            let mins = secs / 60;
+            notes.push(format!("{client_label}:ent_HTTP 429(cooldown {mins}m)"));
+            continue;
+        }
         if !ent_resp.status().is_success() {
             return (None, format!("wd({lang}):ent_HTTP {}", ent_resp.status().as_u16()));
         }

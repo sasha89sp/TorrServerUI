@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.66"
+version: "1.6.67"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.67 (UI-фиксы перекрытия «Поиск и сортировка», целостность постеров, умный бэкофф метаданных, cooldown Wikidata 429 и ожидание старта AWG):
+  1) `SearchOptionsPopover.tsx`, `argus-layout.css`, `RightInspector.tsx` — портал `document.body` для меню параметров поиска с автопозиционированием внутри вьюпорта, `z-index: 25` для `.z3-header`, перенос длинных `infohash` в «Описании»;
+  2) `poster_proxy.rs`, `tablePresets.ts` — проверка `Content-Length` и маркеров окончания JPEG/PNG/WebP (автоочистка битых кэшированных постеров), удаление дублирующей колонки `peers` из дефолтного пресета `releases`;
+  3) `metaCheckedStore.ts`, `App.tsx`, `metadata_wikidata.rs` — 30д TTL для достаточно заполненных карточек (постер + рейтинг), 7д для частичных, бэкофф `1д → 7д → 30д` на промахах (`asrx.meta_miss_count.v1`), ступенчатый cooldown `5 → 15 → 45 мин` для Wikidata `HTTP 429` (вкл. `wbgetentities`, сброс на `200 OK`), ожидание `enginesBooted` перед автозапросом метаданных/сидов выбранной строки.
+  Следующий шаг: запушить `v1.6.67`, проверить сборку Rust/Tauri в GitHub Actions и убедиться в корректности меню «Поиск и сортировка», перекачки битых постеров и тихого старта.
   v1.6.66 (настройки совместимости DLNA для старых ТВ Philips/Samsung, 4K/HEVC → H.264 1080p и EAC3→AC3):
   1) `tv_remux_video.rs`, `tv_remux.rs`, `commands_rest.rs` — разбор `Video:` в `ffmpeg probe` (кодек, WxH, 10bit, HDR10),
      автовыбор кодировщика (VideoToolbox / NVENC / QSV / AMF → `libx264`), профиль H.264 1080p `level 4.1`,

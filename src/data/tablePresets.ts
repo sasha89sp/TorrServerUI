@@ -104,7 +104,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'poster', 'title', 'season_episodes', 'release', 'seeds', 'peers', 'added_at', 'tracker', 'playlist',
+      'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
       'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
       'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',

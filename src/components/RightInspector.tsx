@@ -580,7 +580,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           ? ` (${row.tracker})`
                           : ''}
                     </div>
-                    <div style={{ fontSize: 11.6, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                    <div style={{ fontSize: 11.6, color: 'var(--text-muted)', lineHeight: 1.45, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {resolvedMeta?.description?.trim() || row.description}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 10, marginBottom: 4 }}>

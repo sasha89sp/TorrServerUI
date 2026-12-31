@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DEFAULT_SEARCH_QUERY_OPTIONS,
   hasQuotedSearchPhrase,
@@ -64,24 +65,66 @@ export const SearchOptionsPopover: React.FC<SearchOptionsPopoverProps> = ({
   const [open, setOpen] = useState(false);
   const [showExtra, setShowExtra] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+
+  const recomputePos = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 12;
+    const width = Math.min(310, Math.max(220, vw - pad * 2));
+    let left = rect.right - width + 6;
+    if (left + width > vw - pad) left = vw - pad - width;
+    if (left < pad) left = pad;
+
+    const spaceBelow = vh - rect.bottom - pad - 8;
+    const spaceAbove = rect.top - pad - 8;
+    const estHeight = Math.min(showExtra ? 430 : 340, vh - pad * 2);
+    let top: number;
+    let maxHeight: number;
+    if (spaceBelow >= estHeight || spaceBelow >= spaceAbove) {
+      top = Math.max(pad, rect.bottom + 8);
+      maxHeight = Math.max(200, vh - top - pad);
+    } else {
+      maxHeight = Math.max(200, spaceAbove);
+      const h = Math.min(estHeight, maxHeight);
+      top = Math.max(pad, rect.top - 8 - h);
+    }
+    setMenuPos({ top, left, width, maxHeight });
+  }, [showExtra]);
 
   useEffect(() => {
     if (!open) return;
+    recomputePos();
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onReflow = () => recomputePos();
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onReflow);
+      window.removeEventListener('scroll', onReflow, true);
     };
-  }, [open]);
+  }, [open, recomputePos]);
 
   const optsCustom = !isSearchQueryOptionsDefault(options);
   const quotedAuto = options.match_mode === 'default' && hasQuotedSearchPhrase(query);
@@ -146,21 +189,24 @@ export const SearchOptionsPopover: React.FC<SearchOptionsPopoverProps> = ({
         )}
       </button>
 
-      {open && (
+      {open && menuPos && typeof document !== 'undefined' && createPortal(
         <div
+          ref={menuRef}
           className="vt-ctx-menu"
           onMouseDown={(e) => e.stopPropagation()}
           style={{
-            position: 'absolute',
-            right: -6,
-            top: 'calc(100% + 10px)',
-            width: 'min(310px, calc(100vw - 24px))',
+            position: 'fixed',
+            left: menuPos.left,
+            top: menuPos.top,
+            width: menuPos.width,
+            maxHeight: menuPos.maxHeight,
+            overflowY: 'auto',
             padding: 10,
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
-            zIndex: 110,
-            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.45)',
+            zIndex: 1100,
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.52)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -293,7 +339,8 @@ export const SearchOptionsPopover: React.FC<SearchOptionsPopoverProps> = ({
               Применить
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -80,9 +80,11 @@ fn read_cached_thumb(userdata_dir: &Path, stem: &str) -> Option<(&'static str, V
             continue;
         }
         if let Ok(bytes) = fs::read(&p) {
-            if bytes.len() >= MIN_IMAGE_BYTES {
+            if bytes.len() >= MIN_IMAGE_BYTES && is_image_complete(ext, &bytes) {
                 return Some((mime, bytes));
             }
+            let _ = fs::remove_file(&p);
+            log_poster_fail(&format!("cache:{stem}.{ext}"), "corrupt_or_truncated_cached_image");
         }
     }
     None
@@ -98,6 +100,36 @@ fn write_cached_thumb(userdata_dir: &Path, stem: &str, ext: &str, bytes: &[u8]) 
     let dst = dir.join(format!("{stem}.{ext}"));
     if fs::write(&tmp, bytes).is_ok() {
         let _ = fs::rename(&tmp, &dst);
+    }
+}
+
+fn is_image_complete(ext: &str, bytes: &[u8]) -> bool {
+    if bytes.len() < MIN_IMAGE_BYTES {
+        return false;
+    }
+    match ext {
+        "jpg" => {
+            if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+                return false;
+            }
+            let tail_start = bytes.len().saturating_sub(1024);
+            bytes[tail_start..].windows(2).any(|w| w == [0xFF, 0xD9])
+        }
+        "png" => {
+            if !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+                return false;
+            }
+            let tail_start = bytes.len().saturating_sub(64);
+            bytes[tail_start..].windows(4).any(|w| w == b"IEND")
+        }
+        "webp" => {
+            if bytes.len() <= 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+                return false;
+            }
+            let riff_size = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+            riff_size > 0 && bytes.len() >= riff_size.saturating_add(8)
+        }
+        _ => true,
     }
 }
 
@@ -248,7 +280,8 @@ pub async fn handle_poster_proxy_route(
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("")
                 .to_string();
-            if let Some(cl) = resp.content_length() {
+            let expected_cl = resp.content_length();
+            if let Some(cl) = expected_cl {
                 if cl > MAX_IMAGE_BYTES as u64 {
                     errs.push(format!("{label}:too_large({cl})"));
                     continue;
@@ -262,7 +295,17 @@ pub async fn handle_poster_proxy_route(
                 errs.push(format!("{label}:bad_size({})", bytes.len()));
                 continue;
             }
+            if let Some(cl) = expected_cl {
+                if (bytes.len() as u64) < cl {
+                    errs.push(format!("{label}:truncated({}/{cl})", bytes.len()));
+                    continue;
+                }
+            }
             if let Some((ext, mime)) = ext_and_mime_for_image(&ct, &bytes) {
+                if !is_image_complete(ext, &bytes) {
+                    errs.push(format!("{label}:incomplete_{ext}({})", bytes.len()));
+                    continue;
+                }
                 write_cached_thumb(userdata_dir, &stem, ext, &bytes);
                 write_simple_response(stream, "200 OK", mime, &bytes, head_only).await?;
                 return Ok(true);

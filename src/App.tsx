@@ -10,10 +10,11 @@ import {
 import { initPortableUiState } from './utils/portableUiState';
 import {
   clearMetaCheckedKeys,
+  getMetaMissRetryTtlMs,
   isMetaCheckedRecently,
-  markMetaChecked,
+  markMetaCheckedResult,
   META_DESC_ONLY_TTL_MS,
-  META_MISS_RETRY_TTL_MS,
+  META_RECHECK_TTL_MS,
 } from './utils/metaCheckedStore';
 import {
   readLastActiveTab,
@@ -637,7 +638,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.66');
+  const [appVersion, setAppVersion] = useState<string>('1.6.67');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -975,7 +976,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.66',
+            version: '1.6.67',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1974,23 +1975,22 @@ export default function App() {
     const attemptKey = metaAttemptKey;
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
     const isRawSourceDesc = isRawMetaDesc;
-    const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'ok' => {
+    const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'sufficient_skip' | 'ok' => {
       if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return 'ok';
       const k = attemptKey(r);
       if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return 'ok';
       if (forceMetaKeysRef.current.has(k)) return 'need';
       const missingDesc = isRawSourceDesc(r.description);
-      if (!r.poster_url || r.kp == null || r.imdb == null || missingDesc) {
-        const neitherPosterNorDesc = !r.poster_url && missingDesc;
-        const onlyDescMissing = Boolean(r.poster_url) && r.kp != null && r.imdb != null && missingDesc;
-        const ttl = neitherPosterNorDesc
-          ? META_MISS_RETRY_TTL_MS
-          : onlyDescMissing
-            ? META_DESC_ONLY_TTL_MS
-            : undefined;
-        return isMetaCheckedRecently(k, ttl) ? 'cached_skip' : 'need';
+      const isSufficient = Boolean(r.poster_url) && (r.kp != null || r.imdb != null);
+      if (isSufficient) {
+        if (!missingDesc) return 'ok';
+        return isMetaCheckedRecently(k, META_RECHECK_TTL_MS) ? 'sufficient_skip' : 'need';
       }
-      return 'ok';
+      const neitherPosterNorDesc = !r.poster_url && missingDesc;
+      const ttl = neitherPosterNorDesc
+        ? getMetaMissRetryTtlMs(k)
+        : META_DESC_ONLY_TTL_MS;
+      return isMetaCheckedRecently(k, ttl) ? 'cached_skip' : 'need';
     };
     const needsMeta = (r: MediaRow) => metaCheckState(r) === 'need';
 
@@ -2023,6 +2023,7 @@ export default function App() {
     const seenKeys = new Set<string>();
     const pending: MediaRow[] = [];
     let skippedCacheCount = 0;
+    let skippedSufficientCount = 0;
     const batchLimit = isRelFeed && metaCfg.search_preview_scope === 'all_matching' ? 40 : 30;
     const pushIfNeeded = (r: MediaRow) => {
       const k = attemptKey(r);
@@ -2031,6 +2032,7 @@ export default function App() {
       const st = metaCheckState(r);
       if (st === 'need') pending.push(r);
       else if (st === 'cached_skip') skippedCacheCount += 1;
+      else if (st === 'sufficient_skip') skippedSufficientCount += 1;
     };
     // Always prioritize currently selected row first
     const selNow = selectedId ? list.find((r) => r.id === selectedId) : undefined;
@@ -2050,14 +2052,14 @@ export default function App() {
       : currentSortStack[0]
         ? `${currentSortStack[0].colId}:${currentSortStack[0].desc ? 'desc' : 'asc'}`
         : 'raw';
-    const qSig = `${devProf}|${activeTab}|${isRelFeed ? inlineTabFeed.releases?.mode : 'lib'}|${sortTag}|${pending.length}|${skippedCacheCount}|${missingDescOnScreen}`;
+    const qSig = `${devProf}|${activeTab}|${isRelFeed ? inlineTabFeed.releases?.mode : 'lib'}|${sortTag}|${pending.length}|${skippedCacheCount}|${skippedSufficientCount}|${missingDescOnScreen}`;
     if ((pending.length > 0 || missingDescOnScreen > 0) && metaQueueLogSigRef.current !== qSig) {
       metaQueueLogSigRef.current = qSig;
       logUiAction(
         'Рейтинги',
         'ok',
         'Очередь метаданных',
-        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · профиль=${devProf} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount}`
+        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · профиль=${devProf} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount} · достаточно_30д=${skippedSufficientCount}`
       );
     }
     if (pending.length === 0) return;
@@ -2202,14 +2204,21 @@ export default function App() {
           }
           forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
-          markMetaChecked(k);
+          const hasPoster = Boolean(res?.poster_url || item.poster_url);
+          const hasAnyRating =
+            res?.kp_rating != null || item.kp != null || res?.imdb_rating != null || item.imdb != null;
+          const hasDesc = Boolean((res?.description || '').trim());
+          markMetaCheckedResult(
+            k,
+            hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
+          );
           applySingleResult(item, res);
         } catch {
           batchStats.total += 1;
           batchStats.empty += 1;
           forceMetaKeysRef.current.delete(k);
           posterAttemptedRef.current.add(k);
-          markMetaChecked(k);
+          markMetaCheckedResult(k, 'miss');
         } finally {
           posterInFlightRef.current.delete(k);
         }
@@ -4000,7 +4009,7 @@ export default function App() {
 
   // Instant single-item seeds + missing-metadata refresh when selecting a release row
   useEffect(() => {
-    if (!isTauri || activeTab !== 'releases' || !selectedRow) return;
+    if (!isTauri || !enginesBooted || activeTab !== 'releases' || !selectedRow) return;
     const h = (selectedRow.infohash || '').toLowerCase();
     const isTopOrSearchRow = isRelFeedActive || selectedRow.id.startsWith('srch-');
     if (!isTopOrSearchRow && !selectedRow.not_in_matrix && h && !seedsAttemptedRef.current.has(h)) {
@@ -4032,7 +4041,14 @@ export default function App() {
         topicUrl
       )
       .then((res) => {
-        markMetaChecked(k);
+        const hasPoster = Boolean(res?.poster_url || target.poster_url);
+        const hasAnyRating =
+          res?.kp_rating != null || target.kp != null || res?.imdb_rating != null || target.imdb != null;
+        const hasDesc = Boolean((res?.description || '').trim());
+        markMetaCheckedResult(
+          k,
+          hasPoster && hasAnyRating ? 'ok' : hasPoster || hasAnyRating || hasDesc ? 'partial' : 'miss'
+        );
         posterAttemptedRef.current.add(k);
         if (!res || unmountedRef.current) return;
         const matchTitle = target.title.toLowerCase();
@@ -4080,12 +4096,12 @@ export default function App() {
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
       })
       .catch(() => {
-        markMetaChecked(k);
+        markMetaCheckedResult(k, 'miss');
       })
       .finally(() => {
         posterInFlightRef.current.delete(k);
       });
-  }, [activeTab, isRelFeedActive, isTauri, metaCfg.selected_fetch_policy, refreshSeedsForRows, selectedRow]);
+  }, [activeTab, enginesBooted, isRelFeedActive, isTauri, metaCfg.selected_fetch_policy, refreshSeedsForRows, selectedRow]);
 
   const applyInspectedFiles = useCallback(
     (hashLow: string, files: string[], mediaTypeHint?: string) => {
