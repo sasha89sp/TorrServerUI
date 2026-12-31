@@ -406,6 +406,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Перетащите мышкой элементы нижнего статус-бара местами и перезапустите. 2) Откройте «Службы» и «Питание» снизу, переключите движок или Win Прокси и проверьте синхронность с левой панелью. 3) Проверьте мини-плеер снизу (пред./пауза/след., клик по названию → перемотка и лайк). 4) Сузьте окно до 360–480 px.',
     expected: 'Внутреннего отступа-распорки нет; порядок всех виджетов меняется мышкой и сохраняется; списки «Службы» и «Питание» дублируют левое меню с общим состоянием Win Прокси; мини-плеер работает в 1 клик с перемоткой и лайком; на узком экране кнопки остаются доступными.',
   },
+  {
+    id: 'metadata_translit_kp_retry_v88',
+    module: 'Фильмы и Плеер',
+    title: 'Транслит длинных названий, повтор kp_xml и без дублей isSeries IPC',
+    steps: 'Нажмите «Обновить инфо» на «Garri.Potter.i.uznik.Azkabana.2004...», «Гарри Поттер (сериал)» и «Праздники» → проверьте «Реальный монитор».',
+    expected: 'Для латинского транслита подтягивается тема RuTor/RuWiki (rutor_tr=...), при пустом ответе kp_xml HTTP 200 выполняется повтор через 300 мс (,r1), тег orig= не дублируется, нет пары одновременных IPC с разным isSeries на один infohash.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -440,7 +447,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.87',
+    version: '1.6.88',
     build_number: null,
     changelog: '',
     credits: [],

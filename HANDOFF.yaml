@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.6.87"
+version: "1.6.88"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.88 (исправления по логу v1.6.86: транслит, повтор kp_xml, дедуп isSeries, orig=):
+  1) `metadata_translit.rs` — лимит слов `3 → 7`, букв `32 → 60`, русские предлоги/маркеры транслита + unit-тесты (`Garri Potter i uznik Azkabana` → `гарри поттер и узник азкабана`).
+  2) `metadata_ratings.rs` — `recover_rutor_topic_url` для распознанного транслита (`rutor_tr=...`), убран дубль `orig=unk | orig=unk`, исправлена подпись `source` (`TVMaze` → `RuTor / KP`).
+  3) `metadata_open_ratings.rs` — повтор `kp_xml` через `300 мс` (тег `,r1`) при пустом `-/-` с `HTTP 200`.
+  4) `metadataBridge.ts` + `App.tsx` — `isLikelySeriesRow(target)` и дедуп `inflightMetaRequests` по `ih:{infohash}`.
+  5) `AboutUpdatesPanel.tsx` (`metadata_translit_kp_retry_v88`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.87 → 1.6.88`.
+  Следующий шаг: запушить `v1.6.88` в GitHub и дождаться CI-сборки.
   v1.6.87 (нижний статус-бар: DnD без распорки, «Службы», «Питание» и мини-аудиоплеер):
   1) `BottomStatusBar.tsx`, `argus-layout.css` — удалена внутренняя распорка (`flex: 1`), добавлен pointer-drag для всех виджетов с маркером вставки, `180 мс` suppressClick и логом в Монитор; шестерёнка закреплена справа, `overflow-x: auto` на узких экранах.
   2) `QuickStatusPopovers.tsx` — портальные вверх виджеты `services`, `power` (3×2 + `Win Прокси`) и `mini_player` (`◀/▶/▶|` + поповер с обложкой, перемоткой, лайком, звуком, текстом и стопом).

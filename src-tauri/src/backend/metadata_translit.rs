@@ -127,22 +127,26 @@ pub fn translit_latin_to_ru(input: &str) -> Option<String> {
         .split_whitespace()
         .filter(|w| !is_season_or_noise_token(w))
         .collect();
-    // Skip long multi-word foreign titles (FR/EN/CN) so we don't burn Wikidata rate limits.
-    if clean_words.is_empty() || clean_words.len() > 3 {
+    // Skip very long foreign titles (FR/EN/CN) so we don't burn Wikidata rate limits,
+    // while allowing multi-word Russian translit titles like "Garri Potter i uznik Azkabana".
+    if clean_words.is_empty() || clean_words.len() > 7 {
         return None;
     }
     let src = clean_words.join(" ");
     let low = src.to_ascii_lowercase();
     let letters = low.chars().filter(|c| c.is_ascii_alphabetic()).count();
-    if letters < 5 || letters > 32 {
+    if letters < 5 || letters > 60 {
         return None;
     }
     const RU_MARKERS: &[&str] = &[
         "zh", "ch", "sh", "kh", "ts", "yu", "ya", "yo", "oe", "iy", "yj", "oy",
         "aya", "ija", "sko", "nov", "stv", "mir", "god", "den", "kras", "chern",
         "bel", "bogat", "skaz", "volk", "serd", "razd", "brat", "sled", "dom",
+        "uznik", "prikl", "lyub", "zhizn", "vrem", "mesto", "gorod", "svet",
+        " i ", " v ", " na ", " po ", " iz ", " ot ", " s ", " k ", " ne ", " do ", " za ", " bez ", " pro ",
     ];
-    if !RU_MARKERS.iter().any(|m| low.contains(m)) {
+    let padded = format!(" {low} ");
+    if !RU_MARKERS.iter().any(|m| padded.contains(m)) {
         return None;
     }
     let mut out = String::with_capacity(low.len() * 2);
@@ -241,4 +245,22 @@ pub fn strip_tv_channel_prefix(s: &str) -> String {
         }
     }
     trimmed.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::translit_latin_to_ru;
+
+    #[test]
+    fn translits_multi_word_russian_scene_titles() {
+        assert_eq!(
+            translit_latin_to_ru("Garri Potter i uznik Azkabana").as_deref(),
+            Some("гарри поттер и узник азкабана")
+        );
+        assert_eq!(
+            translit_latin_to_ru("Chernoe Zerkalo").as_deref(),
+            Some("черное зеркало")
+        );
+        assert_eq!(translit_latin_to_ru("Harry Potter and the Prisoner of Azkaban"), None);
+    }
 }

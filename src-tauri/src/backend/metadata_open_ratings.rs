@@ -99,36 +99,46 @@ pub async fn fetch_kp_xml_ratings(
     let url = format!("https://rating.kinopoisk.ru/{kp_id}.xml");
     let mut notes: Vec<String> = Vec::new();
     for (label, http) in clients {
-        let resp = match http
-            .get(&url)
-            .header("User-Agent", BROWSER_UA)
-            .timeout(Duration::from_secs(6))
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                notes.push(format!("{label}:err({e})"));
+        for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            let resp = match http
+                .get(&url)
+                .header("User-Agent", BROWSER_UA)
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    notes.push(format!("{label}:err({e})"));
+                    break;
+                }
+            };
+            let code = resp.status().as_u16();
+            if !resp.status().is_success() {
+                notes.push(format!("{label}:HTTP {code}"));
+                break;
+            }
+            let xml = match resp.text().await {
+                Ok(t) => t,
+                Err(e) => {
+                    notes.push(format!("{label}:body({e})"));
+                    break;
+                }
+            };
+            let kp_r = extract_xml_tag_f64(&xml, "kp_rating");
+            let imdb_r = extract_xml_tag_f64(&xml, "imdb_rating");
+            if kp_r.is_none() && imdb_r.is_none() && attempt == 0 {
+                // rating.kinopoisk.ru intermittently returns empty XML with HTTP 200; retry once.
                 continue;
             }
-        };
-        let code = resp.status().as_u16();
-        if !resp.status().is_success() {
-            notes.push(format!("{label}:HTTP {code}"));
-            continue;
+            let kp_s = kp_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+            let im_s = imdb_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
+            let retry_tag = if attempt > 0 { ",r1" } else { "" };
+            return (kp_r, imdb_r, format!("kp_xml({label},{kp_id},{code}{retry_tag}):{kp_s}/{im_s}"));
         }
-        let xml = match resp.text().await {
-            Ok(t) => t,
-            Err(e) => {
-                notes.push(format!("{label}:body({e})"));
-                continue;
-            }
-        };
-        let kp_r = extract_xml_tag_f64(&xml, "kp_rating");
-        let imdb_r = extract_xml_tag_f64(&xml, "imdb_rating");
-        let kp_s = kp_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
-        let im_s = imdb_r.map(|v| format!("{v:.1}")).unwrap_or_else(|| "-".into());
-        return (kp_r, imdb_r, format!("kp_xml({label},{kp_id},{code}):{kp_s}/{im_s}"));
     }
     (None, None, format!("kp_xml({kp_id}):fail({})", notes.join("|")))
 }

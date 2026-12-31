@@ -294,7 +294,27 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         if meta.diag.is_none() {
             meta.diag = ratings.diag;
         } else if let Some(rd) = ratings.diag {
-            meta.diag = Some(format!("{} | {rd}", meta.diag.unwrap_or_default()));
+            let base = meta.diag.unwrap_or_default();
+            let clean_rd = if base.contains("orig=") {
+                rd.split(" | ")
+                    .filter(|p| !p.trim_start().starts_with("orig="))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            } else {
+                rd
+            };
+            if clean_rd.is_empty() {
+                meta.diag = Some(base);
+            } else {
+                meta.diag = Some(format!("{base} | {clean_rd}"));
+            }
+        }
+        if meta.source == "TVMaze" && (ratings.from_topic || ratings.kp_rating.is_some()) {
+            meta.source = if ratings.kp_rating.is_some() && meta.imdb_rating.is_some() {
+                "RuTor / KP / IMDb".to_string()
+            } else {
+                "RuTor / KP".to_string()
+            };
         }
         return Some(meta);
     }
@@ -401,9 +421,20 @@ async fn fetch_ratings_fresh(
     } else if let Some(url) = topic_url.filter(|u| u.starts_with("http")) {
         apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, url).await, "", &mut rutor_html_kp, &mut rutor_html_imdb);
     } else if let Some(first_v) = variants.first() {
-        let should_recover = has_cyrillic(first_v) && out.kp_id.is_none() && out.imdb_id.is_none();
+        let translit_q = if !has_cyrillic(first_v) {
+            crate::backend::metadata_translit::translit_latin_to_ru(first_v)
+        } else {
+            None
+        };
+        let rec_query = translit_q.as_deref().unwrap_or(first_v.as_str());
+        let should_recover = (has_cyrillic(first_v) || translit_q.is_some())
+            && out.kp_id.is_none()
+            && out.imdb_id.is_none();
         if should_recover {
-            if let Some(rec_url) = recover_rutor_topic_url(&clients, first_v, infohash, y_hint).await {
+            if translit_q.is_some() {
+                diag.push(format!("rutor_tr={rec_query}"));
+            }
+            if let Some(rec_url) = recover_rutor_topic_url(&clients, rec_query, infohash, y_hint).await {
                 out.from_topic = true;
                 diag.push("rutor_rec=ok".into());
                 apply_rutor_meta(&mut out, &mut diag, fetch_rutor_topic_ratings(&clients, &rec_url).await, "(rec)", &mut rutor_html_kp, &mut rutor_html_imdb);

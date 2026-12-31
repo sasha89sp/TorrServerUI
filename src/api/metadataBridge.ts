@@ -200,7 +200,11 @@ export const metadataBridge = {
     topicUrl?: string | null
   ): Promise<ResolvedMetadata | null> {
     if (!isTauriRuntime()) return null;
-    const dedupKey = `${title.toLowerCase().trim()}|${yearHint ?? 0}|${isSeries ? 1 : 0}|${(infohash ?? '').toLowerCase().trim()}|${(topicUrl ?? '').trim()}`;
+    const ihNorm = (infohash ?? '').toLowerCase().trim();
+    const dedupKey =
+      ihNorm.length === 40
+        ? `ih:${ihNorm}`
+        : `${title.toLowerCase().trim()}|${yearHint ?? 0}|${isSeries ? 1 : 0}|${ihNorm}|${(topicUrl ?? '').trim()}`;
     if (!forceRefresh) {
       const existing = inflightMetaRequests.get(dedupKey);
       if (existing) return existing;
