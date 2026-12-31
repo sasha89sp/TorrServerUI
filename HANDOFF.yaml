@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.6.75"
+version: "1.6.76"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.76 (фикс TS1381 в src/App.tsx — восстановлено {tracePopOpen && ( перед ActivityTracePopover):
+  1) `src/App.tsx` — возвращено условие `{tracePopOpen && (`, случайно затронутое при удалении `BulkPlaylistMovePopover` в `v1.6.74`.
+  2) Версия синхронно повышена `1.6.75 → 1.6.76`.
+  Следующий шаг: запушить `v1.6.76` в GitHub и дождаться прохождения `tsc --noEmit` и сборки в CI.
   v1.6.75 (фикс CI TS2345 и защиты от ложного закрытия пульта в useDlnaRemote.ts):
   1) `src/hooks/useDlnaRemote.ts` — заменены 3 вызова `logUiAction('Smart TV', 'info', ...)` на валидные `ActivityStatus` (`'ok'`, `'warn'`, `'ok'`); устранены 3 ошибки `TS2345`.
   2) `src/hooks/useDlnaRemote.ts` — улучшена проверка `uriChangedOutside`: `decodeURIComponent` + `&amp;` → `&` + нижний регистр + распознавание всех путей моста (`/tv-remux/`, `/offline/`, `/stream/`, `/play/`).
