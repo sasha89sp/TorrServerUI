@@ -334,12 +334,29 @@ pub(super) async fn send_set_uri_and_play(
     mime: &str,
     poster_url: Option<&str>,
     live_remux: bool,
+    subtitle_url: Option<&str>,
 ) -> Result<(), String> {
     let art = poster_url
         .map(str::trim)
         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
         .map(|u| format!("<upnp:albumArtURI>{}</upnp:albumArtURI>", xml_escape(u)))
         .unwrap_or_default();
+    let caption = subtitle_url
+        .map(str::trim)
+        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+        .map(|u| {
+            let esc = xml_escape(u);
+            format!(
+                "<sec:CaptionInfoEx sec:type=\"srt\">{esc}</sec:CaptionInfoEx>\
+                 <sec:CaptionInfo sec:type=\"srt\">{esc}</sec:CaptionInfo>"
+            )
+        })
+        .unwrap_or_default();
+    let sec_ns = if caption.is_empty() {
+        ""
+    } else {
+        " xmlns:sec=\"http://www.sec.co.kr/\""
+    };
     let upnp_class = if mime.starts_with("audio/") {
         "object.item.audioItem.musicTrack"
     } else {
@@ -347,9 +364,9 @@ pub(super) async fn send_set_uri_and_play(
     };
     let dlna_flags = if live_remux { DLNA_FLAGS_LIVE_TS } else { DLNA_FLAGS_SEEKABLE };
     let didl = format!(
-        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\">\
+        "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\"{sec_ns}>\
          <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
-         <dc:title>{}</dc:title><upnp:class>{upnp_class}</upnp:class>{art}\
+         <dc:title>{}</dc:title><upnp:class>{upnp_class}</upnp:class>{art}{caption}\
          <res protocolInfo=\"http-get:*:{mime}:{dlna_flags}\">{}</res>\
          </item></DIDL-Lite>",
         xml_escape(title),
@@ -398,11 +415,11 @@ pub async fn cast_url_to_tv(
                 base.trim_end_matches('/'),
                 percent_encode_basic(&effective_url)
             );
-            return send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true).await;
+            return send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await;
         }
     }
 
-    match send_set_uri_and_play(control_url, &effective_url, title, mime, poster_url, false).await {
+    match send_set_uri_and_play(control_url, &effective_url, title, mime, poster_url, false, None).await {
         Ok(()) => Ok(()),
         Err(err) if !is_audio && has_ffmpeg && is_legacy_codec_rejection(&err) => {
             if let Some(base) = lan_bridge_base {
@@ -411,7 +428,7 @@ pub async fn cast_url_to_tv(
                     base.trim_end_matches('/'),
                     percent_encode_basic(&effective_url)
                 );
-                send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true).await
+                send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await
             } else {
                 Err(err)
             }

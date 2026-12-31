@@ -106,8 +106,24 @@ pub fn build_proxy_client_list(
     process_mgr: Option<&ProcessManager>,
 ) -> Vec<(String, Client)> {
     if let Some(pm) = process_mgr {
-        let (list, _) = resolve_module_clients(userdata_dir, pm, http, "movies", "https://www.wikidata.org");
-        let mapped: Vec<(String, Client)> = list.into_iter().map(|(lbl, c, _)| (lbl, c)).collect();
+        let (list, info) = resolve_module_clients(userdata_dir, pm, http, "movies", "https://www.wikidata.org");
+        let mut mapped: Vec<(String, Client)> = list.into_iter().map(|(lbl, c, _)| (lbl, c)).collect();
+        let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "movies");
+        let has_proxy_client = mapped.iter().any(|(lbl, _)| lbl.starts_with("AWG") || lbl.starts_with("Tor"));
+        if !has_proxy_client
+            && mod_vpn == "auto"
+            && info.mode != "never"
+            && info.mode != "off"
+            && !crate::backend::vpn_split::is_explicitly_direct_domain(userdata_dir, "https://www.wikidata.org")
+        {
+            let proxies = crate::backend::search_smart::resolve_active_proxies_detailed(userdata_dir, pm, "");
+            if let Some(awg) = proxies.primary {
+                let lbl = if proxies.primary_is_proc { "AWG" } else { "AWG(ext)" };
+                if let Ok(c) = crate::backend::search_smart::build_http_client(Some(&awg), 14) {
+                    mapped.insert(0, (lbl.to_string(), c));
+                }
+            }
+        }
         if !mapped.is_empty() {
             return mapped;
         }

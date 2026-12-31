@@ -23,7 +23,9 @@ use crate::backend::lan_bridge_http::{
 };
 use crate::backend::net_lan::detect_lan_ip as detect_lan_ip_smart;
 use crate::backend::sidecars::find_binary_on_disk;
-use crate::backend::tv_remux::build_legacy_tv_remux_args_ex;
+use crate::backend::tv_remux::{
+    build_legacy_tv_remux_args_v2, extract_srt_subtitle, is_text_subtitle_codec,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LanBridgeStatus {
@@ -150,16 +152,118 @@ impl LanBridgeState {
     }
 }
 
+async fn serve_tv_subtitle(
+    stream: &mut TcpStream,
+    userdata_dir: &Path,
+    query_str: &str,
+    head_only: bool,
+) -> std::io::Result<()> {
+    let t0 = Instant::now();
+    let mut media_url = String::new();
+    let mut sub_idx: Option<usize> = None;
+    let mut seek_secs = 0u64;
+    if let Ok(parsed) = url::Url::parse(&format!("http://localhost/?{query_str}")) {
+        for (k, v) in parsed.query_pairs() {
+            match k.as_ref() {
+                "url" => media_url = v.into_owned(),
+                "sub" => sub_idx = v.parse::<usize>().ok(),
+                "ss" => seek_secs = v.parse::<u64>().unwrap_or(0),
+                _ => {}
+            }
+        }
+    }
+    if !crate::backend::lan_security::is_allowed_remux_url(&media_url) {
+        return write_simple_response(
+            stream,
+            "403 Forbidden",
+            "text/plain; charset=utf-8",
+            b"Subtitle allowed only for local/LAN stream URLs",
+            head_only,
+        )
+        .await;
+    }
+    let Some(s_idx) = sub_idx else {
+        return write_simple_response(
+            stream,
+            "400 Bad Request",
+            "text/plain; charset=utf-8",
+            b"Missing numeric sub index",
+            head_only,
+        )
+        .await;
+    };
+    if head_only {
+        let head = "HTTP/1.1 200 OK\r\n\
+                    Content-Type: application/x-subrip; charset=utf-8\r\n\
+                    transferMode.dlna.org: Interactive\r\n\
+                    X-Content-Type-Options: nosniff\r\n\
+                    Access-Control-Allow-Origin: *\r\n\
+                    Cache-Control: no-cache\r\n\
+                    Connection: close\r\n\r\n";
+        stream.write_all(head.as_bytes()).await?;
+        return stream.flush().await;
+    }
+    match extract_srt_subtitle(userdata_dir, &media_url, s_idx, seek_secs).await {
+        Ok(bytes) => {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "ok",
+                "Субтитры SRT отданы ТВ",
+                &format!(
+                    "sub={s_idx} · ss={seek_secs}s · {} байт · {} мс",
+                    bytes.len(),
+                    t0.elapsed().as_millis()
+                ),
+                None,
+            );
+            let head = format!(
+                "HTTP/1.1 200 OK\r\n\
+                 Content-Type: application/x-subrip; charset=utf-8\r\n\
+                 Content-Length: {}\r\n\
+                 transferMode.dlna.org: Interactive\r\n\
+                 X-Content-Type-Options: nosniff\r\n\
+                 Access-Control-Allow-Origin: *\r\n\
+                 Cache-Control: no-cache\r\n\
+                 Connection: close\r\n\r\n",
+                bytes.len()
+            );
+            stream.write_all(head.as_bytes()).await?;
+            stream.write_all(&bytes).await?;
+            stream.flush().await
+        }
+        Err(err) => {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Ошибка извлечения субтитров SRT",
+                &format!("sub={s_idx} · ss={seek_secs}s · {err}"),
+                None,
+            );
+            write_simple_response(
+                stream,
+                "422 Unprocessable Entity",
+                "text/plain; charset=utf-8",
+                err.as_bytes(),
+                false,
+            )
+            .await
+        }
+    }
+}
+
 async fn stream_ffmpeg_remux(
     stream: &mut TcpStream,
     userdata_dir: &Path,
+    base_url: &str,
     query_str: &str,
     head_only: bool,
 ) -> std::io::Result<()> {
     let mut media_url = String::new();
     let mut seek_secs = 0u64;
     let mut audio_idx = 0usize;
+    let mut audio_codec = String::new();
     let mut sub_idx: Option<usize> = None;
+    let mut sub_codec = String::new();
     let mut aspect_mode = "fit".to_string();
     if let Ok(parsed) = url::Url::parse(&format!("http://localhost/?{query_str}")) {
         for (k, v) in parsed.query_pairs() {
@@ -167,7 +271,9 @@ async fn stream_ffmpeg_remux(
                 "url" => media_url = v.into_owned(),
                 "ss" => seek_secs = v.parse::<u64>().unwrap_or(0),
                 "audio" => audio_idx = v.parse::<usize>().unwrap_or(0),
+                "acodec" => audio_codec = v.into_owned(),
                 "sub" => sub_idx = v.parse::<usize>().ok(),
+                "scodec" => sub_codec = v.into_owned(),
                 "aspect" => aspect_mode = v.into_owned(),
                 _ => {}
             }
@@ -197,26 +303,48 @@ async fn stream_ffmpeg_remux(
         .await;
     };
 
-    let header = "HTTP/1.1 200 OK\r\n\
-                  Content-Type: video/mp2t\r\n\
-                  transferMode.dlna.org: Streaming\r\n\
-                  contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\
-                  realTimeInfo.dlna.org: DLNA.ORG_TLAG=*\r\n\
-                  Access-Control-Allow-Origin: *\r\n\
-                  Access-Control-Allow-Private-Network: true\r\n\
-                  Cache-Control: no-cache\r\n\
-                  Connection: close\r\n\r\n";
+    let caption_hdr = match sub_idx {
+        Some(s_idx) if sub_codec.is_empty() || is_text_subtitle_codec(&sub_codec) => {
+            let sub_url = format!(
+                "{}/tv-sub/sub.srt?url={}&sub={s_idx}&ss={seek_secs}",
+                base_url.trim_end_matches('/'),
+                percent_encode_basic(&media_url)
+            );
+            format!("CaptionInfo.sec: {sub_url}\r\n")
+        }
+        _ => String::new(),
+    };
+    let header = format!(
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: video/mp2t\r\n\
+         transferMode.dlna.org: Streaming\r\n\
+         contentFeatures.dlna.org: DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n\
+         realTimeInfo.dlna.org: DLNA.ORG_TLAG=*\r\n\
+         {caption_hdr}\
+         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Private-Network: true\r\n\
+         Cache-Control: no-cache\r\n\
+         Connection: close\r\n\r\n"
+    );
     if head_only {
         stream.write_all(header.as_bytes()).await?;
         return stream.flush().await;
     }
 
-    let args = build_legacy_tv_remux_args_ex(&media_url, seek_secs, audio_idx, sub_idx, &aspect_mode);
+    let args = build_legacy_tv_remux_args_v2(
+        &media_url,
+        seek_secs,
+        audio_idx,
+        if audio_codec.is_empty() { None } else { Some(audio_codec.as_str()) },
+        sub_idx,
+        if sub_codec.is_empty() { None } else { Some(sub_codec.as_str()) },
+        &aspect_mode,
+    );
     let mut cmd = Command::new(bin_path);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
     #[cfg(target_os = "windows")]
     {
@@ -224,6 +352,13 @@ async fn stream_ffmpeg_remux(
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let Ok(mut child) = cmd.spawn() else {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Smart TV",
+            "error",
+            "ffmpeg remux: не удалось запустить",
+            &format!("ss={seek_secs}s audio={audio_idx} sub={sub_idx:?}"),
+            None,
+        );
         return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg spawn failed", false).await;
     };
     if let Some(pid) = child.id() {
@@ -234,6 +369,30 @@ async fn stream_ffmpeg_remux(
         return write_simple_response(stream, "500 Internal Server Error", "text/plain; charset=utf-8", b"ffmpeg stdout failed", false).await;
     };
 
+    let stderr_tail = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let stderr_task = child.stderr.take().map(|mut stderr| {
+        let tail_ref = stderr_tail.clone();
+        tokio::spawn(async move {
+            let mut sbuf = [0u8; 1024];
+            loop {
+                match stderr.read(&mut sbuf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let mut g = tail_ref.lock().await;
+                        g.extend_from_slice(&sbuf[..n]);
+                        if g.len() > 2048 {
+                            let drop_n = g.len() - 2048;
+                            g.drain(..drop_n);
+                        }
+                    }
+                }
+            }
+        })
+    });
+
+    let t0 = Instant::now();
+    let mut bytes_sent = 0u64;
+    let mut client_closed = false;
     stream.write_all(header.as_bytes()).await?;
     let mut buf = [0u8; 32768];
     loop {
@@ -241,12 +400,37 @@ async fn stream_ffmpeg_remux(
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 if stream.write_all(&buf[..n]).await.is_err() {
+                    client_closed = true;
                     break;
                 }
+                bytes_sent += n as u64;
             }
         }
     }
     let _ = child.kill().await;
+    let exit_status = child.wait().await.ok();
+    if let Some(t) = stderr_task {
+        let _ = tokio::time::timeout(Duration::from_millis(300), t).await;
+    }
+    let tail_str = {
+        let g = stderr_tail.lock().await;
+        String::from_utf8_lossy(&g).trim().to_string()
+    };
+    let elapsed_ms = t0.elapsed().as_millis() as u64;
+    let non_zero = !client_closed && exit_status.map(|s| !s.success()).unwrap_or(false);
+    if non_zero || bytes_sent == 0 || (!tail_str.is_empty() && elapsed_ms < 4000) {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Smart TV",
+            if non_zero || bytes_sent == 0 { "warn" } else { "info" },
+            "ffmpeg remux завершён",
+            &format!(
+                "ss={seek_secs}s · audio={audio_idx}({}) · sub={sub_idx:?}({}) · aspect={aspect_mode} · bytes={bytes_sent} · {elapsed_ms}ms · closed={client_closed}",
+                if audio_codec.is_empty() { "-" } else { &audio_codec },
+                if sub_codec.is_empty() { "-" } else { &sub_codec },
+            ),
+            if tail_str.is_empty() { None } else { Some(tail_str) },
+        );
+    }
     Ok(())
 }
 
@@ -451,8 +635,12 @@ async fn handle_conn(
         return write_simple_response(&mut stream, "200 OK", "audio/x-mpegurl; charset=utf-8", m3u.as_bytes(), head_only).await;
     }
 
+    if req.path.starts_with("/tv-sub/") {
+        return serve_tv_subtitle(&mut stream, userdata_dir, &req.query, head_only).await;
+    }
+
     if req.path.starts_with("/tv-remux/") && req.path.contains("stream.ts") {
-        return stream_ffmpeg_remux(&mut stream, userdata_dir, &req.query, head_only).await;
+        return stream_ffmpeg_remux(&mut stream, userdata_dir, &base, &req.query, head_only).await;
     }
 
     if req.path.starts_with("/stream") || req.path.starts_with("/play/") {

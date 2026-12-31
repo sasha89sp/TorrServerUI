@@ -172,7 +172,9 @@ pub async fn recast_with_remux(
     poster_url: Option<&str>,
     seek_secs: u64,
     audio_idx: usize,
+    audio_codec: Option<&str>,
     sub_idx: Option<usize>,
+    sub_codec: Option<&str>,
     aspect_mode: &str,
 ) -> Result<String, String> {
     let lan_ip = detect_lan_ip();
@@ -181,8 +183,23 @@ pub async fn recast_with_remux(
         "url={}&ss={seek_secs}&audio={audio_idx}",
         percent_encode_basic(&effective_url)
     );
+    if let Some(ac) = audio_codec.map(str::trim).filter(|s| !s.is_empty()) {
+        qs.push_str(&format!("&acodec={}", percent_encode_basic(ac)));
+    }
+    let mut subtitle_url: Option<String> = None;
     if let Some(sub) = sub_idx {
         qs.push_str(&format!("&sub={sub}"));
+        let sc = sub_codec.unwrap_or("").trim();
+        if !sc.is_empty() {
+            qs.push_str(&format!("&scodec={}", percent_encode_basic(sc)));
+        }
+        if sc.is_empty() || crate::backend::tv_remux::is_text_subtitle_codec(sc) {
+            subtitle_url = Some(format!(
+                "{}/tv-sub/sub.srt?url={}&sub={sub}&ss={seek_secs}",
+                lan_base.trim_end_matches('/'),
+                percent_encode_basic(&effective_url)
+            ));
+        }
     }
     let aspect = aspect_mode.trim().to_ascii_lowercase();
     if !aspect.is_empty() && aspect != "fit" && aspect != "auto" {
@@ -195,6 +212,15 @@ pub async fn recast_with_remux(
     if soap_call(control_url, AVT_URN, "Stop", stop_body, 2000).await.is_ok() {
         tokio::time::sleep(std::time::Duration::from_millis(220)).await;
     }
-    send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true).await?;
+    send_set_uri_and_play(
+        control_url,
+        &remux_url,
+        title,
+        "video/mp2t",
+        poster_url,
+        true,
+        subtitle_url.as_deref(),
+    )
+    .await?;
     Ok(remux_url)
 }

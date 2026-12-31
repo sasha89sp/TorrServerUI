@@ -110,6 +110,17 @@ pub fn resolve_route_for_url(userdata_dir: &Path, url_or_host: &str) -> SplitDec
     }
 }
 
+/// Returns true only when `url_or_host` is a LAN address or explicitly listed in `custom_direct_domains`.
+pub fn is_explicitly_direct_domain(userdata_dir: &Path, url_or_host: &str) -> bool {
+    let host = extract_host(url_or_host);
+    if host.is_empty() || is_lan_host(&host) {
+        return true;
+    }
+    let cfg = load_tauri_vpn_settings(userdata_dir);
+    let direct_rules = split_domains(&cfg.base.custom_direct_domains);
+    direct_rules.iter().any(|r| host_matches(&host, r))
+}
+
 /// Returns `(proxy_url, route_mode, badge_label)` for isolated built-in browser windows.
 /// Uses `http://127.0.0.1:<awg_port>` for `amnezia-box` (mixed HTTP+SOCKS5) or
 /// `socks5://127.0.0.1:<tor_port>` for `Tor`, without changing Windows system proxy.

@@ -26,9 +26,19 @@ export interface DlnaTvDevice {
 export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
+const CACHED_TV_KEY = 'asrx.dlna.cached_tv.v1';
 const LEGACY_TV_MODE_KEY = 'asrx.dlna.legacy_remux.v1';
 const DLNA_REMOTE_ENABLED_KEY = 'asrx.dlna.remote_enabled.v1';
 const DLNA_POSITIONS_KEY = 'asrx.dlna.positions.v1';
+
+export interface DlnaCachedTv {
+  name: string;
+  control_url: string;
+  rendering_control_url: string;
+  location: string;
+  host_ip?: string;
+  cachedAt: number;
+}
 
 export interface DlnaPositionInfo {
   transport_state: string;
@@ -204,12 +214,44 @@ export function getPreferredDlnaTv(): string {
   }
 }
 
-export function setPreferredDlnaTv(controlUrl: string): void {
+export function getCachedDlnaTv(controlUrl?: string, maxAgeMs = 10 * 60 * 1000): DlnaCachedTv | null {
+  try {
+    const raw = localStorage.getItem(CACHED_TV_KEY);
+    if (!raw) return null;
+    const item = JSON.parse(raw) as DlnaCachedTv;
+    if (!item || !item.control_url) return null;
+    if (controlUrl && item.control_url !== controlUrl) return null;
+    if (maxAgeMs > 0 && Date.now() - (item.cachedAt || 0) > maxAgeMs) return null;
+    return item;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
+  if (!dev?.control_url) return;
+  try {
+    const entry: DlnaCachedTv = {
+      name: dev.name || 'Smart TV',
+      control_url: dev.control_url,
+      rendering_control_url: dev.rendering_control_url || '',
+      location: dev.location || '',
+      host_ip: dev.host_ip,
+      cachedAt: Date.now(),
+    };
+    localStorage.setItem(CACHED_TV_KEY, JSON.stringify(entry));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function setPreferredDlnaTv(controlUrl: string, dev?: DlnaTvDevice): void {
   try {
     if (!controlUrl || controlUrl === 'auto') {
       localStorage.removeItem(PREFERRED_TV_KEY);
     } else {
       localStorage.setItem(PREFERRED_TV_KEY, controlUrl);
+      if (dev) saveCachedDlnaTv(dev);
     }
   } catch {
     // ignore storage errors
@@ -279,7 +321,9 @@ export const parityBridge = {
   },
   async discoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
     if (!isTauriRuntime()) return [];
-    return invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs });
+    const list = await invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs });
+    if (list.length > 0) saveCachedDlnaTv(list[0]);
+    return list;
   },
   async castUrlToTv(
     controlUrl: string,
@@ -320,7 +364,9 @@ export const parityBridge = {
     posterUrl?: string;
     seekSecs: number;
     audioIdx: number;
+    audioCodec?: string;
     subIdx: number | null;
+    subCodec?: string;
     aspectMode: DlnaAspectMode;
   }): Promise<string> {
     return invokeTauri<string>('dlna_recast_remux', {
@@ -330,7 +376,9 @@ export const parityBridge = {
       posterUrl: opts.posterUrl ?? null,
       seekSecs: Math.max(0, Math.floor(opts.seekSecs)),
       audioIdx: opts.audioIdx,
+      audioCodec: opts.audioCodec ?? null,
       subIdx: opts.subIdx,
+      subCodec: opts.subCodec ?? null,
       aspectMode: opts.aspectMode,
     });
   },

@@ -14,13 +14,34 @@ use crate::backend::BackendState;
 
 #[tauri::command]
 pub async fn tv_remux_probe_tracks(
+    app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     media_url: String,
 ) -> Result<TvProbeResult, String> {
+    let t0 = std::time::Instant::now();
     let dir = backend.userdata_dir.clone();
-    tokio::task::spawn_blocking(move || probe_tv_audio_tracks(&dir, &media_url))
+    let url_clone = media_url.clone();
+    let res = tokio::task::spawn_blocking(move || probe_tv_audio_tracks(&dir, &url_clone))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let ms = t0.elapsed().as_millis() as u64;
+    let summary = crate::backend::tv_remux::format_probe_summary(&res);
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Smart TV",
+        if res.ffmpeg_found && (!res.tracks.is_empty() || !res.subtitles.is_empty()) {
+            "ok"
+        } else {
+            "warn"
+        },
+        "Анализ дорожек (ffmpeg probe)",
+        &summary,
+        "TV Remux",
+        ms,
+        None,
+    );
+    Ok(res)
 }
 
 #[tauri::command]

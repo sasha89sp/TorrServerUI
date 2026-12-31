@@ -205,7 +205,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
           </div>
 
           <div className="lite-dlna-selects">
-            <select className="lite-dlna-select" value={remote.selectedAudio} disabled={remote.busyRemux} onChange={(e) => remote.handleSelectAudio(Number(e.target.value))} aria-label="Звуковая дорожка ТВ">
+            <select className="lite-dlna-select" value={remote.selectedAudio} disabled={remote.busyRemux} onChange={(e) => remote.handleSelectAudio(Number(e.target.value))} title="Смена дорожки по DLNA перезапускает поток с текущей секунды (на пульте ТВ Samsung меняется мгновенно)" aria-label="Звуковая дорожка ТВ">
               {remote.audioTracks.length > 0 ? remote.audioTracks.map((t) => <option key={t.index} value={t.index}>Звук: {t.label}</option>) : (
                 <>
                   <option value={0}>Звук: #1</option>
@@ -214,7 +214,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
                 </>
               )}
             </select>
-            <select className="lite-dlna-select" value={remote.selectedSub === null ? 'off' : String(remote.selectedSub)} disabled={remote.busyRemux} onChange={(e) => remote.handleSelectSub(e.target.value === 'off' ? null : Number(e.target.value))} aria-label="Субтитры ТВ">
+            <select className="lite-dlna-select" value={remote.selectedSub === null ? 'off' : String(remote.selectedSub)} disabled={remote.busyRemux} onChange={(e) => remote.handleSelectSub(e.target.value === 'off' ? null : Number(e.target.value))} title="Текстовые субтитры (SRT/ASS) передаются как внешний SRT (CaptionInfoEx); при «Выкл» поток идёт с -sn" aria-label="Субтитры ТВ">
               <option value="off">Субтитры: Выкл</option>
               {remote.subTracks.length > 0 ? remote.subTracks.map((s) => <option key={s.index} value={s.index}>Субтитры: {s.label}</option>) : (
                 <>
@@ -230,7 +230,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
               <option value="4:3">Экран: 4:3</option>
             </select>
             {remote.volSupported && (
-              <div className="lite-dlna-vol">
+              <div className="lite-dlna-vol" title={remote.volWarning || 'Громкость ТВ (при HDMI-ARC/саундбаре может не работать)'}>
                 <button type="button" className="lite-btn lite-btn-icon lite-btn-sm" onClick={() => void remote.handleToggleMute()} aria-label={remote.muted ? 'Включить звук ТВ' : 'Выключить звук ТВ'}>
                   <ArgusIcon name={remote.muted ? 'volume-x' : 'volume'} size={15} />
                 </button>
@@ -241,11 +241,13 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
                   max={100}
                   value={remote.muted ? 0 : remote.volume}
                   onChange={(e) => remote.setVolume(Number(e.target.value))}
+                  onPointerUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                   onMouseUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                   onTouchEnd={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                   aria-label="Громкость ТВ"
                 />
                 <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" onClick={() => void remote.handleCommitVolume(remote.volume + 10)} aria-label="Сделать громче">+</button>
+                {remote.volWarning && <span style={{ fontSize: 10, color: 'var(--amber)' }}>ARC</span>}
               </div>
             )}
           </div>
@@ -423,7 +425,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             value={remote.selectedAudio}
             disabled={remote.busyRemux}
             onChange={(e) => remote.handleSelectAudio(Number(e.target.value))}
-            title="Аудиодорожка (через ffmpeg remux)"
+            title="Смена дорожки по DLNA перезапускает поток с текущей секунды (на пульте ТВ Samsung меняется мгновенно)"
             aria-label="Аудиодорожка ТВ"
           >
             {remote.audioTracks.length > 0 ? (
@@ -447,7 +449,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
             value={remote.selectedSub === null ? 'off' : String(remote.selectedSub)}
             disabled={remote.busyRemux}
             onChange={(e) => remote.handleSelectSub(e.target.value === 'off' ? null : Number(e.target.value))}
-            title="Субтитры (через ffmpeg remux)"
+            title="Текстовые субтитры (SRT/ASS) передаются как внешний SRT (CaptionInfoEx); при «Выкл» поток идёт с -sn"
             aria-label="Субтитры ТВ"
           >
             <option value="off">Субт: Выкл</option>
@@ -481,7 +483,10 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
           </select>
 
           {remote.volSupported && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            <div
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+              title={remote.volWarning || 'Громкость ТВ (при HDMI-ARC/саундбаре может не регулироваться по DLNA)'}
+            >
               <button
                 type="button"
                 className="btn-icon"
@@ -491,16 +496,41 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
               >
                 <ArgusIcon name={remote.muted ? 'volume-x' : 'volume'} size={12} />
               </button>
+              <button
+                type="button"
+                className="argus-btn xs"
+                style={{ padding: '0 4px', height: 20 }}
+                onClick={() => void remote.handleCommitVolume(remote.volume - 5)}
+                title="Тише"
+                aria-label="Сделать тише"
+              >
+                −
+              </button>
               <input
                 type="range"
                 min={0}
                 max={100}
                 value={remote.muted ? 0 : remote.volume}
                 onChange={(e) => remote.setVolume(Number(e.target.value))}
+                onPointerUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                 onMouseUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                style={{ width: 52, accentColor: 'var(--accent)' }}
+                onTouchEnd={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
+                style={{ width: 52, accentColor: remote.volWarning ? 'var(--amber)' : 'var(--accent)' }}
                 aria-label="Громкость ТВ"
               />
+              <button
+                type="button"
+                className="argus-btn xs"
+                style={{ padding: '0 4px', height: 20 }}
+                onClick={() => void remote.handleCommitVolume(remote.volume + 5)}
+                title="Громче"
+                aria-label="Сделать громче"
+              >
+                +
+              </button>
+              {remote.volWarning && (
+                <span style={{ fontSize: 9.5, color: 'var(--amber)', marginLeft: 2 }}>ARC</span>
+              )}
             </div>
           )}
 

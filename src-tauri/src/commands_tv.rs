@@ -215,34 +215,111 @@ pub async fn dlna_seek(
     control_url: String,
     target_secs: u64,
 ) -> Result<(), String> {
+    let t0 = std::time::Instant::now();
     let res = crate::backend::dlna_remote::seek_tv(&control_url, target_secs).await;
-    if let Err(err) = &res {
-        emit_activity(&app, &backend.userdata_dir, "Smart TV", "warn", "DLNA Seek ошибка", &format!("{target_secs}s: {err}"), "DLNA AVTransport", 0, None);
-    }
+    let ms = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(()) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "ok", "DLNA Seek", &format!("→ {target_secs}s ({ms} мс)"), "DLNA AVTransport", ms, None),
+        Err(err) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "warn", "DLNA Seek ошибка", &format!("{target_secs}s: {err}"), "DLNA AVTransport", ms, None),
+    };
     res
 }
 
 #[tauri::command]
 pub async fn dlna_get_volume(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
     rendering_control_url: String,
 ) -> crate::backend::dlna_remote::DlnaVolumeInfo {
-    crate::backend::dlna_remote::get_volume(&rendering_control_url).await
+    let info = crate::backend::dlna_remote::get_volume(&rendering_control_url).await;
+    if !info.supported {
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "info",
+            "DLNA GetVolume недоступен",
+            &format!("url={}", if rendering_control_url.trim().is_empty() { "<empty>" } else { rendering_control_url.trim() }),
+            "DLNA RenderingControl",
+            0,
+            None,
+        );
+    }
+    info
 }
 
 #[tauri::command]
 pub async fn dlna_set_volume(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
     rendering_control_url: String,
     volume: u8,
 ) -> Result<(), String> {
-    crate::backend::dlna_remote::set_volume(&rendering_control_url, volume).await
+    let t0 = std::time::Instant::now();
+    let res = crate::backend::dlna_remote::set_volume(&rendering_control_url, volume).await;
+    let ms = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(()) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "ok",
+            "DLNA SetVolume",
+            &format!("vol={volume}% · url={rendering_control_url}"),
+            "DLNA RenderingControl",
+            ms,
+            None,
+        ),
+        Err(err) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "warn",
+            "DLNA SetVolume ошибка",
+            &format!("vol={volume}% · url={rendering_control_url} · {err}"),
+            "DLNA RenderingControl",
+            ms,
+            None,
+        ),
+    };
+    res
 }
 
 #[tauri::command]
 pub async fn dlna_set_mute(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
     rendering_control_url: String,
     muted: bool,
 ) -> Result<(), String> {
-    crate::backend::dlna_remote::set_mute(&rendering_control_url, muted).await
+    let t0 = std::time::Instant::now();
+    let res = crate::backend::dlna_remote::set_mute(&rendering_control_url, muted).await;
+    let ms = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(()) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "ok",
+            "DLNA SetMute",
+            &format!("muted={muted} · url={rendering_control_url}"),
+            "DLNA RenderingControl",
+            ms,
+            None,
+        ),
+        Err(err) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "warn",
+            "DLNA SetMute ошибка",
+            &format!("muted={muted} · url={rendering_control_url} · {err}"),
+            "DLNA RenderingControl",
+            ms,
+            None,
+        ),
+    };
+    res
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -256,7 +333,9 @@ pub async fn dlna_recast_remux(
     poster_url: Option<String>,
     seek_secs: u64,
     audio_idx: usize,
+    audio_codec: Option<String>,
     sub_idx: Option<usize>,
+    sub_codec: Option<String>,
     aspect_mode: String,
 ) -> Result<String, String> {
     if !backend.lan_bridge.is_running() {
@@ -268,6 +347,20 @@ pub async fn dlna_recast_remux(
             .await;
     }
     let lan_base = backend.lan_bridge.status().base_url;
+    let sub_mode = match (sub_idx, sub_codec.as_deref()) {
+        (None, _) => "off(-sn)",
+        (Some(_), Some(c)) if {
+            let low = c.trim().to_ascii_lowercase();
+            low.starts_with("dvb_subtitle") || low.starts_with("dvbsub")
+        } => "dvb_copy",
+        (Some(_), Some(c)) if crate::backend::tv_remux::is_image_subtitle_codec(c) => "image_sub_skip",
+        (Some(_), _) => "srt_caption",
+    };
+    let audio_mode = match audio_codec.as_deref() {
+        Some(c) if crate::backend::tv_remux::is_tv_compatible_audio_codec(c) => "copy",
+        Some(c) if crate::backend::tv_remux::is_multichannel_audio_summary(c) => "ac3_5.1",
+        _ => "aac_2.0",
+    };
     let res = crate::backend::dlna_remote::recast_with_remux(
         &control_url,
         &lan_base,
@@ -276,7 +369,9 @@ pub async fn dlna_recast_remux(
         poster_url.as_deref(),
         seek_secs,
         audio_idx,
+        audio_codec.as_deref(),
         sub_idx,
+        sub_codec.as_deref(),
         &aspect_mode,
     )
     .await;
@@ -287,7 +382,11 @@ pub async fn dlna_recast_remux(
             "Smart TV",
             "ok",
             "DLNA переключение потока (remux)",
-            &format!("{title} · ss={seek_secs}s · audio={audio_idx} · sub={sub_idx:?} · aspect={aspect_mode}"),
+            &format!(
+                "{title} · ss={seek_secs}s · audio={audio_idx}({}→{audio_mode}) · sub={sub_idx:?}({}→{sub_mode}) · aspect={aspect_mode}",
+                audio_codec.as_deref().unwrap_or("-"),
+                sub_codec.as_deref().unwrap_or("-"),
+            ),
             "TV Remux",
             0,
             None,

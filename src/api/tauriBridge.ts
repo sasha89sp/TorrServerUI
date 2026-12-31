@@ -482,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.64-tauri-preview',
+      version: '1.6.65-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1272,13 +1272,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.64 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.65 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.64',
-      latest_version: 'v1.6.64',
+      current_version: '1.6.65',
+      latest_version: 'v1.6.65',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1331,8 +1331,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.64',
-      changelog: '## [1.6.64]\n- **Исправление сборки macOS `arm64` после удаления `arm64_sonoma` в Homebrew (`bundle_macos_mpv.py`, `build-tauri.yml`):** `bundle-arm64-sonoma` переведён на сборки `stolendata` (`mpv-arm64-latest`/`0.40.0`/`0.39.0`) с автопроверкой `minos <= 14` во всех Mach-O файлах, поддержкой автономного `mpv` без обязательного `libmpv.2.dylib` и откатом на Homebrew.\n\n## [1.6.63]\n- **Фикс плеера на macOS 14 и `query_vlc_http_status` (`player_tracker.rs`, `sidecars.rs`, `bundle_macos_mpv.py`, `build-tauri.yml`):** добавлены недостающие поля `error_hint` в `query_vlc_http_status` (исправляет ошибку компиляции Rust), `launch_tracked_player` теперь заранее пропускает несовместимый по `minos` бандловый `mpv` (с поиском совместимого системного `mpv` или прямым откатом на VLC), `launch_vlc_with_http` пишет `stderr` в `Logs/vlc-last.log` и выявляет ранний выход/состояние `stopped`/`error`. В `bundle_macos_mpv.py` убран приоритет `arm64_sequoia` для macOS 14, а CI теперь проверяет `minos <= 14` по **всем** `.dylib` в `Contents/Frameworks/`.\n- **Исправление подсчёта сидов (`commands_tv.rs`, `commands_media.rs`, `matrix.rs`):** `refresh_torrent_seeds` переведён на актуальный `SearchRunConfig` (`AWG`/`Tor`/зеркала/`api_key`) и очищенное название релиза, убрана подмена `seeds` на `total_peers` и `leechers` на `peers`, а неудачный поиск больше не перезаписывает кэш сидов нулём.\n- **Кэш пустых проб файлов (`commands_media.rs`):** `inspect_torrent_files` кэширует пустые ответы без `topic_url` на 15 мин и ограничивает ожидание публичных кэшей 5 с.\n\n## [1.6.62]\n- **Компактная кнопка «Поиск и сортировка» рядом с поиском (`SearchOptionsPopover.tsx`, `DualSearchBar.tsx`, `UnifiedHeader.tsx`, `search_rutor.rs`, `search_query_opts.rs`, `search.rs`, `commands_media.rs`):** аккуратная кнопка-ползунки внутри строки поиска, выключенная по умолчанию и подсвечивающаяся при сложных запросах (кавычки, 4+ слов) или активных параметрах. В поповере доступны режим совпадения, область поиска, категория и сортировка, объединённые с фильтрами.\n- **Безопасное сжатие ОЗУ `TorrServer` в простое (`webview_suspend.rs`, `webview_trim.rs`, `matrix.rs`):** при уходе окна в сон и на периодическом контроле в фоне сжимается Working Set процесса `TorrServer` строго при простое (`!player_active && is_matrix_idle`).',
+      version: '1.6.65',
+      changelog: '## [1.6.65]\n- **DLNA Smart TV (`tv_remux.rs`, `lan_bridge.rs`, `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `commands_rest.rs`, `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`, `parityBridge.ts`):** исправлено сохранение позиции в remux (`remuxOffsetSecs` + защита от отката `GetPositionInfo`), автопродолжение и перемотка с повторами `701`, пауза опроса во время `Seek`/`recast`, честная проверка громкости для HDMI-ARC/саундбара (повторное чтение `GetVolume`, возврат ползунка, подсказка `ARC` и логирование SOAP), кэширование найденного ТВ (без повторного 3с SSDP и с сохранением `rendering_control_url`/`name`), сохранение 5.1 `AC3`/`EAC3`/`AAC` через `-c:a copy` (и транскод многоканального DTS/TrueHD/FLAC в AC3 5.1), явный `-sn` при отключённых субтитрах и внешние текстовые субтитры SRT (`/tv-sub/sub.srt` + Samsung `CaptionInfoEx`), захват `stderr` у `ffmpeg` и лог найденных дорожек в «Реальный монитор».\n- **Маршрутизация `wikidata.org`, `mpv` и дубли `add_torrent` (`vpn_split.rs`, `metadata_ratings.rs`, `App.tsx`):** `wikidata.org` идёт через активный `AWG` при `movies=auto` (если домен не указан в исключениях), исключён повторный `addMatrixTorrent` при повторном «На ТВ» того же релиза, а закрытие `mpv` до первого тика больше не логируется как `посл. 0с`.\n\n## [1.6.64]\n- **Исправление сборки macOS `arm64` после удаления `arm64_sonoma` в Homebrew (`bundle_macos_mpv.py`, `build-tauri.yml`):** `bundle-arm64-sonoma` переведён на сборки `stolendata` (`mpv-arm64-latest`/`0.40.0`/`0.39.0`) с автопроверкой `minos <= 14` во всех Mach-O файлах, поддержкой автономного `mpv` без обязательного `libmpv.2.dylib` и откатом на Homebrew.\n\n## [1.6.63]\n- **Фикс плеера на macOS 14 и `query_vlc_http_status` (`player_tracker.rs`, `sidecars.rs`, `bundle_macos_mpv.py`, `build-tauri.yml`):** добавлены недостающие поля `error_hint` в `query_vlc_http_status` (исправляет ошибку компиляции Rust), `launch_tracked_player` теперь заранее пропускает несовместимый по `minos` бандловый `mpv` (с поиском совместимого системного `mpv` или прямым откатом на VLC), `launch_vlc_with_http` пишет `stderr` в `Logs/vlc-last.log` и выявляет ранний выход/состояние `stopped`/`error`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

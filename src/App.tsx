@@ -157,6 +157,7 @@ import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
 import {
+  getCachedDlnaTv,
   getDlnaRemoteEnabled,
   getLegacyTvRemuxMode,
   getPreferredDlnaTv,
@@ -632,7 +633,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.64');
+  const [appVersion, setAppVersion] = useState<string>('1.6.65');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -970,7 +971,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.64',
+            version: '1.6.65',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4698,7 +4699,7 @@ export default function App() {
               ? Math.floor(savedPos)
               : undefined;
 
-          const startTrackedPolling = (trackHash: string, sourceLabel: 'mpv' | 'vlc') => {
+          const startTrackedPolling = (trackHash: string, sourceLabel: 'mpv' | 'vlc', startPosHint = 0) => {
             if (mpvPollTimerRef.current !== null) {
               window.clearInterval(mpvPollTimerRef.current);
               mpvPollTimerRef.current = null;
@@ -4709,6 +4710,7 @@ export default function App() {
             let lastPaused = false;
             let lastPos = 0;
             let lastDur = 0;
+            let hasTickPos = false;
 
             const flushPos = (pos: number, dur: number, src: string, force = false) => {
               const p = Math.floor(pos);
@@ -4744,8 +4746,13 @@ export default function App() {
                   const activeSrc = st.backend === 'vlc' ? 'vlc' : sourceLabel;
                   if (!st.connected) {
                     if (wasConnected) {
-                      flushPos(lastPos, lastDur, activeSrc, true);
-                      logUiAction('Плеер', 'ok', 'Плеер закрыт', `${row.title} · посл. ${Math.floor(lastPos)}с (${activeSrc})`);
+                      if (hasTickPos) {
+                        flushPos(lastPos, lastDur, activeSrc, true);
+                      }
+                      const closeSummary = hasTickPos
+                        ? `${row.title} · посл. ${Math.floor(lastPos)}с (${activeSrc})`
+                        : `${row.title} · до первого тика (старт ${Math.floor(startPosHint)}с, ${activeSrc})`;
+                      logUiAction('Плеер', 'ok', 'Плеер закрыт', closeSummary);
                       setActiveVideoPlayback((prev) => (prev?.infohash === trackHash ? null : prev));
                       window.clearInterval(pollId);
                       if (mpvPollTimerRef.current === pollId) mpvPollTimerRef.current = null;
@@ -4769,7 +4776,10 @@ export default function App() {
                       ? prev
                       : { infohash: trackHash, source: activeSrc, paused: Boolean(st.paused) }
                   );
-                  lastPos = st.position_secs || lastPos;
+                  if (st.position_secs > 0) {
+                    hasTickPos = true;
+                    lastPos = st.position_secs;
+                  }
                   lastDur = st.duration_secs || lastDur;
                   if (st.paused && !lastPaused && st.position_secs >= 5) {
                     flushPos(st.position_secs, st.duration_secs, activeSrc, true);
@@ -4819,7 +4829,7 @@ export default function App() {
             pushToast(msg);
             if (hash && !msg.includes('не отслеживается')) {
               const srcGuess = msg.toLowerCase().includes('vlc') ? 'vlc' : 'mpv';
-              startTrackedPolling(hash, srcGuess);
+              startTrackedPolling(hash, srcGuess, startSecs);
             }
             return;
           }
@@ -4863,7 +4873,7 @@ export default function App() {
               })
               .catch(() => undefined);
             if (launched.tracked) {
-              startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv');
+              startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv', startSecs);
             }
           }
         } catch (err) {
@@ -5025,16 +5035,23 @@ export default function App() {
             activeTab === 'search' ||
             activeTab === 'top';
           if (isTauri && isSearchRow && /^[0-9a-f]{32,40}$/i.test(r.infohash)) {
-            const added = await tauriBridge.addMatrixTorrent({
-              link: r.magnet && r.magnet.startsWith('magnet:') ? r.magnet : `magnet:?xt=urn:btih:${r.infohash}`,
-              title: r.title,
-              category: 'Поиск',
-            });
-            effectiveRow = added;
-            setMediaRows((prev) => [
-              added,
-              ...prev.filter((x) => x.infohash.toLowerCase() !== added.infohash.toLowerCase()),
-            ]);
+            const existingRow = mediaRowsRef.current.find(
+              (x) => !x.id.startsWith('srch-') && x.infohash.toLowerCase() === r.infohash.toLowerCase()
+            );
+            if (existingRow) {
+              effectiveRow = existingRow;
+            } else {
+              const added = await tauriBridge.addMatrixTorrent({
+                link: r.magnet && r.magnet.startsWith('magnet:') ? r.magnet : `magnet:?xt=urn:btih:${r.infohash}`,
+                title: r.title,
+                category: 'Поиск',
+              });
+              effectiveRow = added;
+              setMediaRows((prev) => [
+                added,
+                ...prev.filter((x) => x.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+              ]);
+            }
           }
           const targetKey = effectiveRow.id.startsWith('rq-') ? effectiveRow.id : effectiveRow.infohash;
           const episodes = getEpisodeItems(effectiveRow);
@@ -5050,7 +5067,9 @@ export default function App() {
           const fileName = chosenEp?.fileName || effectiveRow.files?.[inferredRawIdx - 1] || effectiveRow.files?.[0];
           const url = await tauriBridge.getLanStreamUrl(targetKey, inferredRawIdx, fileName);
           const remuxLegacy = getLegacyTvRemuxMode() === 'always';
-          const savedCtrl = preferredControlUrl || getPreferredDlnaTv();
+          const cachedPreferred = preferredControlUrl || getPreferredDlnaTv();
+          const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
+          const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
           const dlnaAutoResume = isTauri ? await parityBridge.getPlayerAutoResume() : true;
           const dlnaMultiEp = isLikelySeriesRow(effectiveRow) || episodes.length > 1;
           const dlnaSavedPos =
@@ -5093,7 +5112,7 @@ export default function App() {
                   const h = effectiveRow.infohash.toLowerCase();
                   const nowEntry: MediaRow = {
                     ...effectiveRow,
-                    studio: effectiveRow.studio || 'DLNA',
+                    studio: effectiveRow.studio || (freshCachedTv?.name ? `DLNA · ${freshCachedTv.name}` : 'DLNA'),
                     date_ts: Date.now(),
                   };
                   setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
@@ -5102,8 +5121,8 @@ export default function App() {
                 if (dlnaRemoteEnabled) {
                   setDlnaSession({
                     controlUrl: savedCtrl,
-                    renderingControlUrl: '',
-                    tvName: 'Smart TV',
+                    renderingControlUrl: freshCachedTv?.rendering_control_url || '',
+                    tvName: freshCachedTv?.name || 'Smart TV',
                     mediaUrl: url,
                     title: effectiveRow.title,
                     infohash: effectiveRow.infohash,
@@ -5297,7 +5316,9 @@ export default function App() {
     async (url: string, title: string, posterUrl?: string) => {
       try {
         const remuxLegacy = getLegacyTvRemuxMode() === 'always';
-        const savedCtrl = getPreferredDlnaTv();
+        const preferredCtrl = getPreferredDlnaTv();
+        const cachedTv = preferredCtrl ? getCachedDlnaTv(preferredCtrl, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
+        const savedCtrl = preferredCtrl || cachedTv?.control_url || '';
         if (isTauri) {
           if (savedCtrl) {
             try {
@@ -5308,15 +5329,15 @@ export default function App() {
               if (dlnaRemoteEnabled) {
                 setDlnaSession({
                   controlUrl: savedCtrl,
-                  renderingControlUrl: '',
-                  tvName: 'Smart TV',
+                  renderingControlUrl: cachedTv?.rendering_control_url || '',
+                  tvName: cachedTv?.name || 'Smart TV',
                   mediaUrl: url,
                   title,
                   posterUrl,
                   startedAt: Date.now(),
                 });
               }
-              pushToast(`Отправлено на ТВ: ${title}`);
+              pushToast(`Отправлено на ${cachedTv?.name || 'ТВ'}: ${title}`);
               return;
             } catch {
               // Fallback to live SSDP discovery

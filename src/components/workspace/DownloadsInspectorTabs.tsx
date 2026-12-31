@@ -230,7 +230,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             value={tvControlUrl}
             onChange={(v) => {
               setTvControlUrl(v);
-              setPreferredDlnaTv(v);
+              setPreferredDlnaTv(v, tvs.find((t) => t.control_url === v));
             }}
             style={{ flex: 1 }}
             options={[
@@ -252,7 +252,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
                   setTvs(found);
                   if (found.length > 0) {
                     setTvControlUrl(found[0].control_url);
-                    setPreferredDlnaTv(found[0].control_url);
+                    setPreferredDlnaTv(found[0].control_url, found[0]);
                   }
                   onToast(found.length > 0 ? `Найдено ТВ: ${found.length}` : 'DLNA-телевизоры в сети не найдены');
                 })

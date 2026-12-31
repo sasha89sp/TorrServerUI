@@ -520,7 +520,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 }
                 onChange={(v) => {
                   setSelectedTvUrl(v);
-                  setPreferredDlnaTv(v);
+                  setPreferredDlnaTv(v, tvs.find((t) => t.control_url === v));
                   onToast('Целевой телевизор сохранён');
                 }}
               />
@@ -537,7 +537,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     setTvs(found);
                     if (found.length > 0) {
                       setSelectedTvUrl(found[0].control_url);
-                      setPreferredDlnaTv(found[0].control_url);
+                      setPreferredDlnaTv(found[0].control_url, found[0]);
                     }
                     onToast(
                       found.length > 0
