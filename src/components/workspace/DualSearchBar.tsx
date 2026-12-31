@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   addSearchHistory,
   clearSearchHistory,
@@ -14,6 +15,7 @@ interface HistoryDropdownProps {
   query: string;
   label: string;
   items: string[];
+  anchorRef: React.RefObject<HTMLElement | null>;
   onPick: (value: string) => void;
 }
 
@@ -22,23 +24,61 @@ const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
   query,
   label,
   items,
+  anchorRef,
   onPick,
 }) => {
   const qLow = query.trim().toLowerCase();
   const visible = qLow ? items.filter((x) => x.toLowerCase().includes(qLow)) : items;
-  if (visible.length === 0) return null;
+  const [pos, setPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
 
-  return (
+  const recomputePos = useCallback(() => {
+    const el = anchorRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 10;
+    const width = Math.min(Math.max(rect.width, 220), vw - pad * 2);
+    let left = rect.left;
+    if (left + width > vw - pad) left = vw - pad - width;
+    if (left < pad) left = pad;
+    const top = Math.max(pad, rect.bottom + 4);
+    const maxHeight = Math.max(120, Math.min(280, vh - top - pad));
+    setPos({ top, left, width, maxHeight });
+  }, [anchorRef]);
+
+  useEffect(() => {
+    if (visible.length === 0) return;
+    recomputePos();
+    const onReflow = () => recomputePos();
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
+    return () => {
+      window.removeEventListener('resize', onReflow);
+      window.removeEventListener('scroll', onReflow, true);
+    };
+  }, [visible.length, recomputePos]);
+
+  if (visible.length === 0 || !pos || typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       className="vt-ctx-menu"
+      data-history-dropdown="true"
       style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        top: 'calc(100% + 4px)',
-        maxHeight: 280,
+        position: 'fixed',
+        left: pos.left,
+        top: pos.top,
+        width: pos.width,
+        maxHeight: pos.maxHeight,
         overflowY: 'auto',
-        zIndex: 90,
+        zIndex: 1100,
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.52)',
       }}
     >
       <div
@@ -92,7 +132,8 @@ const HistoryDropdown: React.FC<HistoryDropdownProps> = ({
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body
   );
 };
 
@@ -167,11 +208,12 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
   useEffect(() => {
     if (!searchHistOpen && !filterHistOpen) return;
     const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (searchHistOpen && searchWrapRef.current && !searchWrapRef.current.contains(target)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('[data-history-dropdown="true"]')) return;
+      if (searchHistOpen && searchWrapRef.current && target && !searchWrapRef.current.contains(target)) {
         setSearchHistOpen(false);
       }
-      if (filterHistOpen && filterWrapRef.current && !filterWrapRef.current.contains(target)) {
+      if (filterHistOpen && filterWrapRef.current && target && !filterWrapRef.current.contains(target)) {
         setFilterHistOpen(false);
       }
     };
@@ -332,6 +374,7 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
               query={query}
               label={searchHistoryLabel}
               items={searchHist}
+              anchorRef={searchWrapRef}
               onPick={(item) => {
                 onQueryChange(item);
                 triggerSubmit(item);
@@ -449,6 +492,7 @@ export const DualSearchBar: React.FC<DualSearchBarProps> = ({
                 query={tableFilter}
                 label="Недавние фильтры"
                 items={filterHist}
+                anchorRef={filterWrapRef}
                 onPick={(item) => {
                   onTableFilterChange?.(item);
                   setFilterHistOpen(false);

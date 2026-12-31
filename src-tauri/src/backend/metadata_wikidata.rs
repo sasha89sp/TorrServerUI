@@ -350,12 +350,36 @@ pub async fn search_ruwiki_media_title(
     None
 }
 
+fn extract_first_year(text: &str) -> Option<u16> {
+    let bytes = text.as_bytes();
+    if bytes.len() < 4 {
+        return None;
+    }
+    for i in 0..=bytes.len() - 4 {
+        if (i == 0 || !bytes[i - 1].is_ascii_digit())
+            && (i + 4 == bytes.len() || !bytes[i + 4].is_ascii_digit())
+            && bytes[i..i + 4].iter().all(|b| b.is_ascii_digit())
+        {
+            if let Ok(s) = std::str::from_utf8(&bytes[i..i + 4]) {
+                if let Ok(y) = s.parse::<u16>() {
+                    if (1920..=2100).contains(&y) {
+                        return Some(y);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 async fn fetch_ruwiki_langlink_en(
     clients: &[(String, Client)],
     page_title: &str,
+    year_hint: Option<u16>,
+    require_media_check: bool,
 ) -> Option<String> {
     let url = format!(
-        "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=en&redirects=1&titles={}&format=json",
+        "https://ru.wikipedia.org/w/api.php?action=query&prop=langlinks|extracts&exintro=1&explaintext=1&exchars=260&lllang=en&redirects=1&titles={}&format=json",
         percent_encode_basic(page_title)
     );
     for (_, http) in clients {
@@ -376,6 +400,24 @@ async fn fetch_ruwiki_langlink_en(
             return None;
         };
         for page in pages.values() {
+            let title_str = page.get("title").and_then(Value::as_str).unwrap_or("");
+            let extract = page.get("extract").and_then(Value::as_str).unwrap_or("");
+            if require_media_check {
+                let low_t = title_str.to_lowercase();
+                let media_title = ["(фильм", "(сериал", "(телесериал", "(мультфильм", "(мини-сериал", "(аниме", "(документальн"]
+                    .iter()
+                    .any(|k| low_t.contains(k));
+                if !media_title && !is_media_description(extract) {
+                    continue;
+                }
+            }
+            if let Some(yh) = year_hint.filter(|&y| y > 1900) {
+                if let Some(ey) = extract_first_year(extract) {
+                    if ey.abs_diff(yh) > 2 {
+                        continue;
+                    }
+                }
+            }
             if let Some(en) = page
                 .pointer("/langlinks/0/*")
                 .and_then(Value::as_str)
@@ -396,16 +438,18 @@ async fn fetch_ruwiki_langlink_en(
 
 /// Resolves the English Wikipedia title for a Russian-only release (e.g. "Разделение" -> "Severance")
 /// so IMDb Suggest, local IMDb TSV, and Cinemeta can match Cyrillic-only titles.
+/// Rejects non-media articles (e.g. "Праздники" -> "Holiday") and articles from a different year.
 pub async fn lookup_ruwiki_en_title(
     clients: &[(String, Client)],
     ru_title: &str,
+    year_hint: Option<u16>,
 ) -> Option<String> {
-    if let Some(en) = fetch_ruwiki_langlink_en(clients, ru_title).await {
+    if let Some(en) = fetch_ruwiki_langlink_en(clients, ru_title, year_hint, true).await {
         return Some(en);
     }
     if let Some(cand) = search_ruwiki_media_title(clients, ru_title).await {
         if !cand.eq_ignore_ascii_case(ru_title) {
-            return fetch_ruwiki_langlink_en(clients, &cand).await;
+            return fetch_ruwiki_langlink_en(clients, &cand, year_hint, true).await;
         }
     }
     None

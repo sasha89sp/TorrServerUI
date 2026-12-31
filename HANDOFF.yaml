@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.67"
+version: "1.6.68"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.68 (портал «Недавние запросы», точность метаданных по году, чистка утечки постера в RightInspector, ожидание AWG для RightInspector/top24 и разовая миграция peers):
+  1) `DualSearchBar.tsx`, `argus-layout.css` — `HistoryDropdown` через `createPortal(..., document.body)` (`position: fixed`, `zIndex: 1100`), `.z3-header` поднят до `z-index: 40`;
+  2) `App.tsx`, `RightInspector.tsx` — `metaAttemptKey` и `isSameTitleAndYear` (защита `Праздники 2023 ≠ 2026`), `resolvedMetaState` привязан к `row.id`, передача `enginesBooted` в `RightInspector` и отложенный фоновый `top24` до подъёма движков/`AWG`;
+  3) `metadata_wikidata.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs` — `extracts` проверка медиа-статей и года в `lookup_ruwiki_en_title`, допуск года `±1` для однословных запросов IMDb Suggest и Cinemeta;
+  4) `tablePresets.ts` — разовая миграция `asrx.hide_dup_peers_v1` скрывает дублирующую `peers` на `releases` при видимой `seeds`.
+  Следующий шаг: запушить `v1.6.68`, проверить сборку Rust/Tauri в GitHub Actions и перепроверить `HistoryDropdown`, постеры «Праздники» / «Трудно быть богом» и быстрый старт.
   v1.6.67 (UI-фиксы перекрытия «Поиск и сортировка», целостность постеров, умный бэкофф метаданных, cooldown Wikidata 429 и ожидание старта AWG):
   1) `SearchOptionsPopover.tsx`, `argus-layout.css`, `RightInspector.tsx` — портал `document.body` для меню параметров поиска с автопозиционированием внутри вьюпорта, `z-index: 25` для `.z3-header`, перенос длинных `infohash` в «Описании»;
   2) `poster_proxy.rs`, `tablePresets.ts` — проверка `Content-Length` и маркеров окончания JPEG/PNG/WebP (автоочистка битых кэшированных постеров), удаление дублирующей колонки `peers` из дефолтного пресета `releases`;

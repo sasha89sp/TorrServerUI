@@ -52,6 +52,7 @@ interface RightInspectorProps {
   playState?: 'playing' | 'paused' | 'idle';
   embedded?: boolean;
   onHidePanel?: () => void;
+  enginesBooted?: boolean;
 }
 
 type InspectorTab = 'overview' | 'files' | 'peers' | 'frames';
@@ -97,13 +98,21 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   playState = 'idle',
   embedded = false,
   onHidePanel,
+  enginesBooted = true,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('overview');
   const [dlTab, setDlTab] = useState<DlInspectorTab>('file');
   const [onlyVideo, setOnlyVideo] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
-  const [resolvedMeta, setResolvedMeta] = useState<ResolvedMetadata | null>(null);
+  const [resolvedMetaState, setResolvedMetaState] = useState<{
+    rowId: string;
+    meta: ResolvedMetadata;
+  } | null>(null);
+  const resolvedMeta =
+    row && resolvedMetaState && resolvedMetaState.rowId === row.id
+      ? resolvedMetaState.meta
+      : null;
   const [posterCandIdx, setPosterCandIdx] = useState(0);
   const [posterRefreshing, setPosterRefreshing] = useState(false);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
@@ -139,7 +148,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       )
       .then((res) => {
         if (res) {
-          setResolvedMeta(res);
+          setResolvedMetaState({ rowId: row.id, meta: res });
           setPosterCandIdx(0);
           onMetadataResolved?.(row, res);
           onToast(res.poster_url ? 'Постер обновлён' : 'Постер не найден в открытых источниках');
@@ -168,14 +177,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   useEffect(() => {
     setPosterCandIdx(0);
-    setResolvedMeta(null);
+    setResolvedMetaState(null);
     if (!row) {
       setSelectedFiles(new Set());
       return;
     }
     setSelectedFiles(new Set(row.files.slice(0, 1)));
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
-    if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch) return;
+    if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch || !enginesBooted) return;
     const descTrim = (row.description || '').trim();
     const hasRealDesc =
       Boolean(descTrim) &&
@@ -184,10 +193,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     const hasCompleteMeta =
       Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
     const policy = metaCfg.selected_fetch_policy || 'cache_first';
-    const metaSessionKey = `${row.infohash || row.title}|${isLikelySeriesRow(row)}`;
+    const yearKey = row.year > 1900 ? row.year : 0;
+    const metaSessionKey = `${row.infohash || row.title}|${yearKey}|${isLikelySeriesRow(row)}`;
     if (policy === 'cache_first' && (hasCompleteMeta || checkedMetaInSession.has(metaSessionKey))) return;
     checkedMetaInSession.add(metaSessionKey);
     let alive = true;
+    const reqRowId = row.id;
     const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
     const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
     void metadataBridge
@@ -201,14 +212,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       )
       .then((res) => {
         if (alive && res) {
-          setResolvedMeta(res);
+          setResolvedMetaState({ rowId: reqRowId, meta: res });
           onMetadataResolved?.(row, res);
         }
       });
     return () => {
       alive = false;
     };
-  }, [row?.id, row?.title, metaCfg.auto_fetch, metaCfg.selected_fetch_policy]);
+  }, [row?.id, row?.title, row?.year, metaCfg.auto_fetch, metaCfg.selected_fetch_policy, enginesBooted]);
 
   if (!embedded && (forceHidden || !layout.zones.inspector.visible)) return null;
   if (!embedded && overlayMode && !overlayOpen) return null;

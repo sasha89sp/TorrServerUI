@@ -52,10 +52,19 @@ function isRawMetaDesc(d?: string | null): boolean {
   const s = (d || '').trim();
   return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
 }
-function metaAttemptKey(r: Pick<MediaRow, 'title' | 'topic_url' | 'poster_url' | 'description'>): string {
+function metaAttemptKey(r: Pick<MediaRow, 'title' | 'year' | 'topic_url' | 'poster_url' | 'description'>): string {
   const norm = metaNormTitleKey(r.title);
-  if (norm.length < 2) return `${r.title.toLowerCase()}|${r.topic_url || ''}`;
-  return r.topic_url && (!r.poster_url || isRawMetaDesc(r.description)) ? `t:${norm}|topic` : `t:${norm}`;
+  if (norm.length < 2) return `${r.title.toLowerCase()}|${r.year > 1900 ? r.year : 0}|${r.topic_url || ''}`;
+  const yPart = r.year > 1900 ? `|y:${r.year}` : '';
+  return r.topic_url && (!r.poster_url || isRawMetaDesc(r.description)) ? `t:${norm}${yPart}|topic` : `t:${norm}${yPart}`;
+}
+function isSameTitleAndYear(
+  a: Pick<MediaRow, 'title' | 'year'>,
+  b: Pick<MediaRow, 'title' | 'year'>
+): boolean {
+  if (a.title.toLowerCase() !== b.title.toLowerCase()) return false;
+  if (a.year > 1900 && b.year > 1900 && Math.abs(a.year - b.year) > 1) return false;
+  return true;
 }
 function sortColToReleaseMode(colId?: string): string {
   if (!colId) return 'new';
@@ -638,7 +647,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.67');
+  const [appVersion, setAppVersion] = useState<string>('1.6.68');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -976,7 +985,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.67',
+            version: '1.6.68',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1197,31 +1206,51 @@ export default function App() {
           }
         }
         if (!top24InFlightRef.current) {
-          top24InFlightRef.current = true;
-          top24AttemptedRef.current = true;
-          const topT0 = performance.now();
-          void (async () => {
-            setSearchBusy(true);
-            try {
-              const topRows = await tauriBridge.fetchTop24('24h');
-              if (alive) {
-                const mergedTop = mergeDbStates(topRows);
-                setSearchRows(mergedTop);
-                setSearchFeedMode('top24');
-                if (mergedTop.length > 0) setSelectedId((prev) => prev || mergedTop[0].id);
+          const onSearchOrTopAtBoot =
+            activeTabRef.current === 'search_and_top' || activeTabRef.current === 'top';
+          const fireTop24 = () => {
+            if (!alive || top24InFlightRef.current) return;
+            top24InFlightRef.current = true;
+            top24AttemptedRef.current = true;
+            const topT0 = performance.now();
+            void (async () => {
+              setSearchBusy(true);
+              try {
+                const topRows = await tauriBridge.fetchTop24('24h');
+                if (alive) {
+                  const mergedTop = mergeDbStates(topRows);
+                  setSearchRows(mergedTop);
+                  setSearchFeedMode('top24');
+                  if (mergedTop.length > 0) setSelectedId((prev) => prev || mergedTop[0].id);
+                }
+              } catch (err) {
+                if (alive) {
+                  pushToast(
+                    `Топ RuTor не загрузился: ${err instanceof Error ? err.message : String(err)}`
+                  );
+                }
+              } finally {
+                recordUiBootPhase('top24', performance.now() - topT0);
+                top24InFlightRef.current = false;
+                if (alive) setSearchBusy(false);
               }
-            } catch (err) {
-              if (alive) {
-                pushToast(
-                  `Топ RuTor не загрузился: ${err instanceof Error ? err.message : String(err)}`
-                );
+            })();
+          };
+          if (onSearchOrTopAtBoot || !info.is_tauri || info.engines_booted || enginesBootedRef.current) {
+            fireTop24();
+          } else {
+            const topWaitStart = Date.now();
+            const topWaitTimer = window.setInterval(() => {
+              if (!alive) {
+                window.clearInterval(topWaitTimer);
+                return;
               }
-            } finally {
-              recordUiBootPhase('top24', performance.now() - topT0);
-              top24InFlightRef.current = false;
-              if (alive) setSearchBusy(false);
-            }
-          })();
+              if (enginesBootedRef.current || Date.now() - topWaitStart >= 9500) {
+                window.clearInterval(topWaitTimer);
+                fireTop24();
+              }
+            }, 250);
+          }
         }
         void tauriBridge.listTrashItems().then((tRows) => {
           if (alive) setTrashRows(tRows);
@@ -2089,11 +2118,10 @@ export default function App() {
       res: Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>
     ) => {
       if (unmountedRef.current || !res) return;
-      const matchTitle = orig.title.toLowerCase();
       const resDesc = (res.description || '').trim();
       const apply = (prev: MediaRow[]) =>
         prev.map((row) => {
-          if (row.title.toLowerCase() !== matchTitle && row.id !== orig.id) return row;
+          if (row.id !== orig.id && !isSameTitleAndYear(row, orig)) return row;
           const nextPoster = row.poster_url || res.poster_url || undefined;
           const nextImdbId = row.imdb_id || res.imdb_id || undefined;
           const nextKp = row.kp ?? res.kp_rating ?? null;
@@ -4051,11 +4079,10 @@ export default function App() {
         );
         posterAttemptedRef.current.add(k);
         if (!res || unmountedRef.current) return;
-        const matchTitle = target.title.toLowerCase();
         const resDesc = (res.description || '').trim();
         const apply = (prev: MediaRow[]) =>
           prev.map((row) => {
-            if (row.title.toLowerCase() !== matchTitle && row.id !== target.id) return row;
+            if (row.id !== target.id && !isSameTitleAndYear(row, target)) return row;
             const nextPoster = row.poster_url || res.poster_url || undefined;
             const nextImdbId = row.imdb_id || res.imdb_id || undefined;
             const nextKp = row.kp ?? res.kp_rating ?? null;
@@ -6875,6 +6902,7 @@ export default function App() {
                 ) : (
                   <RightInspector
                     embedded
+                    enginesBooted={enginesBooted}
                     row={selectedRow}
                     forceHidden={isSearchTab && !showSearchInspector}
                     design={design}
@@ -6912,7 +6940,6 @@ export default function App() {
                     onToggleTorrentPlaylist={handleToggleTorrentPlaylist}
                     onOpenPlaylistsManager={() => setPlaylistsModalOpen(true)}
                     onMetadataResolved={(targetRow, meta) => {
-                      const key = targetRow.title.toLowerCase();
                       const resDesc = (meta.description || '').trim();
                       const isRawDesc = (d?: string | null) => {
                         const s = (d || '').trim();
@@ -6929,7 +6956,7 @@ export default function App() {
                       };
                       const apply = (prev: MediaRow[]) =>
                         prev.map((item) => {
-                          if (item.title.toLowerCase() !== key && item.id !== targetRow.id) return item;
+                          if (item.id !== targetRow.id && !isSameTitleAndYear(item, targetRow)) return item;
                           const nextPoster = item.poster_url || meta.poster_url || undefined;
                           const nextImdbId = item.imdb_id || meta.imdb_id || undefined;
                           const nextKp = item.kp ?? meta.kp_rating ?? null;

@@ -371,7 +371,7 @@ async fn fetch_ratings_fresh(
             let lang = if has_cyrillic(first_v) { "ru" } else { "en" };
             let ((hit0, wd0), rw_en) = tokio::join!(
                 lookup_wikidata(&clients, first_v, y_hint, strict_year, lang),
-                async { if let Some(rv) = ru_v { lookup_ruwiki_en_title(&clients, rv).await } else { None } }
+                async { if let Some(rv) = ru_v { lookup_ruwiki_en_title(&clients, rv, y_hint).await } else { None } }
             );
             diag.push(wd0);
             if let Some(h) = hit0 { apply_wd_hit(&mut out, &mut en_query, h); }
@@ -407,7 +407,7 @@ async fn fetch_ratings_fresh(
                     if crate::backend::metadata_wikidata::is_wikidata_cooling_down(&clients) { None }
                     else { Some(lookup_wikidata(&clients, &tr_ru, y_hint, strict_year, "ru").await) }
                 };
-                let (wd_opt, rw_opt) = tokio::join!(wd_fut, lookup_ruwiki_en_title(&clients, &tr_ru));
+                let (wd_opt, rw_opt) = tokio::join!(wd_fut, lookup_ruwiki_en_title(&clients, &tr_ru, y_hint));
                 if let Some((hit_opt, wd_diag)) = wd_opt {
                     diag.push(wd_diag);
                     if let Some(hit) = hit_opt { apply_wd_hit(&mut out, &mut en_query, hit); }

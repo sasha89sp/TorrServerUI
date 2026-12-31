@@ -307,7 +307,8 @@ pub async fn lookup_imdb_id_suggest(
                 let label_str = cand.get("l").and_then(Value::as_str).unwrap_or("");
                 let cy = cand.get("y").and_then(Value::as_u64).map(|y| y as u16);
                 let sim = title_match_score(term, label_str);
-                let year_ok = year_matches(cy, year_hint, 2);
+                let max_y_diff = if trimmed.split_whitespace().count() <= 1 { 1 } else { 2 };
+                let year_ok = year_matches(cy, year_hint, max_y_diff);
                 if sim < 48 || (strict_year && !year_ok) {
                     continue;
                 }
@@ -454,7 +455,8 @@ pub async fn search_cinemeta_rating(
                             .map(|n| n as u16)
                             .or_else(|| v.as_str().and_then(|s| s.get(0..4)?.parse::<u16>().ok()))
                     });
-                let year_ok = year_matches(iy, year_hint, 2);
+                let max_y_diff = if term.split_whitespace().count() <= 1 { 1 } else { 2 };
+                let year_ok = year_matches(iy, year_hint, max_y_diff);
                 if sim < 48 || (strict_year && !year_ok) {
                     continue;
                 }
