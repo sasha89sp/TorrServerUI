@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.95"
+version: "1.6.96"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.96 (фикс 2 ошибок компиляции Rust E0425 в CI):
+  1) `hum_ytm.rs`: `module` → `module_key`.
+  2) `libreget_bridge.rs`: добавлен импорт `ParsedHttpRequest`.
+  3) Версия `1.6.95 → 1.6.96` синхронизирована, `CHANGELOG.md` обновлён.
+  Следующий шаг: запушить `v1.6.96` в GitHub и дождаться зелёной CI-сборки.
   v1.6.95 (Пакет 4 — финальное закрытие остатков аудита):
   1) `lan_bridge.rs` (Android `libffmpeg.so`), `mpv_ipc.rs` (`child.try_wait()`), `music.rs` (лимит 200 МБ + реальное расширение), `rqbit_client.rs` (Мбит/с → МиБ/с).
   2) `metadata_open_ratings.rs`, `metadata_cascade.rs` (перебор прокси при пустом 200), `music_providers.rs` (без 15-мин бана на 404/timeout), `commands.rs` (уникальный `.tmp` без `remove_file`), `commands_modules_ext.rs` (лог ошибки старта VPN).

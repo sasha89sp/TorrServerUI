@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 
-use crate::backend::lan_bridge_http::{read_http_request, write_simple_response};
+use crate::backend::lan_bridge_http::{read_http_request, write_simple_response, ParsedHttpRequest};
 use crate::backend::libreget_probe::probe_media_url;
 use crate::backend::libreget_runner::spawn_libreget_download;
 use crate::backend::libreget_types::{

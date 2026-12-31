@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.96] - 2027-01-01
+- **Фикс 2 ошибок компиляции Rust (`E0425`):**
+  - `src-tauri/src/backend/hum_ytm.rs`: `module` → `module_key` в вызове `log_module_event`.
+  - `src-tauri/src/backend/libreget_bridge.rs`: добавлен импорт `ParsedHttpRequest` из `lan_bridge_http`.
+- **Версия (`1.6.95 → 1.6.96`):** синхронно повышена на `+0.01`.
+
 ## [1.6.95] - 2027-01-01
 - **Пакет 4 — финальное закрытие остатков аудита:**
   - **Android `ffmpeg`, `mpv`, музыка и скорость `rqbit` (`lan_bridge.rs`, `mpv_ipc.rs`, `music.rs`, `rqbit_client.rs`):** поиск `libffmpeg.so` на Android в `stream_ffmpeg_remux`; проверка `child.try_wait()` в `hum_mpv_play`; потоковое сохранение музыки с лимитом `200 МБ` и реальным расширением вместо жёсткого `.mp3`; перевод `speed_dl_mb`/`speed_ul_mb` из Мбит/с в МиБ/с (убрано завышение в 8×).

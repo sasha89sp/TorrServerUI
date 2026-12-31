@@ -91,7 +91,7 @@ pub fn resolve_module_clients(
         }
     } else if out.is_empty() {
         crate::backend::hum_audio_proxy::log_module_event(
-            module,
+            module_key,
             "warn",
             "VPN-режим активен, но прокси недоступен",
             "Прямой запрос заблокирован для предотвращения утечки IP",
