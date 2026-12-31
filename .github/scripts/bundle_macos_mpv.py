@@ -176,6 +176,11 @@ def resolve_dep_file(dep, dylib_index, origin_dir):
         cand = os.path.join(origin_dir, dep[len("@loader_path/"):])
         if os.path.isfile(cand):
             return os.path.realpath(cand)
+    if dep.startswith("@executable_path/"):
+        rel = dep[len("@executable_path/"):]
+        cand = os.path.join(origin_dir, rel)
+        if os.path.isfile(cand):
+            return os.path.realpath(cand)
     if dep.startswith("@rpath/"):
         if base in dylib_index:
             return dylib_index[base]
@@ -194,19 +199,22 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
 
     dylib_index = find_all_dylibs(search_roots)
 
-    src_real = os.path.realpath(src_dylib)
-    root_base = "libmpv.2.dylib"
-    root_dst = os.path.join(fw_dir, root_base)
-    shutil.copy2(src_real, root_dst)
-    os.chmod(root_dst, 0o755)
-
-    copied = {root_base: root_dst}
+    copied = {}
     existing = {
         name: os.path.join(fw_dir, name)
         for name in os.listdir(fw_dir)
         if os.path.isfile(os.path.join(fw_dir, name))
     }
-    queue = collections.deque([(root_dst, os.path.dirname(src_real))])
+    queue = collections.deque()
+
+    root_base = "libmpv.2.dylib"
+    if src_dylib and os.path.isfile(src_dylib):
+        src_real = os.path.realpath(src_dylib)
+        root_dst = os.path.join(fw_dir, root_base)
+        shutil.copy2(src_real, root_dst)
+        os.chmod(root_dst, 0o755)
+        copied[root_base] = root_dst
+        queue.append((root_dst, os.path.dirname(src_real)))
 
     mpv_bin_dst = None
     if bin_src and os.path.isfile(bin_src):
@@ -215,6 +223,9 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
         shutil.copy2(mpv_bin_real, mpv_bin_dst)
         os.chmod(mpv_bin_dst, 0o755)
         queue.append((mpv_bin_dst, os.path.dirname(mpv_bin_real)))
+
+    if not queue:
+        raise RuntimeError("Neither libmpv.2.dylib nor mpv binary was provided for bundling")
 
     while queue:
         macho_path, orig_dir = queue.popleft()
@@ -319,19 +330,67 @@ def bundle_mpv(src_dylib, app_dir, search_roots, bin_src=None):
         run_quiet(["codesign", "--force", "--sign", "-", mpv_bin_dst])
         print(f"Bundled standalone mpv executable into {mpv_bin_dst}")
 
-    print(f"Bundled {root_base} with {len(copied) - 1} relocated dependency dylibs into {fw_dir}")
+    dep_count = len(copied) - (1 if root_base in copied else 0)
+    print(f"Bundled {root_base if root_base in copied else 'mpv'} with {dep_count} relocated dependency dylibs into {fw_dir}")
 
 
 def fetch_json(url, headers=None):
-    req = urllib.request.Request(url, headers=headers or {})
+    hdrs = {"User-Agent": "AsrX-CI/1.6.64"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=60) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
 def download_file(url, dest, headers=None):
-    req = urllib.request.Request(url, headers=headers or {})
+    hdrs = {"User-Agent": "AsrX-CI/1.6.64"}
+    if headers:
+        hdrs.update(headers)
+    req = urllib.request.Request(url, headers=hdrs)
     with urllib.request.urlopen(req, timeout=180) as resp, open(dest, "wb") as out:
         shutil.copyfileobj(resp, out)
+
+
+def extract_tar_gz_safe(tgz_path, dest_dir):
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        try:
+            tf.extractall(dest_dir, filter="data")
+        except TypeError:
+            tf.extractall(dest_dir)
+
+
+def get_macho_max_minos(path):
+    try:
+        out = run(["otool", "-l", path])
+    except Exception:
+        return None
+    matches = re.findall(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+    if not matches:
+        return None
+    parsed = []
+    for ver in matches:
+        parts = ver.split(".")
+        major = int(parts[0])
+        minor = int(parts[1]) if len(parts) > 1 else 0
+        parsed.append((major, minor, ver))
+    return max(parsed, key=lambda t: (t[0], t[1]))
+
+
+def check_dir_minos(paths, max_major=14):
+    bad = []
+    max_seen = (0, 0, "0")
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        info = get_macho_max_minos(path)
+        if not info:
+            continue
+        if (info[0], info[1]) > (max_seen[0], max_seen[1]):
+            max_seen = info
+        if info[0] > max_major:
+            bad.append((path, info[2]))
+    return max_seen[2], bad
 
 
 def fetch_mpv_from_homebrew(work_dir, preferred_tags, arch_label):
@@ -406,14 +465,78 @@ def fetch_x64_mpv_from_homebrew(work_dir):
     return fetch_mpv_from_homebrew(work_dir, preferred_tags, "x86_64")
 
 
+def fetch_arm64_sonoma_mpv_from_stolendata(work_dir, max_major=14):
+    base_url = "https://laboratory.stolendata.net/~djinn/mpv_osx"
+    candidates = [
+        "mpv-arm64-latest.tar.gz",
+        "mpv-arm64-0.40.0.tar.gz",
+        "mpv-arm64-0.39.0.tar.gz",
+    ]
+    errors = []
+    for name in candidates:
+        cand_dir = os.path.join(work_dir, name.replace(".tar.gz", ""))
+        if os.path.exists(cand_dir):
+            shutil.rmtree(cand_dir)
+        os.makedirs(cand_dir, exist_ok=True)
+        tgz = os.path.join(work_dir, name)
+        url = f"{base_url}/{name}"
+        try:
+            print(f"Trying stolendata macOS arm64 mpv build: {url}")
+            download_file(url, tgz)
+            extract_tar_gz_safe(tgz, cand_dir)
+            os.remove(tgz)
+        except Exception as exc:
+            errors.append(f"{name}: {exc}")
+            if os.path.exists(tgz):
+                os.remove(tgz)
+            continue
+
+        src_bin = None
+        src_dylib = None
+        machos = []
+        for dirpath, _, filenames in os.walk(cand_dir):
+            for fname in filenames:
+                full = os.path.join(dirpath, fname)
+                if not os.path.isfile(full):
+                    continue
+                if fname == "mpv" and os.path.basename(dirpath) == "MacOS":
+                    src_bin = full
+                    machos.append(full)
+                elif fname == "libmpv.2.dylib":
+                    src_dylib = full
+                    machos.append(full)
+                elif (fname.endswith(".dylib") or ".dylib." in fname) and not os.path.islink(full):
+                    machos.append(full)
+        if not src_bin and not src_dylib:
+            errors.append(f"{name}: no Contents/MacOS/mpv or libmpv.2.dylib found")
+            continue
+
+        max_ver, bad = check_dir_minos(machos, max_major=max_major)
+        if bad:
+            sample = ", ".join(f"{os.path.basename(p)}={v}" for p, v in bad[:5])
+            errors.append(f"{name}: incompatible minos > {max_major} ({sample})")
+            print(f"Skipping {name}: {len(bad)} Mach-O files require macOS > {max_major} ({sample})")
+            continue
+
+        print(f"Selected stolendata {name}: max_minos={max_ver}, bin={src_bin}, libmpv={src_dylib}")
+        return src_dylib, src_bin, cand_dir
+
+    raise RuntimeError("No compatible stolendata arm64 mpv build found: " + "; ".join(errors))
+
+
 def fetch_arm64_sonoma_mpv_from_homebrew(work_dir):
+    try:
+        return fetch_arm64_sonoma_mpv_from_stolendata(work_dir, max_major=14)
+    except Exception as exc:
+        print(f"WARN: stolendata fetch failed ({exc}); falling back to Homebrew bottles")
     preferred_tags = [
         "arm64_sonoma",
         "arm64_ventura",
         "arm64_monterey",
         "all",
     ]
-    return fetch_mpv_from_homebrew(work_dir, preferred_tags, "arm64-sonoma")
+    src_dylib, src_bin = fetch_mpv_from_homebrew(work_dir, preferred_tags, "arm64-sonoma")
+    return src_dylib, src_bin, work_dir
 
 
 def lipo_or_copy(arm_file, x64_file, dst_file):
@@ -463,7 +586,6 @@ def merge_universal(arm_app, x64_app, uni_app):
 
 
 def report_macho_minos(app_dir, max_major=14):
-    import re
     targets = [os.path.join("Contents", "MacOS", "mpv")]
     fw_dir = os.path.join(app_dir, "Contents", "Frameworks")
     if os.path.isdir(fw_dir):
@@ -477,19 +599,12 @@ def report_macho_minos(app_dir, max_major=14):
         if not os.path.isfile(path):
             continue
         checked += 1
-        try:
-            out = run(["otool", "-l", path])
-        except Exception as exc:
-            print(f"WARN: failed to inspect minos for {path}: {exc}")
+        info = get_macho_max_minos(path)
+        if not info:
             continue
-        m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
-        if not m:
-            continue
-        ver = m.group(1)
-        major = int(ver.split(".")[0])
-        if major > max_major:
-            bad.append((rel, ver))
-            print(f"WARN: {rel} minos={ver} (> macOS {max_major}; may fail to launch on older macOS)")
+        if info[0] > max_major:
+            bad.append((rel, info[2]))
+            print(f"WARN: {rel} minos={info[2]} (> macOS {max_major}; may fail to launch on older macOS)")
     print(f"INFO: minos check scanned {checked} Mach-O files, incompatible={len(bad)}")
 
 
@@ -528,8 +643,9 @@ def main():
     elif args.cmd == "bundle-arm64-sonoma":
         if os.path.exists(args.work_dir):
             shutil.rmtree(args.work_dir)
-        src_dylib, src_bin = fetch_arm64_sonoma_mpv_from_homebrew(args.work_dir)
-        bundle_mpv(src_dylib, args.app, [args.work_dir], src_bin)
+        os.makedirs(args.work_dir, exist_ok=True)
+        src_dylib, src_bin, search_root = fetch_arm64_sonoma_mpv_from_homebrew(args.work_dir)
+        bundle_mpv(src_dylib, args.app, [search_root], src_bin)
         report_macho_minos(args.app)
         shutil.rmtree(args.work_dir, ignore_errors=True)
     elif args.cmd == "bundle-x64":

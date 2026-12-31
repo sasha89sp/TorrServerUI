@@ -978,9 +978,9 @@ jobs:
               except Exception as e:
                   print(f"::warning::Failed to inspect minos for {path}: {e}")
                   continue
-              m = re.search(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
-              if m:
-                  ver = m.group(1)
+              matches = re.findall(r"\bminos\s+([0-9]+(?:\.[0-9]+)*)", out)
+              if matches:
+                  ver = max(matches, key=lambda v: tuple(int(p) for p in v.split(".")))
                   major = int(ver.split(".")[0])
                   if major > 14:
                       bad.append((path, ver))

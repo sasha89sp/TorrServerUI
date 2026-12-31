@@ -2,6 +2,13 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.64] - 2026-12-31
+- **Исправление сборки macOS `arm64` после удаления `arm64_sonoma` в Homebrew (`.github/scripts/bundle_macos_mpv.py`, `.github/workflows/build-tauri.yml`):**
+  - В `bundle-arm64-sonoma` основным источником `mpv` для macOS 14 (`arm64`) теперь служат официальные сторонние сборки `stolendata` (`mpv-arm64-latest.tar.gz`, `0.40.0`, `0.39.0`) с автоматической проверкой `minos <= 14` по всем Mach-O файлам; бутылки Homebrew сохранены как резервный откат.
+  - `bundle_mpv` поддерживает бандлинг автономного `Contents/MacOS/mpv` без обязательного `libmpv.2.dylib`, корректно разрешает `@executable_path/` зависимости, переносит все dylib в `Contents/Frameworks/` и безопасно распаковывает архивы.
+  - Проверка `minos` в скрипте и CI переведена с `re.search` на `re.findall` для проверки максимальной версии во всех записях `LC_BUILD_VERSION`.
+- **Версия (`1.6.63 → 1.6.64`):** синхронно повышена на `+0.01`.
+
 ## [1.6.63] - 2026-12-31
 - **Плеер macOS 14 и диагностика VLC (`player_tracker.rs`, `sidecars.rs`, `.github/scripts/bundle_macos_mpv.py`, `.github/workflows/build-tauri.yml`):**
   - Исправлена ошибка компиляции в `query_vlc_http_status`: добавлено поле `error_hint` во все 4 ранних возврата (`vlc_http:write_failed`, `empty_response`, `bad_http`, `bad_json`) и диагностика `vlc_state=stopped`/`error`.

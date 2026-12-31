@@ -451,3 +451,7 @@
 - **Точность сидов (`matrix.rs`, `commands_tv.rs`, `commands_media.rs`):** убрана подстановка `total_peers` в `seeds` и `peers` в `leechers`; `refresh_torrent_seeds` использует `build_search_run_config` + `run_search_full` (с учётом AWG/Tor, зеркал, `api_key`, `rutracker_cookie`), чистит заголовки через `clean_media_title`, не затирает SQLite-кэш нулями `(0, 0)` при промахе поиска и логирует `не найдено=...` и активный маршрут (`сеть=...`).
 - **Негативный кэш проб файлов (`commands_media.rs`):** при пустом `topic_url` в `inspect_torrent_files` промахи кэшируются в памяти на 15 мин (`source: "miss_cached"`, лимит 1000 записей), а `fetch_torrent_cache_bytes` ограничен таймаутом `5 s`.
 
+## 45. Источник `mpv` для macOS 14 после удаления `arm64_sonoma` в Homebrew (`v1.6.64`)
+- **Сборки `stolendata` и проверка `minos` (`.github/scripts/bundle_macos_mpv.py`, `.github/workflows/build-tauri.yml`):** `bundle-arm64-sonoma` загружает `mpv-arm64-latest.tar.gz` / `0.40.0` / `0.39.0` с `laboratory.stolendata.net/~djinn/mpv_osx/`, проверяет максимальный `minos <= 14` во всех `LC_BUILD_VERSION` записей `mpv` и всех `.dylib`, переносит зависимости (включая `@executable_path/` и `@loader_path/`) в `Contents/Frameworks/` без требования `libmpv.2.dylib` и сохраняет Homebrew-бутылки как резервный откат.
+
+

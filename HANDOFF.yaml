@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.63"
+version: "1.6.64"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.64 (фикс CI-сборки macOS arm64 после удаления бутылок `arm64_sonoma` в Homebrew:
+  `.github/scripts/bundle_macos_mpv.py` переведён на сборки `stolendata` (`mpv-arm64-latest`/`0.40.0`/`0.39.0`)
+  с автовыбором новейшего архива, где `mpv` и все `.dylib` проходят `minos <= 14`, плюс поддержка автономного `mpv`
+  без обязательного `libmpv.2.dylib`, перенос `@executable_path/` и `re.findall` для проверки всех `LC_BUILD_VERSION`
+  в `bundle_macos_mpv.py` и `build-tauri.yml`).
+  Следующий шаг: запушить `v1.6.64`, дождаться зелёного прогона macOS/Windows в GitHub Actions и обновить Mac с `v1.6.53`.
   v1.6.63 (фикс плеера macOS 14, точности сидов и кэша проб файлов по разбору лога v1.6.53:
   1) `player_tracker.rs`, `sidecars.rs` — добавлены недостающие поля `error_hint` в `query_vlc_http_status`,
   `vlc_state=stopped`/`error`, запись `stderr` VLC в `UserData/Logs/vlc-last.log` с проверкой раннего выхода,
