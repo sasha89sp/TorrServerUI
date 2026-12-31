@@ -656,7 +656,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </>
               ) : null}
 
-              {activeTab !== 'offline_downloads' && activeInspTab === 'files' && (
+              {activeTab !== 'offline_downloads' && activeInspTab === 'files' && (() => {
+                const visibleFiles = rowFiles.filter(
+                  (f) => !onlyVideo || /\.(mkv|mp4|avi|mov|ts|m2ts)$/i.test(f)
+                );
+                const allVisibleSelected =
+                  visibleFiles.length > 0 && visibleFiles.every((f) => selectedFiles.has(f));
+                return (
                 <div className="z6-block">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-muted)', cursor: 'pointer' }}>
@@ -666,11 +672,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <UiButton
                       size="xs"
                       onClick={() => {
-                        if (selectedFiles.size === rowFiles.length) setSelectedFiles(new Set());
-                        else setSelectedFiles(new Set(rowFiles));
+                        if (allVisibleSelected) setSelectedFiles(new Set());
+                        else setSelectedFiles(new Set(visibleFiles));
                       }}
                     >
-                      {selectedFiles.size === rowFiles.length ? 'Снять всё' : 'Выбрать все'}
+                      {allVisibleSelected ? 'Снять всё' : 'Выбрать все'}
                     </UiButton>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -684,9 +690,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         )}
                       </div>
                     )}
-                    {rowFiles
-                      .filter((f) => !onlyVideo || /\.(mkv|mp4|avi|mov|ts|m2ts)$/i.test(f))
-                      .map((f) => {
+                    {visibleFiles.map((f) => {
                       const checked = selectedFiles.has(f);
                       return (
                         <button
@@ -721,9 +725,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                       size="xs"
                       variant="primary"
                       style={{ flex: 1 }}
-                      disabled={selectedFiles.size === 0}
+                      disabled={visibleFiles.length === 0}
                       onClick={() => {
-                        const firstSelected = rowFiles.find((f) => selectedFiles.has(f));
+                        const firstSelected = visibleFiles.find((f) => selectedFiles.has(f)) || visibleFiles[0];
                         const idx = firstSelected ? rowFiles.indexOf(firstSelected) + 1 : 1;
                         if (onPlayFile) {
                           onPlayFile(row, idx);
@@ -744,7 +748,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     </UiButton>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {activeTab !== 'offline_downloads' && activeInspTab === 'peers' && (
                 <div className="z6-block">

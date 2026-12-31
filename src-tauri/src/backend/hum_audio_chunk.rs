@@ -187,7 +187,8 @@ pub async fn stream_googlevideo_chunked(
         (None, None) => None,
     };
 
-    let is_partial = range_hdr.is_some();
+    let upstream_is_206 = first_resp.status().as_u16() == 206;
+    let is_partial = range_hdr.is_some() && upstream_is_206 && total_len.is_some();
     let status_line = if is_partial { "206 Partial Content" } else { "200 OK" };
     let mut hdr = format!(
         "HTTP/1.1 {status_line}\r\n\
@@ -199,10 +200,15 @@ pub async fn stream_googlevideo_chunked(
          Connection: close\r\n"
     );
     if let (Some(te), Some(tot)) = (target_end, total_len) {
-        let out_len = te.saturating_sub(req_start).saturating_add(1);
+        let out_start = if is_partial { req_start } else { 0 };
+        let out_len = if is_partial {
+            te.saturating_sub(req_start).saturating_add(1)
+        } else {
+            tot
+        };
         hdr.push_str(&format!("Content-Length: {out_len}\r\n"));
         if is_partial {
-            hdr.push_str(&format!("Content-Range: bytes {req_start}-{te}/{tot}\r\n"));
+            hdr.push_str(&format!("Content-Range: bytes {out_start}-{te}/{tot}\r\n"));
         }
     }
     hdr.push_str("\r\n");
@@ -212,7 +218,7 @@ pub async fn stream_googlevideo_chunked(
         return Ok(true);
     }
 
-    let mut cur_pos = req_start;
+    let mut cur_pos = if upstream_is_206 { req_start } else { 0 };
     while let Some(chunk) = match first_resp.chunk().await {
         Ok(c) => c,
         Err(_) => None,

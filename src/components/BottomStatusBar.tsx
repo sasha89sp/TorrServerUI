@@ -88,7 +88,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.6.93',
+  appVersion = '1.6.94',
   telemetry,
   speedHistory,
   design,

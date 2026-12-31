@@ -731,6 +731,7 @@ export function useHumPlayer(
 
   const stop = useCallback(async () => {
     playReqSeqRef.current += 1;
+    resolvingTrackIdRef.current = null;
     setIsPlaying(false);
     setProgressSec(0);
     if (audioRef.current) {
@@ -889,15 +890,22 @@ export function useHumPlayer(
 
   const removeFromQueue = useCallback(
     (idx: number) => {
+      if (idx < 0) return;
       setQueue((prev) => {
-        if (idx < 0 || idx >= prev.length) return prev;
-        const next = prev.filter((_, i) => i !== idx);
-        if (idx < currentIndex) setCurrentIndex((c) => Math.max(0, c - 1));
-        else if (idx === currentIndex && next.length === 0) setCurrentIndex(-1);
-        return next;
+        if (idx >= prev.length) return prev;
+        return prev.filter((_, i) => i !== idx);
+      });
+      setCurrentIndex((cur) => {
+        if (idx < cur) return Math.max(0, cur - 1);
+        if (idx === cur) {
+          const nextLen = Math.max(0, queueRef.current.length - 1);
+          if (nextLen === 0) return -1;
+          return Math.min(cur, nextLen - 1);
+        }
+        return cur;
       });
     },
-    [currentIndex]
+    []
   );
 
   const clearQueue = useCallback(() => {

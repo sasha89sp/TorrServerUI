@@ -133,10 +133,9 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
                         let remain = (128 * 1024usize).saturating_sub(out.len());
-                        if remain == 0 {
-                            break;
+                        if remain > 0 {
+                            out.extend_from_slice(&buf[..n.min(remain)]);
                         }
-                        out.extend_from_slice(&buf[..n.min(remain)]);
                     }
                 }
             }

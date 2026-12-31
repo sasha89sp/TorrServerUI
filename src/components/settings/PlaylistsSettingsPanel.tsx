@@ -331,12 +331,13 @@ export const PlaylistsSettingsPanel: React.FC<PlaylistsSettingsPanelProps> = ({
     onToast(`Плейлист «${name}» создан`);
   };
 
-  const handleMoveItems = async (itemIds: string[], toPlaylistId: string, copyOnly: boolean) => {
+  const handleMoveItems = async (itemIds: string[], toPlaylistId: string, copyOnly: boolean, toNameOverride?: string) => {
+    if (!copyOnly && sourcePlaylistId && sourcePlaylistId === toPlaylistId) return;
     const idSet = new Set(itemIds);
     const targets = allItems.filter((it) => idSet.has(it.id));
     if (targets.length === 0) return;
     const moving = Boolean(!copyOnly && sourcePlaylistId && sourcePlaylistId !== toPlaylistId);
-    const toName = nodes.find((n) => n.id === toPlaylistId)?.name || toPlaylistId;
+    const toName = toNameOverride || nodes.find((n) => n.id === toPlaylistId)?.name || toPlaylistId;
 
     if (collection === 'releases') {
       for (const it of targets) {
@@ -386,7 +387,7 @@ export const PlaylistsSettingsPanel: React.FC<PlaylistsSettingsPanelProps> = ({
       createdId = rec.id;
     }
     if (createdId) {
-      await handleMoveItems(itemIds, createdId, false);
+      await handleMoveItems(itemIds, createdId, false, name);
     }
   };
 

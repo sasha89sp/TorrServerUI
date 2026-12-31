@@ -329,7 +329,7 @@ pub fn is_likely_audio_or_non_video_title(raw_title: &str) -> bool {
     [
         "[flac]", "flac", "[mp3]", "mp3", "мр3", "мр 3", "-mr3", " mr3", "[mr3]",
         "[чит.", "аудиокниг", "audiobook", "lossless", "discography", "дискография", "va -",
-        "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
+        "va-", "100 hits", "hits (", "хитов ", "classic rock", "russian rock",
         "the best", "best of", "best of the best", "greatest hits", "pt.", "vol.", "авторадио",
         "avtoradio", "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap",
         "альбом", "album", "сборник", "soundtrack", "320 kbps", "320kbps", "128kbps", "kbps", "vinyl",
@@ -338,6 +338,8 @@ pub fn is_likely_audio_or_non_video_title(raw_title: &str) -> bool {
     ]
     .iter()
     .any(|k| lower.contains(k))
+        || lower.starts_with("va ")
+        || lower.contains(" va ")
 }
 
 pub fn is_audio_or_non_video_matrix_item(item: &Value) -> bool {

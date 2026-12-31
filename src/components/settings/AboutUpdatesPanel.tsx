@@ -441,6 +441,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Включите Tor (без AWG) и воспроизведите трек в Hum/YouTube; 2) Включите Win Прокси и переключите Amnezia ↔ Tor; 3) Проверьте WebDAV при обрыве одного файла; 4) Проверьте режим «Только VPN» без запущенного прокси.',
     expected: 'Hum использует Tor (и в vpn_only не получает пустой список), Win Прокси сразу обновляет системный порт ОС, WebDAV не двигает ревизию при ошибке, прямой трафик в режиме «Только VPN» блокируется.',
   },
+  {
+    id: 'pkg3_processes_bridges_players_ui_v94',
+    module: 'Плееры, Таблицы и Система',
+    title: 'Пакет 3: процессы, мосты, аудиоплееры, инспектор «Только видео» и меню темы',
+    steps: '1) В MusicDeck переключите Next/Prev на списке из 1 трека; 2) В Hum нажмите Play → Stop → Play быстро; 3) В инспекторе на вкладке «Файлы» включите «Только видео» и нажмите «Воспр.»; 4) Перемещайтесь стрелками ↑/↓ в таблице; 5) Откройте меню тем у нижнего края экрана.',
+    expected: 'Трек снова играет без пустого URL, Hum не блокирует повторный Play, «Воспр.» запускает только видимый видеофайл, строка не прячется под шапкой таблицы, меню тем переворачивается вверх и не обрезается.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -475,7 +482,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.93',
+    version: '1.6.94',
     build_number: null,
     changelog: '',
     credits: [],

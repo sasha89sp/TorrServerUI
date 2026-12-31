@@ -460,7 +460,35 @@ pub fn cleanup_after_update() {
     {
         let args: Vec<String> = std::env::args().collect();
         if args.iter().any(|a| a == "--after-update") {
-            std::thread::sleep(Duration::from_millis(650));
+            let wait_pid = args
+                .windows(2)
+                .find(|w| w[0] == "--wait-pid")
+                .and_then(|w| w[1].parse::<u32>().ok());
+            if let Some(pid) = wait_pid {
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while std::time::Instant::now() < deadline {
+                    let alive = unsafe {
+                        let h = windows_sys::Win32::System::Threading::OpenProcess(
+                            windows_sys::Win32::System::Threading::SYNCHRONIZE,
+                            0,
+                            pid,
+                        );
+                        if h.is_null() {
+                            false
+                        } else {
+                            let res = windows_sys::Win32::System::Threading::WaitForSingleObject(h, 200);
+                            windows_sys::Win32::Foundation::CloseHandle(h);
+                            res == windows_sys::Win32::Foundation::WAIT_TIMEOUT
+                        }
+                    };
+                    if !alive {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(120));
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(650));
+            }
         }
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {

@@ -296,6 +296,7 @@ export function useMusicDeck(
 
   const stopAndClearAudio = useCallback(() => {
     currentAudioSrcRef.current = '';
+    lastResolvedRawRef.current = '';
     setResolvedUrl('');
     setRealDurSec(null);
     setProgressSec(0);
@@ -559,7 +560,7 @@ export function useMusicDeck(
       audio.removeEventListener('error', onError);
       audio.removeEventListener('ended', onEnded);
     };
-  }, [resolvedUrl, isPlaying, muted, volume, repeatMode, shuffle, crossfade, replayGain, currentTrack?.title, currentTrack?.rgain, applyGain, nextTrack, onToast]);
+  }, [resolvedUrl, isPlaying, muted, volume, repeatMode, shuffle, crossfade, replayGain, currentTrack, applyGain, nextTrack, onToast]);
 
   // Preview-only fallback ticker (disabled inside Tauri when stream_url is missing).
   useEffect(() => {

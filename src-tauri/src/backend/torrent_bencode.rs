@@ -107,11 +107,12 @@ fn parse_bencode<'a>(data: &'a [u8], pos: &mut usize, depth: usize) -> Option<BV
             }
             let len = std::str::from_utf8(&data[start..*pos]).ok()?.parse::<usize>().ok()?;
             *pos += 1;
-            if *pos + len > data.len() {
+            let end = pos.checked_add(len)?;
+            if end > data.len() {
                 return None;
             }
-            let slice = &data[*pos..*pos + len];
-            *pos += len;
+            let slice = &data[*pos..end];
+            *pos = end;
             Some(BVal::Bytes(slice))
         }
         _ => None,

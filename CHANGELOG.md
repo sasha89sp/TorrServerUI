@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.94] - 2027-01-01
+- **Пакет 3 — процессы, локальные мосты, аудиоплееры, инспектор и таблицы (по итогам аудита):**
+  - **Процессы и автообновление (`process_mgr.rs`, `boot.rs`, `updater_apply.rs`, `libreget_runner.rs`):** проверка `exe` перед `kill_pid_tree` по старым `.pid`; `boot.rs` не перезапускает отключённые сайдкары; `cleanup_after_update` реально ждёт завершения `--wait-pid` (до 10 с); добавлен счётчик `lg_<ms>_<seq>` против коллизий ID задач.
+  - **Локальные мосты, фильтры и кодеки (`hum_audio_proxy.rs`, `lan_bridge.rs`, `libreget_bridge.rs`, `lan_bridge_sort.rs`, `matrix.rs`, `hum_audio_chunk.rs`, `hum_lyrics.rs`, `torrent_bencode.rs`, `tv_remux.rs`):** циклы `accept()` больше не завершаются на разовой ошибке; `ffmpeg remux` отвечает `502` при 0 байт до заголовков; фильтр `"va "` проверяет границу слова (не режет `Nova`/`Diva`/`Java`/`Lava`); `hum_audio_chunk` не шлёт `206` без `Content-Range` и проверяет статус upstream; `hum_lyrics` не кэширует сетевой сбой на 30 дней; `checked_add` в bencode; `stderr` `ffmpeg` дренируется полностью.
+  - **Аудиоплееры (`useMusicDeck.ts`, `useHumPlayer.ts`, `useLibreGetAudioPlayer.ts`):** сброс `lastResolvedRawRef` в `stopAndClearAudio` и `currentTrack` в deps; сброс `resolvingTrackIdRef` в `stop()` и безопасный `removeFromQueue` вне апдейтера `setQueue`; `togglePlay` ставит `isPlaying(true)` только после успешного `el.play()`, убран двойной тост.
+  - **UI, инспектор, таблицы и плейлисты (`RightInspector.tsx`, `UnifiedTableV2.tsx`, `ThemeQuickToggle.tsx`, `PlaylistItemsPane.tsx`, `PlaylistsSettingsPanel.tsx`, `tablePresets.ts`, `App.tsx`):** «Выбрать все» и «Воспр.» на вкладке «Файлы» учитывают «Только видео»; стрелки ↑/↓ учитывают высоту липкой шапки; меню тем переворачивается вверх у нижнего края экрана; сброс `checked` при смене плейлиста, запрет переноса на самого себя и показ реального имени нового плейлиста; различающиеся подписи в `MANAGED_TABS` и валидация `sortStack`; массовые действия `ReleasesControlBar` работают по `visibleRows`.
+- **Версия (`1.6.93 → 1.6.94`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `pkg3_processes_bridges_players_ui_v94`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.93] - 2027-01-01
 - **Пакет 2 — сеть, VPN, Tor, WebDAV и безопасность (по итогам аудита):**
   - **YouTube через Tor и строгий VPN (`youtube_route.rs`, `hum_ytm.rs`, `poster_proxy.rs`, `libreget_probe.rs`, `search.rs`):** «Прямое» больше не исключает `Tor` в `order_youtube_clients_for` (исправлен пустой список в `vpn_only`); закрыты прямые откаты при `mod_vpn == "vpn"` / `always`; `search.rs` не кэширует fallback на `Top24` под ключами расширенных коллекций.

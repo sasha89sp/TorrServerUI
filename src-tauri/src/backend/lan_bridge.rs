@@ -150,7 +150,20 @@ impl LanBridgeState {
                 tokio::select! {
                     _ = &mut rx => break,
                     accept_res = listener.accept() => {
-                        let Ok((stream, _)) = accept_res else { break; };
+                        let stream = match accept_res {
+                            Ok((s, _)) => s,
+                            Err(err) => {
+                                crate::backend::hum_audio_proxy::log_module_event(
+                                    "Smart TV",
+                                    "warn",
+                                    "Ошибка accept() LAN-моста",
+                                    &err.to_string(),
+                                    None,
+                                );
+                                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                                continue;
+                            }
+                        };
                         let mtx_lock = matrix_url.clone();
                         let udir = userdata_dir.clone();
                         let cli = http.clone();
@@ -539,6 +552,14 @@ async fn stream_ffmpeg_remux(
                 ),
                 if tail_str.is_empty() { None } else { Some(tail_str) },
             );
+        }
+        if bytes_sent == 0 && !header_sent && !client_closed {
+            let _ = stream
+                .write_all(
+                    b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 21\r\nConnection: close\r\n\r\nffmpeg remux failed\n",
+                )
+                .await;
+            let _ = stream.flush().await;
         }
         break;
     }

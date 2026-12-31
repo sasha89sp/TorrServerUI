@@ -12,8 +12,8 @@ import {
 import { MASTER_COLUMN_CATALOG } from './tableCatalog';
 
 export const MANAGED_TABS: { id: string; label: string }[] = [
-  { id: 'search_and_top', label: 'Поиск' },
-  { id: 'search', label: 'Поиск' },
+  { id: 'search_and_top', label: 'Поиск и Топ' },
+  { id: 'search', label: 'Поиск (результаты)' },
   { id: 'top', label: 'Топ' },
   { id: 'releases', label: 'Раздачи' },
   { id: 'offline_downloads', label: 'Загрузки (Офлайн)' },
@@ -390,7 +390,12 @@ export function normalizeTableConfig(
     ...raw,
     schemaVersion: 3,
     columns: columns.length ? columns : base.columns,
-    sortStack: Array.isArray(raw.sortStack) ? raw.sortStack : base.sortStack,
+    sortStack: Array.isArray(raw.sortStack)
+      ? raw.sortStack.filter(
+          (k): k is { colId: string; desc: boolean } =>
+            Boolean(k && typeof k.colId === 'string' && k.colId.trim().length > 0)
+        )
+      : base.sortStack,
     columnFilters:
       raw.columnFilters && typeof raw.columnFilters === 'object' ? raw.columnFilters : {},
     enabledSummaries: Array.isArray(raw.enabledSummaries)

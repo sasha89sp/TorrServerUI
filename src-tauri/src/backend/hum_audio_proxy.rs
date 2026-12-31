@@ -211,8 +211,13 @@ async fn ensure_relay_port() -> Result<u16, String> {
                 .port();
             tauri::async_runtime::spawn(async move {
                 loop {
-                    let Ok((stream, _)) = listener.accept().await else {
-                        break;
+                    let stream = match listener.accept().await {
+                        Ok((s, _)) => s,
+                        Err(err) => {
+                            log_module_event("Аудио-прокси", "warn", "Ошибка accept() аудио-прокси", &err.to_string(), None);
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                            continue;
+                        }
                     };
                     tokio::spawn(async move {
                         let _ = handle_relay_conn(stream).await;

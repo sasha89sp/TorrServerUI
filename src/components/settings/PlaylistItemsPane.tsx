@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArgusIcon } from '../ArgusIcon';
 import type { UnifiedPlaylistNode } from './PlaylistTreeSidebar';
 
@@ -45,6 +45,12 @@ export const PlaylistItemsPane: React.FC<PlaylistItemsPaneProps> = ({
   const [newPlDraft, setNewPlDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const lastClickedIdxRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setChecked(new Set());
+    setActiveId(null);
+    lastClickedIdxRef.current = null;
+  }, [sourcePlaylistId, heading]);
 
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();

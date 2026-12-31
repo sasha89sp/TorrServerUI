@@ -108,7 +108,20 @@ impl LibreGetBridgeState {
                 tokio::select! {
                     _ = &mut rx => break,
                     res = listener.accept() => {
-                        let Ok((stream, _)) = res else { break; };
+                        let stream = match res {
+                            Ok((s, _)) => s,
+                            Err(err) => {
+                                crate::backend::hum_audio_proxy::log_module_event(
+                                    "LibreGet",
+                                    "warn",
+                                    "Ошибка accept() моста браузера",
+                                    &err.to_string(),
+                                    None,
+                                );
+                                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                                continue;
+                            }
+                        };
                         let app_c = app.clone();
                         let bk_c = backend.clone();
                         tokio::spawn(async move {

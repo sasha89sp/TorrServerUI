@@ -712,7 +712,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.93');
+  const [appVersion, setAppVersion] = useState<string>('1.6.94');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1092,7 +1092,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.93',
+            version: '1.6.94',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -9758,17 +9758,18 @@ export default function App() {
                             );
                         }}
                         onBulkPlay={() => {
-                          const first = mediaRows.find((r) => checkedIds.has(r.id));
+                          const first = visibleRows.find((r) => checkedIds.has(r.id));
                           if (first) handlePlayRow(first);
                         }}
                         onBulkFavorite={() => {
-                          const targets = mediaRows.filter((r) => checkedIds.has(r.id));
+                          const targets = visibleRows.filter((r) => checkedIds.has(r.id));
                           setMediaRows((prev) => prev.map((r) => (checkedIds.has(r.id) ? { ...r, in_lib: true } : r)));
                           for (const r of targets) {
-                            const h = r.infohash.toLowerCase();
+                            const h = (r.infohash || '').toLowerCase();
+                            if (!h) continue;
                             dbStatesRef.current[h] = { ...dbStatesRef.current[h], in_lib: true };
                             void tauriBridge.toggleMediaFlag(r.infohash, 'in_lib', true);
-                            if (isTauri && h) {
+                            if (isTauri) {
                               void tauriBridge.toggleTorrentPlaylist(SYSTEM_FAVORITES_ID, h, true);
                             }
                           }
@@ -9778,8 +9779,8 @@ export default function App() {
                           pushToast(`Добавлено в «${SYSTEM_FAVORITES_NAME}»: ${targets.length}`);
                         }}
                         onBulkCopyMagnet={() => {
-                          const magnets = mediaRows
-                            .filter((r) => checkedIds.has(r.id))
+                          const magnets = visibleRows
+                            .filter((r) => checkedIds.has(r.id) && r.infohash)
                             .map((r) => `magnet:?xt=urn:btih:${r.infohash}`)
                             .join('\n');
                           navigator.clipboard?.writeText(magnets).catch(() => undefined);

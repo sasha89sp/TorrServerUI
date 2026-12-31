@@ -129,7 +129,8 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "rqbit", true);
             }
             for id in ["tor", "asrx_p2p", "amnezia_box", "lyrebird"] {
-                worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, true);
+                let want_restart = snap_sidecars.iter().any(|s| s == id);
+                worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, id, want_restart);
             }
             for id in snap_sidecars {
                 if !worker_backend.process_mgr.is_running(&id) {

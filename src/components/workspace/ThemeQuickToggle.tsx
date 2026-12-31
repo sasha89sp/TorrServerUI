@@ -98,8 +98,12 @@ export const ThemeQuickToggle: React.FC<ThemeQuickToggleProps> = ({
     e.stopPropagation();
     if (btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect();
+      const estH = 260;
+      const openUp = rect.bottom + estH + 10 > window.innerHeight && rect.top > estH;
       setMenuPos({
-        top: Math.round(rect.bottom + 6),
+        top: openUp
+          ? Math.max(8, Math.round(rect.top - estH - 6))
+          : Math.min(Math.max(8, Math.round(rect.bottom + 6)), Math.max(8, window.innerHeight - estH - 8)),
         right: Math.max(8, Math.round(window.innerWidth - rect.right)),
       });
     }
@@ -194,6 +198,8 @@ export const ThemeQuickToggle: React.FC<ThemeQuickToggleProps> = ({
             top: menuPos.top,
             right: menuPos.right,
             width: 'min(220px, calc(100vw - 16px))',
+            maxHeight: 'calc(100vh - 16px)',
+            overflowY: 'auto',
             zIndex: 440,
             padding: 4,
           }}

@@ -923,8 +923,9 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       if (!sc) return;
       const top = entryOffsets[ei];
       const bottom = entryOffsets[ei + 1];
-      if (top < sc.scrollTop) {
-        sc.scrollTop = top;
+      const stickyHead = 31;
+      if (top < sc.scrollTop + stickyHead) {
+        sc.scrollTop = Math.max(0, top - stickyHead);
       } else if (bottom > sc.scrollTop + bodyViewportH) {
         sc.scrollTop = Math.max(0, bottom - bodyViewportH);
       }

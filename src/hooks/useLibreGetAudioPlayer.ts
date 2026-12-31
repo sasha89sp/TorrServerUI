@@ -222,7 +222,6 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
             if (err instanceof DOMException && err.name === 'AbortError') return;
             if (reqSeqRef.current === mySeq) {
               const msg = err instanceof Error ? err.message : String(err);
-              onToast(`Ошибка воспроизведения аудио: ${msg}`);
               logUiAction('LibreGet', 'error', 'Ошибка HTML5 Audio (LibreGet)', msg, { source: 'HTML5 Audio' });
             }
             throw err;
@@ -299,10 +298,13 @@ export function useLibreGetAudioPlayer(onToast: (msg: string) => void): LibreGet
         await loadAndPlayItem(list[idx]);
         return;
       }
-      await el.play().catch((err) => {
+      try {
+        await el.play();
+        setIsPlaying(true);
+      } catch (err) {
+        setIsPlaying(false);
         onToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
-      });
-      setIsPlaying(true);
+      }
     }
   }, [isPlaying, loadAndPlayItem, onToast, playAtIndex]);
 

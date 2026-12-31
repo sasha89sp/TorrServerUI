@@ -136,8 +136,15 @@ fn build_payload_from_lrc_item(track_id: &str, item: &Value, source: &str) -> Op
     })
 }
 
-async fn get_lrclib_json(clients: &[(String, Client, Option<String>)], url: &str) -> Option<Value> {
+enum LrclibFetch {
+    Found(Value),
+    NotFound,
+    TransientError,
+}
+
+async fn get_lrclib_json(clients: &[(String, Client, Option<String>)], url: &str) -> LrclibFetch {
     let has_non_tor = clients.iter().any(|(lbl, _, _)| !lbl.eq_ignore_ascii_case("Tor"));
+    let mut had_net_err = false;
     for (lbl, client, _) in clients {
         if has_non_tor && lbl.eq_ignore_ascii_case("Tor") {
             continue;
@@ -149,18 +156,25 @@ async fn get_lrclib_json(clients: &[(String, Client, Option<String>)], url: &str
             .send()
             .await
         else {
+            had_net_err = true;
             continue;
         };
         if resp.status().as_u16() == 404 {
-            return None;
+            return LrclibFetch::NotFound;
         }
         if resp.status().is_success() {
             if let Ok(val) = resp.json::<Value>().await {
-                return Some(val);
+                return LrclibFetch::Found(val);
             }
+        } else {
+            had_net_err = true;
         }
     }
-    None
+    if had_net_err {
+        LrclibFetch::TransientError
+    } else {
+        LrclibFetch::NotFound
+    }
 }
 
 pub async fn fetch_hum_lyrics(
@@ -211,13 +225,18 @@ pub async fn fetch_hum_lyrics(
         get_url.push_str(&format!("&duration={duration_sec}"));
     }
 
-    if let Some(val) = get_lrclib_json(&clients, &get_url).await {
-        if let Some(payload) = build_payload_from_lrc_item(track_id, &val, "LRCLIB") {
-            if let Ok(ser) = serde_json::to_string(&payload) {
-                let _ = fs::write(&cache_path, ser);
+    let mut had_transient = false;
+    match get_lrclib_json(&clients, &get_url).await {
+        LrclibFetch::Found(val) => {
+            if let Some(payload) = build_payload_from_lrc_item(track_id, &val, "LRCLIB") {
+                if let Ok(ser) = serde_json::to_string(&payload) {
+                    let _ = fs::write(&cache_path, ser);
+                }
+                return Ok(payload);
             }
-            return Ok(payload);
         }
+        LrclibFetch::TransientError => had_transient = true,
+        LrclibFetch::NotFound => {}
     }
 
     let search_q = format!("{clean_artist} {clean_title}");
@@ -225,14 +244,24 @@ pub async fn fetch_hum_lyrics(
         "https://lrclib.net/api/search?q={}",
         percent_encode_basic(search_q.trim())
     );
-    if let Some(Value::Array(items)) = get_lrclib_json(&clients, &search_url).await {
-        for item in &items {
-            if item
-                .get("syncedLyrics")
-                .and_then(Value::as_str)
-                .map(|s| !s.trim().is_empty())
-                .unwrap_or(false)
-            {
+    match get_lrclib_json(&clients, &search_url).await {
+        LrclibFetch::Found(Value::Array(items)) => {
+            for item in &items {
+                if item
+                    .get("syncedLyrics")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false)
+                {
+                    if let Some(payload) = build_payload_from_lrc_item(track_id, item, "LRCLIB Search") {
+                        if let Ok(ser) = serde_json::to_string(&payload) {
+                            let _ = fs::write(&cache_path, ser);
+                        }
+                        return Ok(payload);
+                    }
+                }
+            }
+            for item in &items {
                 if let Some(payload) = build_payload_from_lrc_item(track_id, item, "LRCLIB Search") {
                     if let Ok(ser) = serde_json::to_string(&payload) {
                         let _ = fs::write(&cache_path, ser);
@@ -241,14 +270,8 @@ pub async fn fetch_hum_lyrics(
                 }
             }
         }
-        for item in &items {
-            if let Some(payload) = build_payload_from_lrc_item(track_id, item, "LRCLIB Search") {
-                if let Ok(ser) = serde_json::to_string(&payload) {
-                    let _ = fs::write(&cache_path, ser);
-                }
-                return Ok(payload);
-            }
-        }
+        LrclibFetch::TransientError => had_transient = true,
+        _ => {}
     }
 
     let not_found = HumLyricsPayload {
@@ -258,10 +281,13 @@ pub async fn fetch_hum_lyrics(
         synced: false,
         lines: Vec::new(),
         plain_lyrics: String::new(),
-        source: "Не найдено".to_string(),
+        source: if had_transient { "Ошибка сети".to_string() } else { "Не найдено".to_string() },
     };
-    if let Ok(ser) = serde_json::to_string(&not_found) {
-        let _ = fs::write(&cache_path, ser);
+    // Do NOT poison the 30-day cache on transient network failures.
+    if !had_transient {
+        if let Ok(ser) = serde_json::to_string(&not_found) {
+            let _ = fs::write(&cache_path, ser);
+        }
     }
     Ok(not_found)
 }

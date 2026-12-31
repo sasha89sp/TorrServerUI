@@ -433,8 +433,23 @@ impl ProcessManager {
             let _ = managed.child.wait();
             Ok(true)
         } else if let Some(pid) = marker_pid {
-            Self::kill_pid_tree(pid);
-            Ok(true)
+            // Verify PID still belongs to the expected sidecar binary before terminating (guards against PID reuse).
+            let owns_pid = sidecar_specs()
+                .into_iter()
+                .find(|(sid, _, _)| *sid == id)
+                .and_then(|(_, _, names)| find_binary_on_disk(userdata_dir, names))
+                .map(|(bin_path, _)| {
+                    crate::platform::process_guard::find_existing_by_exe(&bin_path)
+                        .iter()
+                        .any(|(found_pid, _)| *found_pid == pid)
+                })
+                .unwrap_or(false);
+            if owns_pid {
+                Self::kill_pid_tree(pid);
+                Ok(true)
+            } else {
+                Ok(false)
+            }
         } else {
             Ok(false)
         }
@@ -456,16 +471,29 @@ impl ProcessManager {
             let _ = managed.child.wait();
             Self::remove_pid_marker(userdata_dir, &id);
         }
-        // Clean up any remaining PID markers (e.g. orphaned sidecars from earlier session).
+        // Clean up any remaining PID markers ONLY when the PID still matches the sidecar executable.
         let pdir = Self::pid_dir(userdata_dir);
         if let Ok(entries) = fs::read_dir(&pdir) {
             for entry in entries.flatten() {
                 let p = entry.path();
                 if p.extension().and_then(|e| e.to_str()) == Some("pid") {
-                    if let Ok(raw) = fs::read_to_string(&p) {
+                    let id_opt = p.file_stem().and_then(|s| s.to_str()).map(str::to_string);
+                    if let (Some(id), Ok(raw)) = (id_opt, fs::read_to_string(&p)) {
                         if let Ok(pid) = raw.trim().parse::<u32>() {
                             if !killed_pids.contains(&pid) {
-                                Self::kill_pid_tree(pid);
+                                let owns_pid = sidecar_specs()
+                                    .into_iter()
+                                    .find(|(sid, _, _)| *sid == id)
+                                    .and_then(|(_, _, names)| find_binary_on_disk(userdata_dir, names))
+                                    .map(|(bin_path, _)| {
+                                        crate::platform::process_guard::find_existing_by_exe(&bin_path)
+                                            .iter()
+                                            .any(|(found_pid, _)| *found_pid == pid)
+                                    })
+                                    .unwrap_or(false);
+                                if owns_pid {
+                                    Self::kill_pid_tree(pid);
+                                }
                             }
                         }
                     }

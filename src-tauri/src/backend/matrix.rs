@@ -274,10 +274,12 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
         .iter()
         .any(|ext| pl.ends_with(ext))
     });
+    let has_va_prefix = lower.starts_with("va ") || lower.contains(" va ");
     let is_music_title = torrserver_core::genres::is_likely_non_video_release(raw_title)
+        || has_va_prefix
         || [
             "[flac]", "flac", "[mp3]", "mp3", "lossless", "discography", "дискография",
-            "va -", "va-", "va ", "100 hits", "hits (", "хитов ", "classic rock",
+            "va -", "va-", "100 hits", "hits (", "хитов ", "classic rock",
             "russian rock", "the best", "best of", "greatest hits", "pt.", "vol.",
             "авторадио", "avtoradio", "autoradio", "disco90", "radio90", "русский хит", "music 100", "new rap", "альбом", "сборник",
             "soundtrack", "320 kbps", "kbps", "vinyl", "дискотека авария", "музыка ",
@@ -294,7 +296,7 @@ pub fn matrix_item_to_media_row(item: Value) -> Value {
             || lower.contains("the best")
             || lower.contains("best of")
             || lower.contains("сборник")
-            || lower.contains("va ")
+            || has_va_prefix
             || lower.contains("va -")
             || lower.contains("pt.")
             || lower.contains("russian rock")
