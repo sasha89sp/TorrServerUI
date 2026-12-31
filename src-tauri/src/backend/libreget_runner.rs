@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -167,7 +168,7 @@ pub fn spawn_libreget_download(
     let base_dir = resolve_libreget_save_dir(&backend.userdata_dir, &cfg);
     let target_dir = resolve_libreget_target_subdir(&base_dir, &cfg, &tool, &quality);
     let now = Utc::now().timestamp();
-    static LG_TASK_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    static LG_TASK_SEQ: AtomicU64 = AtomicU64::new(1);
     let seq = LG_TASK_SEQ.fetch_add(1, Ordering::Relaxed);
     let task_id = format!("lg_{}_{seq}", Utc::now().timestamp_millis());
     let title = req

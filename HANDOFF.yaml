@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.96"
+version: "1.6.97"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.97 (фикс ошибок сборки TypeScript и Rust в CI):
+  1) `argusCatalog.ts`: гарантированный fallback `zones` в `buildBuiltinLitePreset()`.
+  2) `useHumPlayer.ts`: `resolvingTrackIdRef.current = ''` вместо `null`.
+  3) `libreget_runner.rs`: импорт `AtomicU64, Ordering`; `lan_bridge.rs`: `String` → `PathBuf` для Android `ffmpeg_path`; `updater_apply.rs`: `PROCESS_SYNCHRONIZE`.
+  4) Версия `1.6.96 → 1.6.97` синхронизирована, `CHANGELOG.md` обновлён.
+  Следующий шаг: запушить `v1.6.97` в GitHub и дождаться зелёной CI-сборки.
   v1.6.96 (фикс 2 ошибок компиляции Rust E0425 в CI):
   1) `hum_ytm.rs`: `module` → `module_key`.
   2) `libreget_bridge.rs`: добавлен импорт `ParsedHttpRequest`.

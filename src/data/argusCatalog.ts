@@ -279,6 +279,15 @@ function buildBuiltinLitePreset(): WorkspacePreset {
     ...parsed,
     id: 'lite',
     label: 'Лайт',
+    zones: {
+      left_nav: parsed.zones?.left_nav ?? true,
+      quick_settings: parsed.zones?.quick_settings ?? true,
+      header: parsed.zones?.header ?? true,
+      header_status: parsed.zones?.header_status ?? true,
+      table: parsed.zones?.table ?? true,
+      inspector: parsed.zones?.inspector ?? true,
+      bottom_status: parsed.zones?.bottom_status ?? true,
+    },
     left_blocks: {
       nav: parsed.left_blocks?.nav ?? true,
       audio: true,

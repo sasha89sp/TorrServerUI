@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.97] - 2027-01-01
+- **Фикс ошибок сборки TypeScript (`tsc --noEmit`) и Rust (`cargo check` на Linux/Windows/Android):**
+  - `src/data/argusCatalog.ts`: добавлен обязательный fallback для `zones` в `buildBuiltinLitePreset()` (устранена ошибка `TS2322` `WorkspacePreset`).
+  - `src/hooks/useHumPlayer.ts`: сброс `resolvingTrackIdRef.current = ''` вместо `null` (`TS2322`).
+  - `src-tauri/src/backend/libreget_runner.rs`: добавлен импорт `std::sync::atomic::{AtomicU64, Ordering}` (`E0433`).
+  - `src-tauri/src/backend/lan_bridge.rs`: исправлен fallback `android_tools::tools_info().ffmpeg_path` (`String` → `PathBuf::is_file()`, убрана `E0599`) и добавлен поиск `libffmpeg.so`.
+  - `src-tauri/src/backend/updater_apply.rs`: заменён `SYNCHRONIZE` на `PROCESS_SYNCHRONIZE` из `windows_sys::Win32::System::Threading` (`E0425` на Windows).
+- **Версия (`1.6.96 → 1.6.97`):** синхронно повышена на `+0.01`.
+
 ## [1.6.96] - 2027-01-01
 - **Фикс 2 ошибок компиляции Rust (`E0425`):**
   - `src-tauri/src/backend/hum_ytm.rs`: `module` → `module_key` в вызове `log_module_event`.

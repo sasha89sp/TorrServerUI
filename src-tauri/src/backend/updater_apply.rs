@@ -469,7 +469,7 @@ pub fn cleanup_after_update() {
                 while std::time::Instant::now() < deadline {
                     let alive = unsafe {
                         let h = windows_sys::Win32::System::Threading::OpenProcess(
-                            windows_sys::Win32::System::Threading::SYNCHRONIZE,
+                            windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE,
                             0,
                             pid,
                         );

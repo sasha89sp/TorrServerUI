@@ -731,7 +731,7 @@ export function useHumPlayer(
 
   const stop = useCallback(async () => {
     playReqSeqRef.current += 1;
-    resolvingTrackIdRef.current = null;
+    resolvingTrackIdRef.current = '';
     setIsPlaying(false);
     setProgressSec(0);
     if (audioRef.current) {
