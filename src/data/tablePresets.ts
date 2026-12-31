@@ -103,7 +103,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
+      'select_cb', 'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
       'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
       'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
@@ -188,7 +188,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   all_playlists: {
     cols: [
-      'poster', 'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
+      'select_cb', 'poster', 'title', 'media_type', 'curator', 'files_count', 'duration', 'size',
       'updated_at', 'description',
       'act_play', 'act_queue_add', 'act_download', 'act_favorite', 'act_share', 'act_delete_disk',
     ],
@@ -198,7 +198,7 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   hum_tracks: {
     cols: [
-      'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
+      'select_cb', 'position', 'poster', 'title', 'artist', 'album', 'duration', 'audio_source',
       'audio_codec', 'audio_cache',
       'act_play', 'act_like', 'act_queue_add', 'act_play_next',
       'act_add_playlist', 'act_download', 'act_lyrics',
@@ -279,7 +279,7 @@ export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode):
     expandedHeaderScalePct: 100,
     expandedShowDesc: true,
     dateFormat: 'dd.mm.yy',
-    checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'hover',
+    checkboxMode: presetId === 'offline_downloads' || presetId === 'my_tracks' ? 'always' : 'selection',
     showSummary: true,
     enabledSummaries: [...spec.summaries],
     heatTints: true,
@@ -418,6 +418,18 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
   } catch {
     migrateHideDupPeers = false;
   }
+  let migratePlaylistCb = false;
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      window.localStorage.getItem('asrx.enable_playlist_cb_v1') !== '1'
+    ) {
+      migratePlaylistCb = true;
+      window.localStorage.setItem('asrx.enable_playlist_cb_v1', '1');
+    }
+  } catch {
+    migratePlaylistCb = false;
+  }
   const perTab: Record<string, TableV2Config> = {};
   if (src.perTab && typeof src.perTab === 'object') {
     for (const [key, cfg] of Object.entries(src.perTab)) {
@@ -439,6 +451,29 @@ export function normalizePerTabTableStore(raw: unknown): PerTabTableStore {
           for (const col of normalized.columns) {
             if (col.id === 'peers' && col.visible) col.visible = false;
           }
+        }
+      }
+      if (
+        migratePlaylistCb &&
+        (key === 'releases' ||
+          key.startsWith('releases::') ||
+          key === 'music_playlists' ||
+          key === 'all_playlists' ||
+          key === 'hum' ||
+          key === 'libreget' ||
+          key === 'offline_downloads' ||
+          key === 'offline_downloads::feed')
+      ) {
+        const cbIdx = normalized.columns.findIndex((c) => c.id === 'select_cb');
+        if (cbIdx >= 0) {
+          normalized.columns[cbIdx] = { ...normalized.columns[cbIdx], visible: true };
+          if (cbIdx > 0) {
+            const [cbCol] = normalized.columns.splice(cbIdx, 1);
+            normalized.columns.unshift(cbCol);
+          }
+        }
+        if (normalized.checkboxMode === 'hover') {
+          normalized.checkboxMode = 'selection';
         }
       }
       perTab[key] = normalized;

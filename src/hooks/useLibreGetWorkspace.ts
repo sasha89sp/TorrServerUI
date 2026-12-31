@@ -44,6 +44,8 @@ import {
   setStartupPlaylistPolicy,
   syncFavoritesItemKeys,
   toggleLocalTabPlaylistItem,
+  toggleLocalTabPlaylistItems,
+  moveLocalTabPlaylistItems,
   type LocalTabPlaylist,
   type StartupPlaylistPolicy,
 } from '../utils/tabPlaylistsStore';
@@ -904,6 +906,107 @@ export function useLibreGetWorkspace(
     [resolveSnapshotAndKey, syncLocalPlaylistsFromStore, onToast]
   );
 
+  const handleBulkMoveBetweenPlaylists = useCallback(
+    async (
+      fromPlaylistId: string | undefined,
+      toPlaylistId: string,
+      targetRows: MediaRow[],
+      copyOnly = false,
+      toNameOverride?: string
+    ) => {
+      if (!toPlaylistId || targetRows.length === 0) return;
+      const seen = new Set<string>();
+      const resolved: { key: string; snapshot: LibreGetSearchResult }[] = [];
+      for (const row of targetRows) {
+        const item = resolveSnapshotAndKey(row);
+        if (!item.key || seen.has(item.key)) continue;
+        seen.add(item.key);
+        resolved.push(item);
+      }
+      if (resolved.length === 0) return;
+
+      const moving = Boolean(!copyOnly && fromPlaylistId && fromPlaylistId !== toPlaylistId);
+      const keySet = new Set(resolved.map((e) => e.key));
+
+      if (toPlaylistId === SYSTEM_FAVORITES_ID) {
+        const existingSet = new Set(favoriteItems.map((c) => c.url.toLowerCase()));
+        const toAdd = resolved.filter((e) => !existingSet.has(e.key)).map((e) => e.snapshot);
+        if (toAdd.length > 0) {
+          const nextFavs = [...toAdd, ...favoriteItems];
+          saveLibreGetFavorites(nextFavs);
+          setFavoriteItems(nextFavs);
+        }
+        if (moving && fromPlaylistId && fromPlaylistId !== SYSTEM_FAVORITES_ID) {
+          toggleLocalTabPlaylistItems('libreget', fromPlaylistId, resolved, false);
+        }
+      } else {
+        if (moving && fromPlaylistId && fromPlaylistId !== SYSTEM_FAVORITES_ID) {
+          moveLocalTabPlaylistItems('libreget', fromPlaylistId, toPlaylistId, resolved);
+        } else {
+          toggleLocalTabPlaylistItems('libreget', toPlaylistId, resolved, true);
+        }
+        if (moving && fromPlaylistId === SYSTEM_FAVORITES_ID) {
+          const nextFavs = favoriteItems.filter((c) => !keySet.has(c.url.toLowerCase()));
+          saveLibreGetFavorites(nextFavs);
+          setFavoriteItems(nextFavs);
+        }
+      }
+
+      syncLocalPlaylistsFromStore();
+      const toName =
+        toNameOverride || tabPlaylists.find((p) => p.id === toPlaylistId)?.name || 'плейлист';
+      logUiAction(
+        'LibreGet',
+        'ok',
+        moving ? 'Массовый перенос между плейлистами' : 'Массовое добавление в плейлист',
+        `${resolved.length} шт. → «${toName}»`
+      );
+      onToast(
+        moving
+          ? `Перенесено в «${toName}»: ${resolved.length} шт.`
+          : `Добавлено в «${toName}»: ${resolved.length} шт.`
+      );
+    },
+    [resolveSnapshotAndKey, favoriteItems, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
+  const handleBulkCreateAndMovePlaylist = useCallback(
+    async (name: string, fromPlaylistId: string | undefined, targetRows: MediaRow[]) => {
+      const rec = createLocalTabPlaylist('libreget', name);
+      await handleBulkMoveBetweenPlaylists(fromPlaylistId, rec.id, targetRows, false, rec.name);
+    },
+    [handleBulkMoveBetweenPlaylists]
+  );
+
+  const handleBulkRemoveFromPlaylist = useCallback(
+    async (fromPlaylistId: string, targetRows: MediaRow[]) => {
+      if (!fromPlaylistId || targetRows.length === 0) return;
+      const seen = new Set<string>();
+      const resolved: { key: string; snapshot: LibreGetSearchResult }[] = [];
+      for (const row of targetRows) {
+        const item = resolveSnapshotAndKey(row);
+        if (!item.key || seen.has(item.key)) continue;
+        seen.add(item.key);
+        resolved.push(item);
+      }
+      if (resolved.length === 0) return;
+
+      if (fromPlaylistId === SYSTEM_FAVORITES_ID) {
+        const keySet = new Set(resolved.map((e) => e.key));
+        const nextFavs = favoriteItems.filter((c) => !keySet.has(c.url.toLowerCase()));
+        saveLibreGetFavorites(nextFavs);
+        setFavoriteItems(nextFavs);
+      } else {
+        toggleLocalTabPlaylistItems('libreget', fromPlaylistId, resolved, false);
+      }
+      syncLocalPlaylistsFromStore();
+      const fromName = tabPlaylists.find((p) => p.id === fromPlaylistId)?.name || 'плейлист';
+      logUiAction('LibreGet', 'ok', 'Массово убрано из плейлиста', `${resolved.length} шт. из «${fromName}»`);
+      onToast(`Убрано из «${fromName}»: ${resolved.length} шт.`);
+    },
+    [resolveSnapshotAndKey, favoriteItems, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
   const playlistRecordsForPicker = useMemo<PlaylistRecord[]>(
     () =>
       tabPlaylists.map((p, idx) => ({
@@ -1193,6 +1296,9 @@ export function useLibreGetWorkspace(
     handleToggleItemPlaylist,
     handleMoveBetweenPlaylists,
     handleCreateAndAddPlaylist,
+    handleBulkMoveBetweenPlaylists,
+    handleBulkCreateAndMovePlaylist,
+    handleBulkRemoveFromPlaylist,
     isSearching,
     searchProvider,
     setSearchProvider,

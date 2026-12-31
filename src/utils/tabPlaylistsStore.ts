@@ -407,3 +407,95 @@ export function syncFavoritesItemKeys(
   };
   saveStoredTabPlaylists(store);
 }
+
+export function toggleLocalTabPlaylistItems(
+  tab: LocalPlaylistTabKey,
+  playlistId: string,
+  entries: { key: string; snapshot?: unknown }[],
+  assigned: boolean
+): LocalTabPlaylist[] {
+  const cleanEntries = entries
+    .map((e) => ({ key: e.key.trim(), snapshot: e.snapshot }))
+    .filter((e) => Boolean(e.key));
+  if (cleanEntries.length === 0) {
+    return loadLocalTabPlaylists(tab).playlists;
+  }
+  const store = readStoredTabPlaylists();
+  const prev = store.tabs[tab] || { playlists: [], itemsByKey: {} };
+  const playlists = ensureFavoritesInList(prev.playlists);
+  const keySet = new Set(cleanEntries.map((e) => e.key));
+  const nextPlaylists = playlists.map((p) => {
+    if (p.id !== playlistId) return p;
+    if (assigned) {
+      const existingSet = new Set(p.itemKeys);
+      const toAdd: string[] = [];
+      for (const e of cleanEntries) {
+        if (!existingSet.has(e.key)) {
+          existingSet.add(e.key);
+          toAdd.push(e.key);
+        }
+      }
+      return toAdd.length > 0 ? { ...p, itemKeys: [...toAdd, ...p.itemKeys] } : p;
+    }
+    return { ...p, itemKeys: p.itemKeys.filter((k) => !keySet.has(k)) };
+  });
+  const nextItems = { ...(prev.itemsByKey || {}) };
+  if (assigned) {
+    for (const e of cleanEntries) {
+      if (e.snapshot) nextItems[e.key] = e.snapshot;
+    }
+  }
+  store.tabs[tab] = {
+    ...prev,
+    playlists: nextPlaylists,
+    itemsByKey: nextItems,
+  };
+  saveStoredTabPlaylists(store);
+  return nextPlaylists;
+}
+
+export function moveLocalTabPlaylistItems(
+  tab: LocalPlaylistTabKey,
+  fromPlaylistId: string | undefined,
+  toPlaylistId: string,
+  entries: { key: string; snapshot?: unknown }[]
+): LocalTabPlaylist[] {
+  const cleanEntries = entries
+    .map((e) => ({ key: e.key.trim(), snapshot: e.snapshot }))
+    .filter((e) => Boolean(e.key));
+  if (cleanEntries.length === 0) {
+    return loadLocalTabPlaylists(tab).playlists;
+  }
+  const store = readStoredTabPlaylists();
+  const prev = store.tabs[tab] || { playlists: [], itemsByKey: {} };
+  const playlists = ensureFavoritesInList(prev.playlists);
+  const keySet = new Set(cleanEntries.map((e) => e.key));
+  const nextPlaylists = playlists.map((p) => {
+    if (p.id === toPlaylistId) {
+      const existingSet = new Set(p.itemKeys);
+      const toAdd: string[] = [];
+      for (const e of cleanEntries) {
+        if (!existingSet.has(e.key)) {
+          existingSet.add(e.key);
+          toAdd.push(e.key);
+        }
+      }
+      return toAdd.length > 0 ? { ...p, itemKeys: [...toAdd, ...p.itemKeys] } : p;
+    }
+    if (fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== toPlaylistId && p.id === fromPlaylistId) {
+      return { ...p, itemKeys: p.itemKeys.filter((k) => !keySet.has(k)) };
+    }
+    return p;
+  });
+  const nextItems = { ...(prev.itemsByKey || {}) };
+  for (const e of cleanEntries) {
+    if (e.snapshot) nextItems[e.key] = e.snapshot;
+  }
+  store.tabs[tab] = {
+    ...prev,
+    playlists: nextPlaylists,
+    itemsByKey: nextItems,
+  };
+  saveStoredTabPlaylists(store);
+  return nextPlaylists;
+}

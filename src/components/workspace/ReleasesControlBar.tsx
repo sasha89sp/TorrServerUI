@@ -25,6 +25,9 @@ interface ReleasesControlBarProps {
   onBulkCopyMagnet: () => void;
   onBulkDelete: () => void;
   onClearSelection: () => void;
+  onBulkOpenMove?: (anchor: { x: number; y: number }) => void;
+  onBulkRemoveFromPlaylist?: () => void;
+  canBulkRemoveFromPlaylist?: boolean;
   onQuickAddMagnet?: (link: string) => void;
   playlistFilter?: string;
   onPlaylistFilterChange?: (pl: string) => void;
@@ -75,6 +78,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   onBulkCopyMagnet,
   onBulkDelete,
   onClearSelection,
+  onBulkOpenMove,
+  onBulkRemoveFromPlaylist,
+  canBulkRemoveFromPlaylist = false,
   onQuickAddMagnet,
   playlistFilter,
   onPlaylistFilterChange,
@@ -376,6 +382,28 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
         {selectedCount > 0 ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             <UiBadge tone="accent">Выбрано: {selectedCount}</UiBadge>
+            {onBulkOpenMove && (
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onBulkOpenMove({ x: rect.left, y: rect.bottom });
+                }}
+                title={canBulkRemoveFromPlaylist ? 'Перенести выбранные в другой плейлист' : 'Добавить выбранные в плейлист'}
+              >
+                <ArgusIcon name="refresh" size={11} /> {canBulkRemoveFromPlaylist ? 'Перенести…' : 'В плейлист…'}
+              </UiButton>
+            )}
+            {canBulkRemoveFromPlaylist && onBulkRemoveFromPlaylist && (
+              <UiButton
+                size="xs"
+                onClick={onBulkRemoveFromPlaylist}
+                title="Убрать выбранные из текущего плейлиста (без удаления из MatriX)"
+              >
+                <ArgusIcon name="x" size={11} /> Убрать
+              </UiButton>
+            )}
             <UiButton size="xs" onClick={onBulkPlay}><ArgusIcon name="play" size={11} /> Смотреть</UiButton>
             <UiButton size="xs" onClick={onBulkFavorite}><ArgusIcon name="star" size={11} /> Избранное</UiButton>
             <UiButton size="xs" onClick={onBulkCopyMagnet}><ArgusIcon name="copy" size={11} /> Magnet</UiButton>

@@ -29,6 +29,8 @@ import {
   setStartupPlaylistPolicy,
   syncFavoritesItemKeys,
   toggleLocalTabPlaylistItem,
+  toggleLocalTabPlaylistItems,
+  moveLocalTabPlaylistItems,
   type LocalTabPlaylist,
   type StartupPlaylistPolicy,
 } from '../utils/tabPlaylistsStore';
@@ -495,6 +497,152 @@ export function useHumWorkspace(
     [resolveTrackFromRow, syncLocalPlaylistsFromStore, onToast]
   );
 
+  const handleBulkMoveBetweenPlaylists = useCallback(
+    async (
+      fromPlaylistId: string | undefined,
+      toPlaylistId: string,
+      targetRows: MediaRow[],
+      copyOnly = false,
+      toNameOverride?: string
+    ) => {
+      if (!toPlaylistId || targetRows.length === 0) return;
+      const seen = new Set<string>();
+      const tracks: HumTrack[] = [];
+      for (const row of targetRows) {
+        const t = resolveTrackFromRow(row);
+        if (!t.video_id || seen.has(t.video_id)) continue;
+        seen.add(t.video_id);
+        tracks.push(t);
+      }
+      if (tracks.length === 0) return;
+
+      const validFrom =
+        fromPlaylistId && fromPlaylistId !== 'history' ? fromPlaylistId : undefined;
+      const moving = Boolean(!copyOnly && validFrom && validFrom !== toPlaylistId);
+      const entries = tracks.map((t) => ({ key: t.video_id, snapshot: t }));
+      const likedSet = new Set(likedTracks.map((t) => t.video_id));
+      let libraryDirty = false;
+
+      const syncUiLiked = (ids: Set<string>, nextLiked: boolean) => {
+        const patch = (items: HumTrack[]) =>
+          items.map((t) => (ids.has(t.video_id) ? { ...t, liked: nextLiked } : t));
+        setHomeData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+        setSearchData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+        setBrowseData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+      };
+
+      if (toPlaylistId === SYSTEM_FAVORITES_ID) {
+        const toggledIds = new Set<string>();
+        for (const t of tracks) {
+          if (!likedSet.has(t.video_id)) {
+            await humBridge.toggleLike(t);
+            player.syncTrackLikedFlag(t.video_id, true);
+            toggledIds.add(t.video_id);
+            libraryDirty = true;
+          }
+        }
+        if (toggledIds.size > 0) syncUiLiked(toggledIds, true);
+        toggleLocalTabPlaylistItems(
+          'hum',
+          SYSTEM_FAVORITES_ID,
+          entries.map((e) => ({ key: e.key, snapshot: { ...(e.snapshot as HumTrack), liked: true } })),
+          true
+        );
+        if (moving && validFrom && validFrom !== SYSTEM_FAVORITES_ID) {
+          toggleLocalTabPlaylistItems('hum', validFrom, entries, false);
+        }
+      } else {
+        if (moving && validFrom && validFrom !== SYSTEM_FAVORITES_ID) {
+          moveLocalTabPlaylistItems('hum', validFrom, toPlaylistId, entries);
+        } else {
+          toggleLocalTabPlaylistItems('hum', toPlaylistId, entries, true);
+        }
+        if (moving && validFrom === SYSTEM_FAVORITES_ID) {
+          const untoggledIds = new Set<string>();
+          for (const t of tracks) {
+            if (likedSet.has(t.video_id)) {
+              await humBridge.toggleLike(t);
+              player.syncTrackLikedFlag(t.video_id, false);
+              untoggledIds.add(t.video_id);
+              libraryDirty = true;
+            }
+          }
+          if (untoggledIds.size > 0) syncUiLiked(untoggledIds, false);
+          toggleLocalTabPlaylistItems('hum', SYSTEM_FAVORITES_ID, entries, false);
+        }
+      }
+
+      if (libraryDirty) refreshLibrary();
+      syncLocalPlaylistsFromStore();
+      const toName =
+        toNameOverride || tabPlaylists.find((p) => p.id === toPlaylistId)?.name || 'плейлист';
+      logUiAction(
+        'Hum',
+        'ok',
+        moving ? 'Массовый перенос между плейлистами' : 'Массовое добавление в плейлист',
+        `${tracks.length} шт. → «${toName}»`
+      );
+      onToast(
+        moving
+          ? `Перенесено в «${toName}»: ${tracks.length} шт.`
+          : `Добавлено в «${toName}»: ${tracks.length} шт.`
+      );
+    },
+    [resolveTrackFromRow, likedTracks, player, refreshLibrary, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
+  const handleBulkCreateAndMovePlaylist = useCallback(
+    async (name: string, fromPlaylistId: string | undefined, targetRows: MediaRow[]) => {
+      const rec = createLocalTabPlaylist('hum', name);
+      await handleBulkMoveBetweenPlaylists(fromPlaylistId, rec.id, targetRows, false, rec.name);
+    },
+    [handleBulkMoveBetweenPlaylists]
+  );
+
+  const handleBulkRemoveFromPlaylist = useCallback(
+    async (fromPlaylistId: string, targetRows: MediaRow[]) => {
+      if (!fromPlaylistId || fromPlaylistId === 'history' || targetRows.length === 0) return;
+      const seen = new Set<string>();
+      const tracks: HumTrack[] = [];
+      for (const row of targetRows) {
+        const t = resolveTrackFromRow(row);
+        if (!t.video_id || seen.has(t.video_id)) continue;
+        seen.add(t.video_id);
+        tracks.push(t);
+      }
+      if (tracks.length === 0) return;
+      const entries = tracks.map((t) => ({ key: t.video_id, snapshot: t }));
+
+      if (fromPlaylistId === SYSTEM_FAVORITES_ID) {
+        const likedSet = new Set(likedTracks.map((t) => t.video_id));
+        const removedIds = new Set<string>();
+        for (const t of tracks) {
+          if (likedSet.has(t.video_id)) {
+            await humBridge.toggleLike(t);
+            player.syncTrackLikedFlag(t.video_id, false);
+            removedIds.add(t.video_id);
+          }
+        }
+        if (removedIds.size > 0) {
+          const patch = (items: HumTrack[]) =>
+            items.map((t) => (removedIds.has(t.video_id) ? { ...t, liked: false } : t));
+          setHomeData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+          setSearchData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+          setBrowseData((d) => (d ? { ...d, tracks: patch(d.tracks) } : d));
+        }
+        toggleLocalTabPlaylistItems('hum', SYSTEM_FAVORITES_ID, entries, false);
+        refreshLibrary();
+      } else {
+        toggleLocalTabPlaylistItems('hum', fromPlaylistId, entries, false);
+      }
+      syncLocalPlaylistsFromStore();
+      const fromName = tabPlaylists.find((p) => p.id === fromPlaylistId)?.name || 'плейлист';
+      logUiAction('Hum', 'ok', 'Массово убрано из плейлиста', `${tracks.length} шт. из «${fromName}»`);
+      onToast(`Убрано из «${fromName}»: ${tracks.length} шт.`);
+    },
+    [resolveTrackFromRow, likedTracks, player, refreshLibrary, syncLocalPlaylistsFromStore, tabPlaylists, onToast]
+  );
+
   const playlistRecordsForPicker = useMemo<PlaylistRecord[]>(
     () =>
       tabPlaylists.map((p, idx) => ({
@@ -677,6 +825,9 @@ export function useHumWorkspace(
     handleTogglePlaylistTrack,
     handleMoveBetweenPlaylists,
     handleCreateAndAddPlaylist,
+    handleBulkMoveBetweenPlaylists,
+    handleBulkCreateAndMovePlaylist,
+    handleBulkRemoveFromPlaylist,
     showAlbums,
     setShowAlbums,
     activePreset,

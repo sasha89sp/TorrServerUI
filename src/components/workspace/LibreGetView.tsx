@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { libregetBridge } from '../../api/libregetBridge';
 import type { LibreGetAudioController } from '../../hooks/useLibreGetAudioPlayer';
 import type { LibreGetWorkspaceController, QueueFilter } from '../../hooks/useLibreGetWorkspace';
@@ -10,6 +10,7 @@ import {
   type StartupPlaylistPolicyMode,
 } from '../../utils/tabPlaylistsStore';
 import { ArgusIcon } from '../ArgusIcon';
+import { BulkPlaylistMovePopover } from '../table/BulkPlaylistMovePopover';
 import { PlaylistPickerPopover } from '../table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
@@ -52,6 +53,7 @@ interface LibreGetViewProps {
   onSelectRow: (row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onToggleCheckAll: () => void;
+  onClearSelection?: () => void;
   onUpdateTableConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: (tab?: 'columns' | 'view' | 'summary') => void;
 }
@@ -79,6 +81,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   onSelectRow,
   onToggleCheck,
   onToggleCheckAll,
+  onClearSelection,
   onUpdateTableConfig,
   onOpenTableConfig,
 }) => {
@@ -87,7 +90,24 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
   const [newPlDraft, setNewPlDraft] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [bulkMoveAnchor, setBulkMoveAnchor] = useState<{ x: number; y: number } | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
+  const onClearRef = useRef(onClearSelection);
+  onClearRef.current = onClearSelection;
+
+  useEffect(() => {
+    setBulkMoveAnchor(null);
+    onClearRef.current?.();
+  }, [ws.filter]);
+
+  const selectedRows = useMemo(
+    () => ws.rows.filter((r) => checkedIds.has(r.id)),
+    [ws.rows, checkedIds]
+  );
+
+  const activePlaylistName = ws.activePlaylistId
+    ? ws.tabPlaylists.find((p) => p.id === ws.activePlaylistId)?.name
+    : undefined;
 
   useEffect(() => {
     if (!showMore) return;
@@ -640,6 +660,63 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
 
       {telemetryBar}
 
+      {checkedIds.size > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 6,
+            padding: '5px 10px',
+            background: 'rgba(var(--accent-rgb), 0.1)',
+            borderBottom: '1px solid rgba(var(--accent-rgb), 0.28)',
+            fontSize: 11.5,
+            flexShrink: 0,
+          }}
+        >
+          <span className="argus-badge accent">Выбрано: {checkedIds.size}</span>
+          <button
+            type="button"
+            className="argus-btn xs primary"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBulkMoveAnchor({ x: rect.left, y: rect.bottom });
+            }}
+            title={
+              ws.activePlaylistId
+                ? 'Перенести или скопировать выбранные записи в другой плейлист LibreGet'
+                : 'Добавить выбранные записи в плейлист LibreGet'
+            }
+          >
+            <ArgusIcon name={ws.activePlaylistId ? 'refresh' : 'plus'} size={11} />
+            <span>{ws.activePlaylistId ? 'Перенести…' : 'В плейлист…'}</span>
+          </button>
+          {ws.activePlaylistId && (
+            <button
+              type="button"
+              className="argus-btn xs rose"
+              onClick={() =>
+                void ws.handleBulkRemoveFromPlaylist(ws.activePlaylistId!, selectedRows).then(() => {
+                  onClearSelection?.();
+                })
+              }
+              title={`Убрать выбранные записи из «${activePlaylistName || ws.activePlaylistId}»`}
+            >
+              <ArgusIcon name="x" size={11} />
+              <span>Убрать</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="argus-btn xs"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => onClearSelection?.()}
+          >
+            Снять
+          </button>
+        </div>
+      )}
+
       {/* Slot 9: Единая таблица (без кнопки «Скрыть») */}
       <UnifiedTableV2
         rows={ws.rows}
@@ -684,6 +761,39 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
           onToggleLampaPlaylist={() => undefined}
           onDeleteMusicPlaylist={async (plId) => ws.handleDeletePlaylist(plId)}
           onClose={() => ws.setPlaylistPicker(null)}
+        />
+      )}
+
+      {bulkMoveAnchor && checkedIds.size > 0 && (
+        <BulkPlaylistMovePopover
+          anchor={bulkMoveAnchor}
+          selectedCount={selectedRows.length || checkedIds.size}
+          playlists={ws.tabPlaylists.map((p) => ({
+            id: p.id,
+            name: p.name,
+            is_system: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+            count:
+              p.id === SYSTEM_FAVORITES_ID ? ws.favoriteItems.length : p.itemKeys.length,
+          }))}
+          currentPlaylistId={ws.activePlaylistId}
+          currentPlaylistName={activePlaylistName}
+          subtitle="Личные плейлисты LibreGet"
+          onMoveToPlaylist={async (toId) => {
+            await ws.handleBulkMoveBetweenPlaylists(ws.activePlaylistId, toId, selectedRows, false);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onCopyToPlaylist={async (toId) => {
+            await ws.handleBulkMoveBetweenPlaylists(ws.activePlaylistId, toId, selectedRows, true);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onCreateAndMove={async (name) => {
+            await ws.handleBulkCreateAndMovePlaylist(name, ws.activePlaylistId, selectedRows);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onClose={() => setBulkMoveAnchor(null)}
         />
       )}
     </div>

@@ -638,6 +638,12 @@
   opacity: 1;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .vt-hover-cb {
+    opacity: 0.78;
+  }
+}
+
 /* Expanded-with-Poster Two-Tier Table Rows (UnifiedTableV2) */
 .vt-table tbody.vt-exp-tbody {
   cursor: pointer;

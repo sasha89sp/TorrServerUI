@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { humBridge } from '../../api/humBridge';
 import type { HumPlayerController } from '../../hooks/useHumPlayer';
 import type { HumWorkspaceController } from '../../hooks/useHumWorkspace';
@@ -10,6 +10,7 @@ import {
   type StartupPlaylistPolicyMode,
 } from '../../utils/tabPlaylistsStore';
 import { ArgusIcon } from '../ArgusIcon';
+import { BulkPlaylistMovePopover } from '../table/BulkPlaylistMovePopover';
 import { PlaylistPickerPopover } from '../table/PlaylistPickerPopover';
 import { UnifiedTableV2 } from '../table/UnifiedTableV2';
 import { DualSearchBar } from './DualSearchBar';
@@ -98,6 +99,7 @@ interface HumViewProps {
   onSelectRow: (row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
   onToggleCheckAll: () => void;
+  onClearSelection?: () => void;
   onUpdateTableConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: (tab?: 'columns' | 'view' | 'summary') => void;
   onToast: (msg: string) => void;
@@ -124,6 +126,7 @@ export const HumView: React.FC<HumViewProps> = ({
   onSelectRow,
   onToggleCheck,
   onToggleCheckAll,
+  onClearSelection,
   onUpdateTableConfig,
   onOpenTableConfig,
   onToast,
@@ -133,6 +136,14 @@ export const HumView: React.FC<HumViewProps> = ({
   const [newPlDraft, setNewPlDraft] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [bulkMoveAnchor, setBulkMoveAnchor] = useState<{ x: number; y: number } | null>(null);
+  const onClearRef = useRef(onClearSelection);
+  onClearRef.current = onClearSelection;
+
+  useEffect(() => {
+    setBulkMoveAnchor(null);
+    onClearRef.current?.();
+  }, [ws.subView, ws.libTab]);
 
   const curAlbums: HumAlbum[] =
     ws.subView === 'explore'
@@ -171,6 +182,17 @@ export const HumView: React.FC<HumViewProps> = ({
         .includes(q)
     );
   }, [ws.rows, tableFilter]);
+
+  const selectedRows = useMemo(() => {
+    const inFiltered = filteredRows.filter((r) => checkedIds.has(r.id));
+    return inFiltered.length > 0 ? inFiltered : ws.rows.filter((r) => checkedIds.has(r.id));
+  }, [filteredRows, ws.rows, checkedIds]);
+
+  const activePlaylistId =
+    ws.subView === 'library' && ws.libTab !== 'history' ? ws.libTab : undefined;
+  const activePlaylistName = activePlaylistId
+    ? ws.tabPlaylists.find((p) => p.id === activePlaylistId)?.name
+    : undefined;
 
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
@@ -727,6 +749,63 @@ export const HumView: React.FC<HumViewProps> = ({
 
       {telemetryBar}
 
+      {checkedIds.size > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 6,
+            padding: '5px 10px',
+            background: 'rgba(var(--accent-rgb), 0.1)',
+            borderBottom: '1px solid rgba(var(--accent-rgb), 0.28)',
+            fontSize: 11.5,
+            flexShrink: 0,
+          }}
+        >
+          <span className="argus-badge accent">Выбрано: {checkedIds.size}</span>
+          <button
+            type="button"
+            className="argus-btn xs primary"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBulkMoveAnchor({ x: rect.left, y: rect.bottom });
+            }}
+            title={
+              activePlaylistId
+                ? 'Перенести или скопировать выбранные треки в другой плейлист Hum'
+                : 'Добавить выбранные треки в плейлист Hum'
+            }
+          >
+            <ArgusIcon name={activePlaylistId ? 'refresh' : 'plus'} size={11} />
+            <span>{activePlaylistId ? 'Перенести…' : 'В плейлист…'}</span>
+          </button>
+          {activePlaylistId && (
+            <button
+              type="button"
+              className="argus-btn xs rose"
+              onClick={() =>
+                void ws.handleBulkRemoveFromPlaylist(activePlaylistId, selectedRows).then(() => {
+                  onClearSelection?.();
+                })
+              }
+              title={`Убрать выбранные треки из «${activePlaylistName || activePlaylistId}»`}
+            >
+              <ArgusIcon name="x" size={11} />
+              <span>Убрать</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="argus-btn xs"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => onClearSelection?.()}
+          >
+            Снять
+          </button>
+        </div>
+      )}
+
       {/* Slot 9: Единая таблица (без кнопки «Скрыть») */}
       <UnifiedTableV2
         rows={filteredRows}
@@ -771,6 +850,39 @@ export const HumView: React.FC<HumViewProps> = ({
           onToggleLampaPlaylist={() => undefined}
           onDeleteMusicPlaylist={async (plId) => ws.handleDeletePlaylist(plId)}
           onClose={() => ws.setPlaylistPicker(null)}
+        />
+      )}
+
+      {bulkMoveAnchor && checkedIds.size > 0 && (
+        <BulkPlaylistMovePopover
+          anchor={bulkMoveAnchor}
+          selectedCount={selectedRows.length || checkedIds.size}
+          playlists={ws.tabPlaylists.map((p) => ({
+            id: p.id,
+            name: p.name,
+            is_system: Boolean(p.is_system || p.id === SYSTEM_FAVORITES_ID),
+            count:
+              p.id === SYSTEM_FAVORITES_ID ? ws.likedTracks.length : p.itemKeys.length,
+          }))}
+          currentPlaylistId={activePlaylistId}
+          currentPlaylistName={activePlaylistName}
+          subtitle="Личные плейлисты Hum"
+          onMoveToPlaylist={async (toId) => {
+            await ws.handleBulkMoveBetweenPlaylists(activePlaylistId, toId, selectedRows, false);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onCopyToPlaylist={async (toId) => {
+            await ws.handleBulkMoveBetweenPlaylists(activePlaylistId, toId, selectedRows, true);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onCreateAndMove={async (name) => {
+            await ws.handleBulkCreateAndMovePlaylist(name, activePlaylistId, selectedRows);
+            onClearSelection?.();
+            setBulkMoveAnchor(null);
+          }}
+          onClose={() => setBulkMoveAnchor(null)}
         />
       )}
     </div>

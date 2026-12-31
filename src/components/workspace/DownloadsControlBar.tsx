@@ -35,6 +35,8 @@ interface DownloadsControlBarProps {
   onBulkVerify: () => void;
   onBulkDelete: () => void;
   onClearSelection: () => void;
+  onBulkOpenMove?: (anchor: { x: number; y: number }) => void;
+  onBulkRemoveFromPlaylist?: () => void;
   onOpenEngineSettings: () => void;
   onOpenStorageSettings: () => void;
   compact?: boolean;
@@ -77,6 +79,8 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
   onBulkVerify,
   onBulkDelete,
   onClearSelection,
+  onBulkOpenMove,
+  onBulkRemoveFromPlaylist,
   onOpenEngineSettings,
   onOpenStorageSettings,
   compact = false,
@@ -445,6 +449,33 @@ export const DownloadsControlBar: React.FC<DownloadsControlBarProps> = ({
         {selectedCount > 0 ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             <UiBadge tone="accent">Выбрано: {selectedCount}</UiBadge>
+            {onBulkOpenMove && (
+              <UiButton
+                size="xs"
+                variant="primary"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onBulkOpenMove({ x: rect.left, y: rect.bottom });
+                }}
+                title={
+                  activePlaylistId && activePlaylistId !== 'all'
+                    ? 'Перенести выбранные в другой плейлист'
+                    : 'Добавить выбранные в плейлист'
+                }
+              >
+                <ArgusIcon name="refresh" size={11} />{' '}
+                {activePlaylistId && activePlaylistId !== 'all' ? 'Перенести…' : 'В плейлист…'}
+              </UiButton>
+            )}
+            {activePlaylistId && activePlaylistId !== 'all' && onBulkRemoveFromPlaylist && (
+              <UiButton
+                size="xs"
+                onClick={onBulkRemoveFromPlaylist}
+                title="Убрать выбранные из текущего плейлиста (файлы на диске сохранятся)"
+              >
+                <ArgusIcon name="x" size={11} /> Убрать
+              </UiButton>
+            )}
             <UiButton size="xs" onClick={onBulkStart}>
               <ArgusIcon name="play" size={11} /> Старт
             </UiButton>

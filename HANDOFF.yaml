@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.71"
+version: "1.6.72"
 current_stage: 8
 last_updated: "2026-12-31"
 next_action: >
+  v1.6.72 (массовый выбор и перенос между плейлистами во всех 5 медиа-вкладках):
+  1) `tablePresets.ts`, `argus-table.css`, `tabPlaylistsStore.ts` — включена колонка `select_cb` с `checkboxMode: "selection"` (миграция `asrx.enable_playlist_cb_v1`, тач-поддержка `.vt-hover-cb`), добавлены пакетные `toggleLocalTabPlaylistItems` и `moveLocalTabPlaylistItems`.
+  2) `BulkPlaylistMovePopover.tsx`, `ReleasesControlBar.tsx`, `DownloadsControlBar.tsx` — создан единый адаптивный поповер массового переноса/копирования/создания плейлиста и кнопки `Перенести…`/`В плейлист…`/`Убрать` в панелях.
+  3) `App.tsx`, `useHumWorkspace.ts`, `HumView.tsx`, `useLibreGetWorkspace.ts`, `LibreGetView.tsx` — подключены массовые перенос/копирование/создание/удаление из плейлиста во всех 5 вкладках (`Фильмы`, `Офлайн загрузки`, `Муз. плейлисты`, `Hum`, `LibreGet`) с синхронизацией `★ Избранное`, автоочисткой `checkedIds` при переключении вкладок/плейлистов и логами в «Реальный монитор».
+  4) `AboutUpdatesPanel.tsx`, `CHANGELOG.md`, `SPEC.md` — обновлены инструкция, QA-чеклист (`bulk_playlist_move_v72`) и документация.
+  Следующий шаг: запушить `v1.6.72` в GitHub и проверить в сборке массовый выбор/перенос между плейлистами на десктопе и Android.
   v1.6.71 (исправление перемотки DLNA 701/429, запоминания позиции по сериям и перемотки с пульта ТВ):
   1) `dlna_cast.rs`, `dlna_remote.rs`, `commands_tv.rs`, `lan_bridge.rs`, `lan_security.rs` — `dlna_cast_url` принимает `start_secs`, возвращает `DlnaCastResult` (`remux_active`, `start_secs`) и при `remux` сразу стартует с `&ss=`; `seek_tv` и `send_set_uri_and_play` проверяют `GetTransportInfo` и повторяют `701` при `TRANSITION`; `remux_semaphore` расширен до 3 с ожиданием 2.5 с и без захвата на `HEAD`.
   2) `db_episodes.rs`, `db_media_pos.rs`, `commands_playback.rs`, `lib.rs` — добавлены `get_episode_saved_position` и команда `get_media_episode_position`; `apply_media_position` восстанавливает сохранённое время конкретной серии из `asrx_episode_progress`.
