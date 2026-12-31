@@ -303,13 +303,13 @@ pub fn inspect_libreget_tools(userdata_dir: &Path) -> LibreGetToolsStatus {
     let save_dir = resolve_libreget_save_dir(userdata_dir, &cfg);
     let yt_names = if cfg!(target_os = "windows") { &["yt-dlp.exe"][..] } else { &["yt-dlp"][..] };
     let gdl_names = if cfg!(target_os = "windows") { &["gallery-dl.exe"][..] } else { &["gallery-dl"][..] };
-    let ff_names = if cfg!(target_os = "windows") { &["ffmpeg.exe"][..] } else { &["ffmpeg"][..] };
+    let ff_names = if cfg!(target_os = "windows") { &["ffmpeg.exe"][..] } else { &["libffmpeg.so", "ffmpeg"][..] };
 
     let yt = find_binary_on_disk(userdata_dir, yt_names);
     let gdl = find_binary_on_disk(userdata_dir, gdl_names);
     let ff = find_binary_on_disk(userdata_dir, ff_names);
 
-    LibreGetToolsStatus {
+    let mut st = LibreGetToolsStatus {
         ytdlp_found: yt.is_some(),
         ytdlp_path: yt.map(|(p, _)| p.to_string_lossy().to_string()).unwrap_or_default(),
         gallerydl_found: gdl.is_some(),
@@ -317,7 +317,23 @@ pub fn inspect_libreget_tools(userdata_dir: &Path) -> LibreGetToolsStatus {
         ffmpeg_found: ff.is_some(),
         ffmpeg_path: ff.map(|(p, _)| p.to_string_lossy().to_string()).unwrap_or_default(),
         save_dir: save_dir.to_string_lossy().to_string(),
+    };
+    if cfg!(target_os = "android") {
+        let at = crate::platform::android_tools::tools_info();
+        if at.ytdlp_ready {
+            st.ytdlp_found = true;
+            if st.ytdlp_path.is_empty() { st.ytdlp_path = at.python_path.clone(); }
+        }
+        if at.gallerydl_ready {
+            st.gallerydl_found = true;
+            if st.gallerydl_path.is_empty() { st.gallerydl_path = "Android (Python gallery-dl)".to_string(); }
+        }
+        if at.ffmpeg_ready {
+            st.ffmpeg_found = true;
+            if st.ffmpeg_path.is_empty() { st.ffmpeg_path = at.ffmpeg_path; }
+        }
     }
+    st
 }
 
 pub fn canonical_url_key(raw: &str) -> String {

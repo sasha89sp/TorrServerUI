@@ -625,7 +625,7 @@ export default function App() {
     >
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
-  const [appVersion, setAppVersion] = useState<string>('1.6.58');
+  const [appVersion, setAppVersion] = useState<string>('1.6.60');
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
   const [winProxyEnabled, setWinProxyEnabled] = useState<boolean>(false);
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
@@ -961,7 +961,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.58',
+            version: '1.6.60',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1480,7 +1480,9 @@ export default function App() {
         .catch(() => undefined);
     });
     const unsubWebviewSleep = tauriBridge.subscribeWebviewSleep((sleeping) => {
-      document.documentElement.classList.toggle('asrx-webview-sleeping', Boolean(sleeping));
+      const next = Boolean(sleeping);
+      document.documentElement.classList.toggle('asrx-webview-sleeping', next);
+      window.dispatchEvent(new CustomEvent('asrx:webview-sleep', { detail: { sleeping: next } }));
     });
     return () => {
       alive = false;
@@ -1591,7 +1593,9 @@ export default function App() {
         .catch(() => undefined);
     });
     const timer = window.setInterval(() => {
-      if (!document.hidden) void refreshRunningSidecars();
+      if (!document.hidden && !document.documentElement.classList.contains('asrx-webview-sleeping')) {
+        void refreshRunningSidecars();
+      }
     }, 15000);
     return () => {
       window.clearInterval(timer);
@@ -1681,7 +1685,7 @@ export default function App() {
     let active = true;
     let inFlight = false;
     const poll = async (forceFocusCheck = false) => {
-      if (inFlight || document.hidden) return;
+      if (inFlight || document.hidden || document.documentElement.classList.contains('asrx-webview-sleeping')) return;
       if (!forceFocusCheck && !document.hasFocus()) return;
       inFlight = true;
       try {
@@ -1728,7 +1732,7 @@ export default function App() {
     if (!isTauri || activeTab !== 'offline_downloads') return;
     void refreshRqbit();
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
+      if (document.hidden || document.documentElement.classList.contains('asrx-webview-sleeping')) return;
       void refreshRqbit();
     }, 8000);
     return () => window.clearInterval(timer);
@@ -3942,7 +3946,7 @@ export default function App() {
     const mins = lampaTvPrefs.seeds_refresh_minutes;
     if (!isTauri || mins <= 0) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden && mediaRowsRef.current.length > 0) {
+      if (!document.hidden && !document.documentElement.classList.contains('asrx-webview-sleeping') && mediaRowsRef.current.length > 0) {
         void refreshSeedsForRows(mediaRowsRef.current, false);
       }
     }, mins * 60_000);

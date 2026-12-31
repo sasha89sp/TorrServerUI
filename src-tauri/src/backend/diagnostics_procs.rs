@@ -143,9 +143,13 @@ pub fn measure_process_tree(backend: &BackendState) -> ProcessTreeSummary {
         }
     }
 
+    let wv_pids = crate::platform::webview_trim::collect_asrx_webview2_pids(&backend.userdata_dir);
     let mut included = HashSet::new();
     let mut queue = VecDeque::new();
-    for root in std::iter::once(my_pid).chain(sidecar_map.keys().copied()) {
+    for root in std::iter::once(my_pid)
+        .chain(wv_pids.into_iter())
+        .chain(sidecar_map.keys().copied())
+    {
         if included.insert(root) {
             queue.push_back((root, 0usize));
         }

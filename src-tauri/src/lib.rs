@@ -21,8 +21,11 @@ pub mod commands_trash;
 pub mod commands_tv;
 pub mod commands_vpn_routes;
 pub mod platform {
+    pub mod android_bridge;
+    pub mod android_tools;
     pub mod macos_power; pub mod os_icon;
     pub mod process_guard;
+    pub mod webview_trim;
 }
 pub mod ui {
     pub mod asrx_icon_engine;
@@ -500,6 +503,8 @@ pub fn run() {
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
+                    crate::platform::android_bridge::stop_vpn_tun();
+                    crate::platform::android_bridge::update_foreground_service(false, "", "");
                     crate::platform::macos_power::stop_keepalive();
                     crate::backend::activity_writer::flush_activity_writer();
                 }

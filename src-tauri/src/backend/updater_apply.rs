@@ -251,7 +251,14 @@ pub async fn download_and_install_update(
         return Ok(msg);
     }
 
-    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        let msg = crate::platform::android_bridge::install_apk(&final_path.to_string_lossy())?;
+        emit_upd(app, "done", 100, total_mb, total_mb, &msg);
+        return Ok(msg);
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos"), not(target_os = "android")))]
     {
         let dir = staging_dir.to_string_lossy().to_string();
         emit_upd(
@@ -433,11 +440,11 @@ fn swap_windows_exe(new_exe: &Path) -> Result<String, String> {
     Ok("Обновление применено. Программа перезапускается...".to_string())
 }
 
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos"), not(target_os = "android")))]
 trait StrFallback {
     fn if_empty(self, fallback: &str) -> String;
 }
-#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos"), not(target_os = "android")))]
 impl StrFallback for String {
     fn if_empty(self, fallback: &str) -> String {
         if self.trim().is_empty() {
@@ -500,6 +507,27 @@ pub fn cleanup_after_update() {
     #[cfg(target_os = "macos")]
     {
         crate::backend::updater_macos::cleanup_macos_after_update();
+    }
+    #[cfg(target_os = "android")]
+    {
+        if let Ok(files_dir) = std::env::var("ASRX_FILES_DIR") {
+            let upd_dir = Path::new(&files_dir).join("UserData").join("Updates");
+            if let Ok(rd) = fs::read_dir(&upd_dir) {
+                let mut apks: Vec<(std::time::SystemTime, PathBuf)> = rd
+                    .flatten()
+                    .filter_map(|e| {
+                        let p = e.path();
+                        let m = e.metadata().ok()?;
+                        if !m.is_file() { return None; }
+                        Some((m.modified().unwrap_or(std::time::UNIX_EPOCH), p))
+                    })
+                    .collect();
+                apks.sort_by(|a, b| b.0.cmp(&a.0));
+                for (_, old_p) in apks.into_iter().skip(1) {
+                    let _ = fs::remove_file(old_p);
+                }
+            }
+        }
     }
 }
 

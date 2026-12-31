@@ -1,17 +1,24 @@
 //! Link analyzer (yt-dlp + gallery-dl JSON probe) and one-click sidecar installer for LibreGet.
 
 use std::fs;
+#[cfg(not(target_os = "android"))]
 use std::path::Path;
+#[cfg(not(target_os = "android"))]
 use std::process::Stdio;
+#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 
 use serde_json::Value;
+#[cfg(not(target_os = "android"))]
 use tokio::process::Command;
 
 use crate::backend::libreget_types::{
-    find_cookie_file_for_url, load_libreget_config, LibreGetFormatOption, LibreGetProbeResult,
+    load_libreget_config, LibreGetFormatOption, LibreGetProbeResult,
 };
+#[cfg(not(target_os = "android"))]
+use crate::backend::libreget_types::find_cookie_file_for_url;
 use crate::backend::search_smart::resolve_active_proxies;
+#[cfg(not(target_os = "android"))]
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::BackendState;
 
@@ -68,6 +75,7 @@ pub fn resolve_libreget_proxy(backend: &BackendState) -> Option<String> {
     primary.or(tor)
 }
 
+#[cfg(not(target_os = "android"))]
 fn configure_hidden_cmd(cmd: &mut Command) {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -79,6 +87,7 @@ fn configure_hidden_cmd(cmd: &mut Command) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 async fn probe_via_ytdlp(
     userdata_dir: &Path,
     bin_path: &Path,
@@ -112,7 +121,15 @@ async fn probe_via_ytdlp(
         return Err(msg);
     }
 
-    let val: Value = serde_json::from_slice(&out.stdout)
+    parse_ytdlp_probe_json(url, &out.stdout, proxy)
+}
+
+pub(crate) fn parse_ytdlp_probe_json(
+    url: &str,
+    raw: &[u8],
+    proxy: Option<&str>,
+) -> Result<LibreGetProbeResult, String> {
+    let val: Value = serde_json::from_slice(raw)
         .map_err(|e| format!("Некорректный JSON от yt-dlp: {e}"))?;
 
     let entries = val.get("entries").and_then(|v| v.as_array());
@@ -234,6 +251,7 @@ async fn probe_via_ytdlp(
     })
 }
 
+#[cfg(not(target_os = "android"))]
 async fn probe_via_gallerydl(
     userdata_dir: &Path,
     bin_path: &Path,
@@ -268,7 +286,15 @@ async fn probe_via_gallerydl(
     }
 
     let raw = String::from_utf8_lossy(&out.stdout);
-    let parsed: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+    Ok(parse_gallerydl_probe_json(url, &raw, proxy))
+}
+
+pub(crate) fn parse_gallerydl_probe_json(
+    url: &str,
+    raw: &str,
+    proxy: Option<&str>,
+) -> LibreGetProbeResult {
+    let parsed: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
     let count = parsed.as_array().map(|a| a.len()).unwrap_or(1);
 
     let mut title = String::new();
@@ -320,7 +346,7 @@ async fn probe_via_gallerydl(
         title = format!("Галерея: {}", url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_else(|| "Media".into()));
     }
 
-    Ok(LibreGetProbeResult {
+    LibreGetProbeResult {
         url: url.to_string(),
         tool: "gallerydl".to_string(),
         title,
@@ -335,7 +361,7 @@ async fn probe_via_gallerydl(
         subtitles: Vec::new(),
         already_downloaded_path: None,
         proxy_used: proxy.map(ToString::to_string),
-    })
+    }
 }
 
 pub async fn probe_media_url(
@@ -348,56 +374,72 @@ pub async fn probe_media_url(
         return Err("Укажите корректный http:// или https:// URL".to_string());
     }
 
-    let yt_names = if cfg!(target_os = "windows") { &["yt-dlp.exe"][..] } else { &["yt-dlp"][..] };
-    let gdl_names = if cfg!(target_os = "windows") { &["gallery-dl.exe"][..] } else { &["gallery-dl"][..] };
-    let yt_bin = find_binary_on_disk(&backend.userdata_dir, yt_names).map(|(p, _)| p);
-    let gdl_bin = find_binary_on_disk(&backend.userdata_dir, gdl_names).map(|(p, _)| p);
     let proxy = resolve_libreget_proxy(backend);
     let dup = backend.db.libreget_has_archive(trimmed);
 
-    let prefer_gdl = preferred_tool == Some("gallerydl")
-        || (preferred_tool != Some("ytdlp") && looks_like_gallery_url(trimmed));
+    #[cfg(target_os = "android")]
+    {
+        return crate::platform::android_tools::probe_via_android_tools(
+            &backend.userdata_dir,
+            trimmed,
+            preferred_tool,
+            proxy.as_deref(),
+            dup,
+        )
+        .await;
+    }
 
-    let mut res = if prefer_gdl {
-        if let Some(ref gbin) = gdl_bin {
-            match probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref()).await {
+    #[cfg(not(target_os = "android"))]
+    {
+        let yt_names = if cfg!(target_os = "windows") { &["yt-dlp.exe"][..] } else { &["yt-dlp"][..] };
+        let gdl_names = if cfg!(target_os = "windows") { &["gallery-dl.exe"][..] } else { &["gallery-dl"][..] };
+        let yt_bin = find_binary_on_disk(&backend.userdata_dir, yt_names).map(|(p, _)| p);
+        let gdl_bin = find_binary_on_disk(&backend.userdata_dir, gdl_names).map(|(p, _)| p);
+
+        let prefer_gdl = preferred_tool == Some("gallerydl")
+            || (preferred_tool != Some("ytdlp") && looks_like_gallery_url(trimmed));
+
+        let mut res = if prefer_gdl {
+            if let Some(ref gbin) = gdl_bin {
+                match probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref()).await {
+                    Ok(r) => r,
+                    Err(g_err) => {
+                        if let Some(ref ybin) = yt_bin {
+                            probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref())
+                                .await
+                                .map_err(|_| g_err)?
+                        } else {
+                            return Err(g_err);
+                        }
+                    }
+                }
+            } else if let Some(ref ybin) = yt_bin {
+                probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref()).await?
+            } else {
+                return Err("Не найдены yt-dlp и gallery-dl в UserData/Bin или папке программы".to_string());
+            }
+        } else if let Some(ref ybin) = yt_bin {
+            match probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref()).await {
                 Ok(r) => r,
-                Err(g_err) => {
-                    if let Some(ref ybin) = yt_bin {
-                        probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref())
+                Err(y_err) => {
+                    if let Some(ref gbin) = gdl_bin {
+                        probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref())
                             .await
-                            .map_err(|_| g_err)?
+                            .map_err(|_| y_err)?
                     } else {
-                        return Err(g_err);
+                        return Err(y_err);
                     }
                 }
             }
-        } else if let Some(ref ybin) = yt_bin {
-            probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref()).await?
+        } else if let Some(ref gbin) = gdl_bin {
+            probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref()).await?
         } else {
-            return Err("Не найдены yt-dlp и gallery-dl в UserData/Bin или папке программы".to_string());
-        }
-    } else if let Some(ref ybin) = yt_bin {
-        match probe_via_ytdlp(&backend.userdata_dir, ybin, trimmed, proxy.as_deref()).await {
-            Ok(r) => r,
-            Err(y_err) => {
-                if let Some(ref gbin) = gdl_bin {
-                    probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref())
-                        .await
-                        .map_err(|_| y_err)?
-                } else {
-                    return Err(y_err);
-                }
-            }
-        }
-    } else if let Some(ref gbin) = gdl_bin {
-        probe_via_gallerydl(&backend.userdata_dir, gbin, trimmed, proxy.as_deref()).await?
-    } else {
-        return Err("Не найдены yt-dlp и gallery-dl. Нажмите «Установить модули».".to_string());
-    };
+            return Err("Не найдены yt-dlp и gallery-dl. Нажмите «Установить модули».".to_string());
+        };
 
-    res.already_downloaded_path = dup;
-    Ok(res)
+        res.already_downloaded_path = dup;
+        Ok(res)
+    }
 }
 
 pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Result<String, String> {
@@ -406,8 +448,12 @@ pub async fn install_libreget_tool(backend: &BackendState, tool_id: &str) -> Res
 
     #[cfg(target_os = "android")]
     {
-        let _ = (backend, tool_id, &bin_dir);
-        return Err("Установка CLI-инструментов недоступна на Android".to_string());
+        let _ = (backend, &bin_dir);
+        return match tool_id {
+            "ytdlp" => crate::platform::android_tools::update_ytdlp_runtime().await,
+            "gallerydl" => Ok("gallery-dl встроен в Android APK (Python runtime)".to_string()),
+            _ => Err(format!("Неизвестный инструмент: {tool_id}")),
+        };
     }
 
     #[cfg(not(target_os = "android"))]

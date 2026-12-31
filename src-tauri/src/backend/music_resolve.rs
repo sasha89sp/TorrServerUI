@@ -88,6 +88,10 @@ pub fn make_music_row(
 }
 
 pub fn find_ytdlp_exe(userdata_dir: &Path) -> Option<PathBuf> {
+    if cfg!(target_os = "android") {
+        return crate::platform::android_tools::ytdlp_available()
+            .then(|| userdata_dir.join("youtubedl-android"));
+    }
     let names: &[&str] = if cfg!(target_os = "windows") {
         &["yt-dlp.exe"]
     } else {
@@ -152,6 +156,33 @@ fn run_hidden_stdout(exe: &Path, args: &[&str], timeout_ms: u64) -> Option<Strin
 }
 
 pub async fn ytdlp_search(exe: &Path, query: &str, limit: usize) -> Vec<Value> {
+    if cfg!(target_os = "android") {
+        let ud = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+        let list = crate::platform::android_tools::search_via_android_ytdlp(&ud, query, Some("youtube"), limit, None)
+            .await
+            .unwrap_or_default();
+        return list
+            .into_iter()
+            .filter(|it| it.duration_sec <= 900)
+            .enumerate()
+            .map(|(i, it)| {
+                make_music_row(
+                    format!("ytm-{}", it.id),
+                    &it.title,
+                    &it.uploader,
+                    "YouTube (yt-dlp)",
+                    "M4A",
+                    128,
+                    it.duration_sec,
+                    "yt-dlp",
+                    &format!("ytm://{}", it.id),
+                    &it.thumbnail,
+                    "248, 113, 113",
+                    i,
+                )
+            })
+            .collect();
+    }
     let bin = exe.to_path_buf();
     let arg = format!("ytsearch{}:{}", limit.clamp(1, 10), query.trim());
     tokio::task::spawn_blocking(move || {
@@ -207,6 +238,17 @@ pub async fn ytdlp_search(exe: &Path, query: &str, limit: usize) -> Vec<Value> {
 }
 
 pub async fn ytdlp_resolve_url(exe: &Path, page_url: &str) -> Option<String> {
+    if cfg!(target_os = "android") {
+        let url = page_url.to_string();
+        return tokio::task::spawn_blocking(move || {
+            crate::platform::android_tools::resolve_ytdlp_audio_stream_url_sync(&url, None, None)
+                .ok()
+                .map(|(u, _)| u)
+        })
+        .await
+        .ok()
+        .flatten();
+    }
     let bin = exe.to_path_buf();
     let url = page_url.to_string();
     tokio::task::spawn_blocking(move || {
@@ -425,7 +467,7 @@ pub async fn resolve_music_stream_url(
             return Ok(resolved.url);
         }
         let exe = find_ytdlp_exe(userdata_dir)
-            .ok_or_else(|| "Для потоков YouTube Music требуется yt-dlp.exe или доступ к YouTube".to_string())?;
+            .ok_or_else(|| "Для потоков YouTube Music требуется yt-dlp или доступ к YouTube".to_string())?;
         let page = format!("https://music.youtube.com/watch?v={vid}");
         let direct = ytdlp_resolve_url(&exe, &page)
             .await

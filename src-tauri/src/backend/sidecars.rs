@@ -77,6 +77,7 @@ pub fn sidecar_specs() -> Vec<(&'static str, &'static str, &'static [&'static st
             ("tor", "Сеть Tor", &["libtor.so", "tor"]),
             ("lyrebird", "Tor obfs4 lyrebird", &["liblyrebird.so", "lyrebird"]),
             ("amnezia_box", "VPN amnezia-box", &["libamneziabox.so", "amnezia-box"]),
+            ("ffmpeg", "Медиа-инструмент ffmpeg", &["libffmpeg.so", "ffmpeg"]),
             ("asrx_p2p", "Сообщество asrx-p2p", &["libasrx_p2p.so", "asrx-p2p"]),
         ]
     } else {
@@ -213,7 +214,7 @@ fn macos_mpv_incompatible_reason(path: &Path) -> Option<String> {
 }
 
 pub fn inspect_all_sidecars(userdata_dir: &Path) -> Vec<SidecarInfo> {
-    sidecar_specs()
+    let mut list: Vec<SidecarInfo> = sidecar_specs()
         .into_iter()
         .map(|(id, label, names)| {
             if let Some((path, source)) = find_binary_on_disk(userdata_dir, names) {
@@ -253,7 +254,19 @@ pub fn inspect_all_sidecars(userdata_dir: &Path) -> Vec<SidecarInfo> {
                 }
             }
         })
-        .collect()
+        .collect();
+    if cfg!(target_os = "android") {
+        let tools = crate::platform::android_tools::tools_info();
+        if let Some(ff) = list.iter_mut().find(|s| s.id == "ffmpeg" && !s.found) {
+            if tools.ffmpeg_ready {
+                ff.found = true;
+                ff.source = "Android Runtime".to_string();
+                ff.path = tools.ffmpeg_path.clone();
+            }
+        }
+        list.extend(crate::platform::android_tools::inspect_android_extra_sidecars());
+    }
+    list
 }
 
 pub fn launch_external_player(
@@ -312,7 +325,14 @@ pub fn launch_external_player_opts(
         }
     }
     #[cfg(target_os = "android")]
-    { return Err(format!("На Android откройте поток во внешнем плеере: {target_url}")); }
+    {
+        crate::platform::android_bridge::launch_exoplayer(target_url, "", 0, skip_bundled_mpv)?;
+        return Ok(if skip_bundled_mpv {
+            "Открыто во внешнем плеере Android".to_string()
+        } else {
+            "Запущен встроенный ExoPlayer (Media3)".to_string()
+        });
+    }
     #[cfg(not(target_os = "android"))]
     {
         let prefix = mpv_crash_note.map(|m| format!("{m}; откат → ")).unwrap_or_default();

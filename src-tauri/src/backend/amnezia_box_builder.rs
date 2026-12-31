@@ -58,7 +58,7 @@ pub fn build_singbox_config(
         "listen_port": socks_port,
         "set_system_proxy": false
     })];
-    if cfg.route_mode == VpnRouteMode::Tun {
+    if cfg.route_mode == VpnRouteMode::Tun && !cfg!(target_os = "android") {
         let mut tun = json!({
             "type": "tun",
             "tag": "tun-in",

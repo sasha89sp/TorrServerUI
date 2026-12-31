@@ -489,7 +489,7 @@ pub async fn export_diagnostics_report(
     export_diagnostics_file(&backend, &format, events_count.unwrap_or(0)).await
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
 fn dir_size_bytes(path: &std::path::Path) -> u64 {
     let Ok(rd) = std::fs::read_dir(path) else { return 0; };
     let mut total = 0u64;
@@ -513,7 +513,9 @@ pub fn clear_browser_cache(
 ) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let (msg, src) = (crate::backend::os_utils::clear_macos_webkit_cache()?, "WKWebView");
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "android")]
+    let (msg, src) = (crate::platform::android_bridge::clear_webview_browser_cache()?, "Android WebView");
+    #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
     let (msg, src) = {
         let mut freed_bytes = 0u64;
         let mut removed_dirs = 0usize;

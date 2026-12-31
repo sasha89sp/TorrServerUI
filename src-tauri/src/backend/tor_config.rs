@@ -101,6 +101,12 @@ fn find_tor_data_file(userdata_dir: &Path, tor_work_dir: &Path, file_name: &str)
         userdata_dir.join("Bin"),
         userdata_dir.join("tor"),
     ];
+    if let Ok(fd) = std::env::var("ASRX_FILES_DIR") {
+        dirs.push(PathBuf::from(fd).join("UserData").join("tor"));
+    }
+    if let Ok(nb) = std::env::var("ASRX_NO_BACKUP_DIR") {
+        dirs.push(PathBuf::from(nb));
+    }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             dirs.push(exe_dir.to_path_buf());

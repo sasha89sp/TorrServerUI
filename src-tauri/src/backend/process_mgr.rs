@@ -281,10 +281,9 @@ impl ProcessManager {
             }
             _ => crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?,
         };
-        let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
         crate::backend::sidecar_logs::ensure_macos_tun_allowed(route_mode)?;
         let args = vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()];
-        self.spawn_configured_child(userdata_dir, "amnezia_box", label, bin_path, args, Some((socks_port, is_sys)), None)
+        self.spawn_configured_child(userdata_dir, "amnezia_box", label, bin_path, args, Some((socks_port, route_mode)), None)
     }
 
     pub fn start(&self, userdata_dir: &Path, id: &str) -> Result<RunningSidecarInfo, String> {
@@ -300,14 +299,13 @@ impl ProcessManager {
             return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
         };
 
-        let mut vpn_verify: Option<(u16, bool)> = None;
+        let mut vpn_verify: Option<(u16, torrserver_core::vpn_types::VpnRouteMode)> = None;
         let mut tor_verify_port: Option<u16> = None;
         let args = if id == "amnezia_box" {
             let (conf_path, socks_port, _, route_mode) =
                 crate::backend::amnezia_box_config::prepare_amnezia_box_conf(userdata_dir, &bin_path)?;
-            let is_sys = route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy;
             crate::backend::sidecar_logs::ensure_macos_tun_allowed(route_mode)?;
-            vpn_verify = Some((socks_port, is_sys));
+            vpn_verify = Some((socks_port, route_mode));
             vec!["run".into(), "-c".into(), conf_path.to_string_lossy().into()]
         } else if id == "tor" {
             let (_torrc_path, tor_port) = crate::backend::tor_config::prepare_torrc(userdata_dir)?;
@@ -327,7 +325,7 @@ impl ProcessManager {
         label: &str,
         bin_path: PathBuf,
         args: Vec<String>,
-        vpn_verify: Option<(u16, bool)>,
+        vpn_verify: Option<(u16, torrserver_core::vpn_types::VpnRouteMode)>,
         tor_verify_port: Option<u16>,
     ) -> Result<RunningSidecarInfo, String> {
         let (out_stdio, err_stdio) = if id == "amnezia_box" {
@@ -365,10 +363,16 @@ impl ProcessManager {
         }
         let mut child = cmd.spawn().map_err(|e| format!("Не удалось запустить {label}: {e}"))?;
         crate::platform::process_guard::assign_child(&child, true);
-        if let Some((socks_port, is_sys)) = vpn_verify {
+        if let Some((socks_port, route_mode)) = vpn_verify {
             crate::backend::awg_config::verify_awg_child(&mut child, userdata_dir, socks_port)?;
-            if is_sys {
+            if route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy {
                 let _ = crate::backend::os_utils::set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
+            } else if cfg!(target_os = "android") && route_mode == torrserver_core::vpn_types::VpnRouteMode::Tun {
+                if let Err(err) = crate::platform::android_bridge::start_vpn_tun(socks_port, "1.1.1.1") {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(err);
+                }
             }
         } else if let Some(tor_port) = tor_verify_port {
             crate::backend::tor_config::verify_tor_child(&mut child, userdata_dir, &bin_path, tor_port)?;
@@ -410,6 +414,7 @@ impl ProcessManager {
     pub fn stop(&self, userdata_dir: &Path, id: &str) -> Result<bool, String> {
         if id == "amnezia_box" {
             crate::backend::os_utils::clear_owned_system_proxy(userdata_dir);
+            crate::platform::android_bridge::stop_vpn_tun();
         }
         let entry = self
             .children
@@ -437,6 +442,7 @@ impl ProcessManager {
 
     pub fn stop_all(&self, userdata_dir: &Path) {
         crate::backend::os_utils::clear_owned_system_proxy(userdata_dir);
+        crate::platform::android_bridge::stop_vpn_tun();
         let drained: Vec<(String, ManagedChild)> = match self.children.lock() {
             Ok(mut map) => map.drain().collect(),
             Err(_) => Vec::new(),

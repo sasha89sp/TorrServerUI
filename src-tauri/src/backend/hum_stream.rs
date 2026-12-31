@@ -365,7 +365,23 @@ async fn resolve_via_ytdlp_fast(
     for (label, client, proxy_opt) in &plan.clients {
         let step_t0 = Instant::now();
         let (bin, pu, p_str) = (ytdlp.clone(), page_url.clone(), proxy_opt.clone());
-        let ytdlp_res = tokio::task::spawn_blocking(move || run_ytdlp_stream_sync(&bin, &pu, p_str.as_deref())).await;
+        let ytdlp_res = tokio::task::spawn_blocking(move || {
+            if cfg!(target_os = "android") {
+                crate::platform::android_tools::resolve_ytdlp_audio_stream_url_sync(
+                    &pu,
+                    p_str.as_deref(),
+                    Some("youtube:player_client=tv,android_sdkless,web"),
+                )
+                .or_else(|_| crate::platform::android_tools::resolve_ytdlp_audio_stream_url_sync(&pu, p_str.as_deref(), None))
+                .map_err(|msg| {
+                    let is_bot = msg.to_ascii_lowercase().contains("sign in") || msg.contains("bot");
+                    (msg, is_bot)
+                })
+            } else {
+                run_ytdlp_stream_sync(&bin, &pu, p_str.as_deref())
+            }
+        })
+        .await;
         let (resolved, dur_sec) = match ytdlp_res {
             Ok(Ok(hit)) => hit,
             Ok(Err((reason, is_bot))) => {

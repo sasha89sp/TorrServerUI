@@ -45,7 +45,9 @@ pub(crate) fn detect_tool_for_req(userdata_dir: &Path, url: &str, req: &LibreGet
         } else {
             &["gallery-dl"][..]
         };
-        if find_binary_on_disk(userdata_dir, gdl_names).is_some() {
+        if find_binary_on_disk(userdata_dir, gdl_names).is_some()
+            || (cfg!(target_os = "android") && crate::platform::android_tools::gallerydl_available())
+        {
             return "gallerydl".to_string();
         }
     }

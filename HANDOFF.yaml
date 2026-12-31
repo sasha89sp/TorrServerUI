@@ -1,8 +1,31 @@
 project: AsrX
-version: "1.6.58"
+version: "1.6.60"
 current_stage: 8
 last_updated: "2026-12-30"
 next_action: >
+  v1.6.60 (исправление `webview=0` в автоусыплении WebView2: новый модуль
+  `src-tauri/src/platform/webview_trim.rs` находит все процессы `msedgewebview2.exe` текущего
+  инстанса `AsrX` не только по `ParentProcessId`, но и по командной строке `--webview-exe-name` /
+  `WEBVIEW2_USER_DATA_FOLDER` / `UserData/WebView2` с обходом всех дочерних ветвей — Диспетчер,
+  GPU, Renderer, Network, Storage, Audio, Crashpad; эти же PID подключены в `diagnostics_procs.rs`;
+  в `webview_suspend.rs` добавлены лог «Ожидание сна WebView2», раздельный отчёт `asrx`/`webview`
+  и повторное сжатие раз в 60 с во сне при росте > 36 МБ; в `App.tsx` и `AsrxIconCanvas.tsx`
+  фоновые циклы дополнительно останавливаются по `asrx-webview-sleeping`).
+  Следующий шаг: собрать Windows x64 в GitHub Actions, свернуть окно в трей > 20 с и убедиться
+  по «Копировать сессию» и Диспетчеру задач, что `webview=7` (или число активных подпроцессов),
+  а память ветки `WebView2: AsrX` падает вместе с `AsrX.exe`.
+  v1.6.59 (полный паритет Android Tauri v2 arm64 с Windows portable: нативный Kotlin-оверлей
+  `src-tauri/android-overlay/` с `LocalBridgeServer` на `127.0.0.1` + `X-Asrx-Token`,
+  `AsrxForegroundService`, Media3 `ExoPlayerActivity` с свайпами/дорожками/трекингом позиции,
+  системный `AsrxVpnService` TUN поверх `hev-socks5-tunnel` + `libamneziabox.so`, встроенный
+  `WebViewActivity` с `ProxyController` (AWG/Tor) и мостом LibreGet `:18765`, встроенные
+  `youtubedl-android` + Python `gallery-dl` + `libffmpeg.so` для LibreGet/Hum/Музыки/TV-remux,
+  нативный установщик `.apk` обновлений, 9 сайдкаров в `bundle_sidecars_android.sh` и джоб
+  `build-android` в `build-tauri.yml`; Rust-интеграция в `android_bridge.rs`, `android_tools.rs`
+  и всех модулях `src-tauri/src/`).
+  Следующий шаг: прогнать CI в GitHub Actions (Windows/macOS/Linux + `build-android`), убедиться
+  в успешной сборке подписанного APK со всеми `.so` и проверить на Android-устройстве ExoPlayer,
+  VpnService TUN, встроенный WebView, LibreGet/Hum, открытие папок и обновление APK.
   v1.6.58 (ускорение сборок GitHub Actions: из `src-tauri/Cargo.toml` убран неиспользуемый `staticlib`,
   выставлен `codegen-units = 4`, в Windows/macOS/Linux джобах перед билдом отключается лишний `cdylib`
   (`crate-type = ["rlib"]` при сохранении `["cdylib", "rlib"]` для Android), добавлены исключения Windows

@@ -425,14 +425,65 @@ jobs:
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "Selected NDK: ${NDK_DIR}"
 
+      - name: Compute sidecar & Rust cache epoch (weekly rotation)
+        id: and_epoch
+        shell: bash
+        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Compute Android Rust cache key (ignores version bumps)
+        id: and_rust_key
+        shell: bash
+        run: |
+          set -euo pipefail
+          WEEK="${{ steps.and_epoch.outputs.key }}"
+          RUST_VER="$(rustc -V)"
+          DEPS_HASH="$(
+            {
+              echo "${RUST_VER}"
+              grep -vE '^(version|crate-type)\s*=' src-tauri/Cargo.toml
+              cat crates/core/Cargo.toml
+            } | sha256sum | cut -c1-16
+          )"
+          echo "key=android-arm64-${WEEK}-${DEPS_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Cache Cargo registry and target (Android)
-        uses: Swatinem/rust-cache@v2
+        uses: actions/cache@v4
         with:
-          workspaces: "src-tauri -> target"
-          key: tauri-v2-android-arm64
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/git/db
+            src-tauri/target/aarch64-linux-android/release/.fingerprint
+            src-tauri/target/aarch64-linux-android/release/build
+            src-tauri/target/aarch64-linux-android/release/deps
+          key: tauri-v2-rust-${{ steps.and_rust_key.outputs.key }}
+          restore-keys: |
+            tauri-v2-rust-android-arm64-${{ steps.and_epoch.outputs.key }}-
+            tauri-v2-rust-android-arm64-
+
+      - name: Cache npm dependencies (Android)
+        id: and_npm_cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.npm
+          key: tauri-v2-npm-linux-${{ hashFiles('package.json') }}
 
       - name: Install frontend dependencies
+        if: steps.and_npm_cache.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
+
+      - name: Cache Gradle caches & wrapper (Android)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: tauri-v2-gradle-android-${{ steps.and_epoch.outputs.key }}-${{ hashFiles('.github/scripts/apply_android_overlay.py') }}
+          restore-keys: |
+            tauri-v2-gradle-android-${{ steps.and_epoch.outputs.key }}-
+            tauri-v2-gradle-android-
 
       - name: Initialize Tauri v2 Android project
         shell: bash
@@ -441,30 +492,67 @@ jobs:
           cp src-tauri/tauri.android.conf.json src-tauri/tauri.conf.json
           npx --yes @tauri-apps/cli@^2 android init --ci
 
-      - name: Compute sidecar cache epoch (weekly rotation)
-        id: and_epoch
-        shell: bash
-        run: echo "key=$([ "${{ inputs.refresh_sidecars }}" = "true" ] && echo "refresh-${{ github.run_id }}" || date -u +%Y-W%V)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache amnezia-box Android arm64 binary
+      - name: Cache amnezia-box, rqbit & Android extras
         uses: actions/cache@v4
         with:
-          path: tauri-amneziabox-android-arm64
-          key: tauri-amneziabox-android-arm64-v2-${{ steps.and_epoch.outputs.key }}
+          path: |
+            tauri-amneziabox-android-arm64
+            tauri-rqbit-android-arm64
+            tauri-android-extras
+          key: tauri-android-sidecars-v3-${{ steps.and_epoch.outputs.key }}
 
-      - name: Bundle Android W^X sidecars (TorrServer, Tor, lyrebird, amnezia-box, asrx-p2p)
+      - name: Cross-compile rqbit for Android arm64 (weekly cached)
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p tauri-rqbit-android-arm64
+          RQ_BIN="tauri-rqbit-android-arm64/librqbit_bin.so"
+          if [ -f "${RQ_BIN}" ] && [ "$(stat -c%s "${RQ_BIN}")" -gt 1000000 ]; then
+            echo "Using cached librqbit_bin.so ($(stat -c%s "${RQ_BIN}") bytes)"
+            exit 0
+          fi
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked || { echo "::warning::cargo-ndk install failed; skipping librqbit_bin.so"; exit 0; }
+          fi
+          TMP_RQ="$(mktemp -d)"
+          if git clone --depth 1 https://github.com/ikatson/rqbit.git "${TMP_RQ}"; then
+            if (cd "${TMP_RQ}" && cargo ndk -t aarch64-linux-android -p 28 build --release --bin rqbit); then
+              OUT_BIN="${TMP_RQ}/target/aarch64-linux-android/release/rqbit"
+              if [ -f "${OUT_BIN}" ]; then
+                STRIP="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+                [ -x "${STRIP}" ] && "${STRIP}" "${OUT_BIN}" || true
+                cp "${OUT_BIN}" "${RQ_BIN}"
+                chmod +x "${RQ_BIN}"
+                echo "Cross-compiled Android librqbit_bin.so ($(stat -c%s "${RQ_BIN}") bytes)"
+              fi
+            else
+              echo "::warning::ikatson/rqbit Android build failed; Android will use MatriX"
+            fi
+          fi
+          rm -rf "${TMP_RQ}"
+
+      - name: Bundle Android W^X sidecars, GeoIP, hev-socks5-tunnel AAR & gallerydl.zip
         shell: bash
         run: |
           set -euo pipefail
           AMZ_CACHE_DIR="tauri-amneziabox-android-arm64"
-          mkdir -p "${AMZ_CACHE_DIR}"
+          EXTRAS_DIR="tauri-android-extras"
+          mkdir -p "${AMZ_CACHE_DIR}" "${EXTRAS_DIR}"
           if [ ! -f "${AMZ_CACHE_DIR}/libamneziabox.so" ] || [ "$(stat -c%s "${AMZ_CACHE_DIR}/libamneziabox.so")" -lt 1000000 ]; then
             bash .github/scripts/build_amnezia_box.sh android-arm64 "${AMZ_CACHE_DIR}/libamneziabox.so"
           fi
           export AMNEZIA_BOX_ANDROID_BIN="${PWD}/${AMZ_CACHE_DIR}/libamneziabox.so"
-          JNI_DIR="src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a"
-          mkdir -p "${JNI_DIR}"
-          bash .github/scripts/bundle_sidecars_android.sh "${JNI_DIR}"
+          export RQBIT_ANDROID_BIN="${PWD}/tauri-rqbit-android-arm64/librqbit_bin.so"
+          export HEV_AAR_CACHE="${PWD}/${EXTRAS_DIR}/hev-socks5-tunnel.aar"
+          export GALLERYDL_ZIP_CACHE="${PWD}/${EXTRAS_DIR}/gallerydl.zip"
+
+          GEN_APP="src-tauri/gen/android/app"
+          JNI_DIR="${GEN_APP}/src/main/jniLibs/arm64-v8a"
+          ASSETS_DIR="${GEN_APP}/src/main/assets"
+          LIBS_DIR="${GEN_APP}/libs"
+          mkdir -p "${JNI_DIR}" "${ASSETS_DIR}/data" "${LIBS_DIR}"
+          bash .github/scripts/bundle_sidecars_android.sh "${JNI_DIR}" "${ASSETS_DIR}" "${LIBS_DIR}"
+
           READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           if curl -fsSL --retry 2 -H 'User-Agent: AsrX-CI/1.0' "https://github.com/YouROK/TorrServer/releases/latest/download/TorrServer-android-arm64" -o /tmp/torrserver-arm64; then
             if [ -x "${READELF}" ] && "${READELF}" -h /tmp/torrserver-arm64 2>/dev/null | grep -q "AArch64"; then
@@ -478,8 +566,8 @@ jobs:
             echo "::warning::Could not download TorrServer-android-arm64"
           fi
           {
-            echo "### Sidecars Summary — Android arm64"
-            echo "| Library | Status | Size |"
+            echo "### Sidecars & Runtimes Summary — Android arm64"
+            echo "| Component | Status | Size |"
             echo "| --- | :---: | ---: |"
             for so in libamneziabox.so libtorrserver.so libtor.so liblyrebird.so libasrx_p2p.so librqbit_bin.so; do
               if [ -f "${JNI_DIR}/${so}" ]; then
@@ -488,72 +576,25 @@ jobs:
                 echo "| \`${so}\` | MISSING | — |"
               fi
             done
-            echo ""
-            echo "> Note: \`yt-dlp\` and \`gallery-dl\` require a Python runtime on Android and remain desktop-only CLI tools."
+            for extra in "${LIBS_DIR}/hev-socks5-tunnel.aar" "${ASSETS_DIR}/gallerydl.zip" "${ASSETS_DIR}/data/geoip" "${ASSETS_DIR}/data/geoip6"; do
+              bn="$(basename "${extra}")"
+              if [ -f "${extra}" ]; then
+                echo "| \`${bn}\` | OK | $(du -h "${extra}" | cut -f1) |"
+              else
+                echo "| \`${bn}\` | MISSING | — |"
+              fi
+            done
+            echo "| \`youtubedl-android + ffmpeg\` | Gradle AAR | built-in |"
+            echo "| \`Media3 ExoPlayer\` | Gradle AAR | built-in |"
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-          echo "::notice::Android APK bundles native .so sidecars; yt-dlp/gallery-dl require a Python runtime and remain desktop-only."
           for req_so in libamneziabox.so libtorrserver.so; do
             [ -f "${JNI_DIR}/${req_so}" ] || { echo "::error::Missing required Android sidecar: ${req_so}"; exit 1; }
           done
-          ls -lh "${JNI_DIR}"
+          ls -lh "${JNI_DIR}" "${LIBS_DIR}" "${ASSETS_DIR}"
 
-      - name: Patch AndroidManifest.xml, build.gradle.kts and MainActivity.kt (cleartext, useLegacyPackaging, nativeLibraryDir)
+      - name: Apply AsrX Android native overlay (Services, ExoPlayer, WebView, Bridge, Gradle, Manifest)
         shell: bash
-        run: |
-          python3 - <<'PY'
-          import pathlib, re
-
-          manifest = pathlib.Path("src-tauri/gen/android/app/src/main/AndroidManifest.xml")
-          if manifest.is_file():
-              text = manifest.read_text(encoding="utf-8")
-              for perm in [
-                  "android.permission.INTERNET",
-                  "android.permission.ACCESS_NETWORK_STATE",
-                  "android.permission.WAKE_LOCK",
-                  "android.permission.FOREGROUND_SERVICE",
-              ]:
-                  tag = f'<uses-permission android:name="{perm}" />'
-                  if perm not in text:
-                      text = text.replace("<application", f"    {tag}\n    <application", 1)
-              # Remove deprecated android:extractNativeLibs attribute (use packaging.jniLibs.useLegacyPackaging in Gradle).
-              text = re.sub(r'\s*android:extractNativeLibs="[^"]*"', "", text)
-              if "android:usesCleartextTraffic" in text:
-                  text = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', text)
-              else:
-                  text = text.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-              manifest.write_text(text, encoding="utf-8")
-
-          gradle = pathlib.Path("src-tauri/gen/android/app/build.gradle.kts")
-          if gradle.is_file():
-              gtext = gradle.read_text(encoding="utf-8")
-              if "useLegacyPackaging" not in gtext:
-                  snippet = "\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n"
-                  gtext_new, count = re.subn(r"(android\s*\{)", r"\1" + snippet, gtext, count=1)
-                  if count:
-                      gradle.write_text(gtext_new, encoding="utf-8")
-                      print("Patched", gradle)
-
-          for kt in pathlib.Path("src-tauri/gen/android/app/src/main/java").rglob("MainActivity.kt"):
-              body = kt.read_text(encoding="utf-8")
-              if "ASRX_NATIVE_LIB_DIR" in body:
-                  continue
-              if "override fun onCreate(" in body:
-                  body = re.sub(
-                      r"(super\.onCreate\([^)]*\))",
-                      r'\1\n        try { android.system.Os.setenv("ASRX_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir, true) } catch (_: Throwable) {}',
-                      body,
-                      count=1,
-                  )
-              else:
-                  body = re.sub(
-                      r"(\{\s*)$",
-                      r'\1\n  override fun onCreate(savedInstanceState: android.os.Bundle?) {\n    super.onCreate(savedInstanceState)\n    try { android.system.Os.setenv("ASRX_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir, true) } catch (_: Throwable) {}\n  }\n',
-                      body.strip(),
-                      count=1,
-                  )
-              kt.write_text(body, encoding="utf-8")
-              print("Patched", kt)
-          PY
+        run: python3 .github/scripts/apply_android_overlay.py
 
       - name: Build Tauri v2 Android arm64 APK
         shell: bash

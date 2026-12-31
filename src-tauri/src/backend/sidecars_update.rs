@@ -25,6 +25,7 @@ pub struct ToolUpdateInfo {
     pub note: String,
 }
 
+#[allow(dead_code)]
 fn read_tool_version_sync(path: &Path) -> Option<String> {
     let mut cmd = Command::new(path);
     cmd.arg("--version")
@@ -145,17 +146,8 @@ pub async fn check_tool_update(backend: &BackendState, tool_id: &str) -> Result<
 
     #[cfg(target_os = "android")]
     {
-        let _ = (backend, names, api_candidates);
-        return Ok(ToolUpdateInfo {
-            tool_id: tool_id.to_string(),
-            found: false,
-            path: String::new(),
-            source: "Android".to_string(),
-            local_version: String::new(),
-            latest_version: String::new(),
-            update_available: false,
-            note: "На Android CLI-инструменты yt-dlp/gallery-dl требуют отдельный Python-рантайм".to_string(),
-        });
+        let _ = (names, api_candidates);
+        return crate::platform::android_tools::check_android_tool_update(&backend.http, tool_id).await;
     }
 
     #[cfg(not(target_os = "android"))]

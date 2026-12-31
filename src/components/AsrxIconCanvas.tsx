@@ -88,7 +88,10 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
       return;
     }
 
-    if (!animAllowed || document.hidden) {
+    const isPaused = () =>
+      document.hidden || document.documentElement.classList.contains('asrx-webview-sleeping');
+
+    if (!animAllowed || isPaused()) {
       renderIconFrame(ctx, size, styleId, 'off', gridSize, seamOpacityPct, 0, 1, glow, false);
       progressCbRef.current?.(100);
       return;
@@ -98,7 +101,7 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
     let lastNow = startNow;
 
     const tick = (now: number) => {
-      if (document.hidden) {
+      if (isPaused()) {
         stopLoop();
         return;
       }
@@ -148,7 +151,7 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
     };
 
     const onVisibility = () => {
-      if (document.hidden) {
+      if (isPaused()) {
         stopLoop();
       } else if (needsContinuousLive) {
         startNow = performance.now();
@@ -157,10 +160,12 @@ export const AsrxIconCanvas: React.FC<AsrxIconCanvasProps> = ({
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('asrx:webview-sleep', onVisibility);
     rafRef.current = requestAnimationFrame(tick);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('asrx:webview-sleep', onVisibility);
       stopLoop();
     };
   }, [size, styleId, mode, gridSize, seamOpacityPct, enabled, glow, replayKey, hovered, activeTaskLive, progress]);

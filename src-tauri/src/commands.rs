@@ -23,7 +23,6 @@ use crate::AppState;
 const RUTRACKER_AUTH_LABEL: &str = "rutracker-auth";
 #[cfg(desktop)]
 const IN_APP_BROWSER_LABEL: &str = "asrx-browser";
-#[cfg(desktop)]
 const RUTRACKER_LOGIN_URL: &str = "https://rutracker.org/forum/login.php";
 
 #[derive(Debug, Clone, Serialize)]
@@ -283,6 +282,15 @@ fn build_browser_window_safe(
     }
 }
 
+#[cfg(not(desktop))]
+fn open_android_browser(app: &AppHandle, backend: &BackendState, url: &str, title: &str) -> Result<(), String> {
+    let port = crate::backend::libreget_types::load_libreget_config(&backend.userdata_dir).bridge_port;
+    let (px_opt, _, px_label) = crate::backend::vpn_split::resolve_browser_proxy(&backend.userdata_dir);
+    crate::platform::android_bridge::open_webview_browser(url, title, px_opt.as_deref(), port, &backend.userdata_dir)?;
+    crate::backend::activity::emit_activity(app, &backend.userdata_dir, "Браузер", "ok", "Открыт встроенный браузер (Android)", &format!("{title} · маршрут: {px_label}"), "Android WebView", 0, None);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn open_rutracker_auth_window(
     app: AppHandle,
@@ -290,8 +298,7 @@ pub async fn open_rutracker_auth_window(
 ) -> Result<(), String> {
     #[cfg(not(desktop))]
     {
-        let _ = (app, backend);
-        return Err("На Android откройте rutracker.org во внешнем браузере (с AmneziaWG/Tor)".to_string());
+        return open_android_browser(&app, &backend, RUTRACKER_LOGIN_URL, "RuTracker — Вход (AWG/Tor)");
     }
     #[cfg(desktop)]
     {
@@ -394,9 +401,8 @@ pub async fn open_in_app_browser(
     }
     #[cfg(not(desktop))]
     {
-        let _ = backend;
-        let _ = title;
-        return crate::commands_system::open_external_url(app, trimmed.to_string());
+        let win_title = title.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Браузер AsrX");
+        return open_android_browser(&app, &backend, trimmed, win_title);
     }
     #[cfg(desktop)]
     {

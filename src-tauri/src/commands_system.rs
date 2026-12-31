@@ -128,6 +128,10 @@ pub fn export_profile_archive_zip(
 #[tauri::command]
 pub fn reveal_userdata_folder(backend: State<'_, Arc<BackendState>>) -> Result<String, String> {
     let path = &backend.userdata_dir;
+    if cfg!(target_os = "android") {
+        crate::platform::android_bridge::open_path_in_android(path)?;
+        return Ok(path.to_string_lossy().to_string());
+    }
     let res = if cfg!(target_os = "windows") {
         Command::new("explorer").arg(path).spawn()
     } else if cfg!(target_os = "macos") {
@@ -336,6 +340,9 @@ pub fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 fn open_path_in_os(path: &std::path::Path) -> Result<(), String> {
+    if cfg!(target_os = "android") {
+        return crate::platform::android_bridge::open_path_in_android(path);
+    }
     let res = if cfg!(target_os = "windows") {
         Command::new("explorer").arg(path).spawn()
     } else if cfg!(target_os = "macos") {

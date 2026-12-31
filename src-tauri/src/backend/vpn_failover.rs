@@ -86,6 +86,7 @@ fn apply_direct_fallback(
     details: Option<String>,
 ) {
     let _ = pm.stop(userdata_dir, "amnezia_box");
+    crate::platform::android_bridge::stop_vpn_tun();
     let proxy_disabled = disable_system_proxy_if_active(userdata_dir);
     if proxy_disabled || cfg.sys_proxy_enabled {
         cfg.sys_proxy_enabled = false;

@@ -476,7 +476,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.58-tauri-preview',
+      version: '1.6.60-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -1233,13 +1233,13 @@ export const tauriBridge = {
       action_title: 'Проверка релизов GitHub',
       module: 'Обновление',
       status: 'ok',
-      message: 'Preview: актуальная версия v1.6.58 (sasha89sp/TorrServerUI)',
+      message: 'Preview: актуальная версия v1.6.60 (sasha89sp/TorrServerUI)',
       source: 'Mock GitHub Releases',
       duration_ms: 92,
     });
     return {
-      current_version: '1.6.58',
-      latest_version: 'v1.6.58',
+      current_version: '1.6.60',
+      latest_version: 'v1.6.60',
       has_update: false,
       prerelease: includePrereleases,
       release_url: `https://github.com/${repo?.trim() || 'sasha89sp/TorrServerUI'}/releases`,
@@ -1292,8 +1292,8 @@ export const tauriBridge = {
       return invokeTauri<AboutBundlePayload>('get_about_bundle_cmd');
     }
     return {
-      version: '1.6.58',
-      changelog: '## [1.6.58]\n- **Ускорение сборок GitHub Actions (`build-tauri.yml`, `src-tauri/Cargo.toml`):** удалён неиспользуемый `staticlib`, для десктопа (Windows/macOS/Linux) отключён лишний `cdylib` (`crate-type = ["rlib"]`, для Android сохранено `["cdylib", "rlib"]`), выставлено `codegen-units = 4`, добавлены исключения Windows Defender на раннере и умный ключ кэша зависимостей Rust без реакции на инкремент `version` (пропускает перезаливку `Post Cache` на обычных коммитах) + кэш `node_modules`/`~/.npm`.**\n\n## [1.6.57]\n- **Автоусыпление WebView2 и сжатие ОЗУ при сворачивании (`webview_suspend.rs`):** через 20 секунд после сворачивания окна в панель задач или системный трей интерфейс переводится в спящий режим и сжимает рабочий набор памяти процессов AsrX + `msedgewebview2.exe` (`K32EmptyWorkingSet`) с мгновенным пробуждением при развороте. В «Настройки → Система» добавлен тумблер «Усыплять интерфейс при сворачивании» (по умолчанию включён); во время воспроизведения WebAudio (`Hum` / `Моя волна` / `LibreGet`) усыпление пропускается без прерывания звука.**\n\n## [1.6.56]\n- **Очистка и ускорение сборки: удалена папка временных вложений `public/assets/aistudio/`, вычищены неиспользуемые Slint-зависимости из корневого `Cargo.toml` и 27 мёртвых Slint-модулей из `crates/core`, в `src-tauri/Cargo.toml` для `[profile.release]` выставлены `codegen-units = 8` и `lto = false` для ускорения релизной сборки.**',
+      version: '1.6.60',
+      changelog: '## [1.6.60]\n- **Полный захват и сжатие всех процессов WebView2 (`webview_trim.rs`, `webview_suspend.rs`, `diagnostics_procs.rs`):** поиск процессов `msedgewebview2.exe` дополнен анализом командной строки (`--webview-exe-name`, `WEBVIEW2_USER_DATA_FOLDER`, `UserData/WebView2`) и обходом всех дочерних ветвей, чтобы гарантированно находить и сжимать все 7 процессов WebView2 (Диспетчер, GPU, Renderer, Network, Storage, Audio, Crashpad), даже когда их `ParentProcessId` оторван от `AsrX.exe`. Добавлены периодический контроль и повторное сжатие раз в 60 с во сне, пауза фоновых таймеров и `AsrxIconCanvas` по классу `asrx-webview-sleeping`, а также диагностика запуска таймера сна в «Реальный монитор».\n\n## [1.6.59]\n- **Полный паритет Android (Tauri v2, arm64) с Windows:** встроенный оверлей Kotlin/Gradle (`src-tauri/android-overlay/` + `LocalBridgeServer` на `127.0.0.1` с токеном `X-Asrx-Token`), нативный видеоплеер Media3 (`ExoPlayerActivity` с свайп-жестами, выбором дорожек/субтитров и отслеживанием таймкода), системный VPN TUN (`AsrxVpnService` + `hev-socks5-tunnel` поверх `libamneziabox.so`), встроенный `WebViewActivity` с `ProxyController` (AWG/Tor) и мостом LibreGet `:18765`, встроенные `youtubedl-android` + Python `gallery-dl` + `libffmpeg.so`, `AsrxForegroundService` wake-lock, нативное автообновление `.apk` и полная упаковка 9 Android сайдкаров в `build-android` CI.\n\n## [1.6.58]\n- **Ускорение сборок GitHub Actions (`build-tauri.yml`, `src-tauri/Cargo.toml`):** удалён неиспользуемый `staticlib`, для десктопа (Windows/macOS/Linux) отключён лишний `cdylib` (`crate-type = ["rlib"]`, для Android сохранено `["cdylib", "rlib"]`), выставлено `codegen-units = 4`, добавлены исключения Windows Defender на раннере и умный ключ кэша зависимостей Rust без реакции на инкремент `version` (пропускает перезаливку `Post Cache` на обычных коммитах) + кэш `node_modules`/`~/.npm`.',
       credits: [
         { name: 'TorrServer / MatriX', author: 'YouROK', role: 'Потоковый торрент-сервер', license: 'GPL-3.0', url: 'https://github.com/YouROK/TorrServer' },
         { name: 'Hum (YouTube Music Player)', author: 'melihgurlek', role: 'Лёгкий YouTube Music плеер, LRCLIB тексты, бесконечное радио и prefetching', license: 'GPL-3.0-or-later', url: 'https://github.com/melihgurlek/hum' },

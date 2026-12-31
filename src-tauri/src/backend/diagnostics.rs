@@ -148,7 +148,7 @@ pub async fn run_system_self_check(backend: &BackendState) -> Vec<SelfCheckItem>
 
     // 4. rqbit offline engine
     let rq_ok = probe_rqbit(&backend.http).await;
-    let rq_bin = find_binary_on_disk(&backend.userdata_dir, &["rqbit.exe", "rqbit"]);
+    let rq_bin = find_binary_on_disk(&backend.userdata_dir, &["rqbit.exe", "librqbit_bin.so", "rqbit"]);
     items.push(SelfCheckItem {
         id: "rqbit".into(),
         label: "Офлайн-загрузчик rqbit (:3030)".into(),
@@ -162,17 +162,31 @@ pub async fn run_system_self_check(backend: &BackendState) -> Vec<SelfCheckItem>
         },
     });
 
-    // 5. Video player (mpv)
-    let mpv_bin = find_binary_on_disk(&backend.userdata_dir, &["mpv.exe", "mpv"]);
-    items.push(SelfCheckItem {
-        id: "mpv".into(),
-        label: "Видеоплеер mpv".into(),
-        status: if mpv_bin.is_some() { "OK" } else { "WARN" }.into(),
-        detail: match mpv_bin {
-            Some((p, src)) => format!("Найден ({src}): {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("mpv")),
-            None => "mpv не найден — будет использован системный плеер".into(),
-        },
-    });
+    // 5. Video player (mpv / Android ExoPlayer)
+    if cfg!(target_os = "android") {
+        let bridge_ok = crate::platform::android_bridge::is_bridge_available();
+        items.push(SelfCheckItem {
+            id: "mpv".into(),
+            label: "Видеоплеер ExoPlayer (Media3)".into(),
+            status: if bridge_ok { "OK" } else { "WARN" }.into(),
+            detail: if bridge_ok {
+                "Встроенный Media3 ExoPlayer готов (с автопродолжением позиции)".into()
+            } else {
+                "Android bridge не активен — используется внешний плеер".into()
+            },
+        });
+    } else {
+        let mpv_bin = find_binary_on_disk(&backend.userdata_dir, &["mpv.exe", "mpv"]);
+        items.push(SelfCheckItem {
+            id: "mpv".into(),
+            label: "Видеоплеер mpv".into(),
+            status: if mpv_bin.is_some() { "OK" } else { "WARN" }.into(),
+            detail: match mpv_bin {
+                Some((p, src)) => format!("Найден ({src}): {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("mpv")),
+                None => "mpv не найден — будет использован системный плеер".into(),
+            },
+        });
+    }
 
     // 6. Tunnels (amnezia-box / Tor)
     let awg_on = backend.process_mgr.is_running("amnezia_box");

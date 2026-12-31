@@ -122,6 +122,8 @@ fn is_install_supported(name: &str) -> bool {
         lower.ends_with(".zip") || lower.ends_with(".exe")
     } else if cfg!(target_os = "macos") {
         lower.ends_with(".dmg")
+    } else if cfg!(target_os = "android") {
+        lower.ends_with(".apk")
     } else {
         false
     }

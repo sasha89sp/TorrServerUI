@@ -19,6 +19,8 @@ enum ActiveTrackedBackend {
     None,
     Mpv,
     Vlc { port: u16, password: String },
+    #[allow(dead_code)]
+    ExoPlayer,
 }
 
 fn active_backend() -> &'static Mutex<ActiveTrackedBackend> {
@@ -319,6 +321,35 @@ pub fn launch_tracked_player(
         });
     }
 
+    if cfg!(target_os = "android") {
+        let use_ext = mode_norm == "external_exe"
+            || (!load_use_embedded_player(userdata_dir) && mode_norm != "embedded_mpv");
+        let start = if use_ext { 0 } else { effective_start };
+        crate::platform::android_bridge::launch_exoplayer(target, title, start, use_ext)?;
+        if use_ext {
+            set_active_backend(ActiveTrackedBackend::None);
+            return Ok(TrackedPlayerLaunch {
+                mode: "external".to_string(),
+                tracked: false,
+                pid: 0,
+                start_secs: 0,
+                message: "Открыто во внешнем плеере Android (позиция не отслеживается)".to_string(),
+            });
+        }
+        set_active_backend(ActiveTrackedBackend::ExoPlayer);
+        return Ok(TrackedPlayerLaunch {
+            mode: "exoplayer".to_string(),
+            tracked: true,
+            pid: 0,
+            start_secs: effective_start,
+            message: if effective_start >= 5 {
+                format!("Встроенный ExoPlayer (Media3, с {effective_start}с)")
+            } else {
+                "Встроенный ExoPlayer (Media3)".to_string()
+            },
+        });
+    }
+
     let allow_custom = mode_norm != "embedded_mpv";
 
     // 1. Custom player explicitly chosen by user (only when not in embedded_mpv mode).
@@ -546,6 +577,27 @@ pub fn query_tracked_player_status() -> TrackedPlayerStatus {
         .unwrap_or(ActiveTrackedBackend::None);
     match snapshot {
         ActiveTrackedBackend::Vlc { port, password } => query_vlc_http_status(port, &password),
+        ActiveTrackedBackend::ExoPlayer => {
+            if let Some((connected, pos, dur, paused)) =
+                crate::platform::android_bridge::query_exoplayer_status()
+            {
+                TrackedPlayerStatus {
+                    connected,
+                    position_secs: pos,
+                    duration_secs: dur,
+                    paused,
+                    backend: "exoplayer".to_string(),
+                }
+            } else {
+                TrackedPlayerStatus {
+                    connected: false,
+                    position_secs: 0.0,
+                    duration_secs: 0.0,
+                    paused: false,
+                    backend: "none".to_string(),
+                }
+            }
+        }
         ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
             let st = query_mpv_status();
             TrackedPlayerStatus {
@@ -595,6 +647,9 @@ pub fn toggle_tracked_player_pause() -> Result<bool, String> {
         .unwrap_or(ActiveTrackedBackend::None);
     match snapshot {
         ActiveTrackedBackend::Vlc { port, password } => toggle_vlc_http_pause(port, &password),
+        ActiveTrackedBackend::ExoPlayer => {
+            crate::platform::android_bridge::toggle_exoplayer_pause()
+        }
         ActiveTrackedBackend::Mpv | ActiveTrackedBackend::None => {
             let res = crate::backend::mpv_ipc::toggle_mpv_pause();
             if let Err(ref err) = res {

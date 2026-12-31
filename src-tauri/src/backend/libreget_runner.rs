@@ -49,6 +49,14 @@ impl LibreGetRunnerState {
         }
     }
 
+    pub(crate) fn register_android(&self, id: &str, tx: oneshot::Sender<()>) {
+        self.register(id, 0, tx);
+    }
+
+    pub(crate) fn unregister_android(&self, id: &str) {
+        self.unregister(id);
+    }
+
     pub fn cancel_task(&self, id: &str) -> bool {
         let entry = self.active_cancels.lock().ok().and_then(|mut g| g.remove(id));
         let Some((pid, tx)) = entry else {
@@ -227,6 +235,14 @@ async fn run_task_worker(
     referer: Option<String>,
     user_agent: Option<String>,
 ) {
+    if cfg!(target_os = "android") {
+        crate::platform::android_tools::run_android_libreget_task(
+            app, backend, task, target_dir, format_id, embed_subs, referer, user_agent,
+        )
+        .await;
+        return;
+    }
+
     let cfg = load_libreget_config(&backend.userdata_dir);
     let yt_names = if cfg!(target_os = "windows") { &["yt-dlp.exe"][..] } else { &["yt-dlp"][..] };
     let gdl_names = if cfg!(target_os = "windows") { &["gallery-dl.exe"][..] } else { &["gallery-dl"][..] };

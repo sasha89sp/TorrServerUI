@@ -2,6 +2,23 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.60] - 2026-12-30
+- **Полный поиск и сжатие ОЗУ всех процессов `msedgewebview2.exe` (`webview_trim.rs`, `webview_suspend.rs`, `diagnostics_procs.rs`):**
+  - Устранён пропуск процессов WebView2 (`webview=0` при обрыве `ParentProcessId` у Диспетчера WebView2 на Windows): поиск дополнен точечным анализом командной строки `msedgewebview2.exe` через `sysinfo` (`--webview-exe-name`, `WEBVIEW2_USER_DATA_FOLDER`, `UserData/WebView2`, `io.asrx.app`) и последующим обходом всех дочерних процессов (Диспетчер, GPU, Renderer, Network, Storage, Audio, Crashpad). Эти же процессы теперь корректно учитываются в «Настройки → Диагностика → Процессы».
+  - В «Реальный монитор» (`WebViewSleep`) добавлена контрольная запись постановки таймера (`Ожидание сна WebView2`), раздельная статистика (`asrx=... MB`, `webview=... MB`, число процессов `webview=N`) и автоматическое повторное сжатие во сне каждые 60 с, если рабочий набор превысил `36 MB`.
+  - На фронтенде (`App.tsx`, `AsrxIconCanvas.tsx`) фоновые интервалы и `requestAnimationFrame` иконки теперь останавливаются не только по `document.hidden`, но и по классу/событию `asrx-webview-sleeping`.
+- **Версия (`1.6.59 → 1.6.60`):** синхронно повышена на `+0.01`.
+
+## [1.6.59] - 2026-12-30
+- **Полный паритет Android (Tauri v2, `aarch64` / `arm64-v8a`) с Windows portable:**
+  - **Нативный Android-оверлей (`src-tauri/android-overlay/` + `.github/scripts/apply_android_overlay.py`):** локальный HTTP/1.1 loopback-мост `LocalBridgeServer` (`127.0.0.1` + одноразовый `X-Asrx-Token`), `AsrxForegroundService` для защиты фоновых движков (`MatriX`/`rqbit`/`VPN`/`Tor`), безопасный `FileProvider` и адаптивная иконка уведомлений.
+  - **Видеоплеер Media3 (`ExoPlayerActivity.kt`, `player_tracker.rs`):** полноэкранный встроенный плеер с выбором аудиодорожек/субтитров, свайп-жестами яркости/громкости, двойным тапом `±10 с`, поддержкой Android TV D-Pad, кнопкой внешнего плеера и сквозным трекингом позиции просмотра (`resume`).
+  - **Системный VPN TUN (`AsrxVpnService.kt`, `process_mgr.rs`, `amnezia_box_builder.rs`):** прозрачный Android `VpnService` поверх `libhev-socks5-tunnel.so` и `libamneziabox.so` без root-прав, автоматическая остановка на `direct`-откате и выходе.
+  - **Встроенный WebView-браузер (`WebViewActivity.kt`, `commands.rs`, `commands_system_ops.rs`):** изолированное окно браузера для авторизации RuTracker и веб-ссылок с `ProxyController` (AWG/Tor), мостом LibreGet `:18765` и очисткой кэша.
+  - **Медиа-инструменты и музыка (`AndroidToolsRunner.kt`, `android_tools.rs`, `libreget_*`, `hum_stream.rs`, `music_resolve.rs`, `tv_remux.rs`):** встроенные `youtubedl-android`, bundled Python `gallery-dl` и `libffmpeg.so` для анализа, поиска, скачивания, ремукса ТВ и резолва потоков `Hum` / «Музыки».
+  - **Все сайдкары и самообновление (`bundle_sidecars_android.sh`, `build-tauri.yml`, `updater.rs`, `updater_apply.rs`, `sidecars.rs`):** сборка и упаковка 9 Android-бинарников (`libtorrserver.so`, `libamneziabox.so`, `librqbit_bin.so`, `libtor.so`, `liblyrebird.so`, `libasrx_p2p.so`, `libhev-socks5-tunnel.so`, `libffmpeg.so`, `youtubedl-android`/`gallery-dl`), установка `.apk` из GitHub Releases и автоочистка старых `.apk`.
+- **Версия (`1.6.58 → 1.6.59`):** синхронно повышена на `+0.01`.
+
 ## [1.6.58] - 2026-12-30
 - **Ускорение релизной сборки и кэширования в GitHub Actions (`build-tauri.yml`, `src-tauri/Cargo.toml`):**
   - Из `[lib]` в `src-tauri/Cargo.toml` удалён неиспользуемый `staticlib`, а в десктопных джобах (Windows / macOS / Linux) перед сборкой выставляется `crate-type = ["rlib"]` без лишней сборки `cdylib` (для Android сохранено `["cdylib", "rlib"]`); в `[profile.release]` выставлен `codegen-units = 4`.

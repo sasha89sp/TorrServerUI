@@ -1,14 +1,19 @@
 //! Built-in media search engine via `yt-dlp` (`ytsearch`, `scsearch`) for LibreGet.
 
+#[cfg(not(target_os = "android"))]
 use std::process::Stdio;
+#[cfg(not(target_os = "android"))]
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(not(target_os = "android"))]
 use tokio::process::Command;
 
 use crate::backend::libreget_probe::{format_duration_hms, resolve_libreget_proxy};
+#[cfg(not(target_os = "android"))]
 use crate::backend::libreget_types::find_cookie_file_for_url;
+#[cfg(not(target_os = "android"))]
 use crate::backend::sidecars::find_binary_on_disk;
 use crate::backend::BackendState;
 
@@ -36,68 +41,91 @@ pub async fn search_media_via_ytdlp(
         return Ok(Vec::new());
     }
 
-    let yt_names = if cfg!(target_os = "windows") {
-        &["yt-dlp.exe"][..]
-    } else {
-        &["yt-dlp"][..]
-    };
-
-    let (yt_bin, _) = find_binary_on_disk(&backend.userdata_dir, yt_names)
-        .ok_or_else(|| "Для встроенного поиска по названию требуется модуль yt-dlp. Нажмите «Установить yt-dlp».".to_string())?;
-
-    let lim = limit.clamp(1, 50);
-    let prov = provider.unwrap_or("auto").to_ascii_lowercase();
-
-    let (search_arg, provider_label) = match prov.as_str() {
-        "soundcloud" | "sc" => (format!("scsearch{lim}:{q}"), "SoundCloud"),
-        _ => (format!("ytsearch{lim}:{q}"), "YouTube"),
-    };
-
-    let proxy = resolve_libreget_proxy(backend);
-    let cookie_file = find_cookie_file_for_url(&backend.userdata_dir, "https://www.youtube.com");
-
-    let mut cmd = Command::new(&yt_bin);
-    cmd.arg("--dump-single-json")
-        .arg("--flat-playlist")
-        .arg("--no-warnings")
-        .arg("--ignore-errors")
-        .arg("--skip-download")
-        .arg("--socket-timeout")
-        .arg("15");
-
-    if let Some(ref p) = proxy {
-        cmd.arg("--proxy").arg(p);
-    }
-    if let Some(ref c) = cookie_file {
-        cmd.arg("--cookies").arg(c);
-    }
-
-    #[cfg(windows)]
+    #[cfg(target_os = "android")]
     {
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
+        let proxy = resolve_libreget_proxy(backend);
+        return crate::platform::android_tools::search_via_android_ytdlp(
+            &backend.userdata_dir,
+            q,
+            provider,
+            limit,
+            proxy.as_deref(),
+        )
+        .await;
     }
 
-    cmd.arg(&search_arg);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    #[cfg(not(target_os = "android"))]
+    {
+        let yt_names = if cfg!(target_os = "windows") {
+            &["yt-dlp.exe"][..]
+        } else {
+            &["yt-dlp"][..]
+        };
 
-    let child = cmd
-        .spawn()
-        .map_err(|e| format!("Не удалось запустить yt-dlp для поиска: {e}"))?;
+        let (yt_bin, _) = find_binary_on_disk(&backend.userdata_dir, yt_names)
+            .ok_or_else(|| "Для встроенного поиска по названию требуется модуль yt-dlp. Нажмите «Установить yt-dlp».".to_string())?;
 
-    let output = tokio::time::timeout(Duration::from_secs(35), child.wait_with_output())
-        .await
-        .map_err(|_| "Превышено время ожидания поиска (35 с)".to_string())?
-        .map_err(|e| format!("Ошибка выполнения поиска yt-dlp: {e}"))?;
+        let lim = limit.clamp(1, 50);
+        let prov = provider.unwrap_or("auto").to_ascii_lowercase();
 
-    let stdout_str = String::from_utf8_lossy(&output.stdout);
-    if stdout_str.trim().is_empty() {
-        let stderr_str = String::from_utf8_lossy(&output.stderr);
-        let err_first = stderr_str.lines().next().unwrap_or("Пустой ответ от поисковика");
-        return Err(format!("Поиск не вернул результатов: {err_first}"));
+        let (search_arg, provider_label) = match prov.as_str() {
+            "soundcloud" | "sc" => (format!("scsearch{lim}:{q}"), "SoundCloud"),
+            _ => (format!("ytsearch{lim}:{q}"), "YouTube"),
+        };
+
+        let proxy = resolve_libreget_proxy(backend);
+        let cookie_file = find_cookie_file_for_url(&backend.userdata_dir, "https://www.youtube.com");
+
+        let mut cmd = Command::new(&yt_bin);
+        cmd.arg("--dump-single-json")
+            .arg("--flat-playlist")
+            .arg("--no-warnings")
+            .arg("--ignore-errors")
+            .arg("--skip-download")
+            .arg("--socket-timeout")
+            .arg("15");
+
+        if let Some(ref p) = proxy {
+            cmd.arg("--proxy").arg(p);
+        }
+        if let Some(ref c) = cookie_file {
+            cmd.arg("--cookies").arg(c);
+        }
+
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
+        cmd.arg(&search_arg);
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+
+        let child = cmd
+            .spawn()
+            .map_err(|e| format!("Не удалось запустить yt-dlp для поиска: {e}"))?;
+
+        let output = tokio::time::timeout(Duration::from_secs(35), child.wait_with_output())
+            .await
+            .map_err(|_| "Превышено время ожидания поиска (35 с)".to_string())?
+            .map_err(|e| format!("Ошибка выполнения поиска yt-dlp: {e}"))?;
+
+        let stdout_str = String::from_utf8_lossy(&output.stdout);
+        if stdout_str.trim().is_empty() {
+            let stderr_str = String::from_utf8_lossy(&output.stderr);
+            let err_first = stderr_str.lines().next().unwrap_or("Пустой ответ от поисковика");
+            return Err(format!("Поиск не вернул результатов: {err_first}"));
+        }
+
+        parse_ytdlp_search_output(&stdout_str, provider_label)
     }
+}
 
-    let parsed: Value = serde_json::from_str(&stdout_str)
+pub(crate) fn parse_ytdlp_search_output(
+    stdout_str: &str,
+    provider_label: &str,
+) -> Result<Vec<LibreGetSearchResult>, String> {
+    let parsed: Value = serde_json::from_str(stdout_str)
         .map_err(|e| format!("Ошибка разбора JSON результатов поиска: {e}"))?;
 
     let mut results = Vec::new();

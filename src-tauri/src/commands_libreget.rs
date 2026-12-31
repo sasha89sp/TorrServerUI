@@ -21,8 +21,7 @@ use crate::backend::BackendState;
 fn open_path_in_os(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
-        let _ = path;
-        return Err("Открытие папок недоступно на Android".to_string());
+        return crate::platform::android_bridge::open_path_in_android(path);
     }
     #[cfg(not(target_os = "android"))]
     {

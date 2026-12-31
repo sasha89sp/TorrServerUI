@@ -258,6 +258,29 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             total_ms,
             None,
         );
+        if cfg!(target_os = "android") {
+            crate::platform::android_bridge::update_foreground_service(
+                true,
+                "MatriX, Tor/VPN и загрузки активны",
+                "AsrX",
+            );
+            let tools = crate::platform::android_tools::tools_info();
+            let tor_geo = boot_backend.userdata_dir.join("tor").join("geoip").is_file();
+            emit_activity(
+                &boot_handle,
+                &boot_backend.userdata_dir,
+                "Система",
+                "ok",
+                "Проверка среды Android",
+                &format!(
+                    "yt-dlp={} · gallery-dl={} · ffmpeg={} · geoip={}",
+                    tools.ytdlp_ready, tools.gallerydl_ready, tools.ffmpeg_ready, tor_geo
+                ),
+                "AndroidBridge",
+                0,
+                None,
+            );
+        }
         crate::platform::macos_power::refresh_backend_keepalive(Some(&boot_handle), &boot_backend);
         crate::backend::diagnostics_watch::spawn_sidecar_exit_watcher(boot_handle.clone(), boot_backend.clone());
         crate::backend::webdav_worker::spawn_webdav_worker(boot_handle.clone(), boot_backend.clone());

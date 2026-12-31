@@ -10,9 +10,19 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::backend::BackendState;
+#[cfg(desktop)]
+use crate::platform::webview_trim::{
+    measure_asrx_working_set_mb, trim_asrx_working_set, TrimStats,
+};
 
 #[cfg(desktop)]
 const SLEEP_DELAY_SECS: u64 = 20;
+#[cfg(desktop)]
+const RETRIM_INTERVAL_SECS: u64 = 60;
+#[cfg(desktop)]
+const RETRIM_THRESHOLD_MB: f64 = 36.0;
+#[cfg(desktop)]
+const RETRIM_LOG_MIN_FREED_MB: f64 = 5.0;
 
 #[derive(Debug)]
 struct SleepRuntime {
@@ -20,8 +30,10 @@ struct SleepRuntime {
     audio_active: bool,
     hidden_since: Option<Instant>,
     hidden_kind: &'static str,
+    arm_logged: bool,
     sleeping: bool,
     slept_at: Option<Instant>,
+    last_trim_at: Option<Instant>,
     trimmed_for_audio: bool,
 }
 
@@ -32,8 +44,10 @@ impl Default for SleepRuntime {
             audio_active: false,
             hidden_since: None,
             hidden_kind: "tray",
+            arm_logged: false,
             sleeping: false,
             slept_at: None,
+            last_trim_at: None,
             trimmed_for_audio: false,
         }
     }
@@ -46,145 +60,19 @@ fn runtime() -> &'static Mutex<SleepRuntime> {
 }
 
 #[cfg(desktop)]
-#[derive(Debug, Clone, Copy, Default)]
-struct TrimStats {
-    procs_trimmed: usize,
-    webview_procs: usize,
-    before_mb: f64,
-    after_mb: f64,
-}
-
-#[cfg(desktop)]
-impl TrimStats {
-    fn freed_mb(&self) -> f64 {
-        let delta = self.before_mb - self.after_mb;
-        if delta > 0.0 {
-            (delta * 10.0).round() / 10.0
-        } else {
-            0.0
-        }
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn bytes_to_mb(bytes: u64) -> f64 {
-    ((bytes as f64) / (1024.0 * 1024.0) * 10.0).round() / 10.0
-}
-
-#[cfg(target_os = "windows")]
-fn trim_webview2_working_set() -> TrimStats {
-    use std::collections::{HashMap, HashSet, VecDeque};
-    use windows_sys::Win32::Foundation::{CloseHandle, FALSE, HANDLE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-    use windows_sys::Win32::System::ProcessStatus::{
-        K32EmptyWorkingSet, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
-    };
-    use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA,
-    };
-
-    unsafe fn query_ws_bytes(handle: HANDLE) -> u64 {
-        let mut pmc: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
-        pmc.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        if K32GetProcessMemoryInfo(handle, &mut pmc as *mut _ as *mut _, pmc.cb) != 0 {
-            pmc.WorkingSetSize as u64
-        } else {
-            0
-        }
-    }
-
-    let my_pid = std::process::id();
-    let mut children: HashMap<u32, Vec<(u32, String)>> = HashMap::new();
-
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap != INVALID_HANDLE_VALUE {
-            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-            if Process32FirstW(snap, &mut entry) != 0 {
-                loop {
-                    let nul = entry
-                        .szExeFile
-                        .iter()
-                        .position(|&c| c == 0)
-                        .unwrap_or(entry.szExeFile.len());
-                    let exe_low = String::from_utf16_lossy(&entry.szExeFile[..nul])
-                        .to_ascii_lowercase();
-                    children
-                        .entry(entry.th32ParentProcessID)
-                        .or_default()
-                        .push((entry.th32ProcessID, exe_low));
-                    if Process32NextW(snap, &mut entry) == 0 {
-                        break;
-                    }
-                }
-            }
-            CloseHandle(snap);
-        }
-    }
-
-    let mut visited = HashSet::new();
-    visited.insert(my_pid);
-    let mut queue = VecDeque::new();
-    queue.push_back((my_pid, 0usize));
-    let mut webview_pids = Vec::new();
-
-    while let Some((cur, depth)) = queue.pop_front() {
-        if depth >= 6 {
-            continue;
-        }
-        if let Some(kids) = children.get(&cur) {
-            for (kid_pid, exe_low) in kids {
-                if visited.insert(*kid_pid) {
-                    if exe_low.contains("webview") {
-                        webview_pids.push(*kid_pid);
-                    }
-                    queue.push_back((*kid_pid, depth + 1));
-                }
-            }
-        }
-    }
-
-    let mut before_bytes: u64 = 0;
-    let mut after_bytes: u64 = 0;
-    let mut procs_trimmed: usize = 0;
-
-    unsafe {
-        let self_handle = GetCurrentProcess();
-        before_bytes = before_bytes.saturating_add(query_ws_bytes(self_handle));
-        if K32EmptyWorkingSet(self_handle) != 0 {
-            procs_trimmed += 1;
-        }
-        after_bytes = after_bytes.saturating_add(query_ws_bytes(self_handle));
-
-        for pid in &webview_pids {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, FALSE, *pid);
-            if h.is_null() {
-                continue;
-            }
-            before_bytes = before_bytes.saturating_add(query_ws_bytes(h));
-            if K32EmptyWorkingSet(h) != 0 {
-                procs_trimmed += 1;
-            }
-            after_bytes = after_bytes.saturating_add(query_ws_bytes(h));
-            CloseHandle(h);
-        }
-    }
-
-    TrimStats {
-        procs_trimmed,
-        webview_procs: webview_pids.len(),
-        before_mb: bytes_to_mb(before_bytes),
-        after_mb: bytes_to_mb(after_bytes),
-    }
-}
-
-#[cfg(all(desktop, not(target_os = "windows")))]
-fn trim_webview2_working_set() -> TrimStats {
-    TrimStats::default()
+fn format_trim_stats(prefix: &str, stats: &TrimStats) -> String {
+    format!(
+        "{prefix} | procs={} (asrx=1, webview={}) | asrx={:.1}->{:.1} MB | webview={:.1}->{:.1} MB | before={:.1} MB | after={:.1} MB | freed={:.1} MB",
+        stats.procs_trimmed,
+        stats.webview_procs,
+        stats.self_before_mb,
+        stats.self_after_mb,
+        stats.webview_before_mb,
+        stats.webview_after_mb,
+        stats.before_mb,
+        stats.after_mb,
+        stats.freed_mb()
+    )
 }
 
 pub fn read_webview_sleep_enabled(userdata_dir: &Path) -> bool {
@@ -236,6 +124,8 @@ pub fn set_enabled(app: &AppHandle, userdata_dir: &Path, enabled: bool) {
         }
         if !enabled {
             rt.hidden_since = None;
+            rt.arm_logged = false;
+            rt.last_trim_at = None;
             rt.trimmed_for_audio = false;
             if rt.sleeping {
                 wake_secs = Some(rt.slept_at.map(|t| t.elapsed().as_secs()).unwrap_or(0));
@@ -282,6 +172,7 @@ pub fn set_audio_active(app: &AppHandle, userdata_dir: &Path, active: bool) {
             wake_secs = Some(rt.slept_at.map(|t| t.elapsed().as_secs()).unwrap_or(0));
             rt.sleeping = false;
             rt.slept_at = None;
+            rt.last_trim_at = None;
             rt.trimmed_for_audio = false;
         }
     }
@@ -308,6 +199,7 @@ pub fn on_main_window_hidden(kind: &'static str) {
         }
         if rt.hidden_since.is_none() {
             rt.hidden_since = Some(Instant::now());
+            rt.arm_logged = false;
         }
         rt.hidden_kind = kind;
     }
@@ -325,6 +217,8 @@ pub fn on_main_window_activity(app: &AppHandle) {
     }
     let wake_secs = if let Ok(mut rt) = runtime().lock() {
         rt.hidden_since = None;
+        rt.arm_logged = false;
+        rt.last_trim_at = None;
         rt.trimmed_for_audio = false;
         if rt.sleeping {
             let secs = rt.slept_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
@@ -364,31 +258,51 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
 
         enum PendingAction {
             None,
+            ArmWait(&'static str, bool),
             TrimAudioOnly(&'static str),
             SleepAndTrim(&'static str),
+            PeriodicRetrim(&'static str),
         }
 
         let action = if let Ok(mut rt) = runtime().lock() {
             if !rt.enabled {
                 rt.hidden_since = None;
+                rt.arm_logged = false;
+                rt.last_trim_at = None;
                 rt.trimmed_for_audio = false;
                 PendingAction::None
             } else {
                 let since = *rt.hidden_since.get_or_insert_with(Instant::now);
                 rt.hidden_kind = kind;
                 if since.elapsed() < Duration::from_secs(SLEEP_DELAY_SECS) {
-                    PendingAction::None
+                    if !rt.arm_logged {
+                        rt.arm_logged = true;
+                        PendingAction::ArmWait(rt.hidden_kind, rt.audio_active)
+                    } else {
+                        PendingAction::None
+                    }
                 } else if rt.audio_active {
+                    rt.arm_logged = true;
                     if !rt.trimmed_for_audio {
                         rt.trimmed_for_audio = true;
+                        rt.last_trim_at = Some(Instant::now());
                         PendingAction::TrimAudioOnly(rt.hidden_kind)
                     } else {
                         PendingAction::None
                     }
                 } else if !rt.sleeping {
+                    rt.arm_logged = true;
                     rt.sleeping = true;
                     rt.slept_at = Some(Instant::now());
+                    rt.last_trim_at = Some(Instant::now());
                     PendingAction::SleepAndTrim(rt.hidden_kind)
+                } else if rt
+                    .last_trim_at
+                    .map(|t| t.elapsed() >= Duration::from_secs(RETRIM_INTERVAL_SECS))
+                    .unwrap_or(true)
+                {
+                    rt.last_trim_at = Some(Instant::now());
+                    PendingAction::PeriodicRetrim(rt.hidden_kind)
                 } else {
                     PendingAction::None
                 }
@@ -399,15 +313,24 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
 
         match action {
             PendingAction::None => {}
+            PendingAction::ArmWait(trigger, audio_active) => {
+                crate::backend::activity::emit_activity(
+                    app,
+                    &backend.userdata_dir,
+                    "Система",
+                    "ok",
+                    "Ожидание сна WebView2",
+                    &format!("trigger={trigger} | delay={SLEEP_DELAY_SECS}s | audio_active={audio_active}"),
+                    "WebViewSleep",
+                    0,
+                    None,
+                );
+            }
             PendingAction::TrimAudioOnly(trigger) => {
-                let stats = trim_webview2_working_set();
-                let msg = format!(
-                    "mode=trim_only | trigger={trigger} | reason=audio_playing | procs={} (webview={}) | before={:.1} MB | after={:.1} MB | freed={:.1} MB",
-                    stats.procs_trimmed,
-                    stats.webview_procs,
-                    stats.before_mb,
-                    stats.after_mb,
-                    stats.freed_mb()
+                let stats = trim_asrx_working_set(&backend.userdata_dir);
+                let msg = format_trim_stats(
+                    &format!("mode=trim_only | trigger={trigger} | reason=audio_playing"),
+                    &stats,
                 );
                 crate::backend::activity::emit_activity(
                     app,
@@ -423,14 +346,10 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
             }
             PendingAction::SleepAndTrim(trigger) => {
                 let _ = app.emit("asrx://webview-sleep", true);
-                let stats = trim_webview2_working_set();
-                let msg = format!(
-                    "mode=sleep+trim | trigger={trigger} | procs={} (webview={}) | before={:.1} MB | after={:.1} MB | freed={:.1} MB",
-                    stats.procs_trimmed,
-                    stats.webview_procs,
-                    stats.before_mb,
-                    stats.after_mb,
-                    stats.freed_mb()
+                let stats = trim_asrx_working_set(&backend.userdata_dir);
+                let msg = format_trim_stats(
+                    &format!("mode=sleep+trim | trigger={trigger}"),
+                    &stats,
                 );
                 crate::backend::activity::emit_activity(
                     app,
@@ -443,6 +362,29 @@ pub fn tick_webview_sleep(app: &AppHandle, backend: &BackendState) {
                     0,
                     None,
                 );
+            }
+            PendingAction::PeriodicRetrim(trigger) => {
+                let cur_ws = measure_asrx_working_set_mb(&backend.userdata_dir);
+                if cur_ws > RETRIM_THRESHOLD_MB {
+                    let stats = trim_asrx_working_set(&backend.userdata_dir);
+                    if stats.freed_mb() >= RETRIM_LOG_MIN_FREED_MB {
+                        let msg = format_trim_stats(
+                            &format!("mode=retrim | trigger={trigger}"),
+                            &stats,
+                        );
+                        crate::backend::activity::emit_activity(
+                            app,
+                            &backend.userdata_dir,
+                            "Система",
+                            "ok",
+                            "Повторное сжатие RAM WebView2",
+                            &msg,
+                            "WebViewSleep",
+                            0,
+                            None,
+                        );
+                    }
+                }
             }
         }
     }
