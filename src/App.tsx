@@ -440,6 +440,7 @@ export default function App() {
   const filesAutoLoadTriedRef = useRef<Set<string>>(new Set());
   const forceMetaKeysRef = useRef<Set<string>>(new Set());
   const clickMetaAttemptedRef = useRef<Set<string>>(new Set());
+  const lastAlwaysRefreshKeyRef = useRef<string>('');
   const sqliteMetaCacheRef = useRef<Record<string, {
     infohash: string; title: string; year: number; type: string; studio: string;
     tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
@@ -711,7 +712,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.91');
+  const [appVersion, setAppVersion] = useState<string>('1.6.92');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1091,7 +1092,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.91',
+            version: '1.6.92',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1347,7 +1348,7 @@ export default function App() {
           }
         }
         void tauriBridge.listTrashItems().then((tRows) => {
-          if (alive) setTrashRows(tRows);
+          if (alive) setTrashRows(mergeDbStates(Array.isArray(tRows) ? tRows : []));
         });
         if (info.is_tauri) {
           void tauriBridge.loadPlaylistMetaCache().then((cachedMeta) => {
@@ -1631,7 +1632,7 @@ export default function App() {
       };
       const apply = (list: MediaRow[]) =>
         list.map((x) =>
-          x.infohash.toLowerCase() === h
+          (x.infohash || '').toLowerCase() === h
             ? {
                 ...x,
                 resume: payload.resume_text || '',
@@ -1893,7 +1894,7 @@ export default function App() {
     if (proxyUp && !prevProxyUpRef.current) {
       const noPosterKeys = new Set<string>();
       for (const r of [...mediaRows, ...searchRows, ...historyRows, ...rqbitRows]) {
-        if (!r.poster_url) {
+        if (!r.poster_url && r.title) {
           noPosterKeys.add(`${r.title.toLowerCase()}|${r.topic_url || ''}`);
         }
       }
@@ -2691,11 +2692,11 @@ export default function App() {
   const refreshTrash = useCallback(async () => {
     try {
       const items = await tauriBridge.listTrashItems();
-      setTrashRows(items);
+      setTrashRows(mergeDbStates(Array.isArray(items) ? items : []));
     } catch {
       // ignore trash refresh errors
     }
-  }, []);
+  }, [mergeDbStates]);
 
   const sendRowsToTrash = useCallback(
     async (items: MediaRow[], sourceTab: string, playlistId = '') => {
@@ -4559,7 +4560,10 @@ export default function App() {
 
   // Instant single-item seeds + missing-metadata refresh when selecting a release row
   useEffect(() => {
-    if (!isTauri || !enginesBooted || activeTab !== 'releases' || !selectedRow) return;
+    if (!isTauri || !enginesBooted || activeTab !== 'releases' || !selectedRow) {
+      lastAlwaysRefreshKeyRef.current = '';
+      return;
+    }
     const h = (selectedRow.infohash || '').toLowerCase();
     const isTopOrSearchRow = isRelFeedActive || selectedRow.id.startsWith('srch-');
     if (!isTopOrSearchRow && !selectedRow.not_in_matrix && h && !seedsAttemptedRef.current.has(h)) {
@@ -4574,8 +4578,13 @@ export default function App() {
     if (skipTypes.has(selectedRow.type) || !selectedRow.title) return;
     if (selPolicy === 'cache_first' && !isMissingMeta) return;
     const k = metaAttemptKey(selectedRow);
-    if (selPolicy !== 'always_refresh' && (clickMetaAttemptedRef.current.has(k) || posterInFlightRef.current.has(k))) return;
-    if (posterInFlightRef.current.has(k)) return;
+    // Fire `always_refresh` once per selected row identity instead of looping when setMediaRows updates selectedRow.
+    if (selPolicy === 'always_refresh') {
+      if (lastAlwaysRefreshKeyRef.current === k || posterInFlightRef.current.has(k)) return;
+      lastAlwaysRefreshKeyRef.current = k;
+    } else if (clickMetaAttemptedRef.current.has(k) || posterInFlightRef.current.has(k)) {
+      return;
+    }
     clickMetaAttemptedRef.current.add(k);
     posterInFlightRef.current.add(k);
     const target = selectedRow;
@@ -6488,7 +6497,11 @@ export default function App() {
           setHistoryRows(updater);
           if (h) {
             dbStatesRef.current[h] = { ...dbStatesRef.current[h], in_lib: nowOn };
-            void tauriBridge.toggleMediaFlag(row.infohash, 'in_lib', nowOn);
+            void tauriBridge.toggleMediaFlag(row.infohash, 'in_lib', nowOn).catch((err) => {
+              const msg = err instanceof Error ? err.message : String(err);
+              logUiAction('Таблица', 'error', 'Ошибка сохранения ★ Избранное', `${row.title}: ${msg}`);
+              pushToast(`Ошибка сохранения «★ Избранное»: ${msg}`);
+            });
             if (isTauri) {
               void (async () => {
                 try {
@@ -6510,8 +6523,10 @@ export default function App() {
                     await tauriBridge.toggleTorrentPlaylist(SYSTEM_FAVORITES_ID, targetHash, nowOn);
                   }
                   await refreshPlaylists();
-                } catch {
-                  // ignore playlist sync errors
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  logUiAction('Плейлисты', 'error', 'Ошибка синхронизации ★ Избранное', `${row.title}: ${msg}`);
+                  pushToast(`Ошибка синхронизации «★ Избранное»: ${msg}`);
                 }
               })();
             }
@@ -7207,8 +7222,18 @@ export default function App() {
       void tauriBridge.toggleTorrentPlaylist(activePlId, row.infohash, false).then(() => refreshPlaylists());
     }
     if (mode === 'matrix_delete' && isTauri && !row.not_in_matrix) {
-      void tauriBridge.removeMatrixTorrent(row.infohash);
-      pushToast(`Удалено из MatriX (сохранено в Корзине): ${row.title}`);
+      void tauriBridge
+        .removeMatrixTorrent(row.infohash)
+        .then(() => {
+          pushToast(`Удалено из MatriX (сохранено в Корзине): ${row.title}`);
+        })
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          setMediaRows(prevMedia);
+          setMusicRows(prevMusic);
+          logUiAction('Фильмы', 'error', 'Ошибка удаления из MatriX', `${row.title}: ${msg}`);
+          pushToast(`Не удалось удалить из MatriX: ${msg}`);
+        });
     } else {
       showUndo(`Перемещено в корзину: ${row.title}`, () => {
         setMediaRows(prevMedia);

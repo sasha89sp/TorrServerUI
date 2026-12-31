@@ -501,7 +501,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
     const threshold = e.pointerType === 'mouse' ? 5 : 7;
     rowDragRef.current = {
       rowId: row.id,
-      infohash: row.infohash.trim().toLowerCase(),
+      infohash: (row.infohash || '').trim().toLowerCase(),
       label: row.title,
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -569,7 +569,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
           if (adjustedTo >= 0) {
             next.splice(st.insertAfter ? adjustedTo + 1 : adjustedTo, 0, moved);
             const orderedHashes = next
-              .map((r) => r.infohash.trim().toLowerCase())
+              .map((r) => (r.infohash || '').trim().toLowerCase())
               .filter(Boolean);
             onReorderRowsRef.current?.(orderedHashes);
           }

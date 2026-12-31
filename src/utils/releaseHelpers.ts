@@ -151,7 +151,7 @@ export function mergePlaylistRowsWithMissing(
   linkDates?: Record<string, number>
 ): MediaRow[] {
   if (!playlistName || orderedHashes.length === 0) return mediaRows;
-  const byHash = new Map(mediaRows.map((r) => [r.infohash.toLowerCase(), r]));
+  const byHash = new Map(mediaRows.filter((r) => r.infohash).map((r) => [r.infohash.toLowerCase(), r]));
   const missing: MediaRow[] = [];
   for (const h of orderedHashes) {
     const low = h.toLowerCase();

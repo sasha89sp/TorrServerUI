@@ -95,8 +95,12 @@ fn parse_rutracker_html(html: &str, base_url: &str) -> Vec<Value> {
         let topic_url = format!("{}/forum/{}", base_url.trim_end_matches('/'), href.trim_start_matches('/'));
         let (clean, year_opt) = clean_media_title(&title_raw);
 
-        // Best-effort size / seeds extraction from same table row fragment
-        let row_slice = &part[..part.len().min(1200)];
+        // Best-effort size / seeds extraction from same table row fragment (UTF-8 safe boundary)
+        let mut row_end = part.len().min(1200);
+        while row_end > 0 && !part.is_char_boundary(row_end) {
+            row_end -= 1;
+        }
+        let row_slice = &part[..row_end];
         let seeds: u32 = row_slice
             .split("seedmed")
             .nth(1)

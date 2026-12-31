@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.6.92] - 2027-01-01
+- **Пакет 1 — исправление критичных крэшей, зависаний и потерь данных (по итогам аудита):**
+  - **Зависания single-flight (`metadata_cache.rs`, `metadata_ratings.rs`, `hum_stream_cache.rs`):** `Notify::notify_waiters()` заменён на `tokio::sync::watch::channel(false)`, полностью исключая lost-wakeup deadlock при параллельных запросах рейтингов и аудиопотоков Hum/Музыки.
+  - **UTF-8 паники (`search_rutracker.rs`, `music_resolve.rs`):** срезы по байтовым смещениям (`1200`, `1`, `220`) приведены к безопасным границам `is_char_boundary`.
+  - **Безопасная Корзина (`db_trash.rs`, `commands_trash.rs`):** добавлен `peek_trash_items` и транзакционный `delete_trash_items`; записи удаляются из `asrx_trash` только после успешного восстановления (если MatriX оффлайн или API вернул ошибку — запись остаётся в Корзине с `warn` в Мониторе). При битом `row_json` подставляется полный шаблон `MediaRow`.
+  - **Целостность плейлистов и кэша (`db_playlists_move.rs`, `playlist_restore.rs`):** `transfer_music_playlist_track` проверяет существование целевого плейлиста до переноса; `meta_record_to_missing_row` сохраняет `topic_url`, `kp_id`, `imdb_id`.
+  - **Фронтенд (`App.tsx`, `DownloadsInspectorTabs.tsx`, `RightInspector.tsx`, `UnifiedTableV2.tsx`, `releaseHelpers.ts`, `tableCellValue.ts`, `useLibreGetWorkspace.ts`):** устранён бесконечный цикл `resolve_media_metadata` при `selected_fetch_policy === 'always_refresh'`; добавлены явный лог/тост при ошибках `★ Избранного` и удаления из MatriX (с откатом строк при сбое); нормализация `trashRows` и защитные проверки `row.files`, `row.infohash`, `row.title`, `url`/`extractor`.
+- **Версия (`1.6.91 → 1.6.92`):** синхронно повышена на `+0.01`, добавлен QA-сценарий `pkg1_critical_fixes_v92`, обновлены `HANDOFF.yaml` и `SPEC.md`.
+
 ## [1.6.91] - 2027-01-01
 - **Фикс сбоя при открытии вкладки «История» (`Cannot read properties of undefined (reading 'length')`):**
   - **`db_media_pos.rs`:** при автозаписи позиции DLNA/LAN в `asrx_history` теперь записывается полный `MediaRow`-совместимый JSON (с `files: []`, `raw_name`, `year`, `tracker`, `quality`, `hdr`, `size_gb`, `progress`, `poster_code`, `poster_tint` и т.д.) вместо 7 урезанных полей.

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Notify;
+use tokio::sync::watch;
 
 use crate::backend::hum_types::HumStreamResult;
 
@@ -18,10 +18,10 @@ struct CacheEntry<T> {
 
 static HUM_CACHE: OnceLock<Mutex<HashMap<String, CacheEntry<HumStreamResult>>>> = OnceLock::new();
 static HUM_LAST_OUTCOME: OnceLock<Mutex<HashMap<String, CacheEntry<Result<HumStreamResult, String>>>>> = OnceLock::new();
-static HUM_INFLIGHT: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
+static HUM_INFLIGHT: OnceLock<Mutex<HashMap<String, watch::Receiver<bool>>>> = OnceLock::new();
 
 static MUSIC_CACHE: OnceLock<Mutex<HashMap<String, CacheEntry<String>>>> = OnceLock::new();
-static MUSIC_INFLIGHT: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
+static MUSIC_INFLIGHT: OnceLock<Mutex<HashMap<String, watch::Receiver<bool>>>> = OnceLock::new();
 
 pub fn put_last_hum_outcome(video_id: &str, outcome: Result<HumStreamResult, String>) {
     let map = HUM_LAST_OUTCOME.get_or_init(|| Mutex::new(HashMap::new()));
@@ -45,9 +45,9 @@ pub fn get_last_hum_outcome(video_id: &str) -> Option<Result<HumStreamResult, St
 }
 
 struct InflightGuard {
-    map: &'static OnceLock<Mutex<HashMap<String, Arc<Notify>>>>,
+    map: &'static OnceLock<Mutex<HashMap<String, watch::Receiver<bool>>>>,
     key: String,
-    notify: Arc<Notify>,
+    tx: Arc<watch::Sender<bool>>,
     active: bool,
 }
 
@@ -57,7 +57,7 @@ impl Drop for InflightGuard {
             if let Ok(mut g) = self.map.get_or_init(|| Mutex::new(HashMap::new())).lock() {
                 g.remove(&self.key);
             }
-            self.notify.notify_waiters();
+            let _ = self.tx.send(true);
         }
     }
 }
@@ -90,27 +90,27 @@ pub fn put_cached_hum_stream(video_id: &str, result: &HumStreamResult) {
 /// Acquires single-flight leadership for `video_id`. Returns `None` if caller waited for an in-flight
 /// resolve (and should re-check `get_cached_hum_stream`), or `Some(guard)` if caller is the leader.
 pub async fn begin_hum_inflight(video_id: &str) -> Option<impl Drop> {
-    let (notify, is_leader) = {
+    let (wait_rx, leader_tx) = {
         let mut guard = HUM_INFLIGHT
             .get_or_init(|| Mutex::new(HashMap::new()))
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(existing) = guard.get(video_id) {
-            (Arc::clone(existing), false)
+            (Some(existing.clone()), None)
         } else {
-            let n = Arc::new(Notify::new());
-            guard.insert(video_id.to_string(), Arc::clone(&n));
-            (n, true)
+            let (tx, rx) = watch::channel(false);
+            guard.insert(video_id.to_string(), rx);
+            (None, Some(Arc::new(tx)))
         }
     };
-    if !is_leader {
-        notify.notified().await;
+    if let Some(mut rx) = wait_rx {
+        let _ = rx.wait_for(|&done| done).await;
         return None;
     }
     Some(InflightGuard {
         map: &HUM_INFLIGHT,
         key: video_id.to_string(),
-        notify,
+        tx: leader_tx?,
         active: true,
     })
 }
@@ -137,27 +137,27 @@ pub fn put_cached_music_url(key: &str, resolved_url: &str) {
 }
 
 pub async fn begin_music_inflight(key: &str) -> Option<impl Drop> {
-    let (notify, is_leader) = {
+    let (wait_rx, leader_tx) = {
         let mut guard = MUSIC_INFLIGHT
             .get_or_init(|| Mutex::new(HashMap::new()))
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(existing) = guard.get(key) {
-            (Arc::clone(existing), false)
+            (Some(existing.clone()), None)
         } else {
-            let n = Arc::new(Notify::new());
-            guard.insert(key.to_string(), Arc::clone(&n));
-            (n, true)
+            let (tx, rx) = watch::channel(false);
+            guard.insert(key.to_string(), rx);
+            (None, Some(Arc::new(tx)))
         }
     };
-    if !is_leader {
-        notify.notified().await;
+    if let Some(mut rx) = wait_rx {
+        let _ = rx.wait_for(|&done| done).await;
         return None;
     }
     Some(InflightGuard {
         map: &MUSIC_INFLIGHT,
         key: key.to_string(),
-        notify,
+        tx: leader_tx?,
         active: true,
     })
 }

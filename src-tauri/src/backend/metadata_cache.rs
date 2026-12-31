@@ -8,16 +8,17 @@ use chrono::Utc;
 use reqwest::Client;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 
 use crate::backend::metadata_cascade::ResolvedMetadata;
 
-/// Removes an in-flight dedup entry and wakes waiters even if the leader task panics or is aborted.
+/// Removes an in-flight dedup entry and wakes all waiters without lost-wakeup races,
+/// even if the leader task finishes, panics, or is aborted before waiters await.
 pub(crate) struct InflightNotifyGuard<'a> {
     pub active: bool,
-    pub map: &'a Mutex<HashMap<String, Arc<Notify>>>,
+    pub map: &'a Mutex<HashMap<String, watch::Receiver<bool>>>,
     pub key: String,
-    pub notify: Arc<Notify>,
+    pub tx: Arc<watch::Sender<bool>>,
 }
 
 impl Drop for InflightNotifyGuard<'_> {
@@ -26,7 +27,7 @@ impl Drop for InflightNotifyGuard<'_> {
             if let Ok(mut guard) = self.map.lock() {
                 guard.remove(&self.key);
             }
-            self.notify.notify_waiters();
+            let _ = self.tx.send(true);
         }
     }
 }

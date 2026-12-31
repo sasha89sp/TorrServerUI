@@ -427,6 +427,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: 'Посмотрите часть фильма/сериала через DLNA/LAN (или откройте старую БД) → перейдите во вкладку «История» → выберите запись и откройте вкладку «Файлы» в инспекторе.',
     expected: 'Вкладка «История» открывается без ErrorBoundary (reading length); недостающие поля (files, raw_name, tracker, quality и др.) подставляются автоматически; если когда-либо случится сбой рендера — стек записывается в «Реальный монитор».',
   },
+  {
+    id: 'pkg1_critical_fixes_v92',
+    module: 'Система и Стабильность',
+    title: 'Пакет 1: дедлоки, UTF-8, Корзина, always_refresh и защита таблиц',
+    steps: '1) Быстро кликните по разным раздачам при политике always_refresh; 2) Сделайте поиск на RuTracker с длинными кириллическими названиями и двойной клик по треку в Hum/Музыке; 3) Удалите и восстановите раздачу из Корзины при выключенном MatriX; 4) Проверьте вкладку «Файлы» в инспекторе загрузок и перенос муз. трека.',
+    expected: 'Нет бесконечного цикла resolve_media_metadata, нет зависаний Hum/рейтингов, нет паник на RuTracker/SoundCloud, запись при оффлайн MatriX остаётся в Корзине с предупреждением, ошибки MatriX/★ Избранного пишутся в Монитор и тост, перенос муз. трека проверяет наличие целевого плейлиста.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -461,7 +468,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.91',
+    version: '1.6.92',
     build_number: null,
     changelog: '',
     credits: [],

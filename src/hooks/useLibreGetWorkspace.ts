@@ -261,11 +261,11 @@ export function useLibreGetWorkspace(
   useEffect(() => {
     const snap: Record<string, LibreGetSearchResult> = {};
     for (const item of favoriteItems) {
-      snap[item.url.toLowerCase()] = item;
+      if (item?.url) snap[item.url.toLowerCase()] = item;
     }
     syncFavoritesItemKeys(
       'libreget',
-      favoriteItems.map((i) => i.url.toLowerCase()),
+      favoriteItems.filter((i) => Boolean(i?.url)).map((i) => i.url.toLowerCase()),
       snap
     );
   }, [favoriteItems]);
@@ -701,11 +701,12 @@ export function useLibreGetWorkspace(
     if (!pl) return [];
     const knownByKey = new Map<string, LibreGetSearchResult>();
     for (const item of [...favoriteItems, ...searchResults]) {
-      knownByKey.set(item.url.toLowerCase(), item);
+      if (item?.url) knownByKey.set(item.url.toLowerCase(), item);
     }
     for (const t of tasks) {
-      knownByKey.set(t.id.toLowerCase(), taskToSearchSnapshot(t));
-      knownByKey.set((t.file_path || t.url).toLowerCase(), taskToSearchSnapshot(t));
+      if (t?.id) knownByKey.set(t.id.toLowerCase(), taskToSearchSnapshot(t));
+      const tKey = (t?.file_path || t?.url || '').toLowerCase();
+      if (tKey) knownByKey.set(tKey, taskToSearchSnapshot(t));
     }
     const list: LibreGetSearchResult[] = [];
     for (const key of pl.itemKeys) {
@@ -736,9 +737,9 @@ export function useLibreGetWorkspace(
       if (filter === 'error' && t.status !== 'error') return false;
       if (
         q &&
-        !t.title.toLowerCase().includes(q) &&
-        !t.url.toLowerCase().includes(q) &&
-        !t.extractor.toLowerCase().includes(q)
+        !(t.title || '').toLowerCase().includes(q) &&
+        !(t.url || '').toLowerCase().includes(q) &&
+        !(t.extractor || '').toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -780,10 +781,11 @@ export function useLibreGetWorkspace(
     const tMap = new Map<string, LibreGetTask>();
     if (isCatalogView) {
       const adapted = visibleSearchResults.map((item, idx) => {
-        const isCurrent = audioPlayer.currentTrack?.url === item.url;
+        const itemUrl = (item?.url || '').toLowerCase();
+        const isCurrent = Boolean(item?.url) && audioPlayer.currentTrack?.url === item.url;
         const row = libreSearchToMediaRow(item, idx, {
           viewMode,
-          isFav: favoriteUrlSet.has(item.url.toLowerCase()),
+          isFav: Boolean(itemUrl) && favoriteUrlSet.has(itemUrl),
           isCurrent,
           isPlaying: isCurrent && audioPlayer.isPlaying,
         });
@@ -793,8 +795,8 @@ export function useLibreGetWorkspace(
       return { rows: adapted, searchLookup: sMap, taskLookup: tMap };
     }
     const adapted = visibleTasks.map((t) => {
-      const snapUrl = (t.file_path || t.url).toLowerCase();
-      const isFav = favoriteUrlSet.has(snapUrl) || favoriteUrlSet.has(t.url.toLowerCase());
+      const snapUrl = (t.file_path || t.url || '').toLowerCase();
+      const isFav = Boolean(snapUrl && favoriteUrlSet.has(snapUrl)) || Boolean(t.url && favoriteUrlSet.has(t.url.toLowerCase()));
       const row = { ...libreTaskToMediaRow(t, viewMode), in_lib: isFav, liked: isFav };
       tMap.set(row.id, t);
       return row;
@@ -814,12 +816,12 @@ export function useLibreGetWorkspace(
     (row: MediaRow): { key: string; snapshot: LibreGetSearchResult } => {
       const sItem = searchLookup.get(row.id);
       if (sItem) {
-        return { key: sItem.url.toLowerCase(), snapshot: sItem };
+        return { key: (sItem.url || '').toLowerCase(), snapshot: sItem };
       }
       const task = taskLookup.get(row.id);
       if (task) {
         const snap = taskToSearchSnapshot(task);
-        return { key: snap.url.toLowerCase(), snapshot: snap };
+        return { key: (snap.url || '').toLowerCase(), snapshot: snap };
       }
       const fallbackUrl = row.stream_url || row.topic_url || row.infohash || row.id;
       const snap: LibreGetSearchResult = {
@@ -1121,7 +1123,7 @@ export function useLibreGetWorkspace(
           case 'act_delete_disk':
             if (filter === SYSTEM_FAVORITES_ID) {
               setFavoriteItems(toggleLibreGetFavorite(searchItem));
-            } else if (activeCustomPlaylistId) {
+            } else if (activeCustomPlaylistId && searchItem.url) {
               toggleLocalTabPlaylistItem(
                 'libreget',
                 activeCustomPlaylistId,

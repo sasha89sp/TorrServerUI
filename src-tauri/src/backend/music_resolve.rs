@@ -304,7 +304,11 @@ fn extract_sc_client_id_from_js(js: &str) -> Option<String> {
                     return Some(cand.to_string());
                 }
             }
-            rest = &after[1.min(after.len())..];
+            let mut step = 1.min(after.len());
+            while step < after.len() && !after.is_char_boundary(step) {
+                step += 1;
+            }
+            rest = &after[step..];
         }
     }
     None
@@ -351,12 +355,20 @@ async fn soundcloud_client_id(http: &Client) -> Option<String> {
     let mut rest = html.as_str();
     while let Some(pos) = rest.find("https://a-v2.sndcdn.com/assets/") {
         let sub = &rest[pos..];
-        let end = sub.find('"').or_else(|| sub.find('\'')).unwrap_or(sub.len().min(220));
+        let mut fallback_end = sub.len().min(220);
+        while fallback_end > 0 && !sub.is_char_boundary(fallback_end) {
+            fallback_end -= 1;
+        }
+        let end = sub.find('"').or_else(|| sub.find('\'')).unwrap_or(fallback_end);
         let cand = sub[..end].split('?').next().unwrap_or(&sub[..end]);
         if cand.ends_with(".js") && !urls.iter().any(|u| u == cand) {
             urls.push(cand.to_string());
         }
-        rest = &sub[end.max(1)..];
+        let mut next_off = end.max(1).min(sub.len());
+        while next_off < sub.len() && !sub.is_char_boundary(next_off) {
+            next_off += 1;
+        }
+        rest = &sub[next_off..];
     }
     for js_url in urls.into_iter().rev().take(10) {
         let Ok(resp) = http

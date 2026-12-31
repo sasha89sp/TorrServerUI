@@ -95,8 +95,9 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
   }, [tab, scanStorage]);
 
   if (tab === 'file') {
-    const firstSelected = row.files.find((f) => selectedFiles.has(f));
-    const fileIdx = firstSelected ? Math.max(1, row.files.indexOf(firstSelected) + 1) : 1;
+    const rowFiles = Array.isArray(row.files) ? row.files : [];
+    const firstSelected = rowFiles.find((f) => selectedFiles.has(f));
+    const fileIdx = firstSelected ? Math.max(1, rowFiles.indexOf(firstSelected) + 1) : 1;
     const statusTone =
       progressPct >= 100 || row.status === 'Офлайн' || row.status === 'Раздаётся'
         ? 'emerald'
@@ -118,7 +119,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
         <UiButton
           size="xs"
           variant="primary"
-          disabled={row.files.length === 0}
+          disabled={rowFiles.length === 0}
           onClick={() => {
             if (onPlayFile) onPlayFile(row, fileIdx);
             else onRowAction('act_play', row);
@@ -128,12 +129,12 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
         </UiButton>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {row.files.length === 0 && (
+          {rowFiles.length === 0 && (
             <div style={{ fontSize: 10.8, color: 'var(--text-dim)', padding: '8px', borderRadius: 4, border: '1px dashed var(--border-soft)' }}>
               Список файлов пока не получен от движка.
             </div>
           )}
-          {row.files.map((f) => {
+          {rowFiles.map((f) => {
             const checked = selectedFiles.has(f);
             return (
               <button

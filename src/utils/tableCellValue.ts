@@ -140,7 +140,7 @@ export function getCellRawValue(
     case 'eta': return row.eta;
     case 'ratio': return row.ratio;
     case 'engine':
-      return row.offline_state === 'offline' || row.id.startsWith('rq-')
+      return row.offline_state === 'offline' || (row.id || '').startsWith('rq-')
         ? 'rqbit'
         : 'MatriX';
     case 'ram': return '—';
@@ -199,7 +199,7 @@ function isMissingSortVal(val: number | string, colId: string): boolean {
 export function getSortKeyValue(row: MediaRow, rowIdx: number, colId: string): number | string {
   switch (colId) {
     case 'name':
-    case 'title': return row.title.toLowerCase();
+    case 'title': return (row.title || '').toLowerCase();
     case 'position':
     case 'queue_pos': return rowIdx;
     case 'size': return Number.isFinite(row.size_gb) ? row.size_gb : 0;
@@ -311,7 +311,7 @@ export function generateStressRows(baseRows: MediaRow[], targetCount: number): M
       size_gb: Number((src.size_gb * (0.75 + ((i * 17) % 60) / 100)).toFixed(2)),
       progress: src.progress === 100 ? 100 : (src.progress + i * 7) % 100,
       date_ts: src.date_ts - i * 3600,
-      infohash: `${src.infohash.slice(0, 6)}${i.toString(16).padStart(4, '0')}`,
+      infohash: `${(src.infohash || '').slice(0, 6)}${i.toString(16).padStart(4, '0')}`,
     });
   }
   return out;

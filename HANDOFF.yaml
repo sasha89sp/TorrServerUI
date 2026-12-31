@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.6.91"
+version: "1.6.92"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.92 (Пакет 1 — крэши, зависания и потеря данных по итогам аудита):
+  1) `metadata_cache.rs`, `metadata_ratings.rs`, `hum_stream_cache.rs` — `Notify` заменён на `tokio::sync::watch::channel(false)` (устранены lost-wakeup deadlocks).
+  2) `search_rutracker.rs`, `music_resolve.rs` — UTF-8-безопасные границы срезов.
+  3) `db_trash.rs`, `commands_trash.rs` — `peek_trash_items` + транзакционный `delete_trash_items`, без потери данных при оффлайн MatriX/ошибках.
+  4) `db_playlists_move.rs` (проверка целевого муз. плейлиста) и `playlist_restore.rs` (`topic_url`/`kp_id`/`imdb_id` в `meta_record_to_missing_row`).
+  5) `App.tsx` (фикс цикла `always_refresh`, ошибки `act_favorite`/`executePendingDelete`, нормализация `trashRows`) + null-guards в `DownloadsInspectorTabs`, `RightInspector`, `UnifiedTableV2`, `releaseHelpers`, `tableCellValue`, `useLibreGetWorkspace`.
+  6) `AboutUpdatesPanel.tsx` (`pkg1_critical_fixes_v92`), `CHANGELOG.md`, `HANDOFF.yaml`, `SPEC.md`; версия `1.6.91 → 1.6.92`.
+  Следующий шаг: запушить `v1.6.92` в GitHub; далее по команде — Пакет 2 (сеть/VPN/Tor/WebDAV/безопасность).
   v1.6.91 (фикс сбоя при нажатии на «История» — reading 'length'):
   1) `db_media_pos.rs` — запись полного MediaRow JSON в `asrx_history` вместо 7 урезанных полей.
   2) `db.rs` (`list_history`) — автозаполнение отсутствующих полей для уже существующих записей в старых БД.

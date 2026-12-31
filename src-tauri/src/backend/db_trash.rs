@@ -162,12 +162,12 @@ impl AppDb {
         Ok(count)
     }
 
-    pub fn take_trash_items(&self, item_keys: &[String]) -> Result<Vec<RestoredTrashEntry>, String> {
+    pub fn peek_trash_items(&self, item_keys: &[String]) -> Result<Vec<RestoredTrashEntry>, String> {
         if item_keys.is_empty() {
             return Ok(Vec::new());
         }
         let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
-        let mut restored = Vec::new();
+        let mut out = Vec::new();
         for raw_key in item_keys {
             let key = raw_key.strip_prefix("trash-").unwrap_or(raw_key).trim();
             if key.is_empty() {
@@ -183,34 +183,72 @@ impl AppDb {
             let Some((source_tab, playlist_id, title, row_json)) = fetched else {
                 continue;
             };
-            conn.execute("DELETE FROM asrx_trash WHERE item_key = ?1", params![key])
-                .map_err(|e| format!("take_trash_items delete: {e}"))?;
-            let row: Value = serde_json::from_str(&row_json).unwrap_or_else(|_| json!({ "title": title }));
-            restored.push(RestoredTrashEntry {
+            let row: Value = serde_json::from_str(&row_json).unwrap_or_else(|_| {
+                json!({
+                    "id": format!("restored-{key}"),
+                    "title": title,
+                    "raw_name": title,
+                    "files": [],
+                    "tracker": "Корзина",
+                    "studio": "Корзина",
+                    "quality": "—",
+                    "hdr": "—",
+                    "eta": "—",
+                    "status": "Восстановлено",
+                    "type": "Фильм",
+                    "description": "",
+                    "note": "",
+                    "year": 0,
+                    "seeds": 0,
+                    "leechers": 0,
+                    "peers": 0,
+                    "size_gb": 0.0,
+                    "downloaded_gb": 0.0,
+                    "speed_dl_mb": 0.0,
+                    "speed_ul_mb": 0.0,
+                    "progress": 0,
+                    "ratio": 0.0,
+                    "opens": 0,
+                    "in_lib": false,
+                    "watched": false,
+                })
+            });
+            out.push(RestoredTrashEntry {
                 item_key: key.to_string(),
                 source_tab,
                 playlist_id,
                 row,
             });
         }
-        Ok(restored)
+        Ok(out)
+    }
+
+    pub fn take_trash_items(&self, item_keys: &[String]) -> Result<Vec<RestoredTrashEntry>, String> {
+        let out = self.peek_trash_items(item_keys)?;
+        let keys: Vec<String> = out.iter().map(|e| e.item_key.clone()).collect();
+        if !keys.is_empty() {
+            let _ = self.delete_trash_items(&keys)?;
+        }
+        Ok(out)
     }
 
     pub fn delete_trash_items(&self, item_keys: &[String]) -> Result<usize, String> {
         if item_keys.is_empty() {
             return Ok(0);
         }
-        let conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let mut conn = self.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
+        let tx = conn.transaction().map_err(|e| format!("delete_trash_items tx: {e}"))?;
         let mut count = 0usize;
         for raw_key in item_keys {
             let key = raw_key.strip_prefix("trash-").unwrap_or(raw_key).trim();
             if key.is_empty() {
                 continue;
             }
-            if let Ok(n) = conn.execute("DELETE FROM asrx_trash WHERE item_key = ?1", params![key]) {
-                count += n;
-            }
+            count += tx
+                .execute("DELETE FROM asrx_trash WHERE item_key = ?1", params![key])
+                .map_err(|e| format!("delete_trash_items delete: {e}"))?;
         }
+        tx.commit().map_err(|e| format!("delete_trash_items commit: {e}"))?;
         Ok(count)
     }
 

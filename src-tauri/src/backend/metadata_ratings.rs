@@ -11,7 +11,7 @@ use chrono::Utc;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 
 use crate::backend::hum_ytm::resolve_module_clients;
 use crate::backend::imdb_dataset::lookup_imdb_rating_local;
@@ -39,7 +39,7 @@ const RATINGS_RECENT_TTL_SECS: i64 = 12 * 3600;
 const RATINGS_NO_POSTER_TTL_SECS: i64 = 6 * 3600;
 const RATINGS_MISS_TTL_SECS: i64 = 20 * 60;
 
-static INFLIGHT_RATINGS: OnceLock<Mutex<HashMap<String, Arc<Notify>>>> = OnceLock::new();
+static INFLIGHT_RATINGS: OnceLock<Mutex<HashMap<String, watch::Receiver<bool>>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct CachedRatings {
@@ -164,29 +164,29 @@ async fn fetch_ratings_dedup(
     prefetched_rutor: Option<RutorTopicMeta>,
 ) -> CachedRatings {
     let map = INFLIGHT_RATINGS.get_or_init(|| Mutex::new(HashMap::new()));
-    let (notify, is_leader) = {
+    let (wait_rx, leader_tx) = {
         let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(n) = guard.get(cache_key) {
-            (Arc::clone(n), false)
+        if let Some(rx) = guard.get(cache_key) {
+            (Some(rx.clone()), None)
         } else {
-            let n = Arc::new(Notify::new());
-            guard.insert(cache_key.to_string(), Arc::clone(&n));
-            (n, true)
+            let (tx, rx) = watch::channel(false);
+            guard.insert(cache_key.to_string(), rx);
+            (None, Some(Arc::new(tx)))
         }
     };
     let need_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
-    if !is_leader {
-        notify.notified().await;
+    if let Some(mut rx) = wait_rx {
+        let _ = rx.wait_for(|&done| done).await;
         if let Some(c) = read_cache(userdata_dir, cache_key).filter(|c| cache_allows_topic(c, need_topic)) {
             return mark_cached_diag(c);
         }
     }
-    let _guard = crate::backend::metadata_cache::InflightNotifyGuard {
-        active: is_leader,
+    let _guard = leader_tx.map(|tx| crate::backend::metadata_cache::InflightNotifyGuard {
+        active: true,
         map,
         key: cache_key.to_string(),
-        notify,
-    };
+        tx,
+    });
     fetch_ratings_fresh(
         http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, infohash, existing, prefetched_rutor,
     )

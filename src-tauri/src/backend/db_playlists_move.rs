@@ -153,6 +153,17 @@ impl AppDb {
             .transaction()
             .map_err(|e| format!("transfer_music_playlist_track tx error: {e}"))?;
 
+        let exists: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM music_custom_playlists WHERE id = ?1",
+                params![to_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists == 0 {
+            return Err(format!("Муз. плейлист «{to_id}» не найден в базе данных"));
+        }
+
         let now = Utc::now().timestamp();
         let mut preserved = false;
         let effective_added_at = if preserve_date {

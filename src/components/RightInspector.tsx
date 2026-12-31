@@ -540,10 +540,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                             return arr.findIndex((p) => p.name.trim().toLowerCase() === k) === idx;
                           })
                           .map((pl) => {
-                            const hashLower = row.infohash.toLowerCase();
-                            const assigned = Boolean(playlistLinks?.[pl.id]?.includes(hashLower));
+                            const hashLower = (row.infohash || '').toLowerCase();
+                            const assigned = Boolean(hashLower && playlistLinks?.[pl.id]?.includes(hashLower));
                             const inActivePlaylist = Boolean(
-                              activePlaylistId &&
+                              hashLower &&
+                                activePlaylistId &&
                                 activePlaylistId !== 'all' &&
                                 playlistLinks?.[activePlaylistId]?.includes(hashLower)
                             );
@@ -611,7 +612,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                             <tr><td>Размер</td><td className="mono">{row.size_gb >= 1 ? `${row.size_gb.toFixed(1)} ГБ` : `${Math.round(row.size_gb * 1024)} МБ`}</td></tr>
                             <tr><td>Сиды / Личи</td><td className="mono">{peersUnchecked ? '— / —' : `${row.seeds} / ${row.leechers}`}</td></tr>
                             <tr><td>Статус</td><td>{row.status}</td></tr>
-                            <tr><td>Infohash</td><td className="mono">{row.infohash.slice(0, 16)}…</td></tr>
+                            <tr><td>Infohash</td><td className="mono">{row.infohash ? `${row.infohash.slice(0, 16)}…` : '—'}</td></tr>
                           </>
                         )}
                       </tbody>
