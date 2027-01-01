@@ -728,6 +728,7 @@ export default function App() {
   const lastSeenClipRef = useRef<string>('');
   const prevOnlineRef = useRef<boolean>(false);
   const prevProxyUpRef = useRef<boolean>(false);
+  const prevTabRef = useRef<TabId>(activeTab);
   const dbStatesRef = useRef<
     Record<
       string,
@@ -748,7 +749,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.3');
+  const [appVersion, setAppVersion] = useState<string>('1.7.4');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1129,7 +1130,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.3',
+            version: '1.7.4',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1921,6 +1922,20 @@ export default function App() {
     }
     prevOnlineRef.current = telemetry.online;
   }, [isTauri, telemetry.online]);
+
+  // Refresh MatriX list when returning to Movies from Settings so newly synced/added items stay fresh.
+  useEffect(() => {
+    if (!isTauri) {
+      prevTabRef.current = activeTab;
+      return;
+    }
+    if (prevTabRef.current === 'settings' && activeTab === 'releases' && telemetry.online) {
+      void tauriBridge.listMatrixTorrents().then((list) => {
+        setMediaRows(mergeDbStates(list));
+      });
+    }
+    prevTabRef.current = activeTab;
+  }, [isTauri, activeTab, telemetry.online]);
 
   // Retry missing posters automatically once AWG/Tor comes online after boot.
   useEffect(() => {
@@ -3971,23 +3986,52 @@ export default function App() {
   }, [dlCombinedPool]);
 
   const releaseCounts = useMemo<Record<ReleaseFilterKey, number>>(() => {
+    const activePl =
+      releasePlaylist !== 'Все'
+        ? playlistsState.playlists.find((p) => p.name === releasePlaylist) || null
+        : null;
+    const activePlOrder = activePl ? playlistsState.links[activePl.id] || [] : [];
+    const activePlSet = activePl ? new Set(activePlOrder.map((h) => h.toLowerCase())) : null;
     const hasSysFav = playlistsState.playlists.some((p) => p.id === SYSTEM_FAVORITES_ID);
     const sysFavSet = new Set(
       (playlistsState.links[SYSTEM_FAVORITES_ID] || []).map((h) => h.trim().toLowerCase())
     );
+    const mergedPool =
+      activePl && showMissingPlaylistRows
+        ? mergePlaylistRowsWithMissing(
+            mediaRows,
+            activePl.name,
+            activePlOrder,
+            playlistMetaCache,
+            playlistsState.link_dates?.[activePl.id]
+          )
+        : mediaRows;
+    const effectiveReleasePool = activePlSet
+      ? mergedPool.filter((r) => activePlSet.has(r.infohash.toLowerCase()))
+      : mergedPool;
     return {
-      all: mediaRows.length,
+      all: effectiveReleasePool.length,
       fav: hasSysFav
-        ? mediaRows.filter((r) => sysFavSet.has(r.infohash.trim().toLowerCase())).length
-        : mediaRows.filter((r) => r.in_lib).length,
-      '4k': mediaRows.filter((r) => r.quality === '2160p' || (r.hdr !== '—' && r.hdr !== 'SDR')).length,
-      series: mediaRows.filter((r) => r.type === 'Сериал').length,
-      cached: mediaRows.filter((r) => r.status.includes('Кэш') || r.status === 'Активна' || r.status === 'Загрузка').length,
-      done: mediaRows.filter(
+        ? effectiveReleasePool.filter((r) => sysFavSet.has(r.infohash.trim().toLowerCase())).length
+        : effectiveReleasePool.filter((r) => r.in_lib).length,
+      '4k': effectiveReleasePool.filter((r) => r.quality === '2160p' || (r.hdr !== '—' && r.hdr !== 'SDR')).length,
+      series: effectiveReleasePool.filter((r) => r.type === 'Сериал').length,
+      cached: effectiveReleasePool.filter(
+        (r) => r.status.includes('Кэш') || r.status === 'Активна' || r.status === 'Загрузка'
+      ).length,
+      done: effectiveReleasePool.filter(
         (r) => r.progress >= 100 || r.status.includes('Офлайн') || r.status.includes('Кэш (Готово)')
       ).length,
     };
-  }, [mediaRows, playlistsState.links, playlistsState.playlists]);
+  }, [
+    mediaRows,
+    playlistMetaCache,
+    playlistsState.link_dates,
+    playlistsState.links,
+    playlistsState.playlists,
+    releasePlaylist,
+    showMissingPlaylistRows,
+  ]);
 
   const missingPlaylistCount = useMemo(() => {
     if (activeTab !== 'releases' || releasePlaylist === 'Все') return 0;
@@ -5909,6 +5953,11 @@ export default function App() {
                   });
                 }
                 pushToast(`Отправлено на ТВ: ${castTitle}`);
+                if (isTauri && telemetry.online) {
+                  void tauriBridge.listMatrixTorrents().then((list) => {
+                    setMediaRows(mergeDbStates(list));
+                  });
+                }
                 if (deck.isPlaying) {
                   void modulesExtBridge
                     .loadMusicConfig()
@@ -5976,6 +6025,11 @@ export default function App() {
                 });
               }
               pushToast(`Отправлено на ${tvs[0].name}: ${castTitle}`);
+              if (isTauri && telemetry.online) {
+                void tauriBridge.listMatrixTorrents().then((list) => {
+                  setMediaRows(mergeDbStates(list));
+                });
+              }
               if (deck.isPlaying) {
                 void modulesExtBridge
                   .loadMusicConfig()

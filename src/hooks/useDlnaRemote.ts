@@ -390,15 +390,15 @@ export function useDlnaRemote(
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             const is701 = /701|Transition not available/i.test(msg);
-            const isSteadyReject = /\[state=(PLAYING|PAUSED|STOPPED)/i.test(msg);
-            if (is701 && !isSteadyReject && attempt < 3) {
+            const isStoppedReject = /\[state=STOPPED/i.test(msg);
+            if (is701 && !isStoppedReject && attempt < 4) {
               logUiAction(
                 'Smart TV',
                 'retry',
-                `DLNA автоперемотка: повтор ${attempt}/3`,
-                `${session.title}: ТВ ещё буферизует (${msg})`
+                `DLNA автоперемотка: повтор ${attempt}/4`,
+                `${session.title}: ТВ ещё готовит перемотку (${msg})`
               );
-              pollPausedUntilRef.current = Date.now() + 1600;
+              pollPausedUntilRef.current = Date.now() + 1800 + attempt * 900;
             } else {
               autoSeekedRef.current = true;
               setResumePromptSec(resumeTarget);

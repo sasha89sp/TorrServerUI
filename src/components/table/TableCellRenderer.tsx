@@ -262,7 +262,9 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           </span>
           <span className="vt-title-sub" style={{ fontSize: 10.2, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {row.not_in_matrix
-              ? 'Нет в MatriX · SQLite'
+              ? [row.year > 0 ? String(row.year) : '', row.quality && row.quality !== '—' ? row.quality : '', 'в плейлисте']
+                  .filter(Boolean)
+                  .join(' · ')
               : row.type === 'Трек'
                 ? `${row.year > 0 ? `${row.year} · ` : ''}${row.artist || row.studio}`
                 : [row.year > 0 ? String(row.year) : '', row.quality && row.quality !== '—' ? row.quality : ''].filter(Boolean).join(' · ') || '—'}

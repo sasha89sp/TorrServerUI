@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.3"
+version: "1.7.4"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.4 (фиксы по скриншоту и логу macOS v1.7.3 — счётчики плейлиста, описание, подписи, DLNA Seek 701, Кэш RAM):
+  1) `App.tsx`: `releaseCounts` учитывает объединённые записи активного плейлиста при `showMissingPlaylistRows` (Фильмы / Все / Избранное / Сериалы совпадают с `11`, а не `1`); добавлено тихое автообновление `listMatrixTorrents` после DLNA-отправки и при возврате в `releases` из `settings`.
+  2) `releaseHelpers.ts`, `TableCellRenderer.tsx`, `ReleasesControlBar.tsx`: `updatePlaylistMetaCache()` заменяет заглушку «описание пока не загружено» на реальное описание; подписи `Нет в MatriX · SQLite` и `Только SQLite`/`Скрыты SQLite` заменены на `в плейлисте`, `Весь плейлист`/`Только в движке`, трекер-fallback `Плейлист`.
+  3) `useDlnaRemote.ts`: до 4 повторов `DLNA Seek (701)` (`1800 + attempt * 900 ms`) даже при `state=PLAYING` (кроме `STOPPED`).
+  4) `HeaderStatusBar.tsx`: скролл перенесён во внутренний flex-контейнер чипов, убран `position: sticky` у `Скрыть` — `Кэш RAM` больше не обрезается.
+  5) Версия `1.7.3 → 1.7.4` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`playlist_counts_desc_dlna_ui_v174`).
+  Следующий шаг: запушить `v1.7.4` в GitHub, проверить CI и на macOS переключить «Сеть · Фильмы» обратно на «Авто» (на скриншоте стояло «Прямое», из-за чего провайдеры метаданных ловили 429).
   v1.7.3 (комплексные фиксы по логу macOS v1.7.2 — mpv, автозапуск MatriX, закрытие старого VLC, async-запуск, метаданные):
   1) `matrix_ensure.rs`, `commands_media.rs`, `commands_playback.rs`: автозапуск локального `MatriX` по требованию с ожиданием `/echo` до 6 с при `add_matrix_torrent` и при воспроизведении локального `:8090/stream` (устраняет мёртвый порт для `mpv` / `VLC` при `restore_last` без `matrix`).
   2) `mpv_ipc.rs`: улучшен `last_mpv_log_tail()` (приоритет error/fatal/stream/vo строк без teardown-шума macOS), `--msg-level=ipc=v,cplayer=v,vo=v,stream=v,all=warn`, метка `reason=stream_unreachable`, безопасный повтор на macOS (`--vo=gpu --gpu-context=cocoa --hwdec=no`).

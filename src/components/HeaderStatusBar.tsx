@@ -517,10 +517,9 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
               padding: '6px 10px',
               gap: 6,
               alignItems: 'center',
-              overflowX: 'auto',
-              overflowY: 'hidden',
+              overflow: 'hidden',
             }
-          : undefined
+          : { overflow: 'hidden' }
       }
     >
       <div
@@ -531,6 +530,10 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           gap: 6,
           flex: 1,
           minWidth: 0,
+          overflowX: 'auto',
+          overflowY: 'hidden',
+          paddingRight: 6,
+          scrollbarWidth: 'none',
         }}
       >
         {topStatusConfig.showHeaderBtn && (
@@ -580,16 +583,14 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
 
       <div
         style={{
-          position: 'sticky',
-          right: 0,
           display: 'inline-flex',
           alignItems: 'center',
           gap: 4,
           flexShrink: 0,
-          paddingLeft: 6,
+          paddingLeft: 8,
           paddingRight: 2,
+          borderLeft: '1px solid var(--border-soft)',
           background: 'var(--bg-thead)',
-          boxShadow: '-8px 0 10px var(--bg-thead)',
           zIndex: 4,
         }}
       >

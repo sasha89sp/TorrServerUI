@@ -273,7 +273,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                         }}
                       >
                         <ArgusIcon name={showMissingPlaylistRows ? 'check-square' : 'square'} size={12} />
-                        <span style={{ flex: 1 }}>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+                        <span style={{ flex: 1 }}>{showMissingPlaylistRows ? 'Весь плейлист' : 'Только в движке'}</span>
                         <span className="mono tnum" style={{ opacity: 0.7 }}>{missingPlaylistCount}</span>
                       </button>
                     </>
@@ -328,9 +328,9 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               type="button"
               className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
               onClick={onToggleMissingPlaylistRows}
-              title="Показать или скрыть записи из плейлиста SQLite, которых сейчас нет в MatriX"
+              title="Показать или скрыть записи из плейлиста, которые ещё не добавлены в движок MatriX (подгрузятся автоматически при просмотре)"
             >
-              <span>{showMissingPlaylistRows ? 'Только SQLite' : 'Скрыты SQLite'}</span>
+              <span>{showMissingPlaylistRows ? 'Весь плейлист' : 'Только в движке'}</span>
               <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
                 ({missingPlaylistCount})
               </span>

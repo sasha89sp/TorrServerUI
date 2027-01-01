@@ -58,6 +58,15 @@ export function updatePlaylistMetaCache(
       continue;
     }
     const old = (next ?? prev)[key];
+    const nextDesc = (r.description || '').trim();
+    const oldDesc = (old?.description || '').trim();
+    const isPlaceholderDesc = (s: string) =>
+      !s || /описание пока не загружено/i.test(s);
+    const hasBetterDesc =
+      Boolean(nextDesc) &&
+      !isPlaceholderDesc(nextDesc) &&
+      nextDesc !== oldDesc &&
+      (isPlaceholderDesc(oldDesc) || nextDesc.length > oldDesc.length + 12);
     const hasBetter =
       !old ||
       old.title !== t ||
@@ -70,6 +79,7 @@ export function updatePlaylistMetaCache(
       (r.topic_url && r.topic_url !== old.topic_url) ||
       (r.kp_id && r.kp_id !== old.kp_id) ||
       (r.imdb_id && r.imdb_id !== old.imdb_id) ||
+      hasBetterDesc ||
       ((r.files?.length ?? 0) > (old.files?.length ?? 0));
     if (!hasBetter) continue;
     if (!next) next = { ...prev };
@@ -87,7 +97,7 @@ export function updatePlaylistMetaCache(
       kp: r.kp ?? old?.kp ?? null,
       imdb: r.imdb ?? old?.imdb ?? null,
       tracker: r.tracker && r.tracker !== 'SQLite' ? r.tracker : old?.tracker,
-      description: r.description || old?.description,
+      description: !isPlaceholderDesc(nextDesc) ? nextDesc : old?.description,
       topic_url: r.topic_url || old?.topic_url,
       kp_id: r.kp_id || old?.kp_id,
       imdb_id: r.imdb_id || old?.imdb_id,
@@ -165,7 +175,7 @@ export function mergePlaylistRowsWithMissing(
         type: m?.type || 'Фильм',
         raw_name: m?.title || h,
         studio: m?.studio || 'Плейлист',
-        tracker: m?.tracker || 'SQLite',
+        tracker: m?.tracker && m.tracker !== 'SQLite' ? m.tracker : 'Плейлист',
         playlist: playlistName,
         quality: m?.quality || '—',
         hdr: m?.hdr || '—',
