@@ -191,6 +191,7 @@ export type BottomStatusWidgetId =
   | 'power'
   | 'mini_player'
   | 'speed_spark'
+  | 'vpn_speed'
   | 'activity'
   | 'cpu_ram'
   | 'profile'
@@ -395,6 +396,10 @@ export interface LiveTelemetry {
   active_torrents: number;
   offline_count: number;
   free_disk_gb: number;
+  vpn_dl_bps?: number;
+  vpn_ul_bps?: number;
+  vpn_session_bytes?: number;
+  vpn_active_conns?: number;
 }
 
 export interface MediaRow {

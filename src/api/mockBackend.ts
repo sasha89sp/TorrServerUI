@@ -252,6 +252,10 @@ export function startMockTelemetry(fn: (t: LiveTelemetry) => void): () => void {
       active_torrents: 2,
       offline_count: 3,
       free_disk_gb: 142.8,
+      vpn_dl_bps: Math.round(jitter(1_150_000, 650_000)),
+      vpn_ul_bps: Math.round(jitter(140_000, 80_000)),
+      vpn_session_bytes: 47_300_000,
+      vpn_active_conns: 3,
     });
   };
   emit();

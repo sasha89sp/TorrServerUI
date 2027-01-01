@@ -116,6 +116,8 @@ pub mod vpn_route_rules;
 pub mod vpn_split;
 pub mod vpn_parsers;
 pub mod vpn_state;
+pub mod vpn_traffic_monitor;
+pub mod vpn_traffic_types;
 pub mod vpn_xray;
 pub mod webdav_db;
 pub mod webdav_sync;
@@ -166,7 +168,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.8 (Tauri v2)")
+            .user_agent("AsrX/1.7.9 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

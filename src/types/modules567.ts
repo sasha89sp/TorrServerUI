@@ -30,6 +30,37 @@ export interface VpnTrafficStats {
   updated_at: number;
 }
 
+export interface VpnHostTrafficItem {
+  host: string;
+  rx_bytes: number;
+  tx_bytes: number;
+  active: boolean;
+  last_seen_ms: number;
+}
+
+export interface VpnTrafficDetailsPayload {
+  vpn_running: boolean;
+  clash_api_ok: boolean;
+  controller_port: number;
+  active_profile_name: string;
+  route_mode: string;
+  vpn_dl_bps: number;
+  vpn_ul_bps: number;
+  session_vpn_rx: number;
+  session_vpn_tx: number;
+  session_direct_rx: number;
+  session_direct_tx: number;
+  session_tor_rx: number;
+  session_tor_tx: number;
+  month_rx_bytes: number;
+  month_tx_bytes: number;
+  total_rx_bytes: number;
+  total_tx_bytes: number;
+  active_vpn_conns: number;
+  hosts: VpnHostTrafficItem[];
+  updated_at_ms: number;
+}
+
 export interface AmneziaSettings {
   mode: AmneziaMode;
   backend: VpnBackendKind;

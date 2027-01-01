@@ -40,6 +40,10 @@ pub struct LiveTelemetryPayload {
     pub active_torrents: usize,
     pub offline_count: usize,
     pub free_disk_gb: f64,
+    pub vpn_dl_bps: u64,
+    pub vpn_ul_bps: u64,
+    pub vpn_session_bytes: u64,
+    pub vpn_active_conns: usize,
 }
 
 async fn get_cached_rqbit_totals(http: &Client) -> RqbitTotals {
@@ -150,6 +154,8 @@ pub async fn sample_telemetry_bundle(
     let awg_on = backend.process_mgr.is_running("amnezia_box") || awg_px.is_some();
     let webdav_rev = get_cached_playlist_revisions(backend);
 
+    let vpn_snap = crate::backend::vpn_traffic_monitor::current_snapshot();
+
     let payload = LiveTelemetryPayload {
         online: probe.online,
         server_url: probe.url.clone(),
@@ -165,6 +171,10 @@ pub async fn sample_telemetry_bundle(
         active_torrents: probe.active_torrents,
         offline_count: rq_totals.count,
         free_disk_gb: (free_disk_gb * 10.0).round() / 10.0,
+        vpn_dl_bps: vpn_snap.vpn_dl_bps,
+        vpn_ul_bps: vpn_snap.vpn_ul_bps,
+        vpn_session_bytes: vpn_snap.vpn_session_rx.saturating_add(vpn_snap.vpn_session_tx),
+        vpn_active_conns: vpn_snap.active_vpn_conns,
     };
     (payload, probe, rq_totals.online)
 }
@@ -263,6 +273,14 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
                     continue;
                 }
             }
+            let vpn_running = backend.process_mgr.is_running("amnezia_box");
+            crate::backend::vpn_traffic_monitor::tick_vpn_traffic(
+                Some(&app),
+                &backend.userdata_dir,
+                vpn_running,
+                false,
+            )
+            .await;
             let payload = sample_telemetry(&backend).await;
             check_rqbit_idle_autostop(&app, &backend, &payload);
             let should_emit = match &last_emitted {

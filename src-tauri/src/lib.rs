@@ -382,6 +382,7 @@ pub fn run() {
             commands_modules_ext::pick_and_import_vpn_config,
             commands_modules_ext::remove_vpn_profile,
             commands_modules_ext::reset_vpn_traffic_stats,
+            commands_modules_ext::get_vpn_traffic_details,
             commands_modules_ext::read_vpn_log_tail,
             commands_modules_ext::load_music_config,
             commands_modules_ext::save_music_config,

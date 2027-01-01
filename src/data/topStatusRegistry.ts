@@ -16,6 +16,7 @@ export interface TopStatusWidgetMeta {
 
 export const TOP_CHART_WIDGETS: TopStatusWidgetMeta[] = [
   { id: 'speed_chart', label: 'График скорости ↓/↑', isChart: true },
+  { id: 'vpn_speed_chart', label: 'Скорость и трафик VPN', isChart: true },
   { id: 'disk_gauge', label: 'Шкала диска (свободно)', isChart: true },
   { id: 'ram_gauge', label: 'Шкала кэша RAM', isChart: true },
   { id: 'progress_bar', label: 'Шкала прогресса очереди', isChart: true },
@@ -56,20 +57,21 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
 
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
   my_wave: ['active_playlist', 'format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
-  offline_downloads: ['active_playlist', 'downloads_top', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode', 'module_vpn', 'theme_toggle', 'context_status'],
-  releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'movies_top', 'lampa_tv', 'module_vpn', 'theme_toggle', 'context_status'],
-  search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library', 'module_vpn', 'theme_toggle', 'context_status'],
+  offline_downloads: ['active_playlist', 'downloads_top', 'speed_chart', 'vpn_speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode', 'module_vpn', 'theme_toggle', 'context_status'],
+  releases: ['speed_chart', 'vpn_speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'movies_top', 'lampa_tv', 'module_vpn', 'theme_toggle', 'context_status'],
+  search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library', 'vpn_speed_chart', 'module_vpn', 'theme_toggle', 'context_status'],
   history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration', 'module_vpn', 'theme_toggle', 'context_status'],
   trash: ['records', 'volume', 'disk_gauge', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
-  hum: ['hum_proxy', 'hum_engine', 'hum_buffer', 'active_playlist', 'format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
-  libreget: ['lg_queue', 'lg_ytdlp', 'lg_bridge', 'active_playlist', 'libreget_top', 'speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
-  settings: ['active_engine_proxy', 'disk_gauge', 'ram_gauge', 'speed_chart', 'module_vpn', 'theme_toggle', 'context_status'],
+  hum: ['hum_proxy', 'hum_engine', 'hum_buffer', 'active_playlist', 'format_mix', 'records', 'total_duration', 'avg_bitrate_codecs', 'active_engine_proxy', 'vpn_speed_chart', 'module_vpn', 'theme_toggle', 'context_status'],
+  libreget: ['lg_queue', 'lg_ytdlp', 'lg_bridge', 'active_playlist', 'libreget_top', 'speed_chart', 'vpn_speed_chart', 'records', 'volume', 'disk_gauge', 'active_tasks', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
+  settings: ['active_engine_proxy', 'disk_gauge', 'ram_gauge', 'speed_chart', 'vpn_speed_chart', 'module_vpn', 'theme_toggle', 'context_status'],
 };
 
 const STORAGE_KEY = 'asrx.top_status_config.v1';
 const MIGRATE_ACTIVE_PL_KEY = 'asrx.top_status_add_active_pl_v1';
 const MIGRATE_DRAG_ALL_KEY = 'asrx.top_status_drag_all_v1';
 const MIGRATE_DL_TOP_KEY = 'asrx.top_status_add_dl_top_v1';
+const MIGRATE_VPN_SPEED_KEY = 'asrx.top_status_add_vpn_speed_v1';
 
 export function buildDefaultTopStatusConfig(): TopStatusConfig {
   return {
@@ -225,6 +227,29 @@ export function loadTopStatusConfig(): TopStatusConfig {
         cfg.perSection.offline_downloads = next;
         changed = true;
       }
+    }
+    if (!localStorage.getItem(MIGRATE_VPN_SPEED_KEY)) {
+      localStorage.setItem(MIGRATE_VPN_SPEED_KEY, '1');
+      const insertNearSpeed = (list: string[]) => {
+        if (list.includes('vpn_speed_chart')) return list;
+        const next = [...list];
+        const spIdx = next.indexOf('speed_chart');
+        if (spIdx >= 0) {
+          next.splice(spIdx + 1, 0, 'vpn_speed_chart');
+          return next;
+        }
+        const vpnIdx = next.indexOf('module_vpn');
+        if (vpnIdx >= 0) {
+          next.splice(vpnIdx + 1, 0, 'vpn_speed_chart');
+          return next;
+        }
+        next.push('vpn_speed_chart');
+        return next;
+      };
+      for (const sec of ['releases', 'offline_downloads', 'settings'] as TopStatusSection[]) {
+        cfg.perSection[sec] = insertNearSpeed(cfg.perSection[sec]);
+      }
+      changed = true;
     }
     if (changed) saveTopStatusConfig(cfg);
     return cfg;

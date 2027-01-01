@@ -21,12 +21,14 @@ import {
   BottomServicesWidget,
 } from './workspace/QuickStatusPopovers';
 import type { MiniAudioProps } from './workspace/SidebarMiniPlayer';
+import { VpnSpeedBottomChip } from './workspace/VpnTrafficWidget';
 
 export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
   'online',
   'services',
   'power',
   'awg',
+  'vpn_speed',
   'tor',
   'webdav',
   'lampa_tv',
@@ -72,6 +74,7 @@ interface BottomStatusBarProps {
   onApplyPreset: (preset: WorkspacePreset) => void;
   onOpenLayoutPresets?: () => void;
   onOpenLampaSettings?: () => void;
+  onOpenVpnSettings?: () => void;
   onToggleAwg: () => void;
   onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
@@ -88,7 +91,7 @@ function fmtSpeedShort(bps: number): string {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.7.8',
+  appVersion = '1.7.9',
   telemetry,
   speedHistory,
   design,
@@ -111,6 +114,7 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   onApplyPreset,
   onOpenLayoutPresets,
   onOpenLampaSettings,
+  onOpenVpnSettings,
   onToggleAwg,
   onOpenSettings,
   onToast,
@@ -443,6 +447,14 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </div>
         );
       }
+      case 'vpn_speed':
+        return (
+          <VpnSpeedBottomChip
+            telemetry={telemetry}
+            onOpenVpnSettings={onOpenVpnSettings}
+            onToast={onToast}
+          />
+        );
       case 'activity':
         return (
           <div className="sb-chip" style={{ padding: 0, gap: 0 }}>

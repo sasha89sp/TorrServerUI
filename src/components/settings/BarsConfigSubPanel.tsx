@@ -47,6 +47,7 @@ const BOTTOM_WIDGET_META: { id: BottomStatusWidgetId; label: string }[] = [
   { id: 'power', label: 'Питание / ОЗУ и Win Прокси (меню)' },
   { id: 'mini_player', label: 'Мини-аудиоплеер' },
   { id: 'speed_spark', label: 'Скорость и пинг (компакт)' },
+  { id: 'vpn_speed', label: 'Скорость и трафик VPN (amnezia-box)' },
   { id: 'activity', label: 'Лента активности' },
   { id: 'cpu_ram', label: 'CPU / RAM / Ping' },
   { id: 'profile', label: 'Пресет раскладки (Основной / Лайт / …)' },

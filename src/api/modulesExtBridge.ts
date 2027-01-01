@@ -187,6 +187,41 @@ export const modulesExtBridge = {
     return next;
   },
 
+  async getVpnTrafficDetails(): Promise<import('../types/modules567').VpnTrafficDetailsPayload> {
+    if (isTauriRuntime()) {
+      return invokeTauri<import('../types/modules567').VpnTrafficDetailsPayload>('get_vpn_traffic_details');
+    }
+    const cur = await this.loadVpnConfig();
+    const now = Date.now();
+    return {
+      vpn_running: true,
+      clash_api_ok: true,
+      controller_port: (cur.local_socks_port || 10808) + 4,
+      active_profile_name:
+        cur.configs_meta.find((m) => m.id === cur.active_config_id)?.name || 'Preview VPN',
+      route_mode: cur.route_mode || 'proxy',
+      vpn_dl_bps: 1_240_000,
+      vpn_ul_bps: 145_000,
+      session_vpn_rx: 42_500_000,
+      session_vpn_tx: 4_800_000,
+      session_direct_rx: 186_000_000,
+      session_direct_tx: 12_400_000,
+      session_tor_rx: 0,
+      session_tor_tx: 0,
+      month_rx_bytes: cur.traffic.month_rx_bytes + 42_500_000,
+      month_tx_bytes: cur.traffic.month_tx_bytes + 4_800_000,
+      total_rx_bytes: cur.traffic.total_rx_bytes + 42_500_000,
+      total_tx_bytes: cur.traffic.total_tx_bytes + 4_800_000,
+      active_vpn_conns: 3,
+      hosts: [
+        { host: 'rutor.info', rx_bytes: 18_200_000, tx_bytes: 1_100_000, active: true, last_seen_ms: now },
+        { host: 'query.wikidata.org', rx_bytes: 12_400_000, tx_bytes: 2_300_000, active: true, last_seen_ms: now },
+        { host: 'image.tmdb.org', rx_bytes: 9_800_000, tx_bytes: 900_000, active: true, last_seen_ms: now },
+      ],
+      updated_at_ms: now,
+    };
+  },
+
   async readVpnLogTail(maxLines = 60): Promise<string> {
     if (!isTauriRuntime()) return 'Лог amnezia-box доступен в собранном приложении AsrX';
     return invokeTauri<string>('read_vpn_log_tail', { maxLines });

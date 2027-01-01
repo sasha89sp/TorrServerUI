@@ -354,6 +354,7 @@ export const DEFAULT_WORKSPACE_PRESETS: WorkspacePreset[] = [
     bottom_status_widgets: [
       'online',
       'awg',
+      'vpn_speed',
       'tor',
       'webdav',
       'lampa_tv',

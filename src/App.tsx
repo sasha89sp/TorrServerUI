@@ -716,6 +716,7 @@ export default function App() {
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [runningSidecars, setRunningSidecars] = useState<string[]>([]);
   const [speedHistory, setSpeedHistory] = useState<number[]>(() => Array(24).fill(0));
+  const [vpnSpeedHistory, setVpnSpeedHistory] = useState<number[]>(() => Array(20).fill(0));
   const [stripDropZone, setStripDropZone] = useState<'top' | 'bottom' | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -754,7 +755,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.8');
+  const [appVersion, setAppVersion] = useState<string>('1.7.9');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1135,7 +1136,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.8',
+            version: '1.7.9',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1243,6 +1244,23 @@ export default function App() {
               saveTopStatusConfig(next);
               return next;
             });
+          }
+          if (
+            nextLayout.bottom_status_widgets &&
+            nextLayout.bottom_status_widgets.length > 0 &&
+            !nextLayout.bottom_status_widgets.includes('vpn_speed') &&
+            window.localStorage.getItem('asrx.bottom_add_vpn_speed_v1') !== '1'
+          ) {
+            window.localStorage.setItem('asrx.bottom_add_vpn_speed_v1', '1');
+            const arr = [...nextLayout.bottom_status_widgets];
+            const awgIdx = arr.indexOf('awg');
+            const lampaIdx = arr.indexOf('lampa_tv');
+            const actIdx = arr.indexOf('activity');
+            const insertAt =
+              awgIdx >= 0 ? awgIdx + 1 : lampaIdx >= 0 ? lampaIdx + 1 : actIdx >= 0 ? actIdx : arr.length;
+            arr.splice(insertAt, 0, 'vpn_speed');
+            nextLayout = { ...nextLayout, bottom_status_widgets: arr };
+            layoutMigrated = true;
           }
           if (layoutMigrated) {
             void tauriBridge.saveLayout(nextLayout);
@@ -1653,7 +1671,11 @@ export default function App() {
         prev.webdav_rev === t.webdav_rev &&
         prev.active_torrents === t.active_torrents &&
         prev.offline_count === t.offline_count &&
-        prev.free_disk_gb === t.free_disk_gb
+        prev.free_disk_gb === t.free_disk_gb &&
+        (prev.vpn_dl_bps || 0) === (t.vpn_dl_bps || 0) &&
+        (prev.vpn_ul_bps || 0) === (t.vpn_ul_bps || 0) &&
+        (prev.vpn_session_bytes || 0) === (t.vpn_session_bytes || 0) &&
+        (prev.vpn_active_conns || 0) === (t.vpn_active_conns || 0)
           ? prev
           : t
       );
@@ -1663,6 +1685,13 @@ export default function App() {
           return prev;
         }
         return [...prev.slice(-23), Math.max(0, nextVal)];
+      });
+      setVpnSpeedHistory((prev) => {
+        const nextVal = Math.max(0, t.vpn_dl_bps || 0);
+        if (nextVal === 0 && prev.length >= 6 && prev.every((v) => v === 0)) {
+          return prev;
+        }
+        return [...prev.slice(-19), nextVal];
       });
     });
     const unsubLibreGet = libregetBridge.subscribeBridgeEvent((ev) => {
@@ -9084,6 +9113,7 @@ export default function App() {
                 onApplyPreset={handleApplyWorkspacePreset}
                 onOpenLayoutPresets={() => openSettingsAt('layout')}
                 onOpenLampaSettings={() => openSettingsAt('downloads')}
+                onOpenVpnSettings={() => openSettingsAt('vpn')}
                 onToggleAwg={() => {
                   if (isTauri) {
                     const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
@@ -9162,6 +9192,7 @@ export default function App() {
                   tableConfig={activeTableConfig}
                   telemetry={telemetry}
                   speedHistory={speedHistory}
+                  vpnSpeedHistory={vpnSpeedHistory}
                   ecoMode={settings.portable.eco_mode}
                   design={design}
                   layout={layout}
@@ -9183,6 +9214,7 @@ export default function App() {
                   onUpdateDesign={updateDesign}
                   lampaSortStatus={lampaSortStatus}
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
+                  onOpenVpnSettings={() => openSettingsAt('vpn')}
                   activePlaylistControl={activePlaylistControl}
                   moviesTopControl={moviesTopControl}
                   downloadsTopControl={downloadsTopControl}

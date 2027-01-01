@@ -122,7 +122,11 @@ pub async fn save_vpn_config(
         set_vpn_expected_running(false);
         let ud_c = ud.clone();
         let pm_c = pm.clone();
-        let _ = tokio::task::spawn_blocking(move || pm_c.stop(&ud_c, "amnezia_box")).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            crate::backend::vpn_traffic_monitor::handle_vpn_stopped(&ud_c, None);
+            pm_c.stop(&ud_c, "amnezia_box")
+        })
+        .await;
     } else {
         if route_mode != VpnRouteMode::SystemProxy && !normalized.sys_proxy_enabled {
             crate::backend::os_utils::clear_owned_system_proxy(&ud);
@@ -216,6 +220,7 @@ pub async fn vpn_stop_amnezia_box(
     let ud = backend.userdata_dir.clone();
     let pm = backend.process_mgr.clone();
     let proxy_cleared = tokio::task::spawn_blocking(move || {
+        crate::backend::vpn_traffic_monitor::handle_vpn_stopped(&ud, None);
         let _ = pm.stop(&ud, "amnezia_box");
         disable_system_proxy_if_active(&ud)
     })
@@ -439,9 +444,26 @@ pub async fn reset_vpn_traffic_stats(
     let cur_month = torrserver_core::vpn_traffic::current_month_key();
     let now_unix = chrono::Utc::now().timestamp();
     cfg.base.traffic.reset(&cur_month, now_unix);
+    crate::backend::vpn_traffic_monitor::reset_in_memory_stats();
     let normalized = save_tauri_vpn_settings(&backend.userdata_dir, &cfg)?;
     emit_activity(&app, &backend.userdata_dir, "VPN", "ok", "Сброс статистики трафика VPN", &format!("month={cur_month}"), "VPN Config", 0, None);
     Ok(normalized)
+}
+
+#[tauri::command]
+pub async fn get_vpn_traffic_details(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<crate::backend::vpn_traffic_monitor::VpnTrafficDetailsPayload, String> {
+    let vpn_running = backend.process_mgr.is_running("amnezia_box");
+    crate::backend::vpn_traffic_monitor::tick_vpn_traffic(
+        Some(&app),
+        &backend.userdata_dir,
+        vpn_running,
+        false,
+    )
+    .await;
+    Ok(crate::backend::vpn_traffic_monitor::build_details_payload(&backend.userdata_dir))
 }
 
 #[tauri::command]

@@ -31,6 +31,7 @@ import {
 } from './workspace/TopStatusWidgets';
 import { ModuleVpnToggle, resolveModuleVpnKeyFromTab } from './workspace/ModuleVpnToggle';
 import { ThemeQuickToggle } from './workspace/ThemeQuickToggle';
+import { VpnSpeedTopTile } from './workspace/VpnTrafficWidget';
 
 interface HeaderStatusBarProps {
   activeTab: TabId;
@@ -39,6 +40,7 @@ interface HeaderStatusBarProps {
   tableConfig: TableV2Config;
   telemetry: LiveTelemetry;
   speedHistory: number[];
+  vpnSpeedHistory?: number[];
   ecoMode: boolean;
   design: DesignConfig;
   layout: LayoutConfig;
@@ -66,6 +68,7 @@ interface HeaderStatusBarProps {
   onToast?: (msg: string) => void;
   lampaSortStatus?: LampaSortStatusBadge;
   onOpenLampaSettings?: () => void;
+  onOpenVpnSettings?: () => void;
   activePlaylistControl?: ActivePlaylistControl;
   moviesTopControl?: ActiveTopFeedControl;
   downloadsTopControl?: ActiveTopFeedControl;
@@ -88,6 +91,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   selectedIds,
   telemetry,
   speedHistory,
+  vpnSpeedHistory = [],
   ecoMode,
   design,
   layout,
@@ -107,6 +111,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onToast,
   lampaSortStatus,
   onOpenLampaSettings,
+  onOpenVpnSettings,
   activePlaylistControl,
   moviesTopControl,
   downloadsTopControl,
@@ -400,6 +405,16 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           />
         );
       }
+      if (id === 'vpn_speed_chart') {
+        return (
+          <VpnSpeedTopTile
+            telemetry={telemetry}
+            vpnSpeedHistory={vpnSpeedHistory}
+            onOpenVpnSettings={onOpenVpnSettings}
+            onToast={onToast}
+          />
+        );
+      }
       if (id === 'disk_gauge') {
         return <GaugeTile label="Свободно" value={formatGb(diskFree)} pct={diskPct} color="var(--emerald)" />;
       }
@@ -449,6 +464,17 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           label="Скорость"
           value={`↓ ${fmt(telemetry.dl_bps)} · ↑ ${fmt(telemetry.ul_bps)}`}
           tone="accent"
+        />
+      );
+    }
+    if (id === 'vpn_speed_chart') {
+      return (
+        <VpnSpeedTopTile
+          telemetry={telemetry}
+          vpnSpeedHistory={vpnSpeedHistory}
+          onOpenVpnSettings={onOpenVpnSettings}
+          onToast={onToast}
+          slim
         />
       );
     }
