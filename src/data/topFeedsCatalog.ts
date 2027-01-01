@@ -6,22 +6,64 @@ export type MoviesTopFeedId =
   | 'top_5y'
   | 'top_series'
   | 'top_4k'
-  | 'top_ru';
+  | 'top_ru'
+  | 'rt_movies_foreign'
+  | 'rt_movies_ru'
+  | 'rt_movies_sci'
+  | 'rt_series_foreign'
+  | 'rt_series_ru'
+  | 'rt_tv'
+  | 'rt_animation'
+  | 'rt_anime'
+  | 'rt_foreign_rel'
+  | 'rt_sport'
+  | 'rt_humor';
 
-export const MOVIES_TOP_ITEMS: {
-  id: MoviesTopFeedId;
+export type DownloadsTopFeedId =
+  | 'rt_music'
+  | 'rt_games'
+  | 'rt_soft'
+  | 'rt_household'
+  | 'rt_books'
+  | 'rt_other';
+
+export interface TopFeedCatalogItem<TId extends string = string> {
+  id: TId;
   label: string;
   icon: string;
   title: string;
-}[] = [
-  { id: '24h', label: 'Топ 24ч', icon: 'flame', title: 'Самые популярные раздачи за последние 24 часа (RuTor Top + JacRed)' },
-  { id: 'month', label: 'Топ месяц', icon: 'calendar', title: 'Популярные фильмы за месяц по числу сидов' },
-  { id: 'year', label: 'Топ год', icon: 'sparkles', title: 'Лучшие раздачи текущего и прошлого года по сидам' },
-  { id: 'top_all', label: 'Топ за всё время', icon: 'star', title: 'Популярные зарубежные и мировые фильмы по числу сидов' },
-  { id: 'top_5y', label: 'За 5 лет', icon: 'clock', title: 'Хиты за последние 5 лет, отсортированные по сидам' },
-  { id: 'top_series', label: 'Сериалы · Топ', icon: 'tv', title: 'Популярные сериалы по числу сидов' },
-  { id: 'top_4k', label: '4K HDR', icon: 'film', title: 'Фильмы и сериалы в качестве 2160p / 4K HDR' },
-  { id: 'top_ru', label: 'Российские', icon: 'globe', title: 'Популярные российские фильмы по числу сидов' },
+  group?: string;
+}
+
+export const MOVIES_TOP_ITEMS: TopFeedCatalogItem<MoviesTopFeedId>[] = [
+  { id: '24h', label: 'Топ 24ч', icon: 'flame', group: 'Подборки', title: 'Самые популярные раздачи за последние 24 часа (1-я секция RuTor /top + JacRed)' },
+  { id: 'month', label: 'Топ месяц', icon: 'calendar', group: 'Подборки', title: 'Популярные фильмы за месяц по числу сидов' },
+  { id: 'year', label: 'Топ год', icon: 'sparkles', group: 'Подборки', title: 'Лучшие раздачи текущего и прошлого года по сидам' },
+  { id: 'top_all', label: 'Топ за всё время', icon: 'star', group: 'Подборки', title: 'Популярные зарубежные и мировые фильмы по числу сидов' },
+  { id: 'top_5y', label: 'За 5 лет', icon: 'clock', group: 'Подборки', title: 'Хиты за последние 5 лет, отсортированные по сидам' },
+  { id: 'top_series', label: 'Сериалы (по сидам)', icon: 'tv', group: 'Подборки', title: 'Каталог всех популярных сериалов по числу сидов (browse)' },
+  { id: 'top_4k', label: '4K HDR', icon: 'film', group: 'Подборки', title: 'Фильмы и сериалы в качестве 2160p / 4K HDR' },
+  { id: 'top_ru', label: 'Российские (по сидам)', icon: 'globe', group: 'Подборки', title: 'Каталог всех популярных российских фильмов по числу сидов (browse)' },
+  { id: 'rt_movies_foreign', label: 'Зарубежные фильмы', icon: 'film', group: 'Категории RuTor /top', title: 'Топ раздела «Зарубежные фильмы» с rutor.info/top' },
+  { id: 'rt_movies_ru', label: 'Наши фильмы', icon: 'film', group: 'Категории RuTor /top', title: 'Топ раздела «Наши фильмы» с rutor.info/top' },
+  { id: 'rt_movies_sci', label: 'Научно-популярные', icon: 'sparkles', group: 'Категории RuTor /top', title: 'Топ раздела «Научно-популярные фильмы» с rutor.info/top' },
+  { id: 'rt_series_foreign', label: 'Зарубежные сериалы', icon: 'tv', group: 'Категории RuTor /top', title: 'Топ раздела «Зарубежные сериалы» с rutor.info/top' },
+  { id: 'rt_series_ru', label: 'Наши сериалы', icon: 'tv', group: 'Категории RuTor /top', title: 'Топ раздела «Наши сериалы» с rutor.info/top' },
+  { id: 'rt_tv', label: 'Телевизор', icon: 'tv', group: 'Категории RuTor /top', title: 'Топ раздела «Телевизор» с rutor.info/top' },
+  { id: 'rt_animation', label: 'Мультипликация', icon: 'star', group: 'Категории RuTor /top', title: 'Топ раздела «Мультипликация» с rutor.info/top' },
+  { id: 'rt_anime', label: 'Аниме', icon: 'sparkles', group: 'Категории RuTor /top', title: 'Топ раздела «Аниме» с rutor.info/top' },
+  { id: 'rt_foreign_rel', label: 'Иностранные релизы', icon: 'globe', group: 'Категории RuTor /top', title: 'Топ раздела «Иностранные релизы» с rutor.info/top' },
+  { id: 'rt_sport', label: 'Спорт и Здоровье', icon: 'flame', group: 'Категории RuTor /top', title: 'Топ раздела «Спорт и Здоровье» с rutor.info/top' },
+  { id: 'rt_humor', label: 'Юмор', icon: 'star', group: 'Категории RuTor /top', title: 'Топ раздела «Юмор» с rutor.info/top' },
+];
+
+export const DOWNLOADS_TOP_ITEMS: TopFeedCatalogItem<DownloadsTopFeedId>[] = [
+  { id: 'rt_music', label: 'Музыка', icon: 'music', group: 'Категории RuTor /top', title: 'Топ раздела «Музыка» с rutor.info/top (без авто-поиска КП/IMDb)' },
+  { id: 'rt_games', label: 'Игры', icon: 'bolt', group: 'Категории RuTor /top', title: 'Топ раздела «Игры» с rutor.info/top (без авто-поиска КП/IMDb)' },
+  { id: 'rt_soft', label: 'Софт', icon: 'layers', group: 'Категории RuTor /top', title: 'Топ раздела «Софт» с rutor.info/top (без авто-поиска КП/IMDb)' },
+  { id: 'rt_household', label: 'Хозяйство и Быт', icon: 'folder', group: 'Категории RuTor /top', title: 'Топ раздела «Хозяйство и Быт» с rutor.info/top (без авто-поиска КП/IMDb)' },
+  { id: 'rt_books', label: 'Книги', icon: 'file-text', group: 'Категории RuTor /top', title: 'Топ раздела «Книги» с rutor.info/top (без авто-поиска КП/IMDb)' },
+  { id: 'rt_other', label: 'Другое', icon: 'star', group: 'Категории RuTor /top', title: 'Топ раздела «Другое» с rutor.info/top (без авто-поиска КП/IMDb)' },
 ];
 
 export type LibreGetPresetCategory = 'all' | 'clips' | 'music' | 'movies';

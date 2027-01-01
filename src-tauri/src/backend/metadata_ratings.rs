@@ -599,11 +599,22 @@ async fn fetch_ratings_fresh(
                     if out.description.is_none() { out.description = d; }
                 }
             }
-            if cin_rejected && !rutor_or_wd_imdb {
+            if cin_rejected && (!rutor_or_wd_imdb || out.kp_rating.is_none()) {
+                if let Some((r, td)) = tsv_res {
+                    let suffix = if r.is_some() { "(skipped:cin_rejected)" } else { "" };
+                    diag.push(format!("{td}{suffix}"));
+                }
+                if rutor_or_wd_imdb {
+                    diag.push(format!("tt_cleared({tt}):cin_year_mismatch"));
+                }
                 out.imdb_id = None;
             } else if let Some((r, td)) = tsv_res {
-                diag.push(td);
-                if out.imdb_rating.is_none() && !cin_rejected { out.imdb_rating = r; }
+                if cin_rejected && r.is_some() {
+                    diag.push(format!("{td}(skipped:cin_rejected)"));
+                } else {
+                    diag.push(td);
+                    if out.imdb_rating.is_none() && !cin_rejected { out.imdb_rating = r; }
+                }
             }
             if let Some(valid_tt) = out.imdb_id.clone() {
                 if !cin_rejected && (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none()) {

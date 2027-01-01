@@ -27,6 +27,7 @@ export const TOP_STATUS_CATALOG: TopStatusWidgetMeta[] = [
   ...TOP_CHART_WIDGETS,
   { id: 'active_playlist', label: 'Активный плейлист (переключатель)', isChart: false },
   { id: 'movies_top', label: 'Топы и подборки (Фильмы)', isChart: false },
+  { id: 'downloads_top', label: 'Топы RuTor (Оффлайн загрузки)', isChart: false },
   { id: 'libreget_top', label: 'Топы и подборки (LibreGet)', isChart: false },
   { id: 'lampa_tv', label: 'Lampa TV (статус сортировки)', isChart: false },
   { id: 'module_vpn', label: 'Сеть модуля (AWG / Прямой)', isChart: false },
@@ -55,7 +56,7 @@ export const TOP_SECTION_LABELS: Record<TopStatusSection, string> = {
 
 export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
   my_wave: ['active_playlist', 'format_mix', 'records', 'total_duration', 'in_library', 'active_engine_proxy', 'module_vpn', 'theme_toggle', 'context_status'],
-  offline_downloads: ['active_playlist', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode', 'module_vpn', 'theme_toggle', 'context_status'],
+  offline_downloads: ['active_playlist', 'downloads_top', 'speed_chart', 'records', 'active_tasks', 'progress_bar', 'volume', 'disk_gauge', 'eco_mode', 'module_vpn', 'theme_toggle', 'context_status'],
   releases: ['speed_chart', 'records', 'volume', 'max_seeds', 'ram_gauge', 'errors', 'active_playlist', 'movies_top', 'lampa_tv', 'module_vpn', 'theme_toggle', 'context_status'],
   search: ['records', 'volume', 'max_seeds', 'ratings_spark', 'format_mix', 'in_library', 'module_vpn', 'theme_toggle', 'context_status'],
   history: ['records', 'in_library', 'ratings_spark', 'volume', 'total_duration', 'module_vpn', 'theme_toggle', 'context_status'],
@@ -68,6 +69,7 @@ export const DEFAULT_SECTION_WIDGETS: Record<TopStatusSection, string[]> = {
 const STORAGE_KEY = 'asrx.top_status_config.v1';
 const MIGRATE_ACTIVE_PL_KEY = 'asrx.top_status_add_active_pl_v1';
 const MIGRATE_DRAG_ALL_KEY = 'asrx.top_status_drag_all_v1';
+const MIGRATE_DL_TOP_KEY = 'asrx.top_status_add_dl_top_v1';
 
 export function buildDefaultTopStatusConfig(): TopStatusConfig {
   return {
@@ -212,6 +214,17 @@ export function loadTopStatusConfig(): TopStatusConfig {
         ]);
       }
       changed = true;
+    }
+    if (!localStorage.getItem(MIGRATE_DL_TOP_KEY)) {
+      localStorage.setItem(MIGRATE_DL_TOP_KEY, '1');
+      if (!cfg.perSection.offline_downloads.includes('downloads_top')) {
+        const next = [...cfg.perSection.offline_downloads];
+        const plIdx = next.indexOf('active_playlist');
+        if (plIdx >= 0) next.splice(plIdx + 1, 0, 'downloads_top');
+        else next.unshift('downloads_top');
+        cfg.perSection.offline_downloads = next;
+        changed = true;
+      }
     }
     if (changed) saveTopStatusConfig(cfg);
     return cfg;

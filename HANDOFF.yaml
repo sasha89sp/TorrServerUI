@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.6.97"
+version: "1.6.98"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.98 (единый парсер RuTor /top на 18 секций, виджеты Топов в Фильмах и Оффлайн загрузках, фикс imdb_tsv/cin_rejected):
+  1) `search_rutor_top.rs`, `search_rutor.rs`, `search.rs`: разбор `/top` по `<h2>` без лимита 100 строк, общий 10-мин кэш, `Топ 24ч` строго из 1-й секции, `rt_*` секции отдаются мгновенно.
+  2) `topFeedsCatalog.ts`, `ActiveTopFeedWidget.tsx`, `topStatusRegistry.ts`, `HeaderStatusBar.tsx`, `App.tsx`: группировка в «Фильмы → Топы» (8 подборок + 11 видео-категорий RuTor `/top`), новый виджет `downloads_top` в «Оффлайн загрузках» (6 не-видео разделов без авто-поиска КП/IMDb), логирование открытия меню и выбора разделов в «Реальный монитор».
+  3) `metadata_ratings.rs`: явная пометка `(skipped:cin_rejected)` на `imdb_tsv` и сброс спорного `tt` при `kp_rating == None`.
+  4) Версия `1.6.97 → 1.6.98` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `ATLAS.md`, QA-сценарий `rutor_top_sections_v98`.
+  Следующий шаг: запушить `v1.6.98` в GitHub и проверить зелёную CI-сборку и живую работу 18 секций `/top`.
   v1.6.97 (фикс ошибок сборки TypeScript и Rust в CI):
   1) `argusCatalog.ts`: гарантированный fallback `zones` в `buildBuiltinLitePreset()`.
   2) `useHumPlayer.ts`: `resolvingTrackIdRef.current = ''` вместо `null`.

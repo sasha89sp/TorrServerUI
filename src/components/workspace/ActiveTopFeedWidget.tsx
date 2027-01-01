@@ -8,6 +8,7 @@ export interface ActiveTopFeedOption {
   label: string;
   icon: string;
   title?: string;
+  group?: string;
 }
 
 export interface ActiveTopFeedControl {
@@ -72,8 +73,9 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
     const rect = el.getBoundingClientRect();
     const width = Math.min(268, Math.max(210, Math.round(rect.width + 52)), window.innerWidth - 16);
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const groupCount = new Set(control.options.map((o) => o.group).filter(Boolean)).size;
     const itemCount = control.options.length + (control.onReset ? 1 : 0);
-    const estH = Math.min(400, itemCount * 32 + 52);
+    const estH = Math.min(480, itemCount * 30 + groupCount * 22 + 52);
     const top =
       rect.bottom + 6 + estH > window.innerHeight - 8 && rect.top - estH - 6 > 8
         ? rect.top - estH - 6
@@ -116,8 +118,18 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
   const tip = `${control.eyebrow}: ${displayValue}\nНажмите, чтобы выбрать подборку`;
 
   const handleToggle = () => {
-    if (!open) updatePos();
-    setOpen((v) => !v);
+    const nextOpen = !open;
+    if (nextOpen) {
+      updatePos();
+      const groups = new Set(control.options.map((o) => o.group).filter(Boolean));
+      logUiAction(
+        'Навигация',
+        'ok',
+        `Меню «${control.eyebrow}» открыто`,
+        `пунктов=${control.options.length} · групп=${groups.size} · текущая=${control.currentId}`
+      );
+    }
+    setOpen(nextOpen);
   };
 
   const handleReset = () => {
@@ -230,7 +242,7 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
               top: pos.top,
               width: pos.width,
               maxWidth: 'calc(100vw - 16px)',
-              maxHeight: 'min(410px, calc(100vh - 24px))',
+              maxHeight: 'min(480px, calc(100vh - 24px))',
               overflowY: 'auto',
               zIndex: 1200,
               background: 'var(--bg-elevated)',
@@ -313,42 +325,61 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
               </button>
             )}
 
-            {control.options.map((opt) => {
+            {control.options.map((opt, idx) => {
+              const prevGroup = idx > 0 ? control.options[idx - 1].group : undefined;
+              const showGroupHeader = Boolean(opt.group && opt.group !== prevGroup);
               const active = opt.id === control.currentId && (control.isActiveFeed || !control.onReset);
               return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  onClick={() => handlePick(opt)}
-                  title={opt.title}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 6,
-                    border: 'none',
-                    background: active ? 'rgba(245, 158, 11, 0.14)' : 'transparent',
-                    color: active ? 'var(--amber)' : 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: active ? 600 : 400,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    fontFamily: 'inherit',
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                    <ArgusIcon name={opt.icon} size={13} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {opt.label}
+                <React.Fragment key={opt.id}>
+                  {showGroupHeader && (
+                    <div
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 600,
+                        letterSpacing: '0.03em',
+                        textTransform: 'uppercase',
+                        color: 'var(--text-dim)',
+                        padding: idx === 0 ? '4px 8px 2px' : '7px 8px 2px',
+                        marginTop: idx === 0 ? 0 : 4,
+                        borderTop: idx === 0 ? 'none' : '1px solid var(--border-soft)',
+                      }}
+                    >
+                      {opt.group}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    onClick={() => handlePick(opt)}
+                    title={opt.title}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      width: '100%',
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: active ? 'rgba(245, 158, 11, 0.14)' : 'transparent',
+                      color: active ? 'var(--amber)' : 'var(--text)',
+                      fontSize: 12,
+                      fontWeight: active ? 600 : 400,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                      <ArgusIcon name={opt.icon} size={13} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {opt.label}
+                      </span>
                     </span>
-                  </span>
-                  {active && <ArgusIcon name="check" size={12} />}
-                </button>
+                    {active && <ArgusIcon name="check" size={12} />}
+                  </button>
+                </React.Fragment>
               );
             })}
           </div>,

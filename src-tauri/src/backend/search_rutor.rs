@@ -208,25 +208,10 @@ pub async fn fetch_rutor_top24(
     rutor_url: &str,
     tor_proxy: Option<&str>,
 ) -> Result<(Vec<Value>, String), String> {
-    let mirrors = prioritize_mirrors(parse_mirror_list(rutor_url, DEFAULT_RUTOR_MIRRORS));
-    if mirrors.is_empty() {
-        return Err("Список зеркал RuTor пуст".to_string());
-    }
-    let mut last_err = "Зеркала RuTor недоступны".to_string();
-    for base in mirrors {
-        let url = format!("{base}/top");
-        match fetch_rutor_page(client, tor_proxy, &base, &url).await {
-            Ok(items) if !items.is_empty() => {
-                remember_mirror(&base);
-                return Ok((items, base));
-            }
-            Ok(_) => {
-                last_err = format!("RuTor ({base}/top): пустой ответ");
-            }
-            Err(err) => last_err = err,
-        }
-    }
-    Err(last_err)
+    let outcome =
+        crate::backend::search_rutor_top::fetch_rutor_top_section(client, rutor_url, tor_proxy, "24h")
+            .await?;
+    Ok((outcome.rows, outcome.mirror))
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -362,6 +347,10 @@ pub async fn search_rutor_direct_opts(
 }
 
 pub fn parse_rutor_html(html: &str, base_url: &str) -> Vec<Value> {
+    parse_rutor_rows_limited(html, base_url, 100)
+}
+
+pub(crate) fn parse_rutor_rows_limited(html: &str, base_url: &str, max_rows: usize) -> Vec<Value> {
     let mut results = Vec::new();
     let now = Utc::now().timestamp();
     let base = base_url.trim_end_matches('/');
@@ -414,7 +403,7 @@ pub fn parse_rutor_html(html: &str, base_url: &str) -> Vec<Value> {
             date_ts,
             idx,
         ));
-        if results.len() >= 100 {
+        if results.len() >= max_rows {
             break;
         }
     }
@@ -473,7 +462,7 @@ fn extract_href_containing(fragment: &str, needle: &str) -> Option<String> {
     Some(rest[..val_end].to_string())
 }
 
-fn strip_html_tags(input: &str) -> String {
+pub(crate) fn strip_html_tags(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut in_tag = false;
     for ch in input.chars() {
@@ -490,7 +479,7 @@ fn strip_html_tags(input: &str) -> String {
     decode_basic_entities(out.split_whitespace().collect::<Vec<_>>().join(" ").trim())
 }
 
-fn decode_basic_entities(raw: &str) -> String {
+pub(crate) fn decode_basic_entities(raw: &str) -> String {
     raw.replace("&amp;", "&")
         .replace("&quot;", "\"")
         .replace("&#039;", "'")

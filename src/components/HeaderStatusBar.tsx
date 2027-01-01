@@ -68,6 +68,7 @@ interface HeaderStatusBarProps {
   onOpenLampaSettings?: () => void;
   activePlaylistControl?: ActivePlaylistControl;
   moviesTopControl?: ActiveTopFeedControl;
+  downloadsTopControl?: ActiveTopFeedControl;
   libreGetTopControl?: ActiveTopFeedControl;
   onReorderWidgets?: (section: TopStatusSection, nextIds: string[]) => void;
 }
@@ -108,6 +109,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   onOpenLampaSettings,
   activePlaylistControl,
   moviesTopControl,
+  downloadsTopControl,
   libreGetTopControl,
   onReorderWidgets,
 }) => {
@@ -332,6 +334,16 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           control={moviesTopControl}
           variant={isCards ? 'card' : 'chip'}
           logAction="Топы и подборки фильмов (верхний статус-бар)"
+        />
+      );
+    }
+    if (id === 'downloads_top') {
+      if (!downloadsTopControl) return null;
+      return (
+        <ActiveTopFeedWidget
+          control={downloadsTopControl}
+          variant={isCards ? 'card' : 'chip'}
+          logAction="Топы RuTor в оффлайн загрузках (верхний статус-бар)"
         />
       );
     }

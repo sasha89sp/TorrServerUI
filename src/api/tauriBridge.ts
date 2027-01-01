@@ -482,7 +482,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.6.97-tauri-preview',
+      version: '1.6.98-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
@@ -988,11 +988,11 @@ export const tauriBridge = {
     }));
     pushMockActivity({
       trace_id: `tr-top24-${Date.now()}`,
-      action_title: 'RuTor Top24',
+      action_title: `RuTor Топ (${period})`,
       module: 'Топ',
       status: 'ok',
       message: `Загружено записей: ${base.length} (preview)`,
-      source: 'RuTor Top24',
+      source: `RuTor /top [${period}] (preview)`,
       duration_ms: 60,
     });
     return base;

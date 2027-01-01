@@ -412,6 +412,43 @@ pub async fn fetch_top24_full(
     let mut errors = Vec::new();
     let mut fallback_note: Option<String> = None;
 
+    if crate::backend::search_rutor_top::is_rutor_top_section_id(norm_period) {
+        if !cfg.enable_rutor {
+            return Err("Источник RuTor отключён в настройках поиска.".to_string());
+        }
+        let mut res = crate::backend::search_rutor_top::fetch_rutor_top_section(
+            &client,
+            &cfg.rutor_url,
+            cfg.tor_proxy.as_deref(),
+            norm_period,
+        )
+        .await;
+        if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+            res = crate::backend::search_rutor_top::fetch_rutor_top_section(
+                default_http,
+                &cfg.rutor_url,
+                cfg.tor_proxy.as_deref(),
+                norm_period,
+            )
+            .await;
+        }
+        return match res {
+            Ok(outcome) => {
+                let mut rows = deduplicate_and_sort_rows(outcome.rows);
+                rows.truncate(150);
+                let src_mode = if outcome.from_cache { "cache" } else { "network" };
+                let fb_tag = if outcome.fallback_flat { " · fallback:flat" } else { "" };
+                let label = format!(
+                    "RuTor /top [{norm_period}] ({}, {src_mode}, {} секций{fb_tag})",
+                    extract_host_label(&outcome.mirror),
+                    outcome.total_sections
+                );
+                Ok((rows, label))
+            }
+            Err(err) => Err(err),
+        };
+    }
+
     let is_extended_collection = matches!(
         norm_period,
         "month" | "year" | "top_all" | "top_5y" | "top_series" | "top_4k" | "top_ru"

@@ -178,9 +178,11 @@ import { HumPlayerBar } from './components/workspace/HumPlayerBar';
 import { LibreGetPlayerBar } from './components/workspace/LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './components/workspace/LibreGetRightPanel';
 import {
+  DOWNLOADS_TOP_ITEMS,
   LIBREGET_AUDIO_PRESETS,
   LIBREGET_VIDEO_PRESETS,
   MOVIES_TOP_ITEMS,
+  type DownloadsTopFeedId,
   type MoviesTopFeedId,
 } from './data/topFeedsCatalog';
 import { MusicDeckBar } from './components/workspace/MusicDeckBar';
@@ -485,7 +487,7 @@ export default function App() {
   const [tabSearchQueries, setTabSearchQueries] = useState<Record<string, string>>({});
   const [inlineTabFeed, setInlineTabFeed] = useState<{
     releases?: { mode: 'query' | MoviesTopFeedId; query?: string; rows: MediaRow[] };
-    offline_downloads?: { mode: 'query'; query: string; rows: MediaRow[] };
+    offline_downloads?: { mode: 'query' | DownloadsTopFeedId; query?: string; rows: MediaRow[] };
     music?: { mode: 'query'; query: string; rows: MediaRow[] };
   }>({});
   const inlineTabFeedRef = useRef(inlineTabFeed);
@@ -500,6 +502,7 @@ export default function App() {
     return false;
   }, []);
   const [moviesTopBusy, setMoviesTopBusy] = useState(false);
+  const [downloadsTopBusy, setDownloadsTopBusy] = useState(false);
   const searchQuery = tabFilterQueries[activeTab] || '';
   const activeSearchQuery = tabSearchQueries[activeTab] || '';
   const setSearchQuery = useCallback((val: string) => {
@@ -712,7 +715,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.97');
+  const [appVersion, setAppVersion] = useState<string>('1.6.98');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1092,7 +1095,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.97',
+            version: '1.6.98',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2208,7 +2211,7 @@ export default function App() {
             : favoritesPool;
     const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
     const attemptKey = metaAttemptKey;
-    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
+    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл', 'Книга']);
     const isRawSourceDesc = isRawMetaDesc;
     const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'sufficient_skip' | 'ok' => {
       if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return 'ok';
@@ -4570,7 +4573,7 @@ export default function App() {
       seedsAttemptedRef.current.add(h);
       void refreshSeedsForRows([selectedRow], false);
     }
-    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл']);
+    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл', 'Книга']);
     const isMissingDesc = isRawMetaDesc(selectedRow.description);
     const isMissingMeta =
       !selectedRow.poster_url || selectedRow.kp == null || selectedRow.imdb == null || isMissingDesc;
@@ -4893,6 +4896,42 @@ export default function App() {
         pushToast(`Подборка недоступна: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         setMoviesTopBusy(false);
+        setSearchBusy(false);
+      }
+    },
+    [mergeDbStates, pushToast]
+  );
+
+  const handleSelectDownloadsTop = useCallback(
+    async (id: DownloadsTopFeedId) => {
+      setDownloadsTopBusy(true);
+      setSearchBusy(true);
+      const t0 = performance.now();
+      const meta = DOWNLOADS_TOP_ITEMS.find((it) => it.id === id);
+      try {
+        const rows = mergeDbStates(await tauriBridge.fetchTop24(id));
+        setInlineTabFeed((prev) => ({
+          ...prev,
+          offline_downloads: { mode: id, rows },
+        }));
+        if (rows.length > 0) setSelectedId(rows[0].id);
+        logUiAction(
+          'Торренты',
+          'ok',
+          `Раздел Топ (${meta?.label || id})`,
+          `section=${id} · строк=${rows.length} · dur=${Math.round(performance.now() - t0)}ms · мета_кп=пропуск`
+        );
+        pushToast(`${meta?.label || 'Топ'}: загружено ${rows.length} раздач`);
+      } catch (err) {
+        logUiAction(
+          'Торренты',
+          'error',
+          `Ошибка раздела Топ (${id})`,
+          err instanceof Error ? err.message : String(err)
+        );
+        pushToast(`Раздел недоступен: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setDownloadsTopBusy(false);
         setSearchBusy(false);
       }
     },
@@ -6297,6 +6336,7 @@ export default function App() {
         label: it.label,
         icon: it.icon,
         title: it.title,
+        group: it.group,
       })),
       onSelect: (id) => {
         void handleSelectMoviesTop(id as MoviesTopFeedId);
@@ -6311,6 +6351,50 @@ export default function App() {
       },
     };
   }, [activeTab, handleSelectMoviesTop, inlineTabFeed.releases, moviesTopBusy, searchBusy]);
+
+  const downloadsTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
+    if (activeTab !== 'offline_downloads') return undefined;
+    const feed = inlineTabFeed.offline_downloads;
+    const mode = feed?.mode ?? 'library';
+    const topMatch = DOWNLOADS_TOP_ITEMS.find((it) => it.id === mode);
+    const isQuery = mode === 'query';
+    const isActiveFeed = mode !== 'library';
+    const label = isQuery
+      ? `Поиск: «${(feed?.query || '').slice(0, 18)}»`
+      : topMatch?.label || 'Мои загрузки';
+    return {
+      eyebrow: 'Топы RuTor',
+      menuTitle: 'Категории RuTor /top (Оффлайн)',
+      currentId: mode,
+      currentLabel: label,
+      currentIcon: isQuery ? 'search' : topMatch?.icon || 'download',
+      isActiveFeed,
+      busy: downloadsTopBusy || searchBusy,
+      count: isActiveFeed ? feed?.rows.length : undefined,
+      resetId: 'library',
+      resetLabel: 'Мои загрузки',
+      resetIcon: 'download',
+      resetTitle: 'Вернуться к вашим оффлайн загрузкам (rqbit / MatriX)',
+      options: DOWNLOADS_TOP_ITEMS.map((it) => ({
+        id: it.id,
+        label: it.label,
+        icon: it.icon,
+        title: it.title,
+        group: it.group,
+      })),
+      onSelect: (id) => {
+        void handleSelectDownloadsTop(id as DownloadsTopFeedId);
+      },
+      onReset: () => {
+        setInlineTabFeed((prev) => {
+          if (!prev.offline_downloads) return prev;
+          const next = { ...prev };
+          delete next.offline_downloads;
+          return next;
+        });
+      },
+    };
+  }, [activeTab, downloadsTopBusy, handleSelectDownloadsTop, inlineTabFeed.offline_downloads, searchBusy]);
 
   const libreGetTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
     if (activeTab !== 'libreget') return undefined;
@@ -8753,6 +8837,7 @@ export default function App() {
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
                   activePlaylistControl={activePlaylistControl}
                   moviesTopControl={moviesTopControl}
+                  downloadsTopControl={downloadsTopControl}
                   libreGetTopControl={libreGetTopControl}
                   onReorderWidgets={handleReorderTopWidgets}
                   humWidgetNodes={
@@ -10148,11 +10233,17 @@ export default function App() {
                             fontSize: 11.5,
                           }}
                         >
-                          <ArgusIcon name="search" size={12} />
+                          <ArgusIcon
+                            name={inlineTabFeed.offline_downloads.mode === 'query' ? 'search' : 'flame'}
+                            size={12}
+                          />
                           <span style={{ color: 'var(--text-muted)' }}>
-                            Поиск торрентов:{' '}
+                            {inlineTabFeed.offline_downloads.mode === 'query' ? 'Поиск торрентов: ' : 'Топ RuTor: '}
                             <strong style={{ color: 'var(--text)' }}>
-                              «{inlineTabFeed.offline_downloads.query}»
+                              {inlineTabFeed.offline_downloads.mode === 'query'
+                                ? `«${inlineTabFeed.offline_downloads.query || ''}»`
+                                : DOWNLOADS_TOP_ITEMS.find((it) => it.id === inlineTabFeed.offline_downloads?.mode)?.label ||
+                                  inlineTabFeed.offline_downloads.mode}
                             </strong>{' '}
                             ({inlineTabFeed.offline_downloads.rows.length})
                           </span>

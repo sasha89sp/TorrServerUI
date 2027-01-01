@@ -455,6 +455,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Проверьте скорость скачивания в rqbit (МиБ/с); 2) Сохраните онлайн-трек (flac/m4a/mp3) в «Мои треки»; 3) Проверьте перезапуск/сохранение настроек и ошибку старта VPN в «Реальном мониторе».',
     expected: 'Скорость rqbit отображается в МиБ/с (без завышения в 8×), трек сохраняется с верным расширением и лимитом 200 МБ, ошибка запуска VPN при сохранении видна в Мониторе, в браузерном preview работают fallback-настройки VPN/музыки/P2P.',
   },
+  {
+    id: 'rutor_top_sections_v98',
+    module: 'Топ и Метаданные',
+    title: 'Единый парсер RuTor /top (18 секций), Топы в Загрузках и фикс cin_rejected',
+    steps: '1) Откройте «Фильмы → Топы» и переключите несколько категорий RuTor /top; 2) Откройте «Оффлайн загрузки → Топы RuTor» и выберите «Игры» / «Софт» / «Книги» / «Музыка»; 3) Проверьте «Реальный монитор» и метаданные спорных раздач с несовпадением года Cinemeta.',
+    expected: 'Меню в «Фильмах» сгруппировано («Подборки» / «Категории RuTor /top»), повторные переключения берутся из кэша (18 секций за 1 HTTP-запрос), «Оффлайн загрузки» показывают не-видео разделы без лишних запросов КП/IMDb, а при cin_rejected в логе пишется skipped:cin_rejected и сбрасывается спорный tt при пустом kp_xml.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -489,7 +496,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.6.97',
+    version: '1.6.98',
     build_number: null,
     changelog: '',
     credits: [],
