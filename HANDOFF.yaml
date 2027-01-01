@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.7"
+version: "1.7.8"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.8 (только rqbit в Оффлайн загрузках + «Все» по умолчанию, фикс «Софта»/не-видео, пропуск Tor в Wikidata и чистые пороги SLOW):
+  1) `App.tsx`, `tabPlaylistsStore.ts`: на вкладке «Оффлайн загрузки» в Tauri (`dlCombinedPool`, `dlCounts`, `dlTabBase`, `visibleRows`) показываются только раздачи `rqbit` (`rq-*`), без стриминг-кэша `MatriX`. По умолчанию открывается «Все» (`'all'`), а `★ Избранное` остаётся строго для отмеченных звёздочкой (без автодобавления по «Скачать»).
+  2) `mediaText.ts`, `TableCellRenderer.tsx`, `App.tsx`: добавлен `isNonMediaTorrentRow` (`Софт` / `Игра` / `Книга` / `Файл`) — для не-видео отключены `FilesProbe`, `act_trailer` и запуск `mpv` (клик по обложке и кнопке переключён на `act_download`); кнопка `act_pause` заблокирована на не добавленных `srch-*`.
+  3) `metadata_wikidata.rs`, `App.tsx`, `tauriBridge.ts`: пропуск `Tor`-клиентов в `lookup_wikidata` / `lookup_wikidata_by_qid` (`Tor:skip(wd_timeout)` против `15–36 с` зависаний после `AWG 429`); штатный `finishSplashTransition()` через `950 мс` после `reportBootProgress(100)`; исправлена опечатка `'fetch_music_charts' → 'music_fetch_charts'` и поднят порог `SLOW` для `dlna_discover_tvs` до `3600 мс`.
+  4) Версия `1.7.7 → 1.7.8` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`rqbit_only_nonmedia_wd_v178`).
+  Следующий шаг: запушить `v1.7.8` в GitHub, проверить CI и на macOS подтвердить: пустой/чистый «Оффлайн загрузки» (только `rqbit` + «Все» по умолчанию), отсутствие `mpv`/трейлера/`FilesProbe` на «Софте», отсутствие зависаний Wikidata на `Tor`, закрытие заставки без `WatchdogTimeout` и тихие пороги `music_fetch_charts`/`dlna_discover_tvs`.
   v1.7.7 (иконка Lampa TV в списке, чистые Оффлайн загрузки, фиксы метаданных/Все версии/таймаутов/логов):
   1) `ActivePlaylistWidget.tsx`, `App.tsx`: в раскрытом списке верхнего виджета «Плейлист» напротив активного плейлиста Lampa TV выводится иконка `tv` (по `p.id === lampa_playlist_id`, без закрытого состояния), исправлен пробел между названием и счётчиком в логах.
   2) `App.tsx`: `dlCombinedPool` и `dlTabBase` оставляют только реальные загрузки (`rq-*`, `Офлайн`, `Кэш`, `Загрузка`, `Пауза`, `Раздача`, `progress > 0`, `downloaded_gb > 0`) — обычные фильмы `MatriX` больше не показываются в «Оффлайн загрузках».

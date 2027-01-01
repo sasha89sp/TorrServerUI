@@ -49,11 +49,19 @@ export function formatMediaFooterLine(row: MediaRow): string {
 }
 
 export interface CoverClickActionMeta {
-  actionId: 'act_play' | 'act_trailer';
-  kind: 'audio' | 'video' | 'trailer';
-  iconKind: 'play' | 'pause' | 'trailer';
+  actionId: 'act_play' | 'act_trailer' | 'act_download';
+  kind: 'audio' | 'video' | 'trailer' | 'download';
+  iconKind: 'play' | 'pause' | 'trailer' | 'download';
   tooltip: string;
   overlayLabel: string;
+}
+
+const NON_MEDIA_TORRENT_TYPES = new Set<string>(['Софт', 'Игра', 'Книга', 'Файл']);
+
+export function isNonMediaTorrentRow(
+  row: Pick<MediaRow, 'type'>
+): boolean {
+  return NON_MEDIA_TORRENT_TYPES.has(String(row.type || ''));
 }
 
 export function resolveCoverClickAction(
@@ -88,6 +96,15 @@ export function resolveCoverClickAction(
       iconKind: isPlaying ? 'pause' : 'play',
       tooltip: isPlaying ? 'Пауза' : 'Смотреть клип',
       overlayLabel: isPlaying ? 'Пауза' : 'Клип',
+    };
+  }
+  if (isNonMediaTorrentRow(row)) {
+    return {
+      actionId: 'act_download',
+      kind: 'download',
+      iconKind: 'download',
+      tooltip: 'Скачать (rqbit)',
+      overlayLabel: 'Скачать',
     };
   }
   return {

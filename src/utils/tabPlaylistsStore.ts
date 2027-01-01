@@ -203,10 +203,15 @@ export function resolveStartupPlaylistId(
   const policy = getStartupPlaylistPolicy(tab);
   const favId = tab === 'music_playlists' ? SYSTEM_MUSIC_FAVORITES_ID : SYSTEM_FAVORITES_ID;
   const hasFav = availableIds.includes(favId);
-  const defaultId = hasFav ? favId : availableIds[0] || favId;
+  const defaultId =
+    tab === 'offline_downloads'
+      ? 'all'
+      : hasFav
+        ? favId
+        : availableIds[0] || favId;
 
   if (policy.mode === 'always_favorites') {
-    return defaultId;
+    return hasFav ? favId : availableIds[0] || favId;
   }
   if (policy.mode === 'all') {
     return tab === 'music_playlists' ? defaultId : 'all';
@@ -219,6 +224,17 @@ export function resolveStartupPlaylistId(
   const saved = getLastUsedTabPlaylist(tab) ?? fallbackSaved;
   if (saved) {
     if (saved === 'all' && tab !== 'music_playlists') return 'all';
+    if (tab === 'offline_downloads' && saved === SYSTEM_FAVORITES_ID) {
+      try {
+        const entry = readStoredTabPlaylists().tabs.offline_downloads;
+        const favPl = entry?.playlists?.find((p) => p.id === SYSTEM_FAVORITES_ID);
+        if (!favPl || !Array.isArray(favPl.itemKeys) || favPl.itemKeys.length === 0) {
+          return 'all';
+        }
+      } catch {
+        return 'all';
+      }
+    }
     if (availableIds.includes(saved)) return saved;
   }
   return defaultId;

@@ -180,6 +180,10 @@ pub async fn lookup_wikidata_by_qid(
     let mut notes = Vec::new();
     let mut tried_any = false;
     for (label, http) in clients {
+        if label.starts_with("Tor") {
+            notes.push("Tor:skip(wd_timeout)".into());
+            continue;
+        }
         if is_wikidata_route_cooling_down(label) {
             notes.push(format!("{label}:cooldown_429"));
             continue;
@@ -264,6 +268,10 @@ pub async fn lookup_wikidata(
     let mut notes: Vec<String> = Vec::new();
     let mut tried_any = false;
     for (client_label, http) in clients {
+        if client_label.starts_with("Tor") {
+            notes.push("Tor:skip(wd_timeout)".into());
+            continue;
+        }
         if is_wikidata_route_cooling_down(client_label) {
             notes.push(format!("{client_label}:cooldown_429"));
             continue;

@@ -92,7 +92,16 @@ export const ExpandedPosterCell: React.FC<ExpandedPosterCellProps> = React.memo(
           <span className="vt-exp-poster-code">{row.poster_code}</span>
         )}
         <span className="vt-exp-poster-overlay" aria-hidden="true">
-          <ArgusIcon name={coverMeta.iconKind === 'pause' ? 'pause' : 'play'} size={posterPx >= 130 ? 22 : 17} />
+          <ArgusIcon
+            name={
+              coverMeta.iconKind === 'pause'
+                ? 'pause'
+                : coverMeta.iconKind === 'download'
+                  ? 'download'
+                  : 'play'
+            }
+            size={posterPx >= 130 ? 22 : 17}
+          />
           {posterPx >= 120 && <span>{coverMeta.overlayLabel}</span>}
         </span>
       </button>

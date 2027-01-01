@@ -5,7 +5,7 @@ import type {
   ColumnSpec,
   DateFormatKindV2,
 } from '../../types/tableV2';
-import { resolveCoverClickAction } from '../../utils/mediaText';
+import { isNonMediaTorrentRow, resolveCoverClickAction } from '../../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
 import { getEpisodeItems, isLikelySeriesRow } from '../../utils/mediaEpisodes';
 import { getCellRawValue } from '../../utils/tableCellValue';
@@ -42,7 +42,7 @@ export const PosterThumb: React.FC<{
   lanBaseUrl?: string;
   code: string;
   tint: string;
-  iconKind?: 'trailer' | 'play' | 'pause';
+  iconKind?: 'trailer' | 'play' | 'pause' | 'download';
   tooltip?: string;
   onPosterClick?: (e: React.MouseEvent) => void;
 }> = React.memo(({ url, imdbId, title, lanBaseUrl, code, tint, iconKind = 'trailer', tooltip, onPosterClick }) => {
@@ -89,7 +89,13 @@ export const PosterThumb: React.FC<{
   if (onPosterClick) {
     const resolvedTooltip =
       tooltip ||
-      (iconKind === 'pause' ? 'Пауза' : iconKind === 'play' ? 'Слушать' : 'Смотреть трейлер');
+      (iconKind === 'pause'
+        ? 'Пауза'
+        : iconKind === 'download'
+          ? 'Скачать (rqbit)'
+          : iconKind === 'play'
+            ? 'Слушать'
+            : 'Смотреть трейлер');
     return (
       <button
         type="button"
@@ -105,7 +111,10 @@ export const PosterThumb: React.FC<{
       >
         {inner}
         <span className="poster-badge-overlay" aria-hidden="true">
-          <ArgusIcon name={iconKind === 'pause' ? 'pause' : 'play'} size={12} />
+          <ArgusIcon
+            name={iconKind === 'pause' ? 'pause' : iconKind === 'download' ? 'download' : 'play'}
+            size={12}
+          />
         </span>
       </button>
     );
@@ -182,42 +191,55 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
     const isInPl = spec.id === 'act_add_playlist' && inPlaylist;
     const isPlayAct = spec.id === 'act_play';
     const isPauseAct = spec.id === 'act_pause';
-    const isPlayingNow = isPlayAct && rowPlayState === 'playing';
-    const isPausedNow = isPlayAct && rowPlayState === 'paused';
+    const isNonMedia = isNonMediaTorrentRow(row);
+    const isUnaddedSearchPause = isPauseAct && row.id.startsWith('srch-');
+    const isPlayAsDownload = isPlayAct && isNonMedia;
+    const isPlayingNow = isPlayAct && !isNonMedia && rowPlayState === 'playing';
+    const isPausedNow = isPlayAct && !isNonMedia && rowPlayState === 'paused';
     const isRowPaused =
       isPauseAct &&
+      !isUnaddedSearchPause &&
       (row.paused === true || row.status === 'Пауза' || row.status === 'Ошибка');
     const isDanger = spec.id === 'act_delete_disk';
     const isWarn = spec.id === 'act_remove_list';
-    const glyph = isPlayingNow
-      ? 'pause'
-      : isRowPaused
-        ? 'play'
-        : spec.actionGlyph || 'more';
-    const title = isPlayingNow
-      ? 'Пауза плеера'
-      : isPausedNow
-        ? 'Продолжить просмотр'
-        : isPauseAct
-          ? isRowPaused
-            ? 'Продолжить загрузку'
-            : 'Пауза загрузки'
-          : isInPl
-            ? `${spec.label} (в плейлисте · не «Библ.»)`
-            : spec.id === 'act_add_playlist'
-              ? 'Добавить в плейлист'
-              : spec.label;
+    const glyph = isPlayAsDownload
+      ? 'download'
+      : isPlayingNow
+        ? 'pause'
+        : isRowPaused
+          ? 'play'
+          : spec.actionGlyph || 'more';
+    const title = isPlayAsDownload
+      ? 'Скачать (rqbit)'
+      : isUnaddedSearchPause
+        ? 'Сначала добавьте раздачу в загрузки (кнопка «Скачать»)'
+        : isPlayingNow
+          ? 'Пауза плеера'
+          : isPausedNow
+            ? 'Продолжить просмотр'
+            : isPauseAct
+              ? isRowPaused
+                ? 'Продолжить загрузку'
+                : 'Пауза загрузки'
+              : isInPl
+                ? `${spec.label} (в плейлисте · не «Библ.»)`
+                : spec.id === 'act_add_playlist'
+                  ? 'Добавить в плейлист'
+                  : spec.label;
     return (
       <button
         type="button"
         className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow || isRowPaused ? ' active' : ''}`}
+        disabled={isUnaddedSearchPause}
+        style={isUnaddedSearchPause ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
         onClick={(e) => {
           e.stopPropagation();
-          onRowAction(spec.id, row, e);
+          if (isUnaddedSearchPause) return;
+          onRowAction(isPlayAsDownload ? 'act_download' : spec.id, row, e);
         }}
         title={title}
         aria-label={isPlayAct || isPauseAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
-        aria-pressed={isPlayAct ? isPlayingNow : isPauseAct ? isRowPaused : undefined}
+        aria-pressed={isPlayAct && !isNonMedia ? isPlayingNow : isPauseAct && !isUnaddedSearchPause ? isRowPaused : undefined}
       >
         <ArgusIcon name={glyph} size={actionIconSize} />
       </button>

@@ -192,6 +192,7 @@ import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { notifyModuleVpnRoutesChanged } from './components/workspace/ModuleVpnToggle';
+import { isNonMediaTorrentRow } from './utils/mediaText';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
@@ -753,7 +754,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.7');
+  const [appVersion, setAppVersion] = useState<string>('1.7.8');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1134,7 +1135,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.7',
+            version: '1.7.8',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1628,6 +1629,11 @@ export default function App() {
         if (alive) {
           setBootProgress(100);
           void tauriBridge.reportBootProgress(100);
+          if (tauriBridge.isTauri()) {
+            window.setTimeout(() => {
+              void tauriBridge.finishSplashTransition();
+            }, 950);
+          }
         }
       }
     })();
@@ -3995,24 +4001,10 @@ export default function App() {
   const bpClass = numericWidth < 640 ? 'bp-xs' : numericWidth < 900 ? 'bp-sm' : '';
 
   const dlCombinedPool = useMemo(() => {
-    const isRealDownload = (r: MediaRow) =>
-      r.id.startsWith('rq-') ||
-      (!r.not_in_matrix &&
-        (r.status.includes('Офлайн') ||
-          r.status.includes('Кэш') ||
-          r.status === 'Загрузка' ||
-          r.status === 'Пауза' ||
-          r.status.startsWith('Разда') ||
-          r.progress > 0 ||
-          (r.downloaded_gb ?? 0) > 0));
-    const mediaDownloads = mediaRows.filter(isRealDownload);
-    if (!isTauri || rqbitRows.length === 0) return mediaDownloads;
-    const rqHashes = new Set(rqbitRows.map((r) => r.infohash.toLowerCase()));
-    return [...rqbitRows, ...mediaDownloads.filter((r) => !rqHashes.has(r.infohash.toLowerCase()))];
-  }, [isTauri, mediaRows, rqbitRows]);
-
-  const dlCounts = useMemo<Record<DlFilterKey, number>>(() => {
-    const dlPool = dlCombinedPool.filter(
+    if (isTauri) {
+      return rqbitRows;
+    }
+    return mediaRows.filter(
       (r) =>
         r.id.startsWith('rq-') ||
         (!r.not_in_matrix &&
@@ -4020,9 +4012,16 @@ export default function App() {
             r.status.includes('Кэш') ||
             r.status === 'Загрузка' ||
             r.status === 'Пауза' ||
+            r.status.startsWith('Разда') ||
             r.progress > 0 ||
             (r.downloaded_gb ?? 0) > 0))
     );
+  }, [isTauri, mediaRows, rqbitRows]);
+
+  const dlCounts = useMemo<Record<DlFilterKey, number>>(() => {
+    const dlPool = isTauri
+      ? dlCombinedPool.filter((r) => r.id.startsWith('rq-'))
+      : dlCombinedPool;
     return {
       all: dlPool.length,
       active: dlPool.filter((r) => (r.status === 'Загрузка' || r.status === 'Пауза') && r.progress < 100).length,
@@ -4032,7 +4031,7 @@ export default function App() {
       ).length,
       watched: dlPool.filter((r) => r.watched).length,
     };
-  }, [dlCombinedPool]);
+  }, [dlCombinedPool, isTauri]);
 
   const releaseCounts = useMemo<Record<ReleaseFilterKey, number>>(() => {
     const activePl =
@@ -4183,16 +4182,17 @@ export default function App() {
           if (seenKeys.has(k)) continue;
           const snap = dlPlaylistsState.itemsByKey[k] as MediaRow | undefined;
           if (snap && typeof snap === 'object' && snap.id && snap.title) {
-            const isSnapDownload =
-              snap.id.startsWith('rq-') ||
-              (!snap.not_in_matrix &&
-                (snap.status.includes('Офлайн') ||
-                  snap.status.includes('Кэш') ||
-                  snap.status === 'Загрузка' ||
-                  snap.status === 'Пауза' ||
-                  snap.status.startsWith('Разда') ||
-                  snap.progress > 0 ||
-                  (snap.downloaded_gb ?? 0) > 0));
+            const isSnapDownload = isTauri
+              ? snap.id.startsWith('rq-')
+              : snap.id.startsWith('rq-') ||
+                (!snap.not_in_matrix &&
+                  (snap.status.includes('Офлайн') ||
+                    snap.status.includes('Кэш') ||
+                    snap.status === 'Загрузка' ||
+                    snap.status === 'Пауза' ||
+                    snap.status.startsWith('Разда') ||
+                    snap.progress > 0 ||
+                    (snap.downloaded_gb ?? 0) > 0));
             if (!isSnapDownload) continue;
             seenKeys.add(k);
             out.push({ ...snap, in_lib: dlFavSet.has(k) });
@@ -4234,15 +4234,16 @@ export default function App() {
         if (activeDlKeySet) {
           if (!dlKey || !activeDlKeySet.has(dlKey)) return false;
         } else {
-          const inDl =
-            row.id.startsWith('rq-') ||
-            (!row.not_in_matrix &&
-              (row.status.includes('Офлайн') ||
-                row.status.includes('Кэш') ||
-                row.status === 'Загрузка' ||
-                row.status === 'Пауза' ||
-                row.progress > 0 ||
-                (row.downloaded_gb ?? 0) > 0));
+          const inDl = isTauri
+            ? row.id.startsWith('rq-')
+            : row.id.startsWith('rq-') ||
+              (!row.not_in_matrix &&
+                (row.status.includes('Офлайн') ||
+                  row.status.includes('Кэш') ||
+                  row.status === 'Загрузка' ||
+                  row.status === 'Пауза' ||
+                  row.progress > 0 ||
+                  (row.downloaded_gb ?? 0) > 0));
           if (!inDl) return false;
         }
         if (dlFilter === 'active' && ((row.status !== 'Загрузка' && row.status !== 'Пауза') || row.progress >= 100)) return false;
@@ -4920,7 +4921,7 @@ export default function App() {
             r.type === 'Трек' ||
             r.type === 'Альбом' ||
             r.type === 'Плейлист' ||
-            r.type === 'Игра' ||
+            isNonMediaTorrentRow(r) ||
             r.id.startsWith('rq-')
           ) {
             return false;
@@ -4952,7 +4953,7 @@ export default function App() {
       selectedRow.type === 'Трек' ||
       selectedRow.type === 'Альбом' ||
       selectedRow.type === 'Плейлист' ||
-      selectedRow.type === 'Игра' ||
+      isNonMediaTorrentRow(selectedRow) ||
       selectedRow.id.startsWith('rq-')
     ) {
       return;
@@ -5386,6 +5387,11 @@ export default function App() {
   );
 
   const handlePlayRow = (row: MediaRow, explicitFileIndex?: number) => {
+    if (isNonMediaTorrentRow(row)) {
+      logUiAction('Загрузки', 'skip', 'Пропуск запуска плеера для не-медиа торрента', `${row.title} (${row.type})`);
+      pushToast(`«${row.title}» — это ${row.type.toLowerCase()}, а не видео. Нажмите «Скачать» (rqbit).`);
+      return;
+    }
     const isHexHash = /^[0-9a-f]{32,40}$/i.test(row.infohash || '');
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || (row.type === 'Альбом' && !isHexHash))) {
       const cur = deck.currentTrack;
@@ -7115,6 +7121,11 @@ export default function App() {
           })();
           break;
         case 'act_pause': {
+          if (isTauri && !row.id.startsWith('rq-')) {
+            logUiAction('Загрузки', 'skip', 'Пауза недоступна для недобавленной раздачи', `${row.title} (${row.id})`);
+            pushToast(`Сначала добавьте «${row.title}» в загрузки (кнопка «Скачать»).`);
+            break;
+          }
           const isRowPaused =
             row.paused === true || row.status === 'Пауза' || row.status === 'Ошибка';
           if (isTauri && row.id.startsWith('rq-')) {
@@ -7247,6 +7258,10 @@ export default function App() {
           break;
         }
         case 'act_trailer': {
+          if (isNonMediaTorrentRow(row)) {
+            pushToast(`Трейлеры не используются для «${row.type}».`);
+            break;
+          }
           const directTrailer = row.trailer_url?.trim();
           const url =
             directTrailer && /^https?:\/\//i.test(directTrailer)

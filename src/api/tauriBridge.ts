@@ -160,13 +160,15 @@ const IPC_QUIET_POLL_CMDS = new Set([
 ]);
 
 function slowThresholdForCmd(cmd: string): number {
+  if (cmd === 'dlna_discover_tvs') {
+    return 3600;
+  }
   if (
     cmd === 'dlna_get_position' ||
     cmd === 'dlna_seek' ||
     cmd === 'dlna_play_pause' ||
     cmd === 'dlna_stop' ||
-    cmd === 'dlna_set_volume' ||
-    cmd === 'dlna_discover_tvs'
+    cmd === 'dlna_set_volume'
   ) {
     return 1800;
   }
@@ -178,7 +180,7 @@ function slowThresholdForCmd(cmd: string): number {
     cmd === 'search_torrents' ||
     cmd === 'inspect_torrent_files' ||
     cmd === 'refresh_torrent_seeds' ||
-    cmd === 'fetch_music_charts'
+    cmd === 'music_fetch_charts'
   ) {
     return 6000;
   }
@@ -508,7 +510,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.7.7-tauri-preview',
+      version: '1.7.8-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };
