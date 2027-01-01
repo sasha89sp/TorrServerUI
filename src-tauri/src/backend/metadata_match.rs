@@ -8,7 +8,7 @@ use torrserver_core::split_media_title_variants;
 use torrserver_core::title_clean::extract_release_year;
 
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const WIKIDATA_UA: &str = "AsrX/1.7.2 (Tauri v2; open-metadata)";
+pub const WIKIDATA_UA: &str = "AsrX/1.7.3 (Tauri v2; open-metadata)";
 
 #[derive(Debug, Clone, Default)]
 pub struct RutorTopicMeta {
@@ -25,12 +25,12 @@ const NOISE_TAIL_WORDS: &[&str] = &[
     "webdl", "web-dl", "web-dlrip", "web-dlrip-avc", "webdlrip", "web", "webrip", "web-rip",
     "webrip-avc", "webrip-hevc", "rip-hevc", "rip-x265", "rip-x264", "rip", "rip-avc",
     "bd", "bdrip", "brrip", "hdrip", "dvd", "dvdrip", "hdtv", "hdtvrip",
-    "tvrip", "satrip", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
+    "tvrip", "satrip", "sat", "camrip", "remux", "bluray", "hevc", "avc", "x264", "x265", "h264", "h265",
     "1080p", "2160p", "720p", "4k", "2k", "uhd", "hdr", "hdr10", "sdr", "dovi", "dolby", "vision",
     "sub", "rus", "eng", "dub", "db", "movie", "mkv", "avi", "mp4", "ac3", "aac", "dts", "ts", "p1", "p2",
     "hdrezka", "studio", "lostfilm", "new-team", "newteam", "dubbing", "videofilm", "jaskier",
-    "coldfilm", "alexfilm", "tvshows", "rhs",
-    "лицензия", "дубляж", "озвучка", "многоголосый", "дб", "оригинал",
+    "coldfilm", "alexfilm", "tvshows", "rhs", "original", "2x", "3x", "4x", "5x", "6x",
+    "лицензия", "дубляж", "озвучка", "многоголосый", "дб", "оригинал", "ру",
 ];
 
 const EXTRA_TAIL_MEDIA_WORDS: &[&str] = &[
@@ -62,17 +62,45 @@ fn split_camel_case(input: &str) -> String {
     out
 }
 
+fn looks_like_credit_paren(inner: &str, tail_after: &str) -> bool {
+    let has_later_year = ["(20", "(19", "[20", "[19"]
+        .iter()
+        .any(|p| tail_after.contains(p));
+    if !has_later_year {
+        return false;
+    }
+    let words: Vec<&str> = inner
+        .split(|c: char| c.is_whitespace() || c == ',' || c == '/')
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.len() < 2 || words.len() > 10 {
+        return false;
+    }
+    // Strip director-credit parentheticals before `[YYYY]` / `(YYYY)` like `(Юрий Морозов, Алексей Мамедов)`
+    // or `(Якуб Михальчук / Jakub Michalczuk)` where every token is a capitalized personal name.
+    words.iter().all(|w| {
+        let mut chars = w.chars();
+        match chars.next() {
+            Some(c) if c.is_uppercase() => chars.all(|ch| ch.is_alphabetic() || ch == '-'),
+            _ => false,
+        }
+    })
+}
+
 fn strip_parenthetical_tags(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.char_indices().peekable();
     while let Some((idx, ch)) = chars.next() {
         if ch == '(' {
             if let Some(end_rel) = input[idx..].find(')') {
-                let inner = input[idx + 1..idx + end_rel].to_lowercase();
-                if ["фильм", "сериал", "мультфильм", "мини-сериал", "сезон", "202", "201", "199"]
+                let raw_inner = &input[idx + 1..idx + end_rel];
+                let inner = raw_inner.to_lowercase();
+                let tail_after = &input[idx + end_rel + 1..];
+                let is_tag = ["фильм", "сериал", "мультфильм", "мини-сериал", "сезон", "202", "201", "199"]
                     .iter()
-                    .any(|k| inner.contains(k))
-                {
+                    .any(|k| inner.contains(k));
+                if is_tag || looks_like_credit_paren(raw_inner, tail_after) {
                     while let Some(&(nidx, _)) = chars.peek() {
                         if nidx <= idx + end_rel { chars.next(); } else { break; }
                     }
@@ -112,7 +140,10 @@ fn is_garbage_variant(s: &str) -> bool {
     }
     let low = t.to_lowercase();
     let compact = low.replace(' ', "");
-    if matches!(compact.as_str(), "4k" | "2k" | "8k" | "hd" | "uhd" | "hdr" | "sdr" | "дб" | "db" | "movie" | "film") {
+    if matches!(
+        compact.as_str(),
+        "4k" | "2k" | "8k" | "hd" | "uhd" | "hdr" | "sdr" | "дб" | "db" | "movie" | "film" | "original" | "sat" | "4x" | "ру"
+    ) {
         return true;
     }
     low.split_whitespace().all(|w| {
@@ -578,6 +609,7 @@ pub async fn fetch_rutor_topic_ratings(
     let urls = build_rutor_mirrors(topic_url);
     let mut notes: Vec<String> = Vec::new();
     for (label, client) in clients {
+        let mut got_valid_html = false;
         for url in &urls {
             let host = if url.contains("rutor.is") { "is" } else { "info" };
             let resp = match client
@@ -608,6 +640,9 @@ pub async fn fetch_rutor_topic_ratings(
                 }
             };
             let len_kb = html.len() / 1024;
+            if len_kb >= 4 {
+                got_valid_html = true;
+            }
             let mut parsed = parse_rutor_html_meta(&html);
             let kp_s = parsed.kp_id.map(|v| v.to_string()).unwrap_or_else(|| "-".into());
             let tt_s = parsed.imdb_id.clone().unwrap_or_else(|| "-".into());
@@ -626,6 +661,10 @@ pub async fn fetch_rutor_topic_ratings(
                 return parsed;
             }
             notes.push(format!("{label}/{host}:{code},{len_kb}KB,no_ids"));
+        }
+        // Valid HTML already received over this route (e.g. AWG) — do not waste time falling back to Direct.
+        if got_valid_html {
+            break;
         }
     }
     RutorTopicMeta { diag: Some(format!("rutor(fail:{})", notes.join("|"))), ..Default::default() }

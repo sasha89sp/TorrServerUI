@@ -280,7 +280,12 @@ fn launch_vlc_with_http(
     title: &str,
     start_secs: u64,
     extra_args: &[String],
-) -> Result<(u32, u16, String), String> {
+) -> Result<(u32, u16, String, Option<u32>), String> {
+    let closed_prev = crate::backend::process_mgr::ProcessManager::stop_auxiliary_pid(
+        userdata_dir,
+        "vlc_player",
+        vlc_path,
+    );
     let port = pick_ephemeral_port()?;
     let password = generate_ephemeral_password();
     let log_path = vlc_last_log_path(userdata_dir);
@@ -319,7 +324,7 @@ fn launch_vlc_with_http(
     crate::platform::process_guard::assign_child(&child, true);
     let pid = child.id();
     crate::backend::process_mgr::ProcessManager::record_auxiliary_pid(userdata_dir, "vlc_player", pid);
-    Ok((pid, port, password))
+    Ok((pid, port, password, closed_prev))
 }
 
 pub fn launch_tracked_player(
@@ -401,6 +406,9 @@ pub fn launch_tracked_player(
             if resolved.is_file() {
                 if is_mpv_exe(&resolved) {
                     let pid = launch_mpv_with_ipc_bin(userdata_dir, &resolved, target, title, start_opt, &extra_args)?;
+                    if let Some(vlc_p) = find_vlc_binary_on_system(userdata_dir) {
+                        let _ = crate::backend::process_mgr::ProcessManager::stop_auxiliary_pid(userdata_dir, "vlc_player", &vlc_p);
+                    }
                     set_active_backend(ActiveTrackedBackend::Mpv);
                     return Ok(TrackedPlayerLaunch {
                         mode: "mpv_ipc".to_string(),
@@ -411,15 +419,18 @@ pub fn launch_tracked_player(
                     });
                 }
                 if is_vlc_exe(&resolved) || is_vlc_exe(p) {
-                    let (pid, port, password) =
+                    let (pid, port, password, closed_prev) =
                         launch_vlc_with_http(userdata_dir, &resolved, target, title, effective_start, &extra_args)?;
                     set_active_backend(ActiveTrackedBackend::Vlc { port, password });
+                    let closed_note = closed_prev
+                        .map(|cp| format!(" · закрыт прошлый VLC pid={cp}"))
+                        .unwrap_or_default();
                     return Ok(TrackedPlayerLaunch {
                         mode: "vlc_http".to_string(),
                         tracked: true,
                         pid,
                         start_secs: effective_start,
-                        message: format!("Запущен VLC (локальный HTTP :{port})"),
+                        message: format!("Запущен VLC (локальный HTTP :{port}){closed_note}"),
                     });
                 }
             }
@@ -486,6 +497,9 @@ pub fn launch_tracked_player(
         if let Some((mpv_path, mpv_source)) = chosen_mpv {
             match launch_mpv_with_ipc_bin(userdata_dir, &mpv_path, target, title, start_opt, &extra_args) {
                 Ok(pid) => {
+                    if let Some(vlc_p) = find_vlc_binary_on_system(userdata_dir) {
+                        let _ = crate::backend::process_mgr::ProcessManager::stop_auxiliary_pid(userdata_dir, "vlc_player", &vlc_p);
+                    }
                     set_active_backend(ActiveTrackedBackend::Mpv);
                     let prefix = missing_custom_note.unwrap_or_default();
                     return Ok(TrackedPlayerLaunch {
@@ -513,15 +527,18 @@ pub fn launch_tracked_player(
     if !use_embedded || mpv_err_note.is_some() {
         if let Some(vlc_path) = find_vlc_binary_on_system(userdata_dir) {
             match launch_vlc_with_http(userdata_dir, &vlc_path, target, title, effective_start, &extra_args) {
-                Ok((pid, port, password)) => {
+                Ok((pid, port, password, closed_prev)) => {
                     set_active_backend(ActiveTrackedBackend::Vlc { port, password });
                     let prefix = mpv_err_note.map(|e| format!("{e}; авто-откат на ")).unwrap_or_default();
+                    let closed_note = closed_prev
+                        .map(|cp| format!(" · закрыт прошлый VLC pid={cp}"))
+                        .unwrap_or_default();
                     return Ok(TrackedPlayerLaunch {
                         mode: "vlc_http".to_string(),
                         tracked: true,
                         pid,
                         start_secs: effective_start,
-                        message: format!("{prefix}Запущен VLC (локальный HTTP :{port})"),
+                        message: format!("{prefix}Запущен VLC (локальный HTTP :{port}){closed_note}"),
                     });
                 }
                 Err(err) => {

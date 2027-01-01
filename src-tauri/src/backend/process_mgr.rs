@@ -139,6 +139,24 @@ impl ProcessManager {
         }
     }
 
+    /// Terminates a previously recorded auxiliary PID (e.g. `vlc_player` or `mpv_ipc`)
+    /// only if the OS process still matches `expected_bin` to prevent killing reused PIDs.
+    pub fn stop_auxiliary_pid(userdata_dir: &Path, id: &str, expected_bin: &Path) -> Option<u32> {
+        let p = Self::pid_dir(userdata_dir).join(format!("{id}.pid"));
+        let raw = fs::read_to_string(&p).ok()?;
+        let pid = raw.trim().parse::<u32>().ok().filter(|&v| v > 0)?;
+        let matches_bin = crate::platform::process_guard::find_existing_by_exe(expected_bin)
+            .iter()
+            .any(|(found_pid, _)| *found_pid == pid);
+        let _ = fs::remove_file(&p);
+        if matches_bin {
+            Self::kill_pid_tree(pid);
+            Some(pid)
+        } else {
+            None
+        }
+    }
+
     /// Checks running processes matching this sidecar binary.
     /// When `restart_orphan` is true and only non-descendant orphan PIDs exist (so Windows Task
     /// Manager cannot group them under `> AsrX`), terminates them and respawns as a direct child.

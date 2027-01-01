@@ -2,6 +2,21 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.3] - 2027-01-01
+- **Автозапуск `MatriX` по требованию (`matrix_ensure.rs`, `commands_media.rs`, `commands_playback.rs`):**
+  - Если `restore_last` не запустил `MatriX` при старте, а пользователь нажал «Смотреть» (локальный `:8090/stream`) или добавил торрент (`add_matrix_torrent`), `MatriX` теперь поднимается автоматически с ожиданием `/echo` (до 6 с) и логами `Автозапуск MatriX по требованию` / `MatriX готов` в «Реальном мониторе». Это же устраняет ошибку `mpv exit status: 2` (`connection refused` на мёртвом `:8090`).
+- **Плеер `mpv` / `VLC` и отзывчивость UI (`mpv_ipc.rs`, `player_tracker.rs`, `process_mgr.rs`, `commands_playback.rs`):**
+  - `last_mpv_log_tail()` теперь сначала извлекает реальные строки ошибок (`[e]`, `[f]`, `failed to open`, `connection refused`, `vo/gpu`, `metal`, `vulkan`, `libplacebo`, `dyld`) и отсекает шум завершения macOS (`Destroying client handle`, `Stopping RemoteCommandCenter`).
+  - Уровень лога `mpv` расширен (`--msg-level=ipc=v,cplayer=v,vo=v,stream=v,all=warn`); добавлена явная метка `reason=stream_unreachable` и однократный безопасный повтор на macOS (`--vo=gpu --gpu-context=cocoa --hwdec=no`) при падении видеовыхода.
+  - Добавлен безопасный `ProcessManager::stop_auxiliary_pid()` (с проверкой соответствия PID исполняемому файлу): перед запуском нового `VLC` или `mpv` предыдущий экземпляр, запущенный AsrX, закрывается (включая переключение `VLC ↔ mpv`) — больше не копятся лишние процессы `VLC` на 400+ МБ RAM.
+  - `launch_tracked_player_cmd` переведён в `async` (`spawn_blocking`), чтобы не блокировать главный поток Tauri и не вызывать ложные `SLOW` задержки в `set_webview_audio_active` (~450 мс).
+- **Чистота метаданных и отмена старой очереди (`metadata_match.rs`, `lan_bridge_sort.rs`, `commands_metadata.rs`, `App.tsx`):**
+  - `fetch_rutor_topic_ratings`: при получении валидного HTML (`HTTP 200`, `>= 4 КБ`) через текущий маршрут (например `AWG`) даже без KP/IMDb ID (`no_ids`) поиск больше не откатывается на заблокированное `Прямое`.
+  - Из вариантов названий отсеиваются мусорные теги (`Original`, `SAT`, `2x..6x`, `РУ`) и скобки с именами режиссёров перед годом (`(Юрий Морозов, Алексей Мамедов)`).
+  - PDF-журналы и электронные книги (`PDF`, `DJVU`, `EPUB`, `FB2`, `MOBI`, `CBR`, `CBZ`, `журнал`) пропускаются в поиске метаданных на фронте и на бэкенде.
+  - Фоновая очередь метаданных в `App.tsx` получила счётчик поколений `metaQueueGenRef` и сразу останавливается при смене вкладки, поискового запроса или топа.
+- **Версия (`1.7.2 → 1.7.3`):** синхронно повышена, обновлены `HANDOFF.yaml`, `SPEC.md` и QA-сценарий `macos_mpv_matrix_vlc_meta_v173`.
+
 ## [1.7.2] - 2027-01-01
 - **Единый умный режим VPN «Авто» (РФ напрямую, остальное через VPN) (`vpn_route_rules.rs`, `vpn_split.rs`, `amnezia_box_builder.rs`):**
   - Добавлен единый словарь `vpn_route_rules.rs`: LAN и пользовательский `custom_direct_domains` идут напрямую; `.onion` → Tor; пользовательский `custom_proxy_domains` и приоритетный список трекеров/заблокированных сервисов (`rutracker`, `rutor`, `nnmclub`, `lostfilm`, `jacred`, `youtube`, `tmdb`, `imdb`, `wikidata`, `spotify`, `soundcloud`, `deezer`, `github` и др.) идут через VPN; домены РФ (`.ru`, `.su`, `.рф`, `.by`, `.kz` и популярные РФ-сервисы/CDN `yandex.net`, `vk.com`, `hitmotop.com`, `sefon.pro`, `drivemusic.club`, `habr.com`, `okko.tv` и др.) идут напрямую; все неизвестные домены по умолчанию идут через VPN.

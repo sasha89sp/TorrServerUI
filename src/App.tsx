@@ -748,7 +748,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.2');
+  const [appVersion, setAppVersion] = useState<string>('1.7.3');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -756,6 +756,7 @@ export default function App() {
   const [winProxyTarget, setWinProxyTarget] = useState<'AWG' | 'Tor'>('AWG');
   const [sessionShotCount, setSessionShotCount] = useState<number>(0);
   const metaQueueLogSigRef = useRef<string>('');
+  const metaQueueGenRef = useRef<number>(0);
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const lastToastEchoRef = useRef<{ msg: string; ts: number }>({ msg: '', ts: 0 });
   const lastPresetApplyRef = useRef<{ id: string; ts: number }>({ id: '', ts: 0 });
@@ -1128,7 +1129,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.2',
+            version: '1.7.3',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2250,10 +2251,13 @@ export default function App() {
             : favoritesPool;
     const isHexPlaceholder = (t: string) => /^[0-9a-f]{10,}…$/i.test(t.trim());
     const attemptKey = metaAttemptKey;
-    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл', 'Книга']);
+    const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл', 'Книга', 'Журнал']);
+    const isNonVideoTitle = (t: string) =>
+      /(?:\s|\(|\[|\.)(?:pdf|djvu|epub|fb2|mobi|cbr|cbz)(?:\)|\]|\b)/i.test(t) ||
+      /\bжурнал\b/i.test(t);
     const isRawSourceDesc = isRawMetaDesc;
     const metaCheckState = (r: MediaRow): 'need' | 'cached_skip' | 'sufficient_skip' | 'ok' => {
-      if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title)) return 'ok';
+      if (skipTypes.has(r.type) || !r.title || isHexPlaceholder(r.title) || isNonVideoTitle(r.raw_name || r.title)) return 'ok';
       const k = attemptKey(r);
       if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return 'ok';
       if (forceMetaKeysRef.current.has(k)) return 'need';
@@ -2341,6 +2345,7 @@ export default function App() {
     }
     if (pending.length === 0) return;
 
+    const myGen = ++metaQueueGenRef.current;
     let nextTimer: number | null = null;
     const queue = [...pending];
     const cfgConc = Math.max(1, Math.min(2, Number(metaCfg.meta_concurrency) || 2));
@@ -2366,7 +2371,7 @@ export default function App() {
       res: Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>,
       forceOverwrite = false
     ) => {
-      if (unmountedRef.current || !res) return;
+      if (unmountedRef.current || myGen !== metaQueueGenRef.current || !res) return;
       const resDesc = (res.description || '').trim();
       const apply = (prev: MediaRow[]) =>
         prev.map((row) => {
@@ -2463,7 +2468,7 @@ export default function App() {
 
     const batchStats = { total: 0, withKp: 0, withImdb: 0, withPoster: 0, withDesc: 0, empty: 0 };
     const workers = Array.from({ length: concurrency }, async () => {
-      while (!unmountedRef.current && activeTabRef.current !== 'settings') {
+      while (!unmountedRef.current && myGen === metaQueueGenRef.current && activeTabRef.current !== 'settings') {
         const item = queue.shift();
         if (!item) break;
         const k = attemptKey(item);
@@ -2523,7 +2528,7 @@ export default function App() {
     });
 
     void Promise.all(workers).then(() => {
-      if (unmountedRef.current) return;
+      if (unmountedRef.current || myGen !== metaQueueGenRef.current) return;
       if (batchStats.total > 0) {
         logUiAction(
           'Рейтинги',
@@ -2536,12 +2541,17 @@ export default function App() {
       const hasMore = posterAttemptedRef.current.size < 1200 && list.some(needsMeta);
       if (hasMore) {
         nextTimer = window.setTimeout(() => {
-          if (!unmountedRef.current) setPosterBackfillTick((t) => t + 1);
+          if (!unmountedRef.current && myGen === metaQueueGenRef.current) {
+            setPosterBackfillTick((t) => t + 1);
+          }
         }, 60);
       }
     });
 
     return () => {
+      if (metaQueueGenRef.current === myGen) {
+        metaQueueGenRef.current += 1;
+      }
       if (nextTimer !== null) window.clearTimeout(nextTimer);
     };
   }, [

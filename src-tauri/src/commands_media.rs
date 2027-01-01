@@ -107,6 +107,12 @@ pub async fn add_matrix_torrent(
     category: Option<String>,
 ) -> Result<Value, String> {
     let t0 = Instant::now();
+    let _ = crate::backend::matrix_ensure::ensure_matrix_running(
+        &app,
+        &backend,
+        &format!("add:{}", title.as_deref().unwrap_or("torrent")),
+    )
+    .await?;
     let url = backend.matrix_url.read().await.clone();
     let trimmed_link = link.trim();
     let eff_link = if let Some(norm) = torrserver_core::normalize_magnet_or_hash(trimmed_link) {

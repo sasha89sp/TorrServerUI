@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.7.2"
+version: "1.7.3"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.3 (комплексные фиксы по логу macOS v1.7.2 — mpv, автозапуск MatriX, закрытие старого VLC, async-запуск, метаданные):
+  1) `matrix_ensure.rs`, `commands_media.rs`, `commands_playback.rs`: автозапуск локального `MatriX` по требованию с ожиданием `/echo` до 6 с при `add_matrix_torrent` и при воспроизведении локального `:8090/stream` (устраняет мёртвый порт для `mpv` / `VLC` при `restore_last` без `matrix`).
+  2) `mpv_ipc.rs`: улучшен `last_mpv_log_tail()` (приоритет error/fatal/stream/vo строк без teardown-шума macOS), `--msg-level=ipc=v,cplayer=v,vo=v,stream=v,all=warn`, метка `reason=stream_unreachable`, безопасный повтор на macOS (`--vo=gpu --gpu-context=cocoa --hwdec=no`).
+  3) `process_mgr.rs`, `player_tracker.rs`: безопасное закрытие предыдущего `VLC` / `mpv` перед запуском нового (и при переключении `VLC ↔ mpv`) через `stop_auxiliary_pid` с проверкой исполняемого файла.
+  4) `commands_playback.rs`: `launch_tracked_player_cmd` переведён в `async` (`spawn_blocking`), убрана блокировка главного потока (`set_webview_audio_active` больше не ловит 450+ мс `SLOW`).
+  5) `metadata_match.rs`, `lan_bridge_sort.rs`, `commands_metadata.rs`, `App.tsx`: остановка фолбэка `no_ids → Прямое` после валидного HTML `>= 4 КБ`; чистка `Original`/`SAT`/`4x`/`РУ` и скобок режиссёров перед годом; пропуск `PDF`/журналов/книг; отмена устаревших воркеров очереди метаданных через `metaQueueGenRef`.
+  6) Версия `1.7.2 → 1.7.3` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`macos_mpv_matrix_vlc_meta_v173`).
+  Следующий шаг: запушить `v1.7.3` в GitHub, проверить зелёную CI-сборку и повторно проверить на macOS (запуск `mpv` при оффлайн `MatriX`, отсутствие накопления `VLC`, логи `mpv` если всё-таки упадёт).
   v1.7.2 (единый умный режим VPN «Авто» и укрепления VPN/macOS):
   1) `vpn_route_rules.rs`, `vpn_split.rs`, `amnezia_box_builder.rs`: единый словарь (РФ/LAN напрямую, трекеры/заблокированные и неизвестные — через VPN, `.onion` → Tor), кэш автообучения на 12 ч, синхронизированные `route.rules` и `dns.rules` в `amnezia-box`.
   2) `music_stream_proxy.rs`, `libreget_probe.rs`, `libreget_runner.rs`, `metadata_ratings.rs`, `updater_net.rs`: единая проверка маршрута по URL; убран отдельный `prefer_direct_first`.

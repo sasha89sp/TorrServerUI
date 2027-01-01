@@ -133,7 +133,7 @@ pub fn set_player_auto_resume(
 }
 
 #[tauri::command]
-pub fn launch_tracked_player_cmd(
+pub async fn launch_tracked_player_cmd(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
     url: String,
@@ -143,14 +143,47 @@ pub fn launch_tracked_player_cmd(
     player_mode: Option<String>,
 ) -> Result<TrackedPlayerLaunch, String> {
     let t0 = std::time::Instant::now();
-    let res = match launch_tracked_player(
-        &backend.userdata_dir,
-        &url,
-        &title,
-        start_secs,
-        custom_path.as_deref(),
-        player_mode.as_deref(),
-    ) {
+    let matrix_base = backend.matrix_url.read().await.clone();
+    if crate::backend::matrix_ensure::is_local_matrix_url(&url, &matrix_base) {
+        if let Err(err) = crate::backend::matrix_ensure::ensure_matrix_running(
+            &app,
+            &backend,
+            &format!("play:{title}"),
+        )
+        .await
+        {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "Плеер",
+                "error",
+                "MatriX не готов к запуску видео",
+                &format!("{title} | {err}"),
+                "MatriX",
+                t0.elapsed().as_millis() as u64,
+                None,
+            );
+            return Err(err);
+        }
+    }
+    let ud = backend.userdata_dir.clone();
+    let url_c = url.clone();
+    let title_c = title.clone();
+    let custom_c = custom_path.clone();
+    let mode_c = player_mode.clone();
+    let launched = tokio::task::spawn_blocking(move || {
+        launch_tracked_player(
+            &ud,
+            &url_c,
+            &title_c,
+            start_secs,
+            custom_c.as_deref(),
+            mode_c.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока запуска плеера: {e}"));
+    let res = match launched.and_then(|r| r) {
         Ok(r) => r,
         Err(err) => {
             emit_activity(

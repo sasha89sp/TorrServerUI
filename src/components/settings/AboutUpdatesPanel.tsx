@@ -494,6 +494,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Включите VPN в режиме «Авто» и откройте/проверьте запросы к РФ-сайтам (vk.com, hitmotop.com, *.ru) и зарубежным/неизвестным (youtube, github, rutracker); 2) При включённом системном прокси и выключенном «Автопереборе» завершите процесс amnezia-box; 3) На macOS проверьте включение/выключение системного прокси и восстановление после Force Quit.',
     expected: 'РФ-сайты и LAN идут напрямую, трекеры и неизвестные домены — через VPN (с синхронным DNS и правилами amnezia-box для «Обход РФ и LAN»); при падении amnezia-box системный прокси отключается и приходит уведомление о переходе на прямой интернет; на macOS настраивается активный интерфейс маршрута по умолчанию, осиротевший PID находится через ps, а после аварийного выхода остаточный прокси сбрасывается при старте.',
   },
+  {
+    id: 'macos_mpv_matrix_vlc_meta_v173',
+    module: 'Плеер / MatriX / Метаданные',
+    title: 'Автозапуск MatriX, диагностика mpv macOS, закрытие старого VLC и чистая очередь метаданных',
+    steps: '1) Остановите MatriX (или стартуйте с restore_last без matrix) и нажмите «Смотреть» или добавьте торрент в «Избранное»; 2) На macOS запустите 2–3 фильма подряд (в т.ч. с откатом на VLC, если mpv не поднимется); 3) Выполните поиск «Сваты» с PDF-журналами и сразу переключитесь на другой топ/раздел.',
+    expected: 'MatriX автоматически запускается и отвечает на /echo до обращения плеера/add_matrix_torrent; mpv получает живой поток (а при сбое пишет в Монитор реальную строку error/fatal/stream_unreachable и делает безопасную попытку --vo=gpu --gpu-context=cocoa --hwdec=no на macOS); старый процесс VLC/mpv закрывается перед открытием нового; launch_tracked_player_cmd не тормозит set_webview_audio_active; PDF-журналы пропускаются, Original/SAT/4x и фамилии режиссёров в скобках не попадают в варианты, RuTor 200/no_ids не уходит в «Прямое», а фоновая очередь метаданных «Сваты» останавливается при смене списка.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -528,7 +535,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.2',
+    version: '1.7.3',
     build_number: null,
     changelog: '',
     credits: [],

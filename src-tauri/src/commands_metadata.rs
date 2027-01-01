@@ -286,7 +286,12 @@ pub async fn resolve_media_metadata(
         || topic_low.contains("-mr3-")
         || topic_low.contains("-mp3")
         || topic_low.contains("audiobook")
-        || topic_low.contains("flac");
+        || topic_low.contains("flac")
+        || topic_low.ends_with("-pdf")
+        || topic_low.contains("-pdf-")
+        || topic_low.ends_with("-djvu")
+        || topic_low.ends_with("-epub")
+        || topic_low.ends_with("-fb2");
     let is_audio_or_non_video = topic_is_non_video
         || crate::backend::lan_bridge_sort::is_likely_audio_or_non_video_title(&title);
     if !force && is_audio_or_non_video {

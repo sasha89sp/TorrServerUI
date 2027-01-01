@@ -335,6 +335,8 @@ pub fn is_likely_audio_or_non_video_title(raw_title: &str) -> bool {
         "альбом", "album", "сборник", "soundtrack", "320 kbps", "320kbps", "128kbps", "kbps", "vinyl",
         "дискотека авария", "музыка ", "фото и картинки", "картинки с девушками", "обои для рабочего",
         "1000 шт", " jpg", "[jpg", "jpeg", "nsfw", "эротика",
+        " pdf", ") pdf", "[pdf", ".pdf", "(pdf)", " djvu", ") djvu", "[djvu", " epub", " fb2", " mobi",
+        " cbr", " cbz", "журнал ", "комикс",
     ]
     .iter()
     .any(|k| lower.contains(k))
