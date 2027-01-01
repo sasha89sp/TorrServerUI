@@ -294,6 +294,8 @@ import { getSessionStartMs, hasActiveRunningTask } from './utils/activityFormat'
 import { applyDesignToDocument } from './utils/applyDesignVars';
 import { appendNotificationItem, loadNotificationPrefs } from './utils/notificationStore';
 import {
+  buildPlaylistMetaRecord,
+  buildUnifiedReleasesPool,
   loadPlaylistMetaCache,
   mergePlaylistRowsWithMissing,
   updatePlaylistMetaCache,
@@ -456,6 +458,7 @@ export default function App() {
     imdb_id?: string | null; source: string;
   }>>({});
   const playlistMetaSavedSigRef = useRef<Map<string, string>>(new Map());
+  const [sqliteMetaVersion, setSqliteMetaVersion] = useState(0);
   const posterInFlightRef = useRef<Set<string>>(new Set());
   const visibleRowsRef = useRef<MediaRow[]>([]);
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
@@ -636,7 +639,6 @@ export default function App() {
     window.addEventListener(TAB_PLAYLISTS_CHANGED_EVENT, syncLocal);
     return () => window.removeEventListener(TAB_PLAYLISTS_CHANGED_EVENT, syncLocal);
   }, []);
-  const [showMissingPlaylistRows, setShowMissingPlaylistRows] = useState<boolean>(false);
   const [restoreProgress, setRestoreProgress] = useState<{ active: boolean; done: number; total: number }>({
     active: false,
     done: 0,
@@ -749,7 +751,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.4');
+  const [appVersion, setAppVersion] = useState<string>('1.7.5');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1130,7 +1132,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.4',
+            version: '1.7.5',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1391,6 +1393,31 @@ export default function App() {
         if (info.is_tauri) {
           void tauriBridge.loadPlaylistMetaCache().then((cachedMeta) => {
             if (!alive || !cachedMeta || Object.keys(cachedMeta).length === 0) return;
+            for (const [k, v] of Object.entries(cachedMeta)) {
+              const low = (k || '').trim().toLowerCase();
+              if (!low || !v || sqliteMetaCacheRef.current[low]) continue;
+              sqliteMetaCacheRef.current[low] = {
+                infohash: low,
+                title: v.title || '',
+                year: v.year || 0,
+                type: v.type || 'Фильм',
+                studio: v.studio || 'Плейлист',
+                tracker: v.tracker && v.tracker !== 'SQLite' ? v.tracker : 'Плейлист',
+                quality: v.quality || '—',
+                hdr: v.hdr || '—',
+                size_gb: v.size_gb || 0,
+                files: v.files || [],
+                poster_url: v.poster_url || null,
+                kp: v.kp ?? null,
+                imdb: v.imdb ?? null,
+                description: v.description || null,
+                topic_url: v.topic_url || null,
+                kp_id: v.kp_id ?? null,
+                imdb_id: v.imdb_id || null,
+                source: 'sqlite_boot',
+              };
+            }
+            setSqliteMetaVersion((x) => x + 1);
             setPlaylistMetaCache((prev) => {
               const merged = { ...prev, ...cachedMeta };
               try {
@@ -1986,26 +2013,8 @@ export default function App() {
         const sig = `${r.poster_url || ''}|${r.kp ?? ''}|${r.imdb ?? ''}|${r.topic_url || ''}|${r.kp_id ?? ''}|${r.imdb_id || ''}|${(r.description || '').slice(0, 60)}`;
         if (playlistMetaSavedSigRef.current.get(h) === sig) continue;
         playlistMetaSavedSigRef.current.set(h, sig);
-        const rec = {
-          infohash: h,
-          title: r.title,
-          year: r.year || 0,
-          type: r.type || 'Фильм',
-          studio: r.studio || 'Плейлист',
-          tracker: r.tracker || 'TorrServer',
-          quality: r.quality || '—',
-          hdr: r.hdr || '—',
-          size_gb: r.size_gb || 0,
-          files: r.files || [],
-          poster_url: r.poster_url || null,
-          kp: r.kp && r.kp > 0 ? r.kp : null,
-          imdb: r.imdb && r.imdb > 0 ? r.imdb : null,
-          description: r.description || null,
-          topic_url: r.topic_url || null,
-          kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : null,
-          imdb_id: r.imdb_id || null,
-          source: 'matrix_cache',
-        };
+        const rec = buildPlaylistMetaRecord(r, 'matrix_cache');
+        if (!rec) continue;
         sqliteMetaCacheRef.current[h] = rec;
         toSave.push(rec);
       }
@@ -2237,7 +2246,15 @@ export default function App() {
     return out;
   }, [historyRows, mediaRows, searchRows]);
 
-  const missingPlaylistRowsRef = useRef<MediaRow[]>([]);
+  const unifiedReleasePool = useMemo<MediaRow[]>(() => {
+    void sqliteMetaVersion;
+    return buildUnifiedReleasesPool(
+      mediaRows,
+      playlistsState,
+      playlistMetaCache,
+      sqliteMetaCacheRef.current
+    );
+  }, [mediaRows, playlistMetaCache, playlistsState, sqliteMetaVersion]);
 
   useEffect(() => {
     if (!isTauri || !metaCfg.auto_fetch || !enginesBooted) return;
@@ -2251,12 +2268,19 @@ export default function App() {
     if (!isRel && !isSrch && !isDl && !isHist && !isFav) return;
     if (isSrch && (searchPreset !== 'movies' || metaCfg.search_preview_scope === 'selected_only')) return;
     if (isRelFeed && metaCfg.search_preview_scope === 'selected_only') return;
+    const activeRelPl =
+      isRel && !isRelFeed && releasePlaylist !== 'Все'
+        ? playlistsState.playlists.find((p) => p.name === releasePlaylist) || null
+        : null;
+    const activeRelPlSet = activeRelPl
+      ? new Set((playlistsState.links[activeRelPl.id] || []).map((h) => h.trim().toLowerCase()))
+      : null;
     const list = isRel
       ? isRelFeed
         ? inlineTabFeed.releases!.rows
-        : showMissingPlaylistRows && missingPlaylistRowsRef.current.length > 0
-          ? missingPlaylistRowsRef.current
-          : mediaRows
+        : activeRelPlSet
+          ? unifiedReleasePool.filter((r) => activeRelPlSet.has((r.infohash || '').trim().toLowerCase()))
+          : unifiedReleasePool
       : isSrch
         ? searchRows
         : isDl
@@ -2444,27 +2468,14 @@ export default function App() {
           year: resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
           description: resDesc && isRawSourceDesc(orig.description) ? resDesc : orig.description,
         };
-        if (orig.not_in_matrix && orig.infohash) {
-          void tauriBridge.savePlaylistMetaEntry({
-            infohash: orig.infohash,
-            title: updated.title,
-            year: updated.year,
-            type: updated.type,
-            studio: updated.studio,
-            tracker: updated.tracker,
-            quality: updated.quality,
-            hdr: updated.hdr,
-            size_gb: updated.size_gb,
-            files: updated.files,
-            poster_url: updated.poster_url ?? null,
-            kp: updated.kp,
-            imdb: updated.imdb,
-            description: updated.description ?? null,
-            topic_url: updated.topic_url ?? null,
-            kp_id: updated.kp_id ?? null,
-            imdb_id: updated.imdb_id ?? null,
-            source: 'meta_backfill',
-          });
+        const metaRec = buildPlaylistMetaRecord(updated, 'meta_backfill');
+        if (metaRec) {
+          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+          playlistMetaSavedSigRef.current.set(
+            metaRec.infohash,
+            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id || ''}|${(metaRec.description || '').slice(0, 60)}`
+          );
+          void tauriBridge.savePlaylistMetaEntry(metaRec);
         }
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
       } else if (isSrch) {
@@ -2591,7 +2602,7 @@ export default function App() {
     metaCfg.follow_table_sort,
     metaCfg.meta_concurrency,
     posterBackfillTick,
-    showMissingPlaylistRows,
+    unifiedReleasePool.length,
     releasePlaylist,
     layout.active_device_profile,
     enginesBooted,
@@ -2944,6 +2955,25 @@ export default function App() {
   const playlistMetaCacheRef = useRef(playlistMetaCache);
   playlistMetaCacheRef.current = playlistMetaCache;
 
+  const persistPlaylistMetaSnapshot = useCallback(
+    (row: MediaRow, source: string, overrideHash?: string) => {
+      const effectiveRow = overrideHash ? { ...row, infohash: overrideHash } : row;
+      setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [effectiveRow]));
+      const rec = buildPlaylistMetaRecord(effectiveRow, source);
+      if (!rec) return;
+      sqliteMetaCacheRef.current[rec.infohash] = rec;
+      playlistMetaSavedSigRef.current.set(
+        rec.infohash,
+        `${rec.poster_url || ''}|${rec.kp ?? ''}|${rec.imdb ?? ''}|${rec.topic_url || ''}|${rec.kp_id ?? ''}|${rec.imdb_id || ''}|${(rec.description || '').slice(0, 60)}`
+      );
+      setSqliteMetaVersion((v) => v + 1);
+      if (isTauri) {
+        void tauriBridge.savePlaylistMetaEntry(rec);
+      }
+    },
+    [isTauri]
+  );
+
   const runPlaylistRestore = useCallback(
     async (forceAll = false) => {
       if (!isTauri || restoreRunningRef.current) return;
@@ -3147,6 +3177,7 @@ export default function App() {
         } catch {
           matrixPending = true;
         }
+        persistPlaylistMetaSnapshot(row, 'playlist_add', targetHash);
       }
       setPlaylistsState((prev) => {
         const cur = new Set(prev.links[playlistId] || []);
@@ -3197,6 +3228,7 @@ export default function App() {
       ensureRowInMatrix,
       isMusicRow,
       mergeDbStates,
+      persistPlaylistMetaSnapshot,
       playlistsState.music_playlists,
       playlistsState.playlists,
       pushToast,
@@ -3249,6 +3281,7 @@ export default function App() {
         } catch {
           matrixPending = true;
         }
+        persistPlaylistMetaSnapshot(row, 'playlist_create_add', targetHash);
         if (!isFreshAddSource()) {
           const srcPlId =
             activeTabRef.current === 'releases' && releasePlaylist !== 'Все'
@@ -3273,6 +3306,7 @@ export default function App() {
     [
       ensureRowInMatrix,
       isMusicRow,
+      persistPlaylistMetaSnapshot,
       playlistsState.playlists,
       pushToast,
       refreshPlaylists,
@@ -3360,6 +3394,7 @@ export default function App() {
       } catch {
         // fallback to SQLite even if MatriX is unavailable
       }
+      persistPlaylistMetaSnapshot(row, 'playlist_move', targetHash);
       try {
         const srcPlId =
           fromPlaylistId && fromPlaylistId !== 'all' && fromPlaylistId !== 'Все' && fromPlaylistId !== toPlaylistId
@@ -3388,6 +3423,7 @@ export default function App() {
       ensureRowInMatrix,
       isMusicRow,
       mergeDbStates,
+      persistPlaylistMetaSnapshot,
       playlistsState.music_playlists,
       playlistsState.playlists,
       pushToast,
@@ -3996,19 +4032,9 @@ export default function App() {
     const sysFavSet = new Set(
       (playlistsState.links[SYSTEM_FAVORITES_ID] || []).map((h) => h.trim().toLowerCase())
     );
-    const mergedPool =
-      activePl && showMissingPlaylistRows
-        ? mergePlaylistRowsWithMissing(
-            mediaRows,
-            activePl.name,
-            activePlOrder,
-            playlistMetaCache,
-            playlistsState.link_dates?.[activePl.id]
-          )
-        : mediaRows;
     const effectiveReleasePool = activePlSet
-      ? mergedPool.filter((r) => activePlSet.has(r.infohash.toLowerCase()))
-      : mergedPool;
+      ? unifiedReleasePool.filter((r) => activePlSet.has(r.infohash.toLowerCase()))
+      : unifiedReleasePool;
     return {
       all: effectiveReleasePool.length,
       fav: hasSysFav
@@ -4024,13 +4050,10 @@ export default function App() {
       ).length,
     };
   }, [
-    mediaRows,
-    playlistMetaCache,
-    playlistsState.link_dates,
     playlistsState.links,
     playlistsState.playlists,
     releasePlaylist,
-    showMissingPlaylistRows,
+    unifiedReleasePool,
   ]);
 
   const missingPlaylistCount = useMemo(() => {
@@ -4086,7 +4109,7 @@ export default function App() {
     const activePlDates = activePl ? playlistsState.link_dates?.[activePl.id] : undefined;
     const enrichedMatrixRows =
       activeTab === 'releases'
-        ? mediaRows.map((row) => {
+        ? unifiedReleasePool.map((row) => {
             const hashLow = row.infohash.toLowerCase();
             const names = plNamesByHash.get(hashLow);
             const joined =
@@ -4176,22 +4199,7 @@ export default function App() {
                         ? dlTabBase
                         : releasesInlineFeed
                           ? releasesInlineFeed.rows
-                          : activePl
-                            ? showMissingPlaylistRows
-                              ? mergePlaylistRowsWithMissing(
-                                  enrichedMatrixRows,
-                                  activePl.name,
-                                  activePlOrder,
-                                  playlistMetaCache,
-                                  playlistsState.link_dates?.[activePl.id]
-                                )
-                              : enrichedMatrixRows
-                            : enrichedMatrixRows;
-    if (activeTab === 'releases' && !releasesInlineFeed && activePl && showMissingPlaylistRows) {
-      missingPlaylistRowsRef.current = rawBase;
-    } else if (activeTab !== 'releases' || releasesInlineFeed) {
-      missingPlaylistRowsRef.current = [];
-    }
+                          : enrichedMatrixRows;
     const base = stressMode ? generateStressRows(rawBase, 1000) : rawBase;
     const toMs = (ts: number) => (ts > 0 && ts < 10_000_000_000 ? ts * 1000 : ts);
     const maxTsMs = base.reduce((acc, r) => Math.max(acc, toMs(r.date_ts)), 0);
@@ -4339,13 +4347,12 @@ export default function App() {
     musicPlaylistTracks,
     musicRows,
     onlyMine,
-    playlistMetaCache,
     playlistsState,
     qualityFilter,
     releaseFilter,
     releasePlaylist,
     releaseSort,
-    showMissingPlaylistRows,
+    unifiedReleasePool,
     searchGenre,
     searchMusicSourceFilter,
     searchPeriod,
@@ -6799,6 +6806,7 @@ export default function App() {
                     } catch {
                       // fallback to SQLite even if MatriX is unavailable
                     }
+                    persistPlaylistMetaSnapshot(row, 'favorite_add', targetHash);
                   }
                   if (nowOn && !isFreshAddSource()) {
                     const srcPlId =
@@ -9234,7 +9242,7 @@ export default function App() {
                         playlistLinks: playlistsState.links,
                         musicPlaylists: playlistsState.music_playlists,
                         musicPlaylistLinks,
-                        mediaRows,
+                        mediaRows: unifiedReleasePool,
                         downloadRows: dlCombinedPool,
                         musicRows,
                         lampaPlaylistId: lampaTvPrefs.lampa_playlist_id,
@@ -10162,8 +10170,6 @@ export default function App() {
                         lampaPlaylistId={lampaTvPrefs.lampa_playlist_id}
                         onToggleLampaPlaylist={handleToggleLampaPlaylist}
                         missingPlaylistCount={missingPlaylistCount}
-                        showMissingPlaylistRows={showMissingPlaylistRows}
-                        onToggleMissingPlaylistRows={() => setShowMissingPlaylistRows((v) => !v)}
                         onClearMissingPlaylistRows={() => void handleClearMissingPlaylistRows()}
                         restoreProgress={restoreProgress}
                         onRestoreMissingPlaylistRows={() => void runPlaylistRestore(true)}
@@ -10578,14 +10584,13 @@ export default function App() {
                             : ''
                         }
                         emptyActionLabel={
-                          searchQuery.trim() || releaseFilter !== 'all' || !showMissingPlaylistRows
+                          searchQuery.trim() || releaseFilter !== 'all'
                             ? 'Сбросить фильтры'
                             : undefined
                         }
                         onEmptyAction={() => {
                           setSearchQuery('');
                           setReleaseFilter('all');
-                          setShowMissingPlaylistRows(true);
                         }}
                       />
                     </div>

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.4"
+version: "1.7.5"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.5 (плейлисты в SQLite как единственный источник правды + удаление переключателя «Только в движке»):
+  1) `releaseHelpers.ts`, `sqliteMediaRows.ts`: добавлены `buildUnifiedReleasesPool()` и `buildPlaylistMetaRecord()`; единый пул = все записи всех плейлистов + живые раздачи `MatriX` (без старых сиротских записей кэша); убран последний fallback `tracker: 'SQLite'`.
+  2) `App.tsx`: добавлен `persistPlaylistMetaSnapshot()` — вызывается при каждом добавлении в плейлист, создании, перемещении и `★ Избранное`; фоновая очередь метаданных сохраняет в SQLite для всех строк (не только `not_in_matrix`); удалены `showMissingPlaylistRows` и залипающий `missingPlaylistRowsRef`; `unifiedReleasePool` подключён в `releaseCounts`, `visibleRows` (вкл. «Все»), очередь метаданных и `playlistsPanelProps.mediaRows` («Настройки → Плейлисты»).
+  3) `ReleasesControlBar.tsx`: полностью удалён переключатель «Весь плейлист / Только в движке».
+  4) Версия `1.7.4 → 1.7.5` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`single_source_playlists_v175`).
+  Следующий шаг: запушить `v1.7.5` в GitHub, проверить CI и убедиться на macOS, что в «Фильмы → Все», «Фильмы → ★ Избранное» и «Настройки → Плейлисты» отображаются все 11 записей.
   v1.7.4 (фиксы по скриншоту и логу macOS v1.7.3 — счётчики плейлиста, описание, подписи, DLNA Seek 701, Кэш RAM):
   1) `App.tsx`: `releaseCounts` учитывает объединённые записи активного плейлиста при `showMissingPlaylistRows` (Фильмы / Все / Избранное / Сериалы совпадают с `11`, а не `1`); добавлено тихое автообновление `listMatrixTorrents` после DLNA-отправки и при возврате в `releases` из `settings`.
   2) `releaseHelpers.ts`, `TableCellRenderer.tsx`, `ReleasesControlBar.tsx`: `updatePlaylistMetaCache()` заменяет заглушку «описание пока не загружено» на реальное описание; подписи `Нет в MatriX · SQLite` и `Только SQLite`/`Скрыты SQLite` заменены на `в плейлисте`, `Весь плейлист`/`Только в движке`, трекер-fallback `Плейлист`.

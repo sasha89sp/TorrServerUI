@@ -41,8 +41,6 @@ interface ReleasesControlBarProps {
   lampaPlaylistId?: string;
   onToggleLampaPlaylist?: (playlistId: string) => void;
   missingPlaylistCount?: number;
-  showMissingPlaylistRows?: boolean;
-  onToggleMissingPlaylistRows?: () => void;
   onClearMissingPlaylistRows?: () => void;
   restoreProgress?: { active: boolean; done: number; total: number };
   onRestoreMissingPlaylistRows?: () => void;
@@ -91,8 +89,6 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
   lampaPlaylistId = '',
   onToggleLampaPlaylist,
   missingPlaylistCount = 0,
-  showMissingPlaylistRows = false,
-  onToggleMissingPlaylistRows,
   onClearMissingPlaylistRows,
   restoreProgress,
   onRestoreMissingPlaylistRows,
@@ -222,7 +218,7 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
             <div ref={filterPopRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <button
                 type="button"
-                className={`argus-btn xs${filterPopOpen || activeFilter !== 'all' || showMissingPlaylistRows ? ' accent' : ''}`}
+                className={`argus-btn xs${filterPopOpen || activeFilter !== 'all' ? ' accent' : ''}`}
                 onClick={() => setFilterPopOpen((v) => !v)}
               >
                 <ArgusIcon name="filter" size={11} />
@@ -261,23 +257,6 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
                       <span className="mono tnum" style={{ opacity: 0.7 }}>{counts[c.key]}</span>
                     </button>
                   ))}
-                  {missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
-                    <>
-                      <div className="vt-ctx-sep" />
-                      <button
-                        type="button"
-                        className="vt-ctx-item"
-                        onClick={() => {
-                          onToggleMissingPlaylistRows();
-                          setFilterPopOpen(false);
-                        }}
-                      >
-                        <ArgusIcon name={showMissingPlaylistRows ? 'check-square' : 'square'} size={12} />
-                        <span style={{ flex: 1 }}>{showMissingPlaylistRows ? 'Весь плейлист' : 'Только в движке'}</span>
-                        <span className="mono tnum" style={{ opacity: 0.7 }}>{missingPlaylistCount}</span>
-                      </button>
-                    </>
-                  )}
                 </div>
               )}
             </div>
@@ -323,26 +302,13 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               <span>{compact ? '↻ Всё' : '↻ Обновить всё'}</span>
             </button>
           )}
-          {!compact && missingPlaylistCount > 0 && onToggleMissingPlaylistRows && (
-            <button
-              type="button"
-              className={`argus-btn xs${showMissingPlaylistRows ? ' accent' : ''}`}
-              onClick={onToggleMissingPlaylistRows}
-              title="Показать или скрыть записи из плейлиста, которые ещё не добавлены в движок MatriX (подгрузятся автоматически при просмотре)"
-            >
-              <span>{showMissingPlaylistRows ? 'Весь плейлист' : 'Только в движке'}</span>
-              <span className="mono tnum" style={{ opacity: 0.72, fontSize: 10 }}>
-                ({missingPlaylistCount})
-              </span>
-            </button>
-          )}
           {missingPlaylistCount > 0 && onRestoreMissingPlaylistRows && (
             <button
               type="button"
               className={`argus-btn xs${restoreProgress?.active ? ' accent' : ''}`}
               disabled={restoreProgress?.active}
               onClick={onRestoreMissingPlaylistRows}
-              title="Подгрузить названия, постеры и оценки для записей SQLite без добавления их в MatriX и загрузки"
+              title="Подгрузить названия, постеры и оценки для записей плейлиста без запуска загрузки"
             >
               <ArgusIcon name="refresh" size={11} />
               <span>
@@ -352,12 +318,12 @@ export const ReleasesControlBar: React.FC<ReleasesControlBarProps> = ({
               </span>
             </button>
           )}
-          {showMissingPlaylistRows && onClearMissingPlaylistRows && (
+          {missingPlaylistCount > 0 && onClearMissingPlaylistRows && (
             <button
               type="button"
               className="argus-btn xs"
               onClick={onClearMissingPlaylistRows}
-              title="Удалить из этого плейлиста записи, которых больше нет в MatriX"
+              title="Удалить из этого плейлиста записи, которых сейчас нет в MatriX"
             >
               <ArgusIcon name="trash" size={11} />
               <span>Очистить</span>

@@ -115,7 +115,7 @@ export function buildInstantMediaRowsFromSqlite(
       type: mediaType,
       raw_name: rec.title,
       studio: rec.studio || 'Плейлист',
-      tracker: rec.tracker || 'SQLite',
+      tracker: rec.tracker && rec.tracker !== 'SQLite' ? rec.tracker : 'Плейлист',
       playlist: playlistName,
       quality: rec.quality || '—',
       hdr: rec.hdr || '—',

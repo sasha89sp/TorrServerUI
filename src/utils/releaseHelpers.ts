@@ -1,4 +1,6 @@
 import type { MediaRow } from '../types/argus';
+import type { PlaylistsStatePayload } from '../types/stage3';
+import type { SqlitePlaylistMetaEntry } from './sqliteMediaRows';
 
 export interface CachedPlaylistMeta {
   title: string;
@@ -215,4 +217,244 @@ export function mergePlaylistRowsWithMissing(
     }
   }
   return missing.length > 0 ? [...mediaRows, ...missing] : mediaRows;
+}
+
+const SYSTEM_FAVORITES_ID_HELPER = 'pl-system-favorites';
+
+const isPlaceholderDescText = (s?: string | null): boolean => {
+  const t = (s || '').trim();
+  return !t || /описание пока не загружено/i.test(t) || /ещё не добавлена в MatriX/i.test(t);
+};
+
+const cleanTrackerLabel = (tracker?: string | null, fallback = 'Плейлист'): string => {
+  const t = (tracker || '').trim();
+  if (!t || t === 'SQLite') return fallback;
+  return t;
+};
+
+/**
+ * Builds a complete SQLite `asrx_playlist_meta` snapshot payload from a MediaRow.
+ */
+export function buildPlaylistMetaRecord(
+  r: MediaRow,
+  source: string
+): SqlitePlaylistMetaEntry | null {
+  const h = (r.infohash || '').trim().toLowerCase();
+  if (!h) return null;
+  const title = (r.title || '').trim();
+  if (!title || (title.endsWith('…') && /^[0-9a-f]{10,}…$/i.test(title))) return null;
+  return {
+    infohash: h,
+    title,
+    year: r.year || 0,
+    type: r.type || 'Фильм',
+    studio: r.studio && r.studio !== 'SQLite' ? r.studio : 'Плейлист',
+    tracker: cleanTrackerLabel(r.tracker, r.not_in_matrix ? 'Плейлист' : 'TorrServer'),
+    quality: r.quality || '—',
+    hdr: r.hdr || '—',
+    size_gb: r.size_gb || 0,
+    files: r.files || [],
+    poster_url: r.poster_url || null,
+    kp: r.kp && r.kp > 0 ? r.kp : null,
+    imdb: r.imdb && r.imdb > 0 ? r.imdb : null,
+    description: !isPlaceholderDescText(r.description) ? (r.description || '').trim() : null,
+    topic_url: r.topic_url || null,
+    kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : null,
+    imdb_id: r.imdb_id || null,
+    source,
+  };
+}
+
+/**
+ * Single source of truth for the Movies / Releases library:
+ *   - All live rows currently in MatriX (enriched with playlist memberships & cached metadata when missing)
+ *   - All unique infohashes present in ANY playlist in SQLite (hydrated from playlistMetaCache + sqliteMetaCache)
+ * Orphaned cache rows that are neither in MatriX nor in any playlist are NOT included.
+ */
+export function buildUnifiedReleasesPool(
+  liveRows: MediaRow[],
+  playlistsState: PlaylistsStatePayload,
+  metaCache?: Record<string, CachedPlaylistMeta>,
+  sqliteMetaCache?: Record<string, SqlitePlaylistMetaEntry>
+): MediaRow[] {
+  const plNameById = new Map<string, string>();
+  const plNamesByHash = new Map<string, string[]>();
+  const firstAddedTsByHash = new Map<string, number>();
+  const allPlaylistHashes: string[] = [];
+  const seenPlHash = new Set<string>();
+
+  for (const pl of playlistsState.playlists) {
+    plNameById.set(pl.id, pl.name);
+    const hs = playlistsState.links[pl.id] || [];
+    const dates = playlistsState.link_dates?.[pl.id];
+    for (const rawH of hs) {
+      const low = (rawH || '').trim().toLowerCase();
+      if (!low) continue;
+      if (!seenPlHash.has(low)) {
+        seenPlHash.add(low);
+        allPlaylistHashes.push(low);
+      }
+      const list = plNamesByHash.get(low);
+      if (list) {
+        if (!list.includes(pl.name)) list.push(pl.name);
+      } else {
+        plNamesByHash.set(low, [pl.name]);
+      }
+      const rawTs = dates?.[low] ?? 0;
+      if (rawTs > 0) {
+        const ms = rawTs < 10_000_000_000 ? rawTs * 1000 : rawTs;
+        const prevTs = firstAddedTsByHash.get(low) ?? 0;
+        if (ms > prevTs) firstAddedTsByHash.set(low, ms);
+      }
+    }
+  }
+
+  const hasSysFav = playlistsState.playlists.some((p) => p.id === SYSTEM_FAVORITES_ID_HELPER);
+  const sysFavSet = new Set(
+    (playlistsState.links[SYSTEM_FAVORITES_ID_HELPER] || []).map((h) => (h || '').trim().toLowerCase())
+  );
+
+  const pickMeta = (low: string) => {
+    const cm = metaCache?.[low];
+    const sm = sqliteMetaCache?.[low];
+    if (!cm && !sm) return null;
+    const cmDesc = (cm?.description || '').trim();
+    const smDesc = (sm?.description || '').trim();
+    const bestDesc = !isPlaceholderDescText(cmDesc)
+      ? cmDesc
+      : !isPlaceholderDescText(smDesc)
+        ? smDesc
+        : '';
+    return {
+      title: cm?.title || sm?.title || '',
+      year: cm?.year || sm?.year || 0,
+      type: (cm?.type || sm?.type || 'Фильм') as MediaRow['type'],
+      studio: cm?.studio || sm?.studio || 'Плейлист',
+      tracker: cleanTrackerLabel(cm?.tracker || sm?.tracker, 'Плейлист'),
+      quality: cm?.quality && cm.quality !== '—' ? cm.quality : sm?.quality || '—',
+      hdr: cm?.hdr && cm.hdr !== '—' ? cm.hdr : sm?.hdr || '—',
+      size_gb: (cm?.size_gb ?? 0) > 0 ? cm!.size_gb : sm?.size_gb || 0,
+      poster_url: cm?.poster_url || sm?.poster_url || undefined,
+      poster_code: cm?.poster_code || 'PL',
+      poster_tint: cm?.poster_tint || '148, 163, 184',
+      kp: cm?.kp ?? (sm?.kp && sm.kp > 0 ? sm.kp : null),
+      imdb: cm?.imdb ?? (sm?.imdb && sm.imdb > 0 ? sm.imdb : null),
+      description: bestDesc,
+      topic_url: cm?.topic_url || sm?.topic_url || undefined,
+      kp_id: cm?.kp_id || (sm?.kp_id && sm.kp_id > 0 ? sm.kp_id : undefined),
+      imdb_id: cm?.imdb_id || sm?.imdb_id || undefined,
+      files: (cm?.files?.length ?? 0) >= (sm?.files?.length ?? 0) ? cm?.files || [] : sm?.files || [],
+    };
+  };
+
+  const out: MediaRow[] = [];
+  const seenLive = new Set<string>();
+
+  for (const row of liveRows) {
+    const low = (row.infohash || '').trim().toLowerCase();
+    if (low) seenLive.add(low);
+    const names = low ? plNamesByHash.get(low) : undefined;
+    const joinedPl = names && names.length > 0 ? names.join(', ') : row.playlist;
+    const nextInLib = low && hasSysFav ? sysFavSet.has(low) : row.in_lib;
+    const m = low ? pickMeta(low) : null;
+    const nextPoster = row.poster_url || m?.poster_url;
+    const nextKp = row.kp ?? m?.kp ?? null;
+    const nextImdb = row.imdb ?? m?.imdb ?? null;
+    const nextDesc = !isPlaceholderDescText(row.description)
+      ? row.description
+      : m?.description || row.description;
+    const nextTopic = row.topic_url || m?.topic_url;
+    const nextKpId = row.kp_id || m?.kp_id;
+    const nextImdbId = row.imdb_id || m?.imdb_id;
+    const nextYear = row.year > 0 ? row.year : m?.year || 0;
+    const nextFiles = (row.files?.length ?? 0) > 0 ? row.files : m?.files || [];
+    const nextTracker = cleanTrackerLabel(row.tracker, m?.tracker || 'TorrServer');
+    if (
+      joinedPl === row.playlist &&
+      nextInLib === row.in_lib &&
+      nextPoster === row.poster_url &&
+      nextKp === row.kp &&
+      nextImdb === row.imdb &&
+      nextDesc === row.description &&
+      nextTopic === row.topic_url &&
+      nextKpId === row.kp_id &&
+      nextImdbId === row.imdb_id &&
+      nextYear === row.year &&
+      nextFiles === row.files &&
+      nextTracker === row.tracker
+    ) {
+      out.push(row);
+    } else {
+      out.push({
+        ...row,
+        playlist: joinedPl,
+        in_lib: nextInLib,
+        poster_url: nextPoster,
+        kp: nextKp,
+        imdb: nextImdb,
+        description: nextDesc,
+        topic_url: nextTopic,
+        kp_id: nextKpId,
+        imdb_id: nextImdbId,
+        year: nextYear,
+        files: nextFiles,
+        tracker: nextTracker,
+      });
+    }
+  }
+
+  for (const low of allPlaylistHashes) {
+    if (seenLive.has(low)) continue;
+    const names = plNamesByHash.get(low) || [];
+    const primaryName = names[0] || plNameById.get(SYSTEM_FAVORITES_ID_HELPER) || 'Плейлист';
+    const joinedName = names.length > 0 ? names.join(', ') : primaryName;
+    const m = pickMeta(low);
+    const title = m?.title || `${low.slice(0, 12)}…`;
+    out.push({
+      id: `pl-missing-${low}`,
+      title,
+      year: m?.year || 0,
+      type: m?.type || 'Фильм',
+      raw_name: m?.title || low,
+      studio: m?.studio || 'Плейлист',
+      tracker: m?.tracker || 'Плейлист',
+      playlist: joinedName,
+      quality: m?.quality || '—',
+      hdr: m?.hdr || '—',
+      kp: m?.kp ?? null,
+      imdb: m?.imdb ?? null,
+      seeds: 0,
+      leechers: 0,
+      peers: 0,
+      size_gb: m?.size_gb || 0,
+      downloaded_gb: 0,
+      speed_dl_mb: 0,
+      speed_ul_mb: 0,
+      progress: 0,
+      ratio: 0,
+      eta: '—',
+      status: 'Не в MatriX',
+      date_ts: firstAddedTsByHash.get(low) || 0,
+      in_lib: hasSysFav ? sysFavSet.has(low) : false,
+      watched: false,
+      resume: '—',
+      opens: 0,
+      poster_url: m?.poster_url,
+      topic_url: m?.topic_url,
+      kp_id: m?.kp_id,
+      imdb_id: m?.imdb_id,
+      poster_tint: m?.poster_tint || '148, 163, 184',
+      poster_code: m?.poster_code || 'PL',
+      not_in_matrix: true,
+      infohash: low,
+      magnet: `magnet:?xt=urn:btih:${low}`,
+      note: '',
+      files: m?.files || [],
+      description:
+        m?.description ||
+        `Раздача в плейлисте «${primaryName}». Нажмите «Смотреть», «На ТВ» или «Скачать», чтобы подгрузить её в движок.`,
+    });
+  }
+
+  return out;
 }
