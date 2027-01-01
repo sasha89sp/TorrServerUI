@@ -168,7 +168,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.10 (Tauri v2)")
+            .user_agent("AsrX/1.7.11 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

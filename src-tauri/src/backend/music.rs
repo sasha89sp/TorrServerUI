@@ -227,7 +227,7 @@ pub async fn fetch_music_charts(http: &Client, limit: usize) -> Result<Vec<Value
         let resp = http.get(&apple_url).timeout(Duration::from_secs(4)).send().await.ok()?;
         if !resp.status().is_success() { return None; }
         let val = resp.json::<Value>().await.ok()?;
-        let arr = val.get("feed")?.get("results")?.and_then(Value::as_array)?;
+        let arr = val.get("feed")?.get("results").and_then(Value::as_array)?;
         let rows: Vec<Value> = arr
             .iter()
             .enumerate()

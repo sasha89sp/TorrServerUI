@@ -1,8 +1,9 @@
 project: AsrX
-version: "1.7.10"
+version: "1.7.11"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.11 (фикс сборки Rust в `music.rs:230` — убран лишний `?` перед `.and_then(Value::as_array)`, версия синхронизирована):
   v1.7.10 (переключение Lampa TV в списке «Плейлист», обновлённый «Лайт» v9, ускорение старта/чартов/метаданных и фикс DLNA mpeg4/Samsung):
   1) `ActivePlaylistWidget.tsx`, `App.tsx`: в раскрытом списке виджета «Плейлист» («Фильмы») на каждой строке (включая «Все») добавлена кликабельная иконка `TV` для переключения `lampa_playlist_id` в 1 клик с сохранением меню открытым и записью в «Реальный монитор».
   2) `litePresetSnapshot.ts`, `normalizeConfig.ts`, `App.tsx`: обновлён встроенный пресет «Лайт» (`lite`) по новому снимку (включая `vpn_speed_chart` / `vpn_speed`), добавлена принудительная разовая миграция `asrx.lite_preset_sync_v9` (вариант Б) и исправлен legacy-fallback на `'lite'`.
