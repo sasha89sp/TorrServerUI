@@ -14,7 +14,7 @@ use tokio::process::Command;
 use tokio::sync::oneshot;
 
 use crate::backend::activity::emit_activity;
-use crate::backend::libreget_probe::resolve_libreget_proxy;
+use crate::backend::libreget_probe::resolve_libreget_proxy_for_url;
 use crate::backend::libreget_runner_args::{
     build_runner_args, detect_tool_for_req, parse_ytdlp_progress_line,
 };
@@ -276,7 +276,7 @@ async fn run_task_worker(
         task.tool = "gallerydl".to_string();
     }
 
-    let proxy = resolve_libreget_proxy(&backend);
+    let proxy = resolve_libreget_proxy_for_url(&backend, &task.url);
     let cookies = find_cookie_file_for_url(&backend.userdata_dir, &task.url);
     let ffmpeg_bin = find_binary_on_disk(&backend.userdata_dir, ff_names).map(|(p, _)| p);
     let args = build_runner_args(

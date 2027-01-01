@@ -111,6 +111,7 @@ pub mod updater_macos;
 pub mod updater_net;
 pub mod vpn_check;
 pub mod vpn_failover;
+pub mod vpn_route_rules;
 pub mod vpn_split;
 pub mod vpn_parsers;
 pub mod vpn_state;
@@ -164,7 +165,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.1 (Tauri v2)")
+            .user_agent("AsrX/1.7.2 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

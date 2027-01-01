@@ -11,9 +11,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use torrserver_core::vpn::AmneziaMode;
 use torrserver_core::vpn_types::VpnRouteMode;
 
-use crate::backend::activity::{emit_activity_detailed, read_log_source_lines};
+use crate::backend::activity::{emit_activity, emit_activity_detailed, read_log_source_lines};
 use crate::backend::awg_config::load_vpn_entries;
-use crate::backend::os_utils::{disable_system_proxy_if_active, set_windows_system_proxy};
+use crate::backend::os_utils::{disable_system_proxy_if_active, set_system_proxy_tracked};
 use crate::backend::process_mgr::ProcessManager;
 use crate::backend::vpn_check::check_proxy_external_ip;
 use crate::backend::vpn_state::{load_tauri_vpn_settings, ordered_enabled_entries, save_tauri_vpn_settings};
@@ -203,7 +203,30 @@ pub async fn start_vpn_with_failover(
         let should_sys_proxy =
             cfg.sys_proxy_enabled || cfg.base.route_mode == VpnRouteMode::SystemProxy;
         if should_sys_proxy {
-            let _ = set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
+            let hp = format!("127.0.0.1:{socks_port}");
+            if let Err(proxy_err) = set_system_proxy_tracked(userdata_dir, true, &hp) {
+                let p_lbl = crate::backend::os_utils::system_proxy_label();
+                if let Some(a) = app {
+                    emit_activity(
+                        a,
+                        userdata_dir,
+                        "VPN",
+                        "warn",
+                        &format!("Не удалось включить {p_lbl}"),
+                        &format!("{hp}: {proxy_err}"),
+                        "OS Proxy",
+                        0,
+                        None,
+                    );
+                    emit_app_notification(
+                        a,
+                        "VPN",
+                        "warn",
+                        &format!("{p_lbl}: ошибка включения"),
+                        &format!("Внутренний VPN AsrX работает ({hp}), но {p_lbl} не включился: {proxy_err}"),
+                    );
+                }
+            }
         }
         let _ = save_tauri_vpn_settings(userdata_dir, &cfg);
 
@@ -331,33 +354,11 @@ pub async fn run_watchdog_tick(app: &AppHandle, backend: &BackendState) {
         false
     };
 
-    if !proc_alive && !cfg.auto_failover {
-        crate::backend::hum_audio_proxy::log_module_event(
-            "VPN",
-            "warn",
-            "Процесс amnezia-box остановился (auto_failover выкл)",
-            "Автопереключение отключено в настройках — автоматический сброс в прямой интернет не выполняется",
-            None,
-        );
-        return;
-    }
-
     if need_failover
         && FAILOVER_IN_PROGRESS
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     {
-        if !cfg.auto_failover {
-            FAILOVER_IN_PROGRESS.store(false, Ordering::SeqCst);
-            crate::backend::hum_audio_proxy::log_module_event(
-                "VPN",
-                "warn",
-                "Проверка IP через VPN не прошла (auto_failover выкл)",
-                "Туннель оставлен включённым, чтобы не сбрасывать трафик в прямой интернет",
-                None,
-            );
-            return;
-        }
         struct FailoverGuard;
         impl Drop for FailoverGuard {
             fn drop(&mut self) {
@@ -370,6 +371,18 @@ pub async fn run_watchdog_tick(app: &AppHandle, backend: &BackendState) {
         } else {
             "Туннель VPN перестал отвечать"
         };
+        if !cfg.auto_failover {
+            let mut cfg_mut = cfg;
+            apply_direct_fallback(
+                Some(app),
+                &backend.userdata_dir,
+                &backend.process_mgr,
+                &mut cfg_mut,
+                &format!("{reason} (автоперебор профилей выключен)"),
+                None,
+            );
+            return;
+        }
         let _ = start_vpn_with_failover(
             Some(app),
             &backend.userdata_dir,

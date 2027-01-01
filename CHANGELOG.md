@@ -2,6 +2,20 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.2] - 2027-01-01
+- **Единый умный режим VPN «Авто» (РФ напрямую, остальное через VPN) (`vpn_route_rules.rs`, `vpn_split.rs`, `amnezia_box_builder.rs`):**
+  - Добавлен единый словарь `vpn_route_rules.rs`: LAN и пользовательский `custom_direct_domains` идут напрямую; `.onion` → Tor; пользовательский `custom_proxy_domains` и приоритетный список трекеров/заблокированных сервисов (`rutracker`, `rutor`, `nnmclub`, `lostfilm`, `jacred`, `youtube`, `tmdb`, `imdb`, `wikidata`, `spotify`, `soundcloud`, `deezer`, `github` и др.) идут через VPN; домены РФ (`.ru`, `.su`, `.рф`, `.by`, `.kz` и популярные РФ-сервисы/CDN `yandex.net`, `vk.com`, `hitmotop.com`, `sefon.pro`, `drivemusic.club`, `habr.com`, `okko.tv` и др.) идут напрямую; все неизвестные домены по умолчанию идут через VPN.
+  - Добавлен временный кэш автообучения маршрутов (TTL 12 ч) с тихой записью в «Реальный монитор»: если прямой запрос получил признак блокировки (timeout/reset/TLS/403/451) и прокси сработал, домен временно переводится на VPN.
+  - Те же самые списки `RU_DIRECT` и `FORCE_VPN` подключены в `amnezia_box_builder.rs` для `BypassRuLan` вместе с разделением `dns.rules` (`dns-direct` для прямых доменов, `dns-remote` для остальных; безопасный откат при `ResolveRuleMode::None`).
+  - На единую политику переведены `music_stream_proxy.rs` (убран отдельный `prefer_direct_first`), `libreget_probe.rs` / `libreget_runner.rs` (по-URL `resolve_libreget_proxy_for_url`), `metadata_ratings.rs` и `updater_net.rs`.
+- **Укрепления VPN, системного прокси и macOS (`os_utils.rs`, `process_guard.rs`, `sidecar_logs.rs`, `awg_config.rs`, `amnezia_box_config.rs`, `process_mgr.rs`, `vpn_failover.rs`, `boot.rs`, `build-tauri.yml`):**
+  - Ошибки включения системного прокси больше не проглатываются (`process_mgr.rs`, `vpn_failover.rs`, `boot.rs`): пишутся в «Реальный монитор» и (в failover) в «Уведомления».
+  - На macOS `networksetup` включает прокси только на активной службе маршрута по умолчанию (`route -n get default`), а при выключении чистит все службы с loopback-прокси `127.0.0.1`. Добавлен дисковый маркер владельца `UserData/vpn/system_proxy_owned.json` — после краша / Force Quit остаточный системный прокси сбрасывается при следующем запуске.
+  - При падении `amnezia-box` или 2 неудачных проверках туннеля с выключенным `auto_failover` программа больше не оставляет «мёртвый» системный прокси, а сбрасывается на прямой интернет с уведомлением (без перебора других профилей).
+  - Реализован Unix-поиск PID через `ps -axo pid=,ppid=,command=` в `platform/process_guard.rs` (очистка осиротевшего `amnezia-box` на macOS/Linux) и короткое ожидание `SIGTERM` (400 мс) перед `SIGKILL` (`wait_or_kill_child`).
+  - `verify_awg_child` ждёт до 3 с и возвращает явную ошибку, если порт не открылся; `raw_full_json` теперь проверяется через `amnezia-box check`; в `build-tauri.yml` добавлен smoke-тест `amnezia-box version` для macOS; сообщения об отсутствии бинарников адаптированы под non-Windows.
+- **Версия (`1.7.1 → 1.7.2`):** синхронно повышена, обновлены `HANDOFF.yaml`, `SPEC.md`, `VpnTorSettingsPanel.tsx` и QA-сценарий `smart_vpn_and_macos_hardening_v172`.
+
 ## [1.7.1] - 2027-01-01
 - **Новый дефолтный пресет «Лайт» (v8) (`litePresetSnapshot.ts`, `argusCatalog.ts`, `App.tsx`):**
   - Встроен актуальный снимок «Лайт» с полным визуалом `v1.7.0` (`argus_graphite`, `#38bdf8`, `icon_system`, `downloads_top`, `movies_top`, `libreget_top`, порядок нижнего бара, `width_mode: "auto"`, `date_format: "dd.mm.yy"`, `hover_freeze: true`, `sidebar_power_expanded: true`, `left_blocks.audio: false`, включая `releases::pl:mine`).

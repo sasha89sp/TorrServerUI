@@ -7,7 +7,7 @@ use serde_json::Value;
 use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
-use crate::backend::os_utils::{set_windows_autostart, set_windows_system_proxy};
+use crate::backend::os_utils::{set_system_proxy_tracked, set_windows_autostart};
 use crate::backend::p2p_client::{
     fetch_p2p_daemon_events, probe_p2p_daemon, send_p2p_daemon_command, send_p2p_daemon_message,
     P2pDaemonStatus,
@@ -128,7 +128,7 @@ pub fn os_set_system_proxy(
     enable: bool,
     host_port: String,
 ) -> Result<(), String> {
-    set_windows_system_proxy(enable, &host_port)?;
+    set_system_proxy_tracked(&backend.userdata_dir, enable, &host_port)?;
     let mut vpn_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(&backend.userdata_dir);
     vpn_cfg.sys_proxy_enabled = enable;
     let _ = crate::backend::vpn_state::save_tauri_vpn_settings(&backend.userdata_dir, &vpn_cfg);

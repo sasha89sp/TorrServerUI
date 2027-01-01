@@ -36,19 +36,6 @@ fn referer_for_url(url: &str) -> Option<&'static str> {
     }
 }
 
-fn prefer_direct_first(url: &str) -> bool {
-    let low = url.to_ascii_lowercase();
-    low.contains("hitmo")
-        || low.contains("sefon")
-        || low.contains("drivemusic")
-        || low.contains("mzstatic")
-        || low.contains("itunes.apple")
-        || low.contains("dzcdn.net")
-        || low.contains("audius.co")
-        || low.contains("sndcdn")
-        || low.contains("soundcloud")
-        || low.contains("archive.org")
-}
 
 /// Probes an external `http(s)://` audio stream with matched headers/proxies and registers it on
 /// `127.0.0.1:<ephemeral>/hum/<token>` so WebView2 `<audio>` never fails on Referer, CORS, or proxy routing.
@@ -69,8 +56,9 @@ pub async fn proxy_verified_http_stream(
 
     let referer = referer_for_url(trimmed);
     let mod_mode = crate::backend::module_vpn::load_module_vpn_mode(userdata_dir, "music");
+    let route = crate::backend::vpn_split::resolve_route_detailed(userdata_dir, trimmed);
     let (mut clients, _) = resolve_module_clients(userdata_dir, process_mgr, http, "music", trimmed);
-    if mod_mode == "auto" && prefer_direct_first(trimmed) {
+    if mod_mode == "auto" && route.decision == crate::backend::vpn_split::SplitDecision::ForceDirect {
         if let Some(pos) = clients.iter().position(|(lbl, _, _)| lbl == "Прямое") {
             let direct_item = clients.remove(pos);
             clients.insert(0, direct_item);
@@ -78,9 +66,19 @@ pub async fn proxy_verified_http_stream(
     }
 
     let mut err_notes: Vec<String> = Vec::new();
+    let mut direct_block_err: Option<String> = None;
     for (label, client, _) in clients {
         match probe_audio_stream_detailed(&client, trimmed, BROWSER_UA, referer).await {
             Ok(ctype) => {
+                if label != "Прямое" {
+                    if let Some(d_err) = &direct_block_err {
+                        crate::backend::vpn_route_rules::record_learned_route(
+                            trimmed,
+                            crate::backend::vpn_route_rules::LearnedRouteKind::NeedsVpn,
+                            d_err,
+                        );
+                    }
+                }
                 return register_proxied_audio_with_module(
                     trimmed.to_string(),
                     BROWSER_UA.to_string(),
@@ -91,7 +89,12 @@ pub async fn proxy_verified_http_stream(
                 )
                 .await;
             }
-            Err(err) => err_notes.push(format!("{label}: {err}")),
+            Err(err) => {
+                if label == "Прямое" && crate::backend::vpn_route_rules::is_direct_block_error(&err) {
+                    direct_block_err = Some(err.clone());
+                }
+                err_notes.push(format!("{label}: {err}"));
+            }
         }
     }
 

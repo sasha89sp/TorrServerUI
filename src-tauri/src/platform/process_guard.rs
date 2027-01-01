@@ -268,13 +268,96 @@ pub fn assign_pid(pid: u32, kill_on_close: bool) {
     let _ = (pid, kill_on_close);
 }
 
+#[cfg(all(unix, not(target_os = "android")))]
+mod unix_guard {
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::process::Command;
+
+    fn is_descendant_of(pid: u32, root_pid: u32, parents: &HashMap<u32, u32>) -> bool {
+        let mut cur = pid;
+        for _ in 0..16 {
+            let Some(&ppid) = parents.get(&cur) else {
+                return false;
+            };
+            if ppid == root_pid {
+                return true;
+            }
+            if ppid <= 1 || ppid == cur {
+                return false;
+            }
+            cur = ppid;
+        }
+        false
+    }
+
+    pub fn find_existing_by_exe(exe_path: &Path) -> Vec<(u32, bool)> {
+        let canonical = std::fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
+        let canon_str = canonical.to_string_lossy().to_string();
+        let raw_str = exe_path.to_string_lossy().to_string();
+        let Some(fname) = exe_path.file_name().and_then(|s| s.to_str()).filter(|s| !s.is_empty()) else {
+            return Vec::new();
+        };
+        let Ok(out) = Command::new("ps")
+            .args(["-axo", "pid=,ppid=,command="])
+            .output()
+        else {
+            return Vec::new();
+        };
+        if !out.status.success() {
+            return Vec::new();
+        }
+        let my_pid = std::process::id();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut parents = HashMap::new();
+        let mut candidates = Vec::new();
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let mut parts = trimmed.split_whitespace();
+            let Some(pid_s) = parts.next() else { continue; };
+            let Some(ppid_s) = parts.next() else { continue; };
+            let Ok(pid) = pid_s.parse::<u32>() else { continue; };
+            let Ok(ppid) = ppid_s.parse::<u32>() else { continue; };
+            parents.insert(pid, ppid);
+            if pid == 0 || pid == my_pid {
+                continue;
+            }
+            let cmd = trimmed
+                .strip_prefix(pid_s)
+                .map(str::trim_start)
+                .and_then(|r| r.strip_prefix(ppid_s))
+                .map(str::trim_start)
+                .unwrap_or("");
+            let first_arg = cmd.split_whitespace().next().unwrap_or("");
+            let matched = (!canon_str.is_empty() && cmd.starts_with(&canon_str))
+                || (!raw_str.is_empty() && cmd.starts_with(&raw_str))
+                || first_arg.ends_with(&format!("/{fname}"))
+                || first_arg == fname;
+            if matched {
+                candidates.push(pid);
+            }
+        }
+        candidates
+            .into_iter()
+            .map(|pid| (pid, is_descendant_of(pid, my_pid, &parents)))
+            .collect()
+    }
+}
+
 /// Returns `(pid, is_descendant_of_current)` for running processes matching `exe_path`.
 pub fn find_existing_by_exe(exe_path: &Path) -> Vec<(u32, bool)> {
     #[cfg(target_os = "windows")]
     {
         return win_job::find_existing_by_exe(exe_path);
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(unix, not(target_os = "android")))]
+    {
+        return unix_guard::find_existing_by_exe(exe_path);
+    }
+    #[cfg(target_os = "android")]
     {
         let _ = exe_path;
         Vec::new()

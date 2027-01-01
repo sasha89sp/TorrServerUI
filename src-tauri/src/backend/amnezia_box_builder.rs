@@ -77,7 +77,21 @@ pub fn build_singbox_config(
         inbounds.push(tun);
     }
 
-    let (dns_block, resolve_server) = match cfg.dns_mode.as_str() {
+    let direct_domains = split_csv_or_lines(&cfg.custom_direct_domains);
+    let proxy_domains = split_csv_or_lines(&cfg.custom_proxy_domains);
+    let ru_direct_suffixes = crate::backend::vpn_route_rules::singbox_ru_direct_suffixes();
+    let force_vpn_suffixes = crate::backend::vpn_route_rules::singbox_force_vpn_suffixes();
+
+    let mut dns_direct_suffixes: Vec<String> = direct_domains.clone();
+    if cfg.routing_scope == VpnRoutingScope::BypassRuLan {
+        for s in &ru_direct_suffixes {
+            if !dns_direct_suffixes.iter().any(|x| x == s) {
+                dns_direct_suffixes.push(s.clone());
+            }
+        }
+    }
+
+    let (mut dns_block, resolve_server) = match cfg.dns_mode.as_str() {
         "system" => (
             json!({
                 "servers": [
@@ -111,6 +125,14 @@ pub fn build_singbox_config(
             "dns-remote",
         ),
     };
+    if cfg.dns_mode != "system"
+        && !matches!(resolve_mode, ResolveRuleMode::None)
+        && !dns_direct_suffixes.is_empty()
+    {
+        dns_block["rules"] = json!([
+            { "domain_suffix": dns_direct_suffixes, "server": "dns-direct" }
+        ]);
+    }
 
     let make_resolve_rule = |domain_suffix: Option<&[String]>| -> Value {
         let mut r = json!({ "action": "resolve", "server": resolve_server });
@@ -127,11 +149,9 @@ pub fn build_singbox_config(
     if cfg.bypass_lan {
         rules.push(json!({ "ip_is_private": true, "outbound": "direct" }));
     }
-    let direct_domains = split_csv_or_lines(&cfg.custom_direct_domains);
     if !direct_domains.is_empty() {
         rules.push(json!({ "domain_suffix": direct_domains, "outbound": "direct" }));
     }
-    let proxy_domains = split_csv_or_lines(&cfg.custom_proxy_domains);
     if !proxy_domains.is_empty() {
         if !matches!(resolve_mode, ResolveRuleMode::None) {
             rules.push(make_resolve_rule(Some(&proxy_domains)));
@@ -139,8 +159,14 @@ pub fn build_singbox_config(
         rules.push(json!({ "domain_suffix": proxy_domains, "outbound": "vpn-out" }));
     }
     if cfg.routing_scope == VpnRoutingScope::BypassRuLan {
+        if !force_vpn_suffixes.is_empty() {
+            if !matches!(resolve_mode, ResolveRuleMode::None) {
+                rules.push(make_resolve_rule(Some(&force_vpn_suffixes)));
+            }
+            rules.push(json!({ "domain_suffix": force_vpn_suffixes, "outbound": "vpn-out" }));
+        }
         rules.push(json!({
-            "domain_suffix": [".ru", ".xn--p1ai", ".su", ".by", ".kz"],
+            "domain_suffix": ru_direct_suffixes,
             "outbound": "direct"
         }));
     }

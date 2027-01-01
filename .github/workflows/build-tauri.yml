@@ -955,6 +955,7 @@ jobs:
           fi
 
           echo "=== macOS Sidecar Smoke Tests ==="
+          "${APP_DIR}/Contents/Resources/sidecars/amnezia-box" version | head -n 3
           "${APP_DIR}/Contents/MacOS/mpv" --version | head -n 3
           "${APP_DIR}/Contents/Resources/sidecars/tor" --version | head -n 2
           "${APP_DIR}/Contents/Resources/sidecars/rqbit" --help | head -n 2

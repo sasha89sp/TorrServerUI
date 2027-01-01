@@ -54,7 +54,7 @@ fn build_proxy_client(proxy_url: &str, timeout: Duration) -> Option<Client> {
     let px = Proxy::all(proxy_url).ok()?;
     Client::builder()
         .proxy(px)
-        .user_agent("AsrX/1.5.15 (Tauri v2)")
+        .user_agent("AsrX/1.7.2 (Tauri v2)")
         .connect_timeout(Duration::from_secs(8))
         .timeout(timeout)
         .build()
@@ -70,8 +70,9 @@ pub async fn github_get_with_proxy_fallback(
     accept: Option<&str>,
     timeout: Duration,
 ) -> Result<Response, String> {
-    let force_proxy = userdata_dir
-        .map(|d| crate::backend::vpn_split::resolve_route_for_url(d, url) == crate::backend::vpn_split::SplitDecision::ForceProxy)
+    let route = userdata_dir.map(|d| crate::backend::vpn_split::resolve_route_detailed(d, url));
+    let force_proxy = route
+        .map(|r| r.decision == crate::backend::vpn_split::SplitDecision::ForceProxy)
         .unwrap_or(false);
     if force_proxy {
         if let Some(proxy_url) = resolve_active_socks_proxy(userdata_dir) {
@@ -93,7 +94,7 @@ pub async fn github_get_with_proxy_fallback(
     if let Some(a) = accept {
         direct_req = direct_req.header("Accept", a);
     }
-    direct_req = direct_req.header("User-Agent", "AsrX/1.5.15 (Tauri v2)");
+    direct_req = direct_req.header("User-Agent", "AsrX/1.7.2 (Tauri v2)");
 
     let direct_err = match direct_req.send().await {
         Ok(resp) => {
@@ -114,6 +115,13 @@ pub async fn github_get_with_proxy_fallback(
             }
             if let Ok(resp) = px_req.send().await {
                 if resp.status().is_success() {
+                    if crate::backend::vpn_route_rules::is_direct_block_error(&direct_err) {
+                        crate::backend::vpn_route_rules::record_learned_route(
+                            url,
+                            crate::backend::vpn_route_rules::LearnedRouteKind::NeedsVpn,
+                            &direct_err,
+                        );
+                    }
                     return Ok(resp);
                 }
             }

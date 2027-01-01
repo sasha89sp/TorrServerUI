@@ -85,6 +85,31 @@ pub fn resolve_libreget_proxy(backend: &BackendState) -> Option<String> {
     picked
 }
 
+pub fn resolve_libreget_proxy_for_url(backend: &BackendState, url: &str) -> Option<String> {
+    let mod_vpn = crate::backend::module_vpn::load_module_vpn_mode(&backend.userdata_dir, "libreget");
+    if mod_vpn == "direct" {
+        return None;
+    }
+    if mod_vpn == "auto" {
+        let route = crate::backend::vpn_split::resolve_route_detailed(&backend.userdata_dir, url);
+        if route.decision == crate::backend::vpn_split::SplitDecision::ForceDirect {
+            return None;
+        }
+    }
+    let (primary, tor) = resolve_active_proxies(&backend.userdata_dir, &backend.process_mgr, "");
+    let picked = primary.or(tor);
+    if picked.is_none() && mod_vpn == "vpn" {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "LibreGet",
+            "warn",
+            "VPN-режим включён, но локальный прокси не запущен",
+            "Включите AWG или Tor, чтобы не отправлять запросы LibreGet напрямую",
+            None,
+        );
+    }
+    picked
+}
+
 #[cfg(not(target_os = "android"))]
 fn configure_hidden_cmd(cmd: &mut Command) {
     cmd.stdin(Stdio::null())
@@ -384,7 +409,7 @@ pub async fn probe_media_url(
         return Err("Укажите корректный http:// или https:// URL".to_string());
     }
 
-    let proxy = resolve_libreget_proxy(backend);
+    let proxy = resolve_libreget_proxy_for_url(backend, trimmed);
     let dup = backend.db.libreget_has_archive(trimmed);
 
     #[cfg(target_os = "android")]

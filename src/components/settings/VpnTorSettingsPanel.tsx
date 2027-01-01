@@ -519,7 +519,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
         <UiSettingsRow
           icon="globe"
           title="Политика направлений (Split-Tunneling)"
-          subtitle="Разделение трафика: всё через VPN, обход сайтов РФ (.ru/.рф/.su) или только список"
+          subtitle="В режиме «Авто» внутри AsrX сайты РФ и LAN идут напрямую, а трекеры и неизвестные домены — через VPN. Для amnezia-box выберите «Обход РФ и LAN»"
           statusNode={
             <UiBadge tone="accent">
               {cfg.routing_scope === 'bypass_ru_lan'
@@ -534,7 +534,7 @@ export const VpnTorSettingsPanel: React.FC<VpnTorSettingsPanelProps> = ({ onToas
               value={cfg.routing_scope}
               options={[
                 { value: 'all', label: 'Весь трафик (без LAN)' },
-                { value: 'bypass_ru_lan', label: 'Обход РФ и LAN' },
+                { value: 'bypass_ru_lan', label: 'Обход РФ и LAN (умный авто)' },
                 { value: 'proxy_list_only', label: 'Только Proxy-список' },
               ]}
               onChange={(v) => patch('routing_scope', v as VpnRoutingScope)}

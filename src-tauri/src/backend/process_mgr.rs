@@ -273,7 +273,8 @@ impl ProcessManager {
             return Err("Неизвестный сайдкар: amnezia_box".to_string());
         };
         let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, names) else {
-            return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
+            let where_hint = if cfg!(target_os = "windows") { "рядом с AsrX.exe" } else { "рядом с приложением" };
+            return Err(format!("Бинарник {label} не найден {where_hint} или в UserData/Bin/"));
         };
         let (conf_path, socks_port, _, route_mode) = match (entry, cfg_override) {
             (Some(e), Some(cfg)) => {
@@ -296,7 +297,8 @@ impl ProcessManager {
             return Err(format!("Неизвестный сайдкар: {id}"));
         };
         let Some((bin_path, _)) = find_binary_on_disk(userdata_dir, names) else {
-            return Err(format!("Бинарник {label} не найден рядом с AsrX.exe или в UserData/Bin/"));
+            let where_hint = if cfg!(target_os = "windows") { "рядом с AsrX.exe" } else { "рядом с приложением" };
+            return Err(format!("Бинарник {label} не найден {where_hint} или в UserData/Bin/"));
         };
 
         let mut vpn_verify: Option<(u16, torrserver_core::vpn_types::VpnRouteMode)> = None;
@@ -366,7 +368,17 @@ impl ProcessManager {
         if let Some((socks_port, route_mode)) = vpn_verify {
             crate::backend::awg_config::verify_awg_child(&mut child, userdata_dir, socks_port)?;
             if route_mode == torrserver_core::vpn_types::VpnRouteMode::SystemProxy {
-                let _ = crate::backend::os_utils::set_windows_system_proxy(true, &format!("127.0.0.1:{socks_port}"));
+                let hp = format!("127.0.0.1:{socks_port}");
+                if let Err(err) = crate::backend::os_utils::set_system_proxy_tracked(userdata_dir, true, &hp) {
+                    let proxy_label = crate::backend::os_utils::system_proxy_label();
+                    crate::backend::hum_audio_proxy::log_module_event(
+                        "VPN",
+                        "warn",
+                        &format!("Не удалось включить {proxy_label}"),
+                        &format!("{hp}: {err} (локальный прокси AsrX продолжает работать)"),
+                        None,
+                    );
+                }
             } else if cfg!(target_os = "android") && route_mode == torrserver_core::vpn_types::VpnRouteMode::Tun {
                 if let Err(err) = crate::platform::android_bridge::start_vpn_tun(socks_port, "1.1.1.1") {
                     let _ = child.kill();
@@ -429,8 +441,7 @@ impl ProcessManager {
         if let Some(mut managed) = entry {
             let pid = managed.child.id();
             Self::kill_pid_tree(pid);
-            let _ = managed.child.kill();
-            let _ = managed.child.wait();
+            crate::backend::sidecar_logs::wait_or_kill_child(&mut managed.child);
             Ok(true)
         } else if let Some(pid) = marker_pid {
             // Verify PID still belongs to the expected sidecar binary before terminating (guards against PID reuse).

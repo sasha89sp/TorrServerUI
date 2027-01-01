@@ -277,7 +277,7 @@ pub fn verify_awg_child(
     userdata_dir: &Path,
     socks_port: u16,
 ) -> Result<(), String> {
-    for _ in 0..15 {
+    for _ in 0..25 {
         if is_loopback_port_open(socks_port) {
             return Ok(());
         }
@@ -289,5 +289,10 @@ pub fn verify_awg_child(
     if let Ok(Some(status)) = child.try_wait() {
         return Err(read_last_awg_error(userdata_dir, status.code()));
     }
-    Ok(())
+    let _ = child.kill();
+    let _ = child.wait();
+    let tail = read_last_awg_error(userdata_dir, None);
+    Err(format!(
+        "Порт 127.0.0.1:{socks_port} не открылся за 3 с. {tail}"
+    ))
 }

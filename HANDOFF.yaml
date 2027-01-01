@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.1"
+version: "1.7.2"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.2 (единый умный режим VPN «Авто» и укрепления VPN/macOS):
+  1) `vpn_route_rules.rs`, `vpn_split.rs`, `amnezia_box_builder.rs`: единый словарь (РФ/LAN напрямую, трекеры/заблокированные и неизвестные — через VPN, `.onion` → Tor), кэш автообучения на 12 ч, синхронизированные `route.rules` и `dns.rules` в `amnezia-box`.
+  2) `music_stream_proxy.rs`, `libreget_probe.rs`, `libreget_runner.rs`, `metadata_ratings.rs`, `updater_net.rs`: единая проверка маршрута по URL; убран отдельный `prefer_direct_first`.
+  3) `os_utils.rs`, `process_guard.rs`, `sidecar_logs.rs`, `awg_config.rs`, `amnezia_box_config.rs`, `process_mgr.rs`, `vpn_failover.rs`, `boot.rs`, `build-tauri.yml`: явные ошибки системного прокси, `networksetup` только для активной службы маршрута по умолчанию, дисковый маркер владельца для сброса после краша, Unix PID-проверка (`ps`), graceful `SIGTERM` 400 мс, таймаут-ошибка `verify_awg_child` (3 с), `amnezia-box check` для `raw_full_json`, сброс на прямой интернет при падении VPN даже с выключенным `auto_failover`, smoke-тест `amnezia-box version` на macOS.
+  4) Версия `1.7.1 → 1.7.2` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`smart_vpn_and_macos_hardening_v172`) и `VpnTorSettingsPanel.tsx`.
+  Следующий шаг: запушить `v1.7.2` в GitHub и проверить зелёную CI-сборку (включая `cargo check` и macOS smoke-тест `amnezia-box version`).
   v1.7.1 (новый дефолтный пресет «Лайт» v8 и фиксы по логу v1.7.0):
   1) `litePresetSnapshot.ts`, `argusCatalog.ts`, `App.tsx`: сохранён новый пресет «Лайт» (с `left_blocks.audio: false` и `releases::pl:mine`), убран принудительный `audio: true`, включена принудительная миграция `asrx.lite_preset_sync_v8`.
   2) `metadata_ratings.rs`, `metadata_ruwiki.rs`, `mediaEpisodes.ts`: защита `rejected_tts` в шаге 6, инвалидация до-v1.6.98 `cin_rejected` кэша, `imdb_overwrite` от `kp_xml` для неподтверждённого старого IMDb, фильтр кинокомпаний/студий в RuWiki, расширенный `isLikelySeriesRow` (`[S01]`, `-s01-`, `iz`, `topic_url`).

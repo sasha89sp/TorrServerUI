@@ -90,6 +90,22 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
             Vec::new()
         };
 
+        if !want_awg && !boot_backend.process_mgr.is_running("amnezia_box") {
+            if let Some(prev_hp) = crate::backend::os_utils::clear_stale_system_proxy_on_startup(&boot_backend.userdata_dir) {
+                emit_activity(
+                    &boot_handle,
+                    &boot_backend.userdata_dir,
+                    "VPN",
+                    "warn",
+                    "Сброшен остаточный системный прокси после аварийного выхода",
+                    &format!("Прошлый сеанс оставил прокси {prev_hp} — выполнен сброс на прямой интернет"),
+                    "Boot",
+                    0,
+                    None,
+                );
+            }
+        }
+
         let sidecars_t0 = std::time::Instant::now();
         let worker_backend = boot_backend.clone();
         let worker_app = boot_handle.clone();
@@ -206,10 +222,25 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                 crate::backend::vpn_failover::set_vpn_expected_running(true);
                 let vpn_cfg = crate::backend::vpn_state::load_tauri_vpn_settings(&boot_backend.userdata_dir);
                 if vpn_cfg.sys_proxy_enabled {
-                    let _ = crate::backend::os_utils::set_windows_system_proxy(
+                    let hp = format!("127.0.0.1:{}", vpn_cfg.base.local_socks_port);
+                    if let Err(err) = crate::backend::os_utils::set_system_proxy_tracked(
+                        &boot_backend.userdata_dir,
                         true,
-                        &format!("127.0.0.1:{}", vpn_cfg.base.local_socks_port),
-                    );
+                        &hp,
+                    ) {
+                        let p_lbl = crate::backend::os_utils::system_proxy_label();
+                        emit_activity(
+                            &boot_handle,
+                            &boot_backend.userdata_dir,
+                            "VPN",
+                            "warn",
+                            &format!("Не удалось восстановить {p_lbl}"),
+                            &format!("{hp}: {err}"),
+                            "Boot",
+                            0,
+                            None,
+                        );
+                    }
                 }
             }
         }

@@ -79,6 +79,20 @@ pub fn kill_unix_tree(pid: u32) {
         .status();
 }
 
+pub fn wait_or_kill_child(child: &mut Child) {
+    #[cfg(not(target_os = "windows"))]
+    {
+        for _ in 0..8 {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 #[cfg(target_os = "macos")]
 pub fn ensure_macos_tun_allowed(route_mode: torrserver_core::vpn_types::VpnRouteMode) -> Result<(), String> {
     if route_mode != torrserver_core::vpn_types::VpnRouteMode::Tun {

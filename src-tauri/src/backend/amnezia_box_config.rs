@@ -351,6 +351,13 @@ pub fn prepare_amnezia_box_conf_for_entry(
         }
         fs::write(&conf_path, serde_json::to_string_pretty(&full_json).unwrap_or_default())
             .map_err(|e| format!("Не удалось записать amnezia-box.json: {e}"))?;
+        if let Err(reason) = validate_with_binary(bin_path, &conf_path) {
+            append_check_log(
+                userdata_dir,
+                &[format!("[FAIL] raw full sing-box JSON (profile={}): {reason}", entry.name)],
+            );
+            return Err(format!("Ошибка проверки raw sing-box JSON ({}): {reason}", entry.name));
+        }
         append_check_log(userdata_dir, &[format!("[OK] raw full sing-box JSON (profile={})", entry.name)]);
         return Ok((conf_path, socks_port, entry.name.clone(), cfg.route_mode));
     }
