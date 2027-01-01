@@ -267,6 +267,26 @@ pub async fn cast_url_to_tv(
     let audio_mode = crate::backend::tv_remux_video::parse_audio_mode(&compat.audio_mode);
     let encoder_mode = crate::backend::tv_remux_video::parse_encoder_mode(&compat.encoder_mode);
 
+    // Fast preflight on MatriX/LAN stream URL so dead torrents (HTTP 500 / no seeds)
+    // fail immediately without sending Stop/SetAVTransportURI to the TV and hanging UPnP.
+    if !is_audio && remux_allowed_url && !effective_url.contains("/tv-remux/") {
+        if let Ok(resp) = tv_http_client()
+            .get(&effective_url)
+            .header("Range", "bytes=0-1")
+            .timeout(Duration::from_millis(4500))
+            .send()
+            .await
+        {
+            let status = resp.status();
+            if status.is_client_error() || status.is_server_error() {
+                return Err(format!(
+                    "MatriX вернул HTTP {} — раздача недоступна или нет сидов (ТВ не затронут)",
+                    status.as_u16()
+                ));
+            }
+        }
+    }
+
     let stop_body = "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>".to_string();
     if soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "Stop", stop_body, 2000).await.is_ok() {
         // Older Philips & Samsung Orsay UPnP stacks often reset their TCP socket right after Stop.
@@ -280,7 +300,7 @@ pub async fn cast_url_to_tv(
         && !effective_url.contains("/tv-remux/")
         && (remux_mode == "always"
             || video_mode == "always"
-            || (video_mode == "auto" && compat.is_legacy_tv && !cfg!(target_os = "android"))
+            || (video_mode == "auto" && compat.is_legacy_tv && !compat.is_samsung && !cfg!(target_os = "android"))
             || matches!(audio_mode, "ac3" | "aac")
             || (audio_mode == "auto" && compat.is_legacy_tv && !compat.is_samsung));
 
@@ -311,17 +331,24 @@ pub async fn cast_url_to_tv(
     let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_hint, audio_mode, compat.is_samsung);
     let need_audio_transcode = !audio_hint.is_empty() && audio_plan != "copy";
     let is_hdr = video_info.map(|v| v.is_hdr).unwrap_or(false);
+    // Direct-first for Samsung & modern TVs in auto mode: do not force HDR10→SDR transcoding
+    // before the TV actually rejects direct playback.
     let need_video_transcode = match video_mode {
         "off" => false,
         "always" => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false),
         _ => {
             compat.is_legacy_tv
+                && !compat.is_samsung
                 && !cfg!(target_os = "android")
                 && video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false)
         }
     };
+    let fallback_video_transcode = match video_mode {
+        "off" => false,
+        _ => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false),
+    };
 
-    let tonemap_hdr = if need_video_transcode && is_hdr {
+    let tonemap_hdr = if (need_video_transcode || fallback_video_transcode) && is_hdr {
         if let Some(bin) = ffmpeg_bin.clone() {
             tokio::task::spawn_blocking(move || crate::backend::tv_remux_video::supports_hdr_tonemap(&bin))
                 .await
@@ -333,7 +360,7 @@ pub async fn cast_url_to_tv(
         false
     };
 
-    let build_remux_url = |base: &str, ss: u64| -> String {
+    let build_remux_url = |base: &str, ss: u64, force_video_h264: bool| -> String {
         let mut qs = format!("url={}", percent_encode_basic(&effective_url));
         if ss >= 5 {
             qs.push_str(&format!("&ss={ss}"));
@@ -341,10 +368,10 @@ pub async fn cast_url_to_tv(
         if !audio_hint.is_empty() {
             qs.push_str(&format!("&acodec={}", percent_encode_basic(&audio_hint)));
         }
-        if need_video_transcode {
+        if force_video_h264 {
             qs.push_str("&vh264=1");
         }
-        if tonemap_hdr {
+        if force_video_h264 && tonemap_hdr {
             qs.push_str("&tm=1");
         }
         qs.push_str(&format!("&amode={audio_mode}&enc={encoder_mode}"));
@@ -353,12 +380,13 @@ pub async fn cast_url_to_tv(
     };
 
     let auto_remux_triggered = remux_mode == "always"
-        || (remux_mode == "auto" && (need_video_transcode || (compat.is_legacy_tv && need_audio_transcode)));
+        || (remux_mode == "auto"
+            && (need_video_transcode || (compat.is_legacy_tv && !compat.is_samsung && need_audio_transcode)));
     let used_ss = start_secs.filter(|&s| s >= 5).unwrap_or(0);
 
     if auto_remux_triggered && !is_audio && has_ffmpeg && remux_allowed_url && !effective_url.contains("/tv-remux/") {
         if let Some(base) = lan_bridge_base {
-            let remux_url = build_remux_url(base, used_ss);
+            let remux_url = build_remux_url(base, used_ss, need_video_transcode);
             send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
             return Ok(CastTvOutcome {
                 mode: "remux".to_string(),
@@ -366,13 +394,14 @@ pub async fn cast_url_to_tv(
                 duration_secs,
                 video_transcode: need_video_transcode,
                 is_hdr,
-                tonemapped: tonemap_hdr,
+                tonemapped: need_video_transcode && tonemap_hdr,
                 audio_plan: audio_plan.to_string(),
                 detail: format!(
-                    "remux({}) · {} · звук={} · tm={tonemap_hdr} · samsung={}",
+                    "remux({}) · {} · звук={} · tm={} · samsung={}",
                     remux_mode,
                     crate::backend::tv_remux_video::format_video_summary(video_info),
                     audio_plan,
+                    need_video_transcode && tonemap_hdr,
                     compat.is_samsung
                 ),
             });
@@ -396,17 +425,20 @@ pub async fn cast_url_to_tv(
         }),
         Err(err) if !is_audio && has_ffmpeg && remux_allowed_url && remux_mode != "off" && is_legacy_codec_rejection(&err) => {
             if let Some(base) = lan_bridge_base {
-                let remux_url = build_remux_url(base, used_ss);
+                let remux_url = build_remux_url(base, used_ss, fallback_video_transcode);
                 send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
                 Ok(CastTvOutcome {
                     mode: "remux_fallback".to_string(),
                     start_secs: used_ss,
                     duration_secs,
-                    video_transcode: need_video_transcode,
+                    video_transcode: fallback_video_transcode,
                     is_hdr,
-                    tonemapped: tonemap_hdr,
+                    tonemapped: fallback_video_transcode && tonemap_hdr,
                     audio_plan: audio_plan.to_string(),
-                    detail: format!("автооткат после ошибки ТВ ({err}) · звук={audio_plan} · tm={tonemap_hdr}"),
+                    detail: format!(
+                        "автооткат после ошибки ТВ ({err}) · звук={audio_plan} · vh264={fallback_video_transcode} · tm={}",
+                        fallback_video_transcode && tonemap_hdr
+                    ),
                 })
             } else {
                 Err(err)

@@ -424,7 +424,8 @@ export function useDlnaRemote(
       } catch (err) {
         if (!alive) return;
         pollErrCountRef.current += 1;
-        if (pollErrCountRef.current === 1 || pollErrCountRef.current % 10 === 0) {
+        pollPausedUntilRef.current = Date.now() + Math.min(12000, pollErrCountRef.current * 2000);
+        if (pollErrCountRef.current === 1 || pollErrCountRef.current % 5 === 0) {
           logUiAction(
             'Smart TV',
             'warn',
@@ -432,7 +433,7 @@ export function useDlnaRemote(
             `${session.title} (#${pollErrCountRef.current}): ${err instanceof Error ? err.message : String(err)}`
           );
         }
-        if (pollErrCountRef.current >= 8 && !remoteEndedSentRef.current) {
+        if (pollErrCountRef.current >= 5 && !remoteEndedSentRef.current) {
           remoteEndedSentRef.current = true;
           logUiAction('Smart TV', 'warn', 'DLNA пульт закрыт (ТВ недоступен)', `${session.tvName}: ${pollErrCountRef.current} ошибок подряд`);
           onRemoteEndedRef.current?.('ТВ перестал отвечать — пульт закрыт');

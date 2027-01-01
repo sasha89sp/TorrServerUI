@@ -323,13 +323,13 @@ pub async fn inspect_torrent_files(
         if t_url.is_empty() {
             if let Ok(mut guard) = miss_cache.lock() {
                 if guard.len() > 1000 {
-                    guard.retain(|_, at| at.elapsed() < std::time::Duration::from_secs(15 * 60));
+                    guard.retain(|_, at| at.elapsed() < std::time::Duration::from_secs(30 * 60));
                 }
                 guard.insert(hash.clone(), Instant::now());
             }
         }
         let elapsed_ms = t0.elapsed().as_millis() as u64;
-        if elapsed_ms >= 2500 {
+        if elapsed_ms >= 3000 {
             emit_activity(
                 &app,
                 &backend.userdata_dir,

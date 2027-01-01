@@ -17,6 +17,21 @@ use crate::backend::net_lan::{bind_ssdp_search_socket, detect_all_lan_ipv4s};
 pub fn detect_legacy_tv_model(name: &str, model: &str, manufacturer: &str) -> bool {
     let combo = format!("{name} {model} {manufacturer}").to_ascii_lowercase();
     if [
+        "crystal uhd",
+        "neo qled",
+        "qled",
+        "the frame",
+        "the serif",
+        "oled",
+        "google tv",
+        "android tv",
+    ]
+    .iter()
+    .any(|tok| combo.contains(tok))
+    {
+        return false;
+    }
+    if [
         "allshare",
         "orsay",
         "nettv",

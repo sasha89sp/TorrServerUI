@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.5"
+version: "1.7.6"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.6 (удаление отовсюду в 1 клик, direct-first DLNA + preflight HTTP 500, фиксы FilesProbe/Все версии/транслитерации):
+  1) `App.tsx`: основное удаление (`act_delete_disk` / `list_remove`) в 1 клик снимает запись сразу из всех плейлистов SQLite (вкл. сброс `in_lib`), удаляет из `MatriX` и оставляет копию в Корзине; `act_remove_list` оставлен как удаление только из текущего плейлиста.
+  2) `dlna_cast.rs`, `dlna_ssdp.rs`, `App.tsx`, `useDlnaRemote.ts`: добавлен `Range: bytes=0-1` preflight к `MatriX` (мгновенная остановка при `HTTP 4xx/5xx` до обращения к ТВ); в `auto` режиме `Samsung`/современные 4K ТВ стартуют `direct-first` (с откатом на `remux_fallback` + `vh264`/`tm` только при отказе ТВ); `Crystal UHD`/`QLED`/`OLED` исключены из `detect_legacy_tv_model`; добавлена блокировка параллельных DLNA-отправок (`dlnaCastInFlightRef`), немедленный сброс старого пульта, запрет слепого `discoverTvs`-повтора и бэкофф/закрытие `GetPositionInfo` после 5 ошибок.
+  3) `App.tsx`, `commands_media.rs`, `metadata_translit.rs`: `FilesProbe` на поиске (`srch-*`) только при наличии `topic_url`, негативный кэш `30 мин`, `WARN >= 3000 мс`; дедуп `runSearchQuery` (`1500 мс`/in-flight) и очистка фамилии режиссёра в «Все версии»; английский стоп-фильтр + защита `-ts` в `translit_latin_to_ru` (тест на `"The Secret Life of Pets"`).
+  4) Версия `1.7.5 → 1.7.6` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (`delete_dlna_direct_search_translit_v176`).
+  Следующий шаг: запушить `v1.7.6` в GitHub, проверить CI (включая `cargo test`), на macOS переключить «Сеть · Фильмы» на «Авто» и проверить удаление в 1 клик, запуск 4K HDR по DLNA, «Все версии» и логи `FilesProbe`.
   v1.7.5 (плейлисты в SQLite как единственный источник правды + удаление переключателя «Только в движке»):
   1) `releaseHelpers.ts`, `sqliteMediaRows.ts`: добавлены `buildUnifiedReleasesPool()` и `buildPlaylistMetaRecord()`; единый пул = все записи всех плейлистов + живые раздачи `MatriX` (без старых сиротских записей кэша); убран последний fallback `tracker: 'SQLite'`.
   2) `App.tsx`: добавлен `persistPlaylistMetaSnapshot()` — вызывается при каждом добавлении в плейлист, создании, перемещении и `★ Избранное`; фоновая очередь метаданных сохраняет в SQLite для всех строк (не только `not_in_matrix`); удалены `showMissingPlaylistRows` и залипающий `missingPlaylistRowsRef`; `unifiedReleasePool` подключён в `releaseCounts`, `visibleRows` (вкл. «Все»), очередь метаданных и `playlistsPanelProps.mediaRows` («Настройки → Плейлисты»).

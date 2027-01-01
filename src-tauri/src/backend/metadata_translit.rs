@@ -138,15 +138,34 @@ pub fn translit_latin_to_ru(input: &str) -> Option<String> {
     if letters < 5 || letters > 60 {
         return None;
     }
+    const EN_STOPWORDS: &[&str] = &[
+        "the", "of", "and", "for", "with", "from", "this", "that", "into", "after",
+        "before", "when", "where", "which", "your", "their", "his", "her", "its",
+        "are", "was", "were", "have", "has", "will", "not", "but", "about", "life",
+        "secret", "love", "world", "story", "movie", "house", "night", "dark",
+        "black", "white", "last", "first", "dead", "good", "bad", "new", "old",
+        "pets", "cat", "dog", "man", "men", "girl", "boy", "war", "day", "way",
+        "one", "two", "all", "out", "home", "alone",
+    ];
+    let has_en_word = low
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|w| EN_STOPWORDS.contains(&w));
+    if has_en_word {
+        return None;
+    }
     const RU_MARKERS: &[&str] = &[
-        "zh", "ch", "sh", "kh", "ts", "yu", "ya", "yo", "oe", "iy", "yj", "oy",
+        "zh", "ch", "sh", "kh", "yu", "ya", "yo", "oe", "iy", "yj", "oy",
         "aya", "ija", "sko", "nov", "stv", "mir", "god", "den", "kras", "chern",
         "bel", "bogat", "skaz", "volk", "serd", "razd", "brat", "sled", "dom",
         "uznik", "prikl", "lyub", "zhizn", "vrem", "mesto", "gorod", "svet",
         " i ", " v ", " na ", " po ", " iz ", " ot ", " s ", " k ", " ne ", " do ", " za ", " bez ", " pro ",
     ];
+    // Treat "ts" as a Russian marker only when not a trailing English plural ending (e.g. "pets", "cats").
+    let has_ru_ts = low
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|w| w.contains("ts") && !w.ends_with("ts"));
     let padded = format!(" {low} ");
-    if !RU_MARKERS.iter().any(|m| padded.contains(m)) {
+    if !has_ru_ts && !RU_MARKERS.iter().any(|m| padded.contains(m)) {
         return None;
     }
     let mut out = String::with_capacity(low.len() * 2);
@@ -262,5 +281,6 @@ mod tests {
             Some("черное зеркало")
         );
         assert_eq!(translit_latin_to_ru("Harry Potter and the Prisoner of Azkaban"), None);
+        assert_eq!(translit_latin_to_ru("The Secret Life of Pets"), None);
     }
 }
