@@ -1,5 +1,6 @@
-import { DEFAULT_DESIGN, NAV_ITEMS } from '../data/argusCatalog';
+import { NAV_ITEMS } from '../data/argusCatalog';
 import { normalizeHeaderConfig } from '../data/headerRegistry';
+import { loadNavTreeMode } from '../data/navTreeMeta';
 import { normalizePerTabTableStore } from '../data/tablePresets';
 import { normalizeTopStatusConfig } from '../data/topStatusRegistry';
 import type {
@@ -9,12 +10,24 @@ import type {
   NavModuleItemConfig,
   TabId,
   TopStatusConfig,
-  WorkspaceDesignSnapshot,
   WorkspacePreset,
   ZoneConfig,
   ZoneId,
 } from '../types/argus';
 import type { HeaderConfig, PerTabTableStore, RowViewMode, TableV2Config } from '../types/tableV2';
+import {
+  readSidebarPowerExpanded,
+  sanitizeDesignSnapshot,
+  sanitizePartialZoneConfig,
+} from './presetDesignSanitize';
+
+export {
+  SIDEBAR_POWER_EVENT,
+  SIDEBAR_POWER_EXPANDED_KEY,
+  applySidebarPowerExpanded,
+  readSidebarPowerExpanded,
+  sanitizeDesignSnapshot,
+} from './presetDesignSanitize';
 
 const PRESET_ROW_VIEW_TABS: readonly string[] = [
   'releases',
@@ -66,144 +79,6 @@ export function isTabVisibleInNavOrder(layout: LayoutConfig, tab: TabId): boolea
   return entry ? entry.visible : true;
 }
 
-export function sanitizeDesignSnapshot(
-  raw: unknown
-): WorkspaceDesignSnapshot | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const r = raw as Record<string, unknown>;
-  const out: WorkspaceDesignSnapshot = {};
-
-  if (typeof r.hide_gear_buttons === 'boolean') {
-    out.hide_gear_buttons = r.hide_gear_buttons;
-  }
-
-  if (r.grid && typeof r.grid === 'object') {
-    const g = r.grid as Record<string, unknown>;
-    const mode =
-      g.mode === 'none' || g.mode === 'rows_only' || g.mode === 'full'
-        ? g.mode
-        : DEFAULT_DESIGN.grid.mode;
-    const opacity_pct =
-      typeof g.opacity_pct === 'number' && Number.isFinite(g.opacity_pct)
-        ? Math.max(0, Math.min(40, g.opacity_pct))
-        : DEFAULT_DESIGN.grid.opacity_pct;
-    out.grid = { mode, opacity_pct };
-  }
-
-  if (r.capsules && typeof r.capsules === 'object') {
-    const c = r.capsules as Record<string, unknown>;
-    const style =
-      c.style === 'outline' || c.style === 'soft' || c.style === 'pill'
-        ? c.style
-        : DEFAULT_DESIGN.capsules.style;
-    out.capsules = {
-      enabled:
-        typeof c.enabled === 'boolean' ? c.enabled : DEFAULT_DESIGN.capsules.enabled,
-      style,
-      width_px:
-        typeof c.width_px === 'number' && Number.isFinite(c.width_px)
-          ? Math.max(140, Math.min(320, c.width_px))
-          : DEFAULT_DESIGN.capsules.width_px,
-      height_px:
-        typeof c.height_px === 'number' && Number.isFinite(c.height_px)
-          ? Math.max(22, Math.min(44, c.height_px))
-          : DEFAULT_DESIGN.capsules.height_px,
-    };
-  }
-
-  if (r.sizes && typeof r.sizes === 'object') {
-    const s = r.sizes as Record<string, unknown>;
-    const nextSizes: Partial<DesignConfig['sizes']> = {};
-    const numKeys: (keyof DesignConfig['sizes'])[] = [
-      'font_px',
-      'table_row_px',
-      'settings_row_px',
-      'poster_px',
-      'radius_px',
-      'left_nav_px',
-      'inspector_px',
-      'search_px',
-      'header_r1_px',
-      'header_r2_px',
-      'header_sb_px',
-      'bottom_sb_px',
-      'settings_col2_px',
-      'settings_col3_px',
-    ];
-    for (const k of numKeys) {
-      const val = s[k];
-      if (typeof val === 'number' && Number.isFinite(val)) {
-        nextSizes[k] = val;
-      }
-    }
-    if (Object.keys(nextSizes).length > 0) {
-      out.sizes = nextSizes;
-    }
-  }
-
-  if (r.decorators && typeof r.decorators === 'object') {
-    const d = r.decorators as Record<string, unknown>;
-    const nextDec: Partial<DesignConfig['decorators']> = {};
-    if (typeof d.mica_glow_pct === 'number' && Number.isFinite(d.mica_glow_pct)) {
-      nextDec.mica_glow_pct = Math.max(0, Math.min(100, d.mica_glow_pct));
-    }
-    if (typeof d.heatmaps === 'boolean') nextDec.heatmaps = d.heatmaps;
-    if (typeof d.progress_underline === 'boolean') {
-      nextDec.progress_underline = d.progress_underline;
-    }
-    if (d.row_style === 'flat' || d.row_style === 'zebra') {
-      nextDec.row_style = d.row_style;
-    }
-    if (
-      d.selection_style === 'left_bar' ||
-      d.selection_style === 'soft_fill' ||
-      d.selection_style === 'outline'
-    ) {
-      nextDec.selection_style = d.selection_style;
-    }
-    if (
-      d.badge_style === 'outline' ||
-      d.badge_style === 'soft' ||
-      d.badge_style === 'plain'
-    ) {
-      nextDec.badge_style = d.badge_style;
-    }
-    if (typeof d.ambient_poster_tint === 'boolean') {
-      nextDec.ambient_poster_tint = d.ambient_poster_tint;
-    }
-    if (typeof d.active_row_pulse === 'boolean') {
-      nextDec.active_row_pulse = d.active_row_pulse;
-    }
-    if (typeof d.cell_sparklines === 'boolean') {
-      nextDec.cell_sparklines = d.cell_sparklines;
-    }
-    if (
-      d.motion_level === 'off' ||
-      d.motion_level === 'subtle' ||
-      d.motion_level === 'fluent'
-    ) {
-      nextDec.motion_level = d.motion_level;
-    }
-    if (typeof d.panel_depth_contrast === 'boolean') {
-      nextDec.panel_depth_contrast = d.panel_depth_contrast;
-    }
-    if (typeof d.accent_thead_tint === 'boolean') {
-      nextDec.accent_thead_tint = d.accent_thead_tint;
-    }
-    if (typeof d.expanded_card_accent === 'boolean') {
-      nextDec.expanded_card_accent = d.expanded_card_accent;
-    }
-    if (typeof d.soft_metric_pills === 'boolean') {
-      nextDec.soft_metric_pills = d.soft_metric_pills;
-    }
-    if (Object.keys(nextDec).length > 0) {
-      out.decorators = nextDec;
-    }
-  }
-
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 function captureTableStoreForPreset(
   tableStore?: PerTabTableStore
 ): PerTabTableStore | undefined {
@@ -218,6 +93,8 @@ export interface CaptureWorkspacePresetOptions {
   design?: DesignConfig;
   headerConfig?: HeaderConfig;
   topStatusConfig?: TopStatusConfig;
+  sidebarPowerExpanded?: boolean;
+  navTreeMode?: boolean;
 }
 
 export function captureWorkspacePresetSnapshot(
@@ -231,25 +108,29 @@ export function captureWorkspacePresetSnapshot(
   const zones = {} as Record<ZoneId, boolean>;
   const zone_styles: NonNullable<WorkspacePreset['zone_styles']> = {};
   for (const zid of ALL_ZONE_IDS) {
-    zones[zid] = layout.zones[zid]?.visible ?? true;
+    const z = layout.zones[zid];
+    zones[zid] = z?.visible ?? true;
     zone_styles[zid] = {
-      grid: layout.zones[zid]?.grid ?? 'inherit',
-      capsules: layout.zones[zid]?.capsules ?? 'inherit',
+      grid: z?.grid ?? 'inherit',
+      capsules: z?.capsules ?? 'inherit',
+      ...(typeof z?.collapsed === 'boolean' ? { collapsed: z.collapsed } : {}),
+      ...(z?.scope === 'global' || z?.scope === 'tab' ? { scope: z.scope } : {}),
     };
   }
 
   const tab_center_slots: Record<string, Partial<Record<CenterSlotKey, boolean>>> = {};
-  const tab_zone_overrides: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>> = {};
+  const tab_zone_overrides: Record<string, Partial<Record<ZoneId, Partial<ZoneConfig>>>> = {};
   const tab_sort_overrides: Record<string, { sort_col?: string; sort_dir?: 'asc' | 'desc' }> = {};
   for (const [tabKey, ov] of Object.entries(layout.tab_overrides || {})) {
     if (ov?.center_slots && Object.keys(ov.center_slots).length > 0) {
       tab_center_slots[tabKey] = { ...ov.center_slots };
     }
     if (ov?.zone_overrides && Object.keys(ov.zone_overrides).length > 0) {
-      const cleanZones: Partial<Record<ZoneId, { visible?: boolean }>> = {};
+      const cleanZones: Partial<Record<ZoneId, Partial<ZoneConfig>>> = {};
       for (const [zk, zv] of Object.entries(ov.zone_overrides)) {
-        if (zv && typeof zv.visible === 'boolean') {
-          cleanZones[zk as ZoneId] = { visible: zv.visible };
+        const clean = sanitizePartialZoneConfig(zv);
+        if (clean) {
+          cleanZones[zk as ZoneId] = clean;
         }
       }
       if (Object.keys(cleanZones).length > 0) {
@@ -283,13 +164,24 @@ export function captureWorkspacePresetSnapshot(
     : undefined;
   const design_snapshot = opts?.design
     ? sanitizeDesignSnapshot({
+        theme: opts.design.theme,
+        accent: opts.design.accent,
+        use_system_accent: opts.design.use_system_accent,
         hide_gear_buttons: opts.design.hide_gear_buttons,
         grid: opts.design.grid,
         capsules: opts.design.capsules,
         sizes: opts.design.sizes,
         decorators: opts.design.decorators,
+        icon_system: cloneJsonSafe(opts.design.icon_system),
       })
     : undefined;
+
+  const sidebarPowerExpanded =
+    typeof opts?.sidebarPowerExpanded === 'boolean'
+      ? opts.sidebarPowerExpanded
+      : readSidebarPowerExpanded();
+  const navTreeMode =
+    typeof opts?.navTreeMode === 'boolean' ? opts.navTreeMode : loadNavTreeMode();
 
   return {
     id,
@@ -299,6 +191,7 @@ export function captureWorkspacePresetSnapshot(
     header_rows: layout.header_rows,
     nav_collapsed: navCollapsed,
     nav_position: layout.nav_position,
+    nav_tree_mode: navTreeMode,
     panels_swapped: Boolean(layout.panels_swapped),
     left_blocks: {
       nav: layout.left_blocks?.nav !== false,
@@ -321,6 +214,13 @@ export function captureWorkspacePresetSnapshot(
       ? { bottom_status_widgets: [...layout.bottom_status_widgets] }
       : {}),
     show_slot_restore_bar: layout.show_slot_restore_bar !== false,
+    width_mode: layout.width_mode,
+    date_format: layout.date_format,
+    hover_freeze: layout.hover_freeze,
+    ...(typeof layout.show_dev_toolbar === 'boolean'
+      ? { show_dev_toolbar: layout.show_dev_toolbar }
+      : {}),
+    sidebar_power_expanded: sidebarPowerExpanded,
     ...(design_snapshot ? { design_snapshot } : {}),
   };
 }
@@ -337,6 +237,8 @@ export interface ApplyWorkspacePresetResult {
   nextDesign: DesignConfig | null;
   nextHeaderConfig: HeaderConfig | null;
   nextTopStatusConfig: TopStatusConfig | null;
+  nextSidebarPowerExpanded: boolean | null;
+  nextNavTreeMode: boolean | null;
 }
 
 export function applyWorkspacePresetToState(
@@ -357,15 +259,20 @@ export function applyWorkspacePresetToState(
     const nextCapsules: ZoneConfig['capsules'] = preset.zone_styles
       ? styleOv?.capsules ?? 'inherit'
       : prevZ.capsules;
+    const nextCollapsed =
+      typeof styleOv?.collapsed === 'boolean' ? styleOv.collapsed : prevZ.collapsed;
+    const nextScope =
+      styleOv?.scope === 'global' || styleOv?.scope === 'tab' ? styleOv.scope : prevZ.scope;
     nextZones[zid] = {
       ...prevZ,
       visible: nextVisible,
       grid: nextGrid,
       capsules: nextCapsules,
+      ...(typeof nextCollapsed === 'boolean' ? { collapsed: nextCollapsed } : {}),
+      ...(nextScope ? { scope: nextScope } : {}),
     };
   }
 
-  // Build updated tab_overrides cleanly: apply preset sort_col/sort_dir, slots & zone_overrides
   const nextTabOverrides: LayoutConfig['tab_overrides'] = {};
   const allTabKeys = new Set<string>([
     ...Object.keys(layout.tab_overrides || {}),
@@ -398,12 +305,13 @@ export function applyWorkspacePresetToState(
 
     if (preset.tab_zone_overrides) {
       if (presetZoneOv) {
-        const mergedZones: Partial<Record<ZoneId, Partial<LayoutConfig['zones'][ZoneId]>>> = {};
+        const mergedZones: Partial<Record<ZoneId, Partial<ZoneConfig>>> = {};
         for (const [zk, zv] of Object.entries(presetZoneOv)) {
-          if (zv && typeof zv.visible === 'boolean') {
+          const clean = sanitizePartialZoneConfig(zv);
+          if (clean) {
             mergedZones[zk as ZoneId] = {
               ...(prevOv.zone_overrides?.[zk as ZoneId] || {}),
-              visible: zv.visible,
+              ...clean,
             };
           }
         }
@@ -461,13 +369,20 @@ export function applyWorkspacePresetToState(
       typeof preset.show_slot_restore_bar === 'boolean'
         ? preset.show_slot_restore_bar
         : layout.show_slot_restore_bar,
+    width_mode: preset.width_mode ?? layout.width_mode,
+    date_format: preset.date_format ?? layout.date_format,
+    hover_freeze:
+      typeof preset.hover_freeze === 'boolean' ? preset.hover_freeze : layout.hover_freeze,
+    show_dev_toolbar:
+      typeof preset.show_dev_toolbar === 'boolean'
+        ? preset.show_dev_toolbar
+        : layout.show_dev_toolbar,
     active_workspace_preset_id: preset.id,
   };
 
   let nextTableStore: PerTabTableStore | null = null;
   if (preset.table_store) {
     const normalizedStore = normalizePerTabTableStore(cloneJsonSafe(preset.table_store));
-    // Apply preset sortStack directly; only fall back to current sortStack if preset entry has none
     const mergedPerTab: Record<string, TableV2Config> = { ...normalizedStore.perTab };
     if (tableStore?.perTab) {
       for (const [k, cfg] of Object.entries(tableStore.perTab)) {
@@ -519,9 +434,13 @@ export function applyWorkspacePresetToState(
   if (opts?.design && preset.design_snapshot) {
     const snap = sanitizeDesignSnapshot(preset.design_snapshot);
     if (snap) {
-      // Explicitly preserve theme, accent, use_system_accent and icon_system
       nextDesign = {
         ...opts.design,
+        ...(snap.theme ? { theme: snap.theme } : {}),
+        ...(snap.accent ? { accent: snap.accent } : {}),
+        ...(typeof snap.use_system_accent === 'boolean'
+          ? { use_system_accent: snap.use_system_accent }
+          : {}),
         hide_gear_buttons:
           typeof snap.hide_gear_buttons === 'boolean'
             ? snap.hide_gear_buttons
@@ -536,6 +455,7 @@ export function applyWorkspacePresetToState(
           ...opts.design.decorators,
           ...(snap.decorators || {}),
         },
+        ...(snap.icon_system ? { icon_system: cloneJsonSafe(snap.icon_system) } : {}),
       };
     }
   }
@@ -546,6 +466,10 @@ export function applyWorkspacePresetToState(
     nextDesign,
     nextHeaderConfig,
     nextTopStatusConfig,
+    nextSidebarPowerExpanded:
+      typeof preset.sidebar_power_expanded === 'boolean' ? preset.sidebar_power_expanded : null,
+    nextNavTreeMode:
+      typeof preset.nav_tree_mode === 'boolean' ? preset.nav_tree_mode : null,
   };
 }
 
@@ -582,12 +506,47 @@ export function parseWorkspacePresetJson(raw: string): WorkspacePreset {
     ? normalizeTopStatusConfig(parsed.top_status_config)
     : undefined;
 
+  let tab_zone_overrides: WorkspacePreset['tab_zone_overrides'];
+  if (parsed.tab_zone_overrides && typeof parsed.tab_zone_overrides === 'object') {
+    const cleanMap: NonNullable<WorkspacePreset['tab_zone_overrides']> = {};
+    for (const [tabKey, zMap] of Object.entries(parsed.tab_zone_overrides)) {
+      if (!zMap || typeof zMap !== 'object') continue;
+      const entry: Partial<Record<ZoneId, Partial<ZoneConfig>>> = {};
+      for (const [zk, zv] of Object.entries(zMap)) {
+        const clean = sanitizePartialZoneConfig(zv);
+        if (clean) entry[zk as ZoneId] = clean;
+      }
+      if (Object.keys(entry).length > 0) cleanMap[tabKey] = entry;
+    }
+    if (Object.keys(cleanMap).length > 0) tab_zone_overrides = cleanMap;
+  }
+
+  const width_mode =
+    parsed.width_mode === 'auto' || parsed.width_mode === 'full' ? parsed.width_mode : undefined;
+  const date_format =
+    parsed.date_format === 'dd.mm.yy' ||
+    parsed.date_format === 'dd_mon_yy' ||
+    parsed.date_format === 'relative'
+      ? parsed.date_format
+      : undefined;
+
   return {
     ...parsed,
     id,
     label,
     zones,
     ...(Array.isArray(parsed.nav_order) ? { nav_order: normalizeNavOrder(parsed.nav_order) } : {}),
+    ...(tab_zone_overrides ? { tab_zone_overrides } : {}),
+    ...(width_mode ? { width_mode } : {}),
+    ...(date_format ? { date_format } : {}),
+    ...(typeof parsed.hover_freeze === 'boolean' ? { hover_freeze: parsed.hover_freeze } : {}),
+    ...(typeof parsed.show_dev_toolbar === 'boolean'
+      ? { show_dev_toolbar: parsed.show_dev_toolbar }
+      : {}),
+    ...(typeof parsed.sidebar_power_expanded === 'boolean'
+      ? { sidebar_power_expanded: parsed.sidebar_power_expanded }
+      : {}),
+    ...(typeof parsed.nav_tree_mode === 'boolean' ? { nav_tree_mode: parsed.nav_tree_mode } : {}),
     ...(table_store ? { table_store } : {}),
     ...(header_config ? { header_config } : {}),
     ...(top_status_config ? { top_status_config } : {}),
@@ -614,4 +573,3 @@ export function duplicateWorkspacePreset(
     nav_order: normalizeNavOrder(source.nav_order ?? fallbackNavOrder).map((it) => ({ ...it })),
   };
 }
-

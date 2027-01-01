@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { parityBridge } from '../api/parityBridge';
 import { tauriBridge } from '../api/tauriBridge';
 import { loadNavTreeMode, saveNavTreeMode } from '../data/navTreeMeta';
+import { SIDEBAR_POWER_EVENT, SIDEBAR_POWER_EXPANDED_KEY } from '../utils/presetDesignSanitize';
 import type { DesignConfig, LayoutConfig, LeftBlockKey, ServiceItem, TabId, ZoneId } from '../types/argus';
 import { ArgusIcon } from './ArgusIcon';
 import { AsrxIconCanvas } from './AsrxIconCanvas';
@@ -103,8 +104,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     const onTree = (e: Event) => {
       setTreeMode(Boolean((e as CustomEvent<boolean>).detail));
     };
+    const onPower = (e: Event) => {
+      setPowerExpanded(Boolean((e as CustomEvent<boolean>).detail));
+    };
     window.addEventListener('asrx:nav-tree-mode', onTree);
-    return () => window.removeEventListener('asrx:nav-tree-mode', onTree);
+    window.addEventListener(SIDEBAR_POWER_EVENT, onPower);
+    return () => {
+      window.removeEventListener('asrx:nav-tree-mode', onTree);
+      window.removeEventListener(SIDEBAR_POWER_EVENT, onPower);
+    };
   }, []);
 
   useEffect(() => {
@@ -416,7 +424,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               setPowerExpanded((v) => {
                 const next = !v;
                 try {
-                  localStorage.setItem('asrx.sidebar_power_expanded', next ? '1' : '0');
+                  localStorage.setItem(SIDEBAR_POWER_EXPANDED_KEY, next ? '1' : '0');
                 } catch {
                   // Ignore quota errors
                 }

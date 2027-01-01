@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.0] - 2027-01-01
+- **Полная фиксация всего визуала в пресетах (`WorkspacePreset`, `presetDesignSanitize.ts`, `workspacePresets.ts`, `LeftSidebar.tsx`, `LayoutConstructorPanel.tsx`, `App.tsx`):**
+  - В `design_snapshot` добавлены `theme`, `accent`, `use_system_accent` и полный `icon_system` (сетка, прозрачность швов, стили и анимации для заставки, шапки и иконок ОС).
+  - В `WorkspacePreset` добавлены `width_mode`, `date_format`, `hover_freeze`, `show_dev_toolbar`, `sidebar_power_expanded`, `nav_tree_mode`, поля `collapsed`/`scope` в `zone_styles`, а также полное сохранение/применение `tab_zone_overrides` (`visible`, `collapsed`, `grid`, `capsules`, `scope`).
+  - В `LeftSidebar.tsx` добавлена живая синхронизация блока «Питание / ОЗУ» по событию `asrx:sidebar-power-expanded`, а в `App.tsx` — живое применение `nav_tree_mode` и расширенный лог в «Реальный монитор».
+  - Полная обратная совместимость со старыми JSON-пресетами: отсутствующие поля не перезаписывают текущие значения.
+  - Санитайзеры вынесены в `src/utils/presetDesignSanitize.ts`, чтобы соблюдать лимит размера файлов (`AGENTS.md`).
+- **Версия (`1.6.99 → 1.7.0`):** синхронно повышена, обновлены `HANDOFF.yaml`, `SPEC.md`, `ATLAS.md` и QA-сценарий `full_visual_preset_v170`.
+
 ## [1.6.99] - 2027-01-01
 - **Разделённые кнопки (split-button) для «Топов» и «Плейлистов» (`ActiveTopFeedWidget.tsx`, `ActivePlaylistWidget.tsx`, `topFeedsCatalog.ts`, `argus-layout.css`, `App.tsx`):**
   - В обеих версиях виджетов (`card` и `chip`) кнопка разделена вертикальной линией: левая часть выполняет переход/обновление в 1 клик без раскрытия списка, правая часть со стрелкой `▾` (расширена до `34px` на узких экранах и Android) открывает выпадающее меню.

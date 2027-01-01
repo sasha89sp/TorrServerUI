@@ -23,12 +23,14 @@ import type { HeaderConfig, PerTabTableStore } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
 import { copyTextToClipboard } from '../../utils/activityFormat';
 import {
+  applySidebarPowerExpanded,
   applyWorkspacePresetToState,
   captureWorkspacePresetSnapshot,
   duplicateWorkspacePreset,
   normalizeNavOrder,
   parseWorkspacePresetJson,
 } from '../../utils/workspacePresets';
+import { saveNavTreeMode } from '../../data/navTreeMeta';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
@@ -308,12 +310,19 @@ export const LayoutConstructorPanel: React.FC<LayoutConstructorPanelProps> = ({
         onApplyPreset(parsed, { workspace_presets: nextPresets });
       } else {
         const nextLayoutBase = { ...layout, workspace_presets: nextPresets };
-        const { nextLayout } = applyWorkspacePresetToState(parsed, nextLayoutBase, tableStore, {
-          design,
-          headerConfig,
-          topStatusConfig,
-        });
+        const { nextLayout, nextSidebarPowerExpanded, nextNavTreeMode } =
+          applyWorkspacePresetToState(parsed, nextLayoutBase, tableStore, {
+            design,
+            headerConfig,
+            topStatusConfig,
+          });
         onUpdateLayout({ ...nextLayout, workspace_presets: nextPresets });
+        if (typeof nextSidebarPowerExpanded === 'boolean') {
+          applySidebarPowerExpanded(nextSidebarPowerExpanded);
+        }
+        if (typeof nextNavTreeMode === 'boolean') {
+          saveNavTreeMode(nextNavTreeMode);
+        }
         if (typeof parsed.nav_collapsed === 'boolean' && onSetSidebarCollapsed) {
           onSetSidebarCollapsed(parsed.nav_collapsed);
         }

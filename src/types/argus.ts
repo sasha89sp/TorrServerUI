@@ -220,6 +220,9 @@ export interface TopStatusConfig {
 }
 
 export interface WorkspaceDesignSnapshot {
+  theme?: ThemeId;
+  accent?: string;
+  use_system_accent?: boolean;
   hide_gear_buttons?: boolean;
   grid?: { mode: GridMode; opacity_pct: number };
   capsules?: {
@@ -230,6 +233,7 @@ export interface WorkspaceDesignSnapshot {
   };
   sizes?: Partial<DesignSliders>;
   decorators?: Partial<DesignConfig['decorators']>;
+  icon_system?: IconSystemConfig;
 }
 
 export interface WorkspacePreset {
@@ -237,16 +241,25 @@ export interface WorkspacePreset {
   label: string;
   zones: Record<ZoneId, boolean>;
   zone_styles?: Partial<
-    Record<ZoneId, { grid?: ZoneConfig['grid']; capsules?: ZoneConfig['capsules'] }>
+    Record<
+      ZoneId,
+      {
+        grid?: ZoneConfig['grid'];
+        capsules?: ZoneConfig['capsules'];
+        collapsed?: boolean;
+        scope?: ZoneConfig['scope'];
+      }
+    >
   >;
   header_rows?: 1 | 2 | 3;
   nav_collapsed?: boolean;
   nav_position?: NavPosition;
+  nav_tree_mode?: boolean;
   panels_swapped?: boolean;
   left_blocks?: Partial<Record<LeftBlockKey, boolean>>;
   nav_order?: NavModuleItemConfig[];
   tab_center_slots?: Record<string, Partial<Record<CenterSlotKey, boolean>>>;
-  tab_zone_overrides?: Record<string, Partial<Record<ZoneId, { visible?: boolean }>>>;
+  tab_zone_overrides?: Record<string, Partial<Record<ZoneId, Partial<ZoneConfig>>>>;
   tab_sort_overrides?: Record<string, { sort_col?: string; sort_dir?: 'asc' | 'desc' }>;
   tab_row_view_modes?: Record<string, 'compact' | 'expanded_poster'>;
   table_store?: PerTabTableStore;
@@ -256,6 +269,11 @@ export interface WorkspacePreset {
   telemetry_bar_widgets?: TelemetryWidgetId[];
   bottom_status_widgets?: BottomStatusWidgetId[];
   show_slot_restore_bar?: boolean;
+  width_mode?: WidthMode;
+  date_format?: DateFormatKind;
+  hover_freeze?: boolean;
+  show_dev_toolbar?: boolean;
+  sidebar_power_expanded?: boolean;
   design_snapshot?: WorkspaceDesignSnapshot;
 }
 

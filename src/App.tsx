@@ -222,9 +222,11 @@ import { useLibreGetWorkspace } from './hooks/useLibreGetWorkspace';
 import { useSettingsSearch } from './hooks/useSettingsSearch';
 import { buildInstantMediaRowsFromSqlite } from './utils/sqliteMediaRows';
 import {
+  applySidebarPowerExpanded,
   applyWorkspacePresetToState,
   isTabVisibleInNavOrder,
 } from './utils/workspacePresets';
+import { saveNavTreeMode } from './data/navTreeMeta';
 import { addSearchHistory } from './utils/searchHistoryStore';
 import { buildHumMiniAudio, buildLibreGetMiniAudio } from './utils/audioMiniProps';
 import {
@@ -746,7 +748,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.99');
+  const [appVersion, setAppVersion] = useState<string>('1.7.0');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1126,7 +1128,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.99',
+            version: '1.7.0',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1515,6 +1517,12 @@ export default function App() {
                 if (applied.nextTopStatusConfig) {
                   setTopStatusConfig(applied.nextTopStatusConfig);
                   saveTopStatusConfig(applied.nextTopStatusConfig);
+                }
+                if (typeof applied.nextSidebarPowerExpanded === 'boolean') {
+                  applySidebarPowerExpanded(applied.nextSidebarPowerExpanded);
+                }
+                if (typeof applied.nextNavTreeMode === 'boolean') {
+                  saveNavTreeMode(applied.nextNavTreeMode);
                 }
                 if (typeof builtinLite.nav_collapsed === 'boolean') {
                   setLeftCollapsed(builtinLite.nav_collapsed);
@@ -5045,6 +5053,8 @@ export default function App() {
         nextDesign,
         nextHeaderConfig,
         nextTopStatusConfig,
+        nextSidebarPowerExpanded,
+        nextNavTreeMode,
       } = applyWorkspacePresetToState(preset, baseLayout, tableStoreRef.current, {
         design,
         headerConfig,
@@ -5081,6 +5091,12 @@ export default function App() {
         setTopStatusConfig(nextTopStatusConfig);
         saveTopStatusConfig(nextTopStatusConfig);
       }
+      if (typeof nextSidebarPowerExpanded === 'boolean') {
+        applySidebarPowerExpanded(nextSidebarPowerExpanded);
+      }
+      if (typeof nextNavTreeMode === 'boolean') {
+        saveNavTreeMode(nextNavTreeMode);
+      }
       if (typeof preset.nav_collapsed === 'boolean') {
         setLeftCollapsed(preset.nav_collapsed);
       }
@@ -5091,7 +5107,15 @@ export default function App() {
       if (nextTableStore) appliedParts.push('таблицы/сортировка');
       if (nextHeaderConfig) appliedParts.push('шапка');
       if (nextTopStatusConfig) appliedParts.push('виджеты');
-      if (nextDesign) appliedParts.push('геометрия/сетка');
+      if (nextDesign) {
+        appliedParts.push(
+          preset.design_snapshot?.theme || preset.design_snapshot?.accent || preset.design_snapshot?.icon_system
+            ? 'тема/акцент/иконки/геометрия'
+            : 'геометрия/сетка'
+        );
+      }
+      if (typeof nextSidebarPowerExpanded === 'boolean') appliedParts.push('блок_питания');
+      if (typeof nextNavTreeMode === 'boolean') appliedParts.push('дерево_меню');
       const hasSortCount = nextTableStore
         ? Object.values(nextTableStore.perTab).filter((t) => (t.sortStack?.length ?? 0) > 0).length
         : 0;
