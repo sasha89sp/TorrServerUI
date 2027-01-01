@@ -106,3 +106,35 @@ export const LIBREGET_AUDIO_PRESETS: LibreGetTopPreset[] = [
   { id: 'a_remix', label: 'Ремиксы', icon: 'shuffle', cat: 'music', query: 'русские ремиксы 2026', title: 'Клубные и танцевальные ремиксы' },
   { id: 'a_podcasts', label: 'Подкасты', icon: 'star', cat: 'all', query: 'русские подкасты интервью', title: 'Подкасты и интервью на русском' },
 ];
+
+export const LAST_TOP_KEYS = {
+  movies: 'asrx.last_top_movies_v1',
+  downloads: 'asrx.last_top_downloads_v1',
+  libregetVideo: 'asrx.last_top_libreget_video_v1',
+  libregetAudio: 'asrx.last_top_libreget_audio_v1',
+} as const;
+
+export function readLastTopId<TId extends string>(
+  key: string,
+  validIds: readonly TId[],
+  fallback: TId
+): TId {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw && (validIds as readonly string[]).includes(raw)) {
+      return raw as TId;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return fallback;
+}
+
+export function saveLastTopId(key: string, id: string): void {
+  try {
+    localStorage.setItem(key, id);
+  } catch {
+    // Ignore storage errors
+  }
+}
+

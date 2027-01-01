@@ -179,9 +179,12 @@ import { LibreGetPlayerBar } from './components/workspace/LibreGetPlayerBar';
 import { LibreGetRightPanel, type LibreGetRightTab } from './components/workspace/LibreGetRightPanel';
 import {
   DOWNLOADS_TOP_ITEMS,
+  LAST_TOP_KEYS,
   LIBREGET_AUDIO_PRESETS,
   LIBREGET_VIDEO_PRESETS,
   MOVIES_TOP_ITEMS,
+  readLastTopId,
+  saveLastTopId,
   type DownloadsTopFeedId,
   type MoviesTopFeedId,
 } from './data/topFeedsCatalog';
@@ -503,6 +506,34 @@ export default function App() {
   }, []);
   const [moviesTopBusy, setMoviesTopBusy] = useState(false);
   const [downloadsTopBusy, setDownloadsTopBusy] = useState(false);
+  const [lastMoviesTopId, setLastMoviesTopId] = useState<MoviesTopFeedId>(() =>
+    readLastTopId(
+      LAST_TOP_KEYS.movies,
+      MOVIES_TOP_ITEMS.map((it) => it.id),
+      '24h'
+    )
+  );
+  const [lastDownloadsTopId, setLastDownloadsTopId] = useState<DownloadsTopFeedId>(() =>
+    readLastTopId(
+      LAST_TOP_KEYS.downloads,
+      DOWNLOADS_TOP_ITEMS.map((it) => it.id),
+      'rt_music'
+    )
+  );
+  const [lastLibreVideoTopId, setLastLibreVideoTopId] = useState<string>(() =>
+    readLastTopId(
+      LAST_TOP_KEYS.libregetVideo,
+      LIBREGET_VIDEO_PRESETS.filter((p) => Boolean(p.query)).map((p) => p.id),
+      'v_clips4k'
+    )
+  );
+  const [lastLibreAudioTopId, setLastLibreAudioTopId] = useState<string>(() =>
+    readLastTopId(
+      LAST_TOP_KEYS.libregetAudio,
+      LIBREGET_AUDIO_PRESETS.filter((p) => Boolean(p.query)).map((p) => p.id),
+      'a_ru_top'
+    )
+  );
   const searchQuery = tabFilterQueries[activeTab] || '';
   const activeSearchQuery = tabSearchQueries[activeTab] || '';
   const setSearchQuery = useCallback((val: string) => {
@@ -715,7 +746,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.6.98');
+  const [appVersion, setAppVersion] = useState<string>('1.6.99');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1095,7 +1126,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.6.98',
+            version: '1.6.99',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -4869,6 +4900,8 @@ export default function App() {
 
   const handleSelectMoviesTop = useCallback(
     async (id: MoviesTopFeedId) => {
+      setLastMoviesTopId(id);
+      saveLastTopId(LAST_TOP_KEYS.movies, id);
       setMoviesTopBusy(true);
       setSearchBusy(true);
       const t0 = performance.now();
@@ -4904,6 +4937,8 @@ export default function App() {
 
   const handleSelectDownloadsTop = useCallback(
     async (id: DownloadsTopFeedId) => {
+      setLastDownloadsTopId(id);
+      saveLastTopId(LAST_TOP_KEYS.downloads, id);
       setDownloadsTopBusy(true);
       setSearchBusy(true);
       const t0 = performance.now();
@@ -6179,22 +6214,24 @@ export default function App() {
         })),
       ];
       const curOpt = options.find((o) => o.id === releasePlaylist) || options[0];
+      const returnToReleasePlaylist = (id: string) => {
+        setInlineTabFeed((prev) => {
+          if (!prev.releases) return prev;
+          const next = { ...prev };
+          delete next.releases;
+          return next;
+        });
+        handleChangeReleasePlaylist(id);
+      };
       return {
         currentId: curOpt.id,
         currentName: curOpt.name,
         currentCount: curOpt.count,
         dimmed: isRelFeedActive,
-        dimmedHint: 'Сейчас открыт топ / поиск — выберите плейлист, чтобы вернуться к библиотеке',
+        dimmedHint: 'Сейчас открыт топ / поиск — нажмите, чтобы вернуться к библиотеке',
         options,
-        onSelect: (id) => {
-          setInlineTabFeed((prev) => {
-            if (!prev.releases) return prev;
-            const next = { ...prev };
-            delete next.releases;
-            return next;
-          });
-          handleChangeReleasePlaylist(id);
-        },
+        onSelect: returnToReleasePlaylist,
+        onPrimaryClick: () => returnToReleasePlaylist(curOpt.id),
         onManage,
       };
     }
@@ -6209,16 +6246,26 @@ export default function App() {
         })),
       ];
       const curOpt = options.find((o) => o.id === dlPlaylistId) || options[0];
+      const returnToDlPlaylist = (id: string) => {
+        setInlineTabFeed((prev) => {
+          if (!prev.offline_downloads) return prev;
+          const next = { ...prev };
+          delete next.offline_downloads;
+          return next;
+        });
+        setCheckedIds(new Set());
+        setDlPlaylistId(id);
+        setActiveLocalTabPlaylist('offline_downloads', id);
+      };
       return {
         currentId: curOpt.id,
         currentName: curOpt.name,
         currentCount: curOpt.count,
+        dimmed: isDlFeedActive,
+        dimmedHint: 'Сейчас открыт топ / поиск — нажмите, чтобы вернуться к загрузкам',
         options,
-        onSelect: (id) => {
-          setCheckedIds(new Set());
-          setDlPlaylistId(id);
-          setActiveLocalTabPlaylist('offline_downloads', id);
-        },
+        onSelect: returnToDlPlaylist,
+        onPrimaryClick: () => returnToDlPlaylist(curOpt.id),
         onManage,
       };
     }
@@ -6231,16 +6278,26 @@ export default function App() {
       }));
       if (options.length === 0) return undefined;
       const curOpt = options.find((o) => o.id === selectedMusicPlaylistId) || options[0];
+      const returnToMusicPlaylist = (id: string) => {
+        setInlineTabFeed((prev) => {
+          if (!prev.music) return prev;
+          const next = { ...prev };
+          delete next.music;
+          return next;
+        });
+        setCheckedIds(new Set());
+        setSelectedMusicPlaylistId(id);
+        setLastUsedTabPlaylist('music_playlists', id);
+      };
       return {
         currentId: curOpt.id,
         currentName: curOpt.name,
         currentCount: curOpt.count,
+        dimmed: isMusicFeedActive,
+        dimmedHint: 'Сейчас открыт поиск — нажмите, чтобы вернуться к плейлисту',
         options,
-        onSelect: (id) => {
-          setCheckedIds(new Set());
-          setSelectedMusicPlaylistId(id);
-          setLastUsedTabPlaylist('music_playlists', id);
-        },
+        onSelect: returnToMusicPlaylist,
+        onPrimaryClick: () => returnToMusicPlaylist(curOpt.id),
         onManage,
       };
     }
@@ -6261,6 +6318,7 @@ export default function App() {
         currentCount: curOpt.count,
         options,
         onSelect: (id) => humWs.setLibTab(id),
+        onPrimaryClick: () => humWs.setLibTab(curOpt.id),
         onManage,
       };
     }
@@ -6276,15 +6334,25 @@ export default function App() {
       ];
       const curId = libreWs.activePlaylistId || 'all';
       const curOpt = options.find((o) => o.id === curId) || options[0];
+      const isLibreSearchActive = Boolean(libreWs.lastSearchQuery);
+      const returnToLibrePlaylist = (id: string) => {
+        if (libreWs.lastSearchQuery) {
+          libreWs.setUrlInput('');
+          void libreWs.handleSearch('', 'all');
+        }
+        libreWs.setFilter(
+          id === 'all' ? 'all' : id === SYSTEM_FAVORITES_ID ? SYSTEM_FAVORITES_ID : `pl:${id}`
+        );
+      };
       return {
         currentId: curOpt.id,
         currentName: curOpt.name,
         currentCount: curOpt.count,
+        dimmed: isLibreSearchActive,
+        dimmedHint: 'Сейчас открыта подборка / поиск — нажмите, чтобы вернуться к плейлисту',
         options,
-        onSelect: (id) =>
-          libreWs.setFilter(
-            id === 'all' ? 'all' : id === SYSTEM_FAVORITES_ID ? SYSTEM_FAVORITES_ID : `pl:${id}`
-          ),
+        onSelect: returnToLibrePlaylist,
+        onPrimaryClick: () => returnToLibrePlaylist(curOpt.id),
         onManage,
       };
     }
@@ -6296,6 +6364,8 @@ export default function App() {
     dlPlaylistsState.playlists,
     handleChangeReleasePlaylist,
     humWs,
+    isDlFeedActive,
+    isMusicFeedActive,
     isRelFeedActive,
     libreWs,
     mediaRows.length,
@@ -6313,17 +6383,24 @@ export default function App() {
     const feed = inlineTabFeed.releases;
     const mode = feed?.mode ?? 'library';
     const topMatch = MOVIES_TOP_ITEMS.find((it) => it.id === mode);
+    const lastMatch = MOVIES_TOP_ITEMS.find((it) => it.id === lastMoviesTopId) || MOVIES_TOP_ITEMS[0];
     const isQuery = mode === 'query';
     const isActiveFeed = mode !== 'library';
     const label = isQuery
       ? `Поиск: «${(feed?.query || '').slice(0, 18)}»`
-      : topMatch?.label || 'Моя библиотека';
+      : topMatch?.label || lastMatch.label;
+    const targetId: MoviesTopFeedId = topMatch ? topMatch.id : lastMatch.id;
     return {
       eyebrow: 'Топы',
       menuTitle: 'Топы и подборки (Фильмы)',
       currentId: mode,
       currentLabel: label,
-      currentIcon: isQuery ? 'search' : topMatch?.icon || 'layers',
+      currentIcon: isQuery ? 'search' : topMatch?.icon || lastMatch.icon,
+      inactiveLabel: lastMatch.label,
+      inactiveIcon: lastMatch.icon,
+      primaryTitle: topMatch
+        ? `Топы: ${topMatch.label}\nНажмите слева, чтобы обновить подборку`
+        : `Топы: «${lastMatch.label}»\nНажмите слева, чтобы сразу открыть последний выбранный топ`,
       isActiveFeed,
       busy: moviesTopBusy || searchBusy,
       count: isActiveFeed ? feed?.rows.length : undefined,
@@ -6341,6 +6418,9 @@ export default function App() {
       onSelect: (id) => {
         void handleSelectMoviesTop(id as MoviesTopFeedId);
       },
+      onPrimaryClick: () => {
+        void handleSelectMoviesTop(targetId);
+      },
       onReset: () => {
         setInlineTabFeed((prev) => {
           if (!prev.releases) return prev;
@@ -6350,24 +6430,31 @@ export default function App() {
         });
       },
     };
-  }, [activeTab, handleSelectMoviesTop, inlineTabFeed.releases, moviesTopBusy, searchBusy]);
+  }, [activeTab, handleSelectMoviesTop, inlineTabFeed.releases, lastMoviesTopId, moviesTopBusy, searchBusy]);
 
   const downloadsTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
     if (activeTab !== 'offline_downloads') return undefined;
     const feed = inlineTabFeed.offline_downloads;
     const mode = feed?.mode ?? 'library';
     const topMatch = DOWNLOADS_TOP_ITEMS.find((it) => it.id === mode);
+    const lastMatch = DOWNLOADS_TOP_ITEMS.find((it) => it.id === lastDownloadsTopId) || DOWNLOADS_TOP_ITEMS[0];
     const isQuery = mode === 'query';
     const isActiveFeed = mode !== 'library';
     const label = isQuery
       ? `Поиск: «${(feed?.query || '').slice(0, 18)}»`
-      : topMatch?.label || 'Мои загрузки';
+      : topMatch?.label || lastMatch.label;
+    const targetId: DownloadsTopFeedId = topMatch ? topMatch.id : lastMatch.id;
     return {
       eyebrow: 'Топы RuTor',
       menuTitle: 'Категории RuTor /top (Оффлайн)',
       currentId: mode,
       currentLabel: label,
-      currentIcon: isQuery ? 'search' : topMatch?.icon || 'download',
+      currentIcon: isQuery ? 'search' : topMatch?.icon || lastMatch.icon,
+      inactiveLabel: lastMatch.label,
+      inactiveIcon: lastMatch.icon,
+      primaryTitle: topMatch
+        ? `Топы RuTor: ${topMatch.label}\nНажмите слева, чтобы обновить раздел`
+        : `Топы RuTor: «${lastMatch.label}»\nНажмите слева, чтобы сразу открыть последний выбранный раздел`,
       isActiveFeed,
       busy: downloadsTopBusy || searchBusy,
       count: isActiveFeed ? feed?.rows.length : undefined,
@@ -6385,6 +6472,9 @@ export default function App() {
       onSelect: (id) => {
         void handleSelectDownloadsTop(id as DownloadsTopFeedId);
       },
+      onPrimaryClick: () => {
+        void handleSelectDownloadsTop(targetId);
+      },
       onReset: () => {
         setInlineTabFeed((prev) => {
           if (!prev.offline_downloads) return prev;
@@ -6394,21 +6484,53 @@ export default function App() {
         });
       },
     };
-  }, [activeTab, downloadsTopBusy, handleSelectDownloadsTop, inlineTabFeed.offline_downloads, searchBusy]);
+  }, [activeTab, downloadsTopBusy, handleSelectDownloadsTop, inlineTabFeed.offline_downloads, lastDownloadsTopId, searchBusy]);
 
   const libreGetTopControl = useMemo<ActiveTopFeedControl | undefined>(() => {
     if (activeTab !== 'libreget') return undefined;
-    const presets = libreWs.viewMode === 'audio' ? LIBREGET_AUDIO_PRESETS : LIBREGET_VIDEO_PRESETS;
+    const isAudio = libreWs.viewMode === 'audio';
+    const presets = isAudio ? LIBREGET_AUDIO_PRESETS : LIBREGET_VIDEO_PRESETS;
+    const lastId = isAudio ? lastLibreAudioTopId : lastLibreVideoTopId;
+    const lastPreset =
+      presets.find((p) => p.id === lastId && Boolean(p.query)) ||
+      presets.find((p) => Boolean(p.query)) ||
+      presets[0];
     const matched = presets.find(
       (p) => Boolean(p.query) && libreWs.lastSearchQuery === p.query
     );
     const isActiveFeed = Boolean(libreWs.lastSearchQuery);
+    const targetPreset = matched || lastPreset;
+    const applyPreset = (preset: (typeof presets)[number]) => {
+      if (preset.query) {
+        if (isAudio) {
+          setLastLibreAudioTopId(preset.id);
+          saveLastTopId(LAST_TOP_KEYS.libregetAudio, preset.id);
+        } else {
+          setLastLibreVideoTopId(preset.id);
+          saveLastTopId(LAST_TOP_KEYS.libregetVideo, preset.id);
+        }
+      }
+      libreWs.setMediaCategory(preset.cat);
+      libreWs.setInputMode('search');
+      if (preset.query) {
+        libreWs.setUrlInput(preset.query);
+        void libreWs.handleSearch(preset.query, preset.cat);
+      } else if (libreWs.urlInput.trim() && !/^https?:\/\//i.test(libreWs.urlInput.trim())) {
+        void libreWs.handleSearch(libreWs.urlInput, preset.cat);
+      }
+    };
+    const eyebrow = isAudio ? 'Подборки' : 'Топ клипов';
     return {
-      eyebrow: libreWs.viewMode === 'audio' ? 'Подборки' : 'Топ клипов',
-      menuTitle: libreWs.viewMode === 'audio' ? 'Аудио-подборки (LibreGet)' : 'Топ клипов (LibreGet)',
+      eyebrow,
+      menuTitle: isAudio ? 'Аудио-подборки (LibreGet)' : 'Топ клипов (LibreGet)',
       currentId: matched?.id || (isActiveFeed ? 'query' : 'all'),
-      currentLabel: matched?.label || (isActiveFeed ? `«${libreWs.lastSearchQuery.slice(0, 18)}»` : 'Все'),
-      currentIcon: matched?.icon || (isActiveFeed ? 'search' : 'layers'),
+      currentLabel: matched?.label || (isActiveFeed ? `«${libreWs.lastSearchQuery.slice(0, 18)}»` : lastPreset.label),
+      currentIcon: matched?.icon || (isActiveFeed ? 'search' : lastPreset.icon),
+      inactiveLabel: lastPreset.label,
+      inactiveIcon: lastPreset.icon,
+      primaryTitle: matched
+        ? `${eyebrow}: ${matched.label}\nНажмите слева, чтобы обновить подборку`
+        : `${eyebrow}: «${lastPreset.label}»\nНажмите слева, чтобы сразу открыть последнюю выбранную подборку`,
       isActiveFeed,
       busy: libreWs.isSearching,
       count: isActiveFeed ? libreWs.searchResults.length : undefined,
@@ -6424,23 +6546,16 @@ export default function App() {
       })),
       onSelect: (id) => {
         const preset = presets.find((p) => p.id === id);
-        if (!preset) return;
-        libreWs.setMediaCategory(preset.cat);
-        libreWs.setInputMode('search');
-        if (preset.query) {
-          libreWs.setUrlInput(preset.query);
-          void libreWs.handleSearch(preset.query, preset.cat);
-        } else if (libreWs.urlInput.trim() && !/^https?:\/\//i.test(libreWs.urlInput.trim())) {
-          void libreWs.handleSearch(libreWs.urlInput, preset.cat);
-        }
+        if (preset) applyPreset(preset);
       },
+      onPrimaryClick: () => applyPreset(targetPreset),
       onReset: () => {
         libreWs.setMediaCategory('all');
         libreWs.setUrlInput('');
         void libreWs.handleSearch('', 'all');
       },
     };
-  }, [activeTab, libreWs]);
+  }, [activeTab, lastLibreAudioTopId, lastLibreVideoTopId, libreWs]);
 
   const handleReorderTopWidgets = useCallback(
     (section: keyof TopStatusConfig['perSection'], nextIds: string[]) => {

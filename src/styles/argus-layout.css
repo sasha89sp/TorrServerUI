@@ -284,6 +284,22 @@
 .sb-chip strong { color: var(--text); font-weight: 500; }
 .sb-chip.clickable { cursor: pointer; }
 .sb-chip.clickable:hover { background: var(--bg-row-hover); color: var(--text); }
+.argus-split-seg {
+  transition: background var(--trans), color var(--trans);
+}
+.argus-split-seg:hover {
+  background: var(--bg-row-hover) !important;
+  color: var(--text) !important;
+}
+.argus-split-seg:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -2px;
+}
+.bp-xs .argus-split-chev,
+.profile-android .argus-split-chev {
+  width: 34px !important;
+}
+
 
 /* Zone 5 */
 .z5-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; background: var(--bg-table); }

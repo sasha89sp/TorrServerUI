@@ -18,6 +18,8 @@ export interface ActivePlaylistControl {
   dimmedHint?: string;
   options: ActivePlaylistOption[];
   onSelect: (id: string) => void;
+  /** Клик по левой части: сразу перейти к текущему плейлисту без раскрытия списка */
+  onPrimaryClick?: () => void;
   onManage?: () => void;
 }
 
@@ -26,22 +28,27 @@ interface ActivePlaylistWidgetProps {
   variant: 'card' | 'chip';
 }
 
-const CARD_STYLE: React.CSSProperties = {
+const CARD_WRAP_STYLE: React.CSSProperties = {
   background: 'var(--card-subtle-bg)',
   border: '1px solid var(--border-soft)',
   borderRadius: 6,
-  padding: '5px 9px',
   display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'space-between',
+  alignItems: 'stretch',
   height: 52,
-  minWidth: 118,
-  maxWidth: 196,
+  minWidth: 132,
+  maxWidth: 224,
   flexShrink: 0,
   boxSizing: 'border-box',
-  cursor: 'pointer',
-  textAlign: 'left',
+  overflow: 'hidden',
+};
+
+const SEG_BTN_BASE: React.CSSProperties = {
+  border: 'none',
+  background: 'transparent',
+  color: 'inherit',
   fontFamily: 'inherit',
+  cursor: 'pointer',
+  margin: 0,
 };
 
 export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
@@ -54,11 +61,11 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
     top: 64,
     width: 240,
   });
-  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
 
   const updatePos = () => {
-    const el = btnRef.current;
+    const el = wrapRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const width = Math.min(260, Math.max(196, Math.round(rect.width + 44)), window.innerWidth - 16);
@@ -76,7 +83,7 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
     updatePos();
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
-      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -98,13 +105,44 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
   const displayValue = `${control.currentName || 'Все'}${countSuffix}`;
   const isFav = control.currentName.includes('★');
   const toneColor = control.dimmed ? 'var(--text-muted)' : isFav ? 'var(--amber)' : 'var(--accent)';
-  const tip = control.dimmed && control.dimmedHint
-    ? `${control.dimmedHint}\nТекущий плейлист: ${displayValue}\nНажмите, чтобы вернуться к плейлисту`
-    : `Текущий плейлист: ${displayValue}\nНажмите, чтобы выбрать другой плейлист`;
+  const primaryTip =
+    control.dimmed && control.dimmedHint
+      ? `${control.dimmedHint}\nТекущий плейлист: ${displayValue}\nНажмите, чтобы вернуться к плейлисту`
+      : `Текущий плейлист: ${displayValue}\nНажмите, чтобы перейти к плейлисту`;
+  const chevronTip = 'Открыть список плейлистов';
 
-  const handleToggle = () => {
-    if (!open) updatePos();
-    setOpen((v) => !v);
+  const handleToggleMenu = () => {
+    const nextOpen = !open;
+    if (nextOpen) {
+      updatePos();
+      logUiAction(
+        'Плейлисты',
+        'ok',
+        'Меню плейлистов открыто (верхний виджет)',
+        `пунктов=${control.options.length} · текущий=${control.currentName} · dimmed=${Boolean(control.dimmed)}`
+      );
+    }
+    setOpen(nextOpen);
+  };
+
+  const handlePrimaryClick = () => {
+    setOpen(false);
+    if (control.onPrimaryClick) {
+      logUiAction(
+        'Плейлисты',
+        'ok',
+        control.dimmed
+          ? 'Возврат в плейлист (левый клик)'
+          : 'Переход к плейлисту (левый клик)',
+        `${control.currentName}`
+      );
+      control.onPrimaryClick();
+      return;
+    }
+    if (control.dimmed) {
+      logUiAction('Плейлисты', 'ok', 'Возврат в плейлист (левый клик)', `${control.currentName}`);
+      control.onSelect(control.currentId);
+    }
   };
 
   const handlePick = (opt: ActivePlaylistOption) => {
@@ -115,80 +153,174 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
     }
   };
 
+  const borderColor = open ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-soft)';
+
   return (
     <>
       {variant === 'card' ? (
-        <button
-          ref={btnRef}
-          type="button"
-          onClick={handleToggle}
-          title={tip}
-          data-log-action="Активный плейлист (верхний статус-бар)"
-          style={{
-            ...CARD_STYLE,
-            borderColor: open ? 'rgba(var(--accent-rgb), 0.55)' : 'var(--border-soft)',
-          }}
+        <div
+          ref={wrapRef}
+          role="group"
+          aria-label="Плейлист"
+          className="argus-split-card"
+          style={{ ...CARD_WRAP_STYLE, borderColor }}
         >
-          <div
+          <button
+            type="button"
+            className="argus-split-seg"
+            onClick={handlePrimaryClick}
+            title={primaryTip}
+            data-log-action="Активный плейлист (переход)"
             style={{
+              ...SEG_BTN_BASE,
+              flex: 1,
+              minWidth: 0,
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
-              gap: 6,
-              fontSize: 10,
-              color: 'var(--text-dim)',
-              whiteSpace: 'nowrap',
+              padding: '5px 8px 5px 9px',
+              textAlign: 'left',
             }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 10,
+                color: 'var(--text-dim)',
+                whiteSpace: 'nowrap',
+              }}
+            >
               <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
                 <ArgusIcon name="layers" size={11} />
               </span>
               <span>Плейлист</span>
+            </div>
+            <span
+              className="tnum"
+              style={{
+                fontSize: 12.2,
+                fontWeight: 600,
+                color: toneColor,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '100%',
+              }}
+            >
+              {displayValue}
             </span>
-            <ArgusIcon name="chevron-down" size={10} />
-          </div>
-          <span
-            className="tnum"
+          </button>
+          <button
+            type="button"
+            className="argus-split-seg argus-split-chev"
+            onClick={handleToggleMenu}
+            title={chevronTip}
+            aria-label={chevronTip}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            data-log-action="Активный плейлист (список)"
             style={{
-              fontSize: 12.2,
-              fontWeight: 600,
-              color: toneColor,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: '100%',
+              ...SEG_BTN_BASE,
+              width: 28,
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderLeft: '1px solid var(--border-soft)',
+              color: open ? 'var(--accent)' : 'var(--text-muted)',
             }}
           >
-            {displayValue}
-          </span>
-        </button>
+            <span
+              style={{
+                display: 'inline-flex',
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.14s ease',
+              }}
+            >
+              <ArgusIcon name="chevron-down" size={11} />
+            </span>
+          </button>
+        </div>
       ) : (
-        <button
-          ref={btnRef}
-          type="button"
-          className="sb-chip clickable"
-          onClick={handleToggle}
-          title={tip}
-          data-log-action="Активный плейлист (верхний статус-бар)"
-          style={{ gap: 5, maxWidth: 210 }}
+        <div
+          ref={wrapRef}
+          role="group"
+          aria-label="Плейлист"
+          className="sb-chip argus-split-chip"
+          style={{
+            padding: 0,
+            gap: 0,
+            maxWidth: 224,
+            overflow: 'hidden',
+            borderColor: open ? 'rgba(var(--accent-rgb), 0.5)' : undefined,
+          }}
         >
-          <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
-            <ArgusIcon name="layers" size={12} />
-          </span>
-          <strong
-            className="tnum"
+          <button
+            type="button"
+            className="argus-split-seg"
+            onClick={handlePrimaryClick}
+            title={primaryTip}
+            data-log-action="Активный плейлист (переход)"
             style={{
-              color: toneColor,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              ...SEG_BTN_BASE,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              height: '100%',
+              padding: '0 7px 0 9px',
+              minWidth: 0,
+              flex: 1,
             }}
           >
-            {displayValue}
-          </strong>
-          <ArgusIcon name="chevron-down" size={10} />
-        </button>
+            <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+              <ArgusIcon name="layers" size={12} />
+            </span>
+            <strong
+              className="tnum"
+              style={{
+                color: toneColor,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {displayValue}
+            </strong>
+          </button>
+          <button
+            type="button"
+            className="argus-split-seg argus-split-chev"
+            onClick={handleToggleMenu}
+            title={chevronTip}
+            aria-label={chevronTip}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            data-log-action="Активный плейлист (список)"
+            style={{
+              ...SEG_BTN_BASE,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 24,
+              height: '100%',
+              flexShrink: 0,
+              borderLeft: '1px solid var(--border-soft)',
+              color: open ? 'var(--accent)' : 'var(--text-muted)',
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.14s ease',
+              }}
+            >
+              <ArgusIcon name="chevron-down" size={10} />
+            </span>
+          </button>
+        </div>
       )}
 
       {open &&

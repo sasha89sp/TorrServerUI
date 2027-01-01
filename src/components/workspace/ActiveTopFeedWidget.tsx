@@ -18,6 +18,10 @@ export interface ActiveTopFeedControl {
   currentLabel: string;
   currentIcon?: string;
   isActiveFeed: boolean;
+  /** Метка последнего выбранного топа для показа в неактивном состоянии */
+  inactiveLabel?: string;
+  inactiveIcon?: string;
+  primaryTitle?: string;
   busy?: boolean;
   count?: number;
   resetId?: string;
@@ -26,6 +30,8 @@ export interface ActiveTopFeedControl {
   resetTitle?: string;
   options: ActiveTopFeedOption[];
   onSelect: (id: string) => void;
+  /** Клик по левой части: перейти к последнему топу или обновить текущий активный */
+  onPrimaryClick?: () => void;
   onReset?: () => void;
 }
 
@@ -35,22 +41,27 @@ interface ActiveTopFeedWidgetProps {
   logAction: string;
 }
 
-const CARD_STYLE: React.CSSProperties = {
+const CARD_WRAP_STYLE: React.CSSProperties = {
   background: 'var(--card-subtle-bg)',
   border: '1px solid var(--border-soft)',
   borderRadius: 6,
-  padding: '5px 9px',
   display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'space-between',
+  alignItems: 'stretch',
   height: 52,
-  minWidth: 114,
-  maxWidth: 196,
+  minWidth: 132,
+  maxWidth: 224,
   flexShrink: 0,
   boxSizing: 'border-box',
-  cursor: 'pointer',
-  textAlign: 'left',
+  overflow: 'hidden',
+};
+
+const SEG_BTN_BASE: React.CSSProperties = {
+  border: 'none',
+  background: 'transparent',
+  color: 'inherit',
   fontFamily: 'inherit',
+  cursor: 'pointer',
+  margin: 0,
 };
 
 export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
@@ -64,11 +75,11 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
     top: 64,
     width: 248,
   });
-  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
 
   const updatePos = () => {
-    const el = btnRef.current;
+    const el = wrapRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const width = Math.min(268, Math.max(210, Math.round(rect.width + 52)), window.innerWidth - 16);
@@ -88,7 +99,7 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
     updatePos();
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
-      if (btnRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      if (wrapRef.current?.contains(target) || popRef.current?.contains(target)) return;
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -112,12 +123,24 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
       : control.isActiveFeed && typeof control.count === 'number'
         ? ` (${control.count})`
         : '';
-  const displayValue = `${control.currentLabel}${countSuffix}`;
-  const toneColor = control.isActiveFeed ? 'var(--amber)' : 'var(--accent)';
-  const iconName = control.currentIcon || (control.isActiveFeed ? 'flame' : 'sparkles');
-  const tip = `${control.eyebrow}: ${displayValue}\nНажмите, чтобы выбрать подборку`;
 
-  const handleToggle = () => {
+  const faceLabel = control.isActiveFeed
+    ? control.currentLabel
+    : control.inactiveLabel || control.currentLabel;
+  const displayValue = `${faceLabel}${countSuffix}`;
+  const toneColor = control.isActiveFeed ? 'var(--amber)' : 'var(--text-muted)';
+  const iconName = control.isActiveFeed
+    ? control.currentIcon || 'flame'
+    : control.inactiveIcon || control.currentIcon || 'sparkles';
+
+  const primaryTip =
+    control.primaryTitle ||
+    (control.isActiveFeed
+      ? `${control.eyebrow}: ${displayValue}\nНажмите, чтобы обновить подборку`
+      : `${control.eyebrow}: «${faceLabel}»\nНажмите, чтобы открыть последний выбранный топ`);
+  const chevronTip = `Открыть список «${control.menuTitle}»`;
+
+  const handleToggleMenu = () => {
     const nextOpen = !open;
     if (nextOpen) {
       updatePos();
@@ -130,6 +153,23 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
       );
     }
     setOpen(nextOpen);
+  };
+
+  const handlePrimaryClick = () => {
+    setOpen(false);
+    if (control.onPrimaryClick) {
+      logUiAction(
+        'Навигация',
+        'ok',
+        control.isActiveFeed
+          ? `Обновление топа «${control.eyebrow}»`
+          : `Быстрый переход к топу «${control.eyebrow}»`,
+        `цель=${faceLabel} · active=${control.isActiveFeed}`
+      );
+      control.onPrimaryClick();
+      return;
+    }
+    handleToggleMenu();
   };
 
   const handleReset = () => {
@@ -151,84 +191,183 @@ export const ActiveTopFeedWidget: React.FC<ActiveTopFeedWidgetProps> = ({
     control.onSelect(opt.id);
   };
 
+  const borderColor = open
+    ? 'rgba(var(--accent-rgb), 0.55)'
+    : control.isActiveFeed
+      ? 'rgba(245, 158, 11, 0.45)'
+      : 'var(--border-soft)';
+
   return (
     <>
       {variant === 'card' ? (
-        <button
-          ref={btnRef}
-          type="button"
-          onClick={handleToggle}
-          title={tip}
-          data-log-action={logAction}
-          style={{
-            ...CARD_STYLE,
-            borderColor: open
-              ? 'rgba(var(--accent-rgb), 0.55)'
-              : control.isActiveFeed
-                ? 'rgba(245, 158, 11, 0.45)'
-                : 'var(--border-soft)',
-          }}
+        <div
+          ref={wrapRef}
+          role="group"
+          aria-label={control.eyebrow}
+          className="argus-split-card"
+          style={{ ...CARD_WRAP_STYLE, borderColor }}
         >
-          <div
+          <button
+            type="button"
+            className="argus-split-seg"
+            onClick={handlePrimaryClick}
+            title={primaryTip}
+            data-log-action={`${logAction} (переход/обновление)`}
             style={{
+              ...SEG_BTN_BASE,
+              flex: 1,
+              minWidth: 0,
               display: 'flex',
-              alignItems: 'center',
+              flexDirection: 'column',
               justifyContent: 'space-between',
-              gap: 6,
-              fontSize: 10,
-              color: 'var(--text-dim)',
-              whiteSpace: 'nowrap',
+              padding: '5px 8px 5px 9px',
+              textAlign: 'left',
             }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 10,
+                color: 'var(--text-dim)',
+                whiteSpace: 'nowrap',
+              }}
+            >
               <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
                 <ArgusIcon name={iconName} size={11} />
               </span>
               <span>{control.eyebrow}</span>
+            </div>
+            <span
+              className="tnum"
+              style={{
+                fontSize: 12.2,
+                fontWeight: control.isActiveFeed ? 600 : 500,
+                color: toneColor,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '100%',
+              }}
+            >
+              {displayValue}
             </span>
-            <ArgusIcon name="chevron-down" size={10} />
-          </div>
-          <span
-            className="tnum"
+          </button>
+          <button
+            type="button"
+            className="argus-split-seg argus-split-chev"
+            onClick={handleToggleMenu}
+            title={chevronTip}
+            aria-label={chevronTip}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            data-log-action={`${logAction} (список)`}
             style={{
-              fontSize: 12.2,
-              fontWeight: 600,
-              color: toneColor,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: '100%',
+              ...SEG_BTN_BASE,
+              width: 28,
+              flexShrink: 0,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderLeft: '1px solid var(--border-soft)',
+              color: open ? 'var(--accent)' : 'var(--text-muted)',
             }}
           >
-            {displayValue}
-          </span>
-        </button>
+            <span
+              style={{
+                display: 'inline-flex',
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.14s ease',
+              }}
+            >
+              <ArgusIcon name="chevron-down" size={11} />
+            </span>
+          </button>
+        </div>
       ) : (
-        <button
-          ref={btnRef}
-          type="button"
-          className="sb-chip clickable"
-          onClick={handleToggle}
-          title={tip}
-          data-log-action={logAction}
-          style={{ gap: 5, maxWidth: 215 }}
+        <div
+          ref={wrapRef}
+          role="group"
+          aria-label={control.eyebrow}
+          className="sb-chip argus-split-chip"
+          style={{
+            padding: 0,
+            gap: 0,
+            maxWidth: 230,
+            overflow: 'hidden',
+            borderColor: open
+              ? 'rgba(var(--accent-rgb), 0.5)'
+              : control.isActiveFeed
+                ? 'rgba(245, 158, 11, 0.38)'
+                : undefined,
+          }}
         >
-          <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center' }}>
-            <ArgusIcon name={iconName} size={12} />
-          </span>
-          <strong
-            className="tnum"
+          <button
+            type="button"
+            className="argus-split-seg"
+            onClick={handlePrimaryClick}
+            title={primaryTip}
+            data-log-action={`${logAction} (переход/обновление)`}
             style={{
-              color: toneColor,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
+              ...SEG_BTN_BASE,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              height: '100%',
+              padding: '0 7px 0 9px',
+              minWidth: 0,
+              flex: 1,
             }}
           >
-            {displayValue}
-          </strong>
-          <ArgusIcon name="chevron-down" size={10} />
-        </button>
+            <span style={{ color: toneColor, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+              <ArgusIcon name={iconName} size={12} />
+            </span>
+            <strong
+              className="tnum"
+              style={{
+                color: toneColor,
+                fontWeight: control.isActiveFeed ? 600 : 500,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {displayValue}
+            </strong>
+          </button>
+          <button
+            type="button"
+            className="argus-split-seg argus-split-chev"
+            onClick={handleToggleMenu}
+            title={chevronTip}
+            aria-label={chevronTip}
+            aria-expanded={open}
+            aria-haspopup="menu"
+            data-log-action={`${logAction} (список)`}
+            style={{
+              ...SEG_BTN_BASE,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 24,
+              height: '100%',
+              flexShrink: 0,
+              borderLeft: '1px solid var(--border-soft)',
+              color: open ? 'var(--accent)' : 'var(--text-muted)',
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                transform: open ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.14s ease',
+              }}
+            >
+              <ArgusIcon name="chevron-down" size={10} />
+            </span>
+          </button>
+        </div>
       )}
 
       {open &&

@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.6.98"
+version: "1.6.99"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.6.99 (split-button для виджетов «Топы» и «Плейлист» во всех разделах):
+  1) `ActiveTopFeedWidget.tsx`, `ActivePlaylistWidget.tsx`, `argus-layout.css`: разделение на левую зону (прямой переход / обновление) и правую зону со стрелкой (меню; 34px на узких экранах/Android) в вариантах `card` и `chip`.
+  2) `topFeedsCatalog.ts`, `App.tsx`: память последнего выбранного топа в `localStorage` для `Фильмов`, `Оффлайн загрузок` и `LibreGet` (видео/аудио), показ названия последнего топа в неактивном состоянии, обновление при повторном клике слева, возврат к плейлисту в 1 клик слева (добавлен `dimmed` и для `offline_downloads`/`music_playlists`/`libreget`).
+  3) Версия `1.6.98 → 1.6.99` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md` и QA-сценарий `split_top_playlist_v99`.
+  Следующий шаг: запушить `v1.6.99` в GitHub и проверить зелёную CI-сборку.
   v1.6.98 (единый парсер RuTor /top на 18 секций, виджеты Топов в Фильмах и Оффлайн загрузках, фикс imdb_tsv/cin_rejected):
   1) `search_rutor_top.rs`, `search_rutor.rs`, `search.rs`: разбор `/top` по `<h2>` без лимита 100 строк, общий 10-мин кэш, `Топ 24ч` строго из 1-й секции, `rt_*` секции отдаются мгновенно.
   2) `topFeedsCatalog.ts`, `ActiveTopFeedWidget.tsx`, `topStatusRegistry.ts`, `HeaderStatusBar.tsx`, `App.tsx`: группировка в «Фильмы → Топы» (8 подборок + 11 видео-категорий RuTor `/top`), новый виджет `downloads_top` в «Оффлайн загрузках» (6 не-видео разделов без авто-поиска КП/IMDb), логирование открытия меню и выбора разделов в «Реальный монитор».
