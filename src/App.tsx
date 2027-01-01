@@ -753,7 +753,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.6');
+  const [appVersion, setAppVersion] = useState<string>('1.7.7');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1134,7 +1134,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.6',
+            version: '1.7.7',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3995,9 +3995,20 @@ export default function App() {
   const bpClass = numericWidth < 640 ? 'bp-xs' : numericWidth < 900 ? 'bp-sm' : '';
 
   const dlCombinedPool = useMemo(() => {
-    if (!isTauri || rqbitRows.length === 0) return mediaRows;
+    const isRealDownload = (r: MediaRow) =>
+      r.id.startsWith('rq-') ||
+      (!r.not_in_matrix &&
+        (r.status.includes('Офлайн') ||
+          r.status.includes('Кэш') ||
+          r.status === 'Загрузка' ||
+          r.status === 'Пауза' ||
+          r.status.startsWith('Разда') ||
+          r.progress > 0 ||
+          (r.downloaded_gb ?? 0) > 0));
+    const mediaDownloads = mediaRows.filter(isRealDownload);
+    if (!isTauri || rqbitRows.length === 0) return mediaDownloads;
     const rqHashes = new Set(rqbitRows.map((r) => r.infohash.toLowerCase()));
-    return [...rqbitRows, ...mediaRows.filter((r) => !rqHashes.has(r.infohash.toLowerCase()))];
+    return [...rqbitRows, ...mediaDownloads.filter((r) => !rqHashes.has(r.infohash.toLowerCase()))];
   }, [isTauri, mediaRows, rqbitRows]);
 
   const dlCounts = useMemo<Record<DlFilterKey, number>>(() => {
@@ -4172,6 +4183,17 @@ export default function App() {
           if (seenKeys.has(k)) continue;
           const snap = dlPlaylistsState.itemsByKey[k] as MediaRow | undefined;
           if (snap && typeof snap === 'object' && snap.id && snap.title) {
+            const isSnapDownload =
+              snap.id.startsWith('rq-') ||
+              (!snap.not_in_matrix &&
+                (snap.status.includes('Офлайн') ||
+                  snap.status.includes('Кэш') ||
+                  snap.status === 'Загрузка' ||
+                  snap.status === 'Пауза' ||
+                  snap.status.startsWith('Разда') ||
+                  snap.progress > 0 ||
+                  (snap.downloaded_gb ?? 0) > 0));
+            if (!isSnapDownload) continue;
             seenKeys.add(k);
             out.push({ ...snap, in_lib: dlFavSet.has(k) });
           }
@@ -6343,6 +6365,7 @@ export default function App() {
           name: p.name,
           count: (playlistsState.links[p.id] || []).length,
           isSystem: p.is_system,
+          isLampa: Boolean(lampaTvPrefs.lampa_playlist_id && lampaTvPrefs.lampa_playlist_id === p.id),
         })),
       ];
       const curOpt = options.find((o) => o.id === releasePlaylist) || options[0];
@@ -7192,10 +7215,19 @@ export default function App() {
           handleCastToTv(row);
           break;
         case 'act_versions': {
-          // Strip leaked director names / trailing parentheticals from "Все версии" query.
-          let vQuery = (row.title || '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
+          // Strip leaked director names / bilingual concatenated suffixes / trailing parentheticals from "Все версии" query.
+          let vQuery = (row.title || '')
+            .replace(/\s*\[[^\]]*\]\s*/g, ' ')
+            .replace(/\s*\([^)]*\)\s*$/g, '')
+            .trim();
           const slashIdx = vQuery.indexOf('/');
           if (slashIdx > 1) vQuery = vQuery.slice(0, slashIdx).trim();
+          // When a title concatenates Russian + English (+ leaked author like "Ярроу"), keep the Russian title.
+          const bilingualMatch = vQuery.match(/^([А-Яа-яЁё0-9:,.'!?\s-]{3,}?)\s+[A-Za-z]{2,}\s+[A-Za-z]{2,}.*$/);
+          if (bilingualMatch) {
+            const ruLead = bilingualMatch[1].trim();
+            if (ruLead.length >= 3) vQuery = ruLead;
+          }
           const artistTokens = (row.artist || '')
             .split(/[,;/|]+/)
             .flatMap((part) => part.trim().split(/\s+/))

@@ -37,7 +37,20 @@ export const SplashWindowApp: React.FC = () => {
     const unsub = tauriBridge.subscribeBootProgress((p) => {
       if (p > targetRef.current) targetRef.current = p;
     });
-    return () => unsub();
+    const pollId = window.setInterval(() => {
+      if (doneRef.current || targetRef.current >= 100) {
+        window.clearInterval(pollId);
+        return;
+      }
+      void tauriBridge.getBootProgress().then((p) => {
+        if (p > targetRef.current) targetRef.current = p;
+        if (p >= 100) window.clearInterval(pollId);
+      });
+    }, 250);
+    return () => {
+      window.clearInterval(pollId);
+      unsub();
+    };
   }, []);
 
   useEffect(() => {

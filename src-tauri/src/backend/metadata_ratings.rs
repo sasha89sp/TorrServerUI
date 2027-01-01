@@ -133,7 +133,6 @@ pub fn build_proxy_client_list(
         let wd_route = crate::backend::vpn_split::resolve_route_detailed(userdata_dir, "https://www.wikidata.org");
         let has_proxy_client = mapped.iter().any(|(lbl, _)| lbl.starts_with("AWG") || lbl.starts_with("Tor"));
         if !has_proxy_client
-            && mod_vpn == "auto"
             && info.mode != "never"
             && info.mode != "off"
             && wd_route.decision != crate::backend::vpn_split::SplitDecision::ForceDirect
@@ -142,7 +141,12 @@ pub fn build_proxy_client_list(
             if let Some(awg) = proxies.primary {
                 let lbl = if proxies.primary_is_proc { "AWG" } else { "AWG(ext)" };
                 if let Ok(c) = crate::backend::search_smart::build_http_client(Some(&awg), 14) {
-                    mapped.insert(0, (lbl.to_string(), c));
+                    if mod_vpn == "auto" {
+                        mapped.insert(0, (lbl.to_string(), c));
+                    } else {
+                        // Keep user's direct mode first, but allow seamless fallback on 429/network errors.
+                        mapped.push((lbl.to_string(), c));
+                    }
                 }
             }
         }
@@ -373,7 +377,19 @@ fn apply_rutor_meta(
 ) {
     if let Some(d) = rt.diag { diag.push(if suffix.is_empty() { d } else { format!("{d}{suffix}") }); }
     if out.kp_id.is_none() { out.kp_id = rt.kp_id; }
-    if out.imdb_id.is_none() { out.imdb_id = rt.imdb_id; }
+    if let Some(rt_tt) = rt.imdb_id.filter(|s| s.starts_with("tt")) {
+        match out.imdb_id.as_deref() {
+            None => out.imdb_id = Some(rt_tt),
+            Some(old_tt) if !old_tt.eq_ignore_ascii_case(&rt_tt) => {
+                diag.push(format!("imdb_id_replaced({old_tt}->{rt_tt},src=rutor)"));
+                out.imdb_id = Some(rt_tt);
+                if rt.imdb_rating.is_none() {
+                    out.imdb_rating = None;
+                }
+            }
+            _ => {}
+        }
+    }
     if out.kp_rating.is_none() && rt.kp_rating.is_some() {
         out.kp_rating = rt.kp_rating;
         *rutor_html_kp = true;

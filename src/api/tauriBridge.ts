@@ -159,6 +159,32 @@ const IPC_QUIET_POLL_CMDS = new Set([
   'set_webview_audio_active',
 ]);
 
+function slowThresholdForCmd(cmd: string): number {
+  if (
+    cmd === 'dlna_get_position' ||
+    cmd === 'dlna_seek' ||
+    cmd === 'dlna_play_pause' ||
+    cmd === 'dlna_stop' ||
+    cmd === 'dlna_set_volume' ||
+    cmd === 'dlna_discover_tvs'
+  ) {
+    return 1800;
+  }
+  if (
+    cmd === 'dlna_cast_url' ||
+    cmd === 'tv_remux_probe_tracks' ||
+    cmd === 'resolve_media_metadata' ||
+    cmd === 'fetch_top24' ||
+    cmd === 'search_torrents' ||
+    cmd === 'inspect_torrent_files' ||
+    cmd === 'refresh_torrent_seeds' ||
+    cmd === 'fetch_music_charts'
+  ) {
+    return 6000;
+  }
+  return 400;
+}
+
 function reportIpcEvent(
   cmd: string,
   status: 'ok' | 'warn' | 'error' | 'retry',
@@ -197,7 +223,7 @@ export async function invokeTauri<T>(cmd: string, args?: Record<string, unknown>
     const result = (await window.__TAURI_INTERNALS__.invoke(cmd, args)) as T;
     if (shouldMeasure) {
       const dur = Math.max(0, Math.round(performance.now() - t0));
-      if (!IPC_BLOCKING_CMDS.has(cmd) && dur >= 400) {
+      if (!IPC_BLOCKING_CMDS.has(cmd) && dur >= slowThresholdForCmd(cmd)) {
         const argTxt = summarizeInvokeArgs(args);
         reportIpcEvent(
           cmd,
@@ -482,7 +508,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.7.6-tauri-preview',
+      version: '1.7.7-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };

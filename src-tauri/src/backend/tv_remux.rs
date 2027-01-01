@@ -143,7 +143,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         })
     });
 
-    let probe_deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    let probe_deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
     let mut timed_out = false;
     loop {
         match child.try_wait() {
@@ -219,7 +219,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
     }
 
     let raw_summary = if timed_out && video.is_none() && tracks.is_empty() {
-        "Таймаут анализа ffmpeg (12 с)".to_string()
+        "Таймаут анализа ffmpeg (6 с)".to_string()
     } else {
         stderr.lines().take(12).collect::<Vec<_>>().join("\n")
     };

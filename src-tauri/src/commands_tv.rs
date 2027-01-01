@@ -734,7 +734,7 @@ pub async fn refresh_torrent_seeds(
                     title.as_str()
                 };
                 match tokio::time::timeout(
-                    std::time::Duration::from_secs(7),
+                    std::time::Duration::from_secs(4),
                     crate::backend::search::run_search_full(&http, q, &cfg),
                 )
                 .await

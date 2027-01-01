@@ -384,7 +384,7 @@ impl ProviderDiag {
     }
 }
 
-const DEAD_PROVIDER_COOLDOWN_SECS: i64 = 15 * 60;
+const DEAD_PROVIDER_COOLDOWN_SECS: i64 = 30 * 60;
 
 fn cooldown_file_path(userdata_dir: &Path) -> std::path::PathBuf {
     userdata_dir.join("cache").join("music_provider_cooldowns.json")
@@ -544,11 +544,18 @@ pub async fn search_configured_providers_with_diag(
 
     let mut scored: Vec<(i32, Value)> = Vec::new();
     let mut alive_sources = HashSet::new();
-    let deadline = tokio::time::sleep(Duration::from_secs(9));
+    let started_at = std::time::Instant::now();
+    let deadline = tokio::time::sleep(Duration::from_secs(6));
+    let early_cutoff = tokio::time::sleep(Duration::from_millis(2400));
     tokio::pin!(deadline);
+    tokio::pin!(early_cutoff);
     loop {
+        if alive_sources.len() >= 2 && scored.len() >= 12 && started_at.elapsed() >= Duration::from_millis(2400) {
+            break;
+        }
         tokio::select! {
             _ = &mut deadline => break,
+            _ = &mut early_cutoff, if alive_sources.len() >= 2 && scored.len() >= 12 => break,
             joined = set.join_next() => match joined {
                 Some(Ok((prov, Ok(list), ms))) => {
                     record_provider_outcome(userdata_dir, &prov, None);

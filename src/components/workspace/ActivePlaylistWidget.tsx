@@ -8,6 +8,7 @@ export interface ActivePlaylistOption {
   name: string;
   count?: number;
   isSystem?: boolean;
+  isLampa?: boolean;
 }
 
 export interface ActivePlaylistControl {
@@ -367,6 +368,8 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
                   type="button"
                   role="menuitemradio"
                   aria-checked={active}
+                  aria-label={typeof opt.count === 'number' ? `${opt.name} (${opt.count})${opt.isLampa ? ' — Lampa TV' : ''}` : opt.name}
+                  data-log-action={typeof opt.count === 'number' ? `${opt.name} (${opt.count})` : opt.name}
                   onClick={() => handlePick(opt)}
                   style={{
                     display: 'flex',
@@ -407,12 +410,28 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
                     >
                       {opt.name}
                     </span>
+                    {opt.isLampa && (
+                      <span
+                        title="Передаётся на Lampa TV"
+                        aria-hidden="true"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          flexShrink: 0,
+                          color: 'var(--accent)',
+                          opacity: 0.95,
+                        }}
+                      >
+                        <ArgusIcon name="tv" size={11} />
+                      </span>
+                    )}
                   </span>
                   {typeof opt.count === 'number' && (
                     <span
                       className="mono tnum"
                       style={{ fontSize: 10.5, color: active ? 'var(--accent)' : 'var(--text-dim)', flexShrink: 0 }}
                     >
+                      {' '}
                       {opt.count}
                     </span>
                   )}
