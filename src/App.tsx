@@ -755,7 +755,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.11');
+  const [appVersion, setAppVersion] = useState<string>('1.7.12');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1136,7 +1136,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.11',
+            version: '1.7.12',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1596,6 +1596,65 @@ export default function App() {
                 'Обновлён и применён пресет Лайт (v9)',
                 `prev=${prevPresetId} → active=lite · default=lite · forced=true · audio=${builtinLite.left_blocks?.audio ?? false} · theme=${builtinLite.design_snapshot?.theme ?? '-'} · accent=${builtinLite.design_snapshot?.accent ?? '-'}`
               );
+            }
+          }
+          if (window.localStorage.getItem('asrx.lite_preset_act_refresh_v1') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_act_refresh_v1', '1');
+            const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
+            if (builtinLite) {
+              const basePresets =
+                nextLayout.workspace_presets && nextLayout.workspace_presets.length > 0
+                  ? nextLayout.workspace_presets
+                  : DEFAULT_WORKSPACE_PRESETS;
+              const hasLite = basePresets.some((p) => p.id === 'lite');
+              const updatedPresets = hasLite
+                ? basePresets.map((p) => (p.id === 'lite' ? builtinLite : p))
+                : [...basePresets, builtinLite];
+              nextLayout = { ...nextLayout, workspace_presets: updatedPresets };
+              setLayout(nextLayout);
+              void tauriBridge.saveLayout(nextLayout).catch(() => undefined);
+            }
+            const activePresetId = nextLayout.active_workspace_preset_id || 'lite';
+            if (activePresetId === 'lite' && !appliedLiteV9) {
+              const baseStore = finalTableStore ?? createDefaultPerTabStore();
+              const patchTabCols = (cols: TableV2Config['columns']) => {
+                const existing = cols.find((c) => c.id === 'act_refresh') ?? {
+                  id: 'act_refresh',
+                  visible: true,
+                  widthPx: 38,
+                  pin: 'none' as const,
+                };
+                const enabledCol = { ...existing, visible: true, widthPx: existing.widthPx || 38 };
+                const filtered = cols.filter((c) => c.id !== 'act_refresh');
+                const delIdx = filtered.findIndex((c) => c.id === 'act_delete_disk');
+                if (delIdx >= 0) filtered.splice(delIdx, 0, enabledCol);
+                else filtered.push(enabledCol);
+                return filtered;
+              };
+              const nextPerTab = { ...baseStore.perTab };
+              let storeChanged = false;
+              for (const tabKey of ['releases', 'offline_downloads'] as const) {
+                const tabCfg = nextPerTab[tabKey];
+                if (!tabCfg) continue;
+                const patchedCols = patchTabCols(tabCfg.columns);
+                nextPerTab[tabKey] = {
+                  ...tabCfg,
+                  columns: patchedCols,
+                  revision: (tabCfg.revision || 0) + 1,
+                };
+                storeChanged = true;
+              }
+              if (storeChanged) {
+                finalTableStore = { ...baseStore, perTab: nextPerTab };
+                appliedLiteV9 = true;
+                void tauriBridge.saveTableTabs(finalTableStore).catch(() => undefined);
+                logUiAction(
+                  'Раскладка',
+                  'ok',
+                  'Добавлен столбец «Обновить инфо» в пресет Лайт',
+                  'act_refresh включён перед act_delete_disk в releases и offline_downloads'
+                );
+              }
             }
           }
         } catch {
@@ -2504,16 +2563,30 @@ export default function App() {
         setMediaRows(apply);
         const updated: MediaRow = {
           ...orig,
-          poster_url: orig.poster_url || res.poster_url || undefined,
-          imdb_id: orig.imdb_id || res.imdb_id || undefined,
-          kp_id: orig.kp_id || res.kp_id || undefined,
-          topic_url: orig.topic_url || res.topic_url || undefined,
-          kp: orig.kp ?? res.kp_rating ?? null,
-          imdb: orig.imdb ?? res.imdb_rating ?? null,
-          year: resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
-          description: resDesc && isRawSourceDesc(orig.description) ? resDesc : orig.description,
+          poster_url: forceOverwrite
+            ? res.poster_url || orig.poster_url || undefined
+            : orig.poster_url || res.poster_url || undefined,
+          imdb_id: forceOverwrite
+            ? res.imdb_id || orig.imdb_id || undefined
+            : orig.imdb_id || res.imdb_id || undefined,
+          kp_id: forceOverwrite
+            ? res.kp_id || orig.kp_id || undefined
+            : orig.kp_id || res.kp_id || undefined,
+          topic_url: forceOverwrite
+            ? res.topic_url || orig.topic_url || undefined
+            : orig.topic_url || res.topic_url || undefined,
+          kp: forceOverwrite ? res.kp_rating ?? orig.kp ?? null : orig.kp ?? res.kp_rating ?? null,
+          imdb: forceOverwrite ? res.imdb_rating ?? orig.imdb ?? null : orig.imdb ?? res.imdb_rating ?? null,
+          year:
+            forceOverwrite && res.year && res.year > 1900
+              ? res.year
+              : resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
+          description:
+            resDesc && (forceOverwrite || isRawSourceDesc(orig.description))
+              ? resDesc
+              : orig.description,
         };
-        const metaRec = buildPlaylistMetaRecord(updated, 'meta_backfill');
+        const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_force_refresh' : 'meta_backfill');
         if (metaRec) {
           sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
           playlistMetaSavedSigRef.current.set(
@@ -4836,6 +4909,15 @@ export default function App() {
           description: resDesc && (forceOverwrite || isMissingDesc) ? resDesc : target.description,
         };
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
+        const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_select_force' : 'meta_select');
+        if (metaRec) {
+          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+          playlistMetaSavedSigRef.current.set(
+            metaRec.infohash,
+            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+          );
+          void tauriBridge.savePlaylistMetaEntry(metaRec);
+        }
       })
       .catch(() => {
         // Do not poison the miss cache on transient IPC/network failures
@@ -6844,6 +6926,131 @@ export default function App() {
   }, []);
   clearSearchAfterTorrentAddRef.current = clearSearchAfterTorrentAdd;
 
+  const applyResolvedMetaToApp = useCallback(
+    (
+      targetRow: MediaRow,
+      meta: NonNullable<Awaited<ReturnType<typeof metadataBridge.resolveMediaMetadata>>>,
+      forceOverwrite = false
+    ) => {
+      const resDesc = (meta.description || '').trim();
+      const isRawDesc = (d?: string | null) => {
+        const s = (d || '').trim();
+        return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
+      };
+      const resolveYear = (cur: number, rawName: string | undefined, title: string) => {
+        const my = meta.year;
+        if (!my || my <= 1900) return cur;
+        if (forceOverwrite) return my;
+        if (cur <= 1900) return my;
+        if (cur === 2025 && my !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${rawName || ''} ${title || ''}`)) {
+          return my;
+        }
+        return cur;
+      };
+      const apply = (prev: MediaRow[]) =>
+        prev.map((item) => {
+          if (item.id !== targetRow.id && !isSameTitleAndYear(item, targetRow)) return item;
+          const nextPoster = forceOverwrite
+            ? meta.poster_url || item.poster_url || undefined
+            : item.poster_url || meta.poster_url || undefined;
+          const nextImdbId = forceOverwrite
+            ? meta.imdb_id || item.imdb_id || undefined
+            : item.imdb_id || meta.imdb_id || undefined;
+          const nextKpId = forceOverwrite
+            ? meta.kp_id || item.kp_id || undefined
+            : item.kp_id || meta.kp_id || undefined;
+          const nextTopicUrl = forceOverwrite
+            ? meta.topic_url || item.topic_url || undefined
+            : item.topic_url || meta.topic_url || undefined;
+          const nextKp = forceOverwrite
+            ? meta.kp_rating ?? item.kp ?? null
+            : item.kp ?? meta.kp_rating ?? null;
+          const nextImdb = forceOverwrite
+            ? meta.imdb_rating ?? item.imdb ?? null
+            : item.imdb ?? meta.imdb_rating ?? null;
+          const nextYear = resolveYear(item.year, item.raw_name, item.title);
+          const nextDescription =
+            resDesc && (forceOverwrite || isRawDesc(item.description))
+              ? resDesc
+              : item.description;
+          if (
+            nextPoster === item.poster_url &&
+            nextImdbId === item.imdb_id &&
+            nextKpId === item.kp_id &&
+            nextTopicUrl === item.topic_url &&
+            nextKp === item.kp &&
+            nextImdb === item.imdb &&
+            nextYear === item.year &&
+            nextDescription === item.description
+          ) {
+            return item;
+          }
+          return {
+            ...item,
+            poster_url: nextPoster,
+            imdb_id: nextImdbId,
+            kp_id: nextKpId,
+            topic_url: nextTopicUrl,
+            kp: nextKp,
+            imdb: nextImdb,
+            year: nextYear,
+            description: nextDescription,
+          };
+        });
+      setMediaRows(apply);
+      setSearchRows(apply);
+      setInlineTabFeed((prev) =>
+        prev.releases
+          ? { ...prev, releases: { ...prev.releases, rows: apply(prev.releases.rows) } }
+          : prev
+      );
+      setRqbitRows(apply);
+      setHistoryRows(apply);
+      const updatedForCache: MediaRow = {
+        ...targetRow,
+        poster_url: forceOverwrite
+          ? meta.poster_url || targetRow.poster_url || undefined
+          : targetRow.poster_url || meta.poster_url || undefined,
+        imdb_id: forceOverwrite
+          ? meta.imdb_id || targetRow.imdb_id || undefined
+          : targetRow.imdb_id || meta.imdb_id || undefined,
+        kp_id: forceOverwrite
+          ? meta.kp_id || targetRow.kp_id || undefined
+          : targetRow.kp_id || meta.kp_id || undefined,
+        topic_url: forceOverwrite
+          ? meta.topic_url || targetRow.topic_url || undefined
+          : targetRow.topic_url || meta.topic_url || undefined,
+        kp: forceOverwrite
+          ? meta.kp_rating ?? targetRow.kp ?? null
+          : targetRow.kp ?? meta.kp_rating ?? null,
+        imdb: forceOverwrite
+          ? meta.imdb_rating ?? targetRow.imdb ?? null
+          : targetRow.imdb ?? meta.imdb_rating ?? null,
+        year: resolveYear(targetRow.year, targetRow.raw_name, targetRow.title),
+        description:
+          resDesc && (forceOverwrite || isRawDesc(targetRow.description))
+            ? resDesc
+            : targetRow.description,
+      };
+      setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updatedForCache]));
+      if (isTauri) {
+        const metaRec = buildPlaylistMetaRecord(
+          updatedForCache,
+          forceOverwrite ? 'meta_manual_refresh' : 'meta_inspector'
+        );
+        if (metaRec) {
+          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+          playlistMetaSavedSigRef.current.set(
+            metaRec.infohash,
+            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+          );
+          void tauriBridge.savePlaylistMetaEntry(metaRec);
+        }
+      }
+    },
+    [isTauri]
+  );
+
   const handleRowAction = useCallback(
     (actionId: string, row: MediaRow) => {
       const toggleField = (field: 'in_lib' | 'liked' | 'watched', labelOn: string, labelOff: string) => {
@@ -7407,6 +7614,87 @@ export default function App() {
           navigator.clipboard?.writeText(row.infohash).catch(() => undefined);
           pushToast(`InfoHash скопирован: ${row.infohash.slice(0, 10)}…`);
           break;
+        case 'act_refresh': {
+          const k = metaAttemptKey(row);
+          if (posterInFlightRef.current.has(k)) {
+            pushToast(`Уже обновляется: ${row.title}`);
+            break;
+          }
+          if (!isTauri) {
+            pushToast(`Инфо обновлено: ${row.title}`);
+            break;
+          }
+          logUiAction(
+            activeTab === 'offline_downloads' ? 'Офлайн загрузки' : 'Таблица',
+            'ok',
+            'Обновить инфо (строка)',
+            `${row.title} (${row.id.startsWith('rq-') ? 'rqbit' : 'MatriX'})`
+          );
+          if (row.id.startsWith('rq-')) {
+            void refreshRqbit().then(() => pushToast(`Данные rqbit обновлены: ${row.title}`)).catch((err) => {
+              pushToast(`Ошибка обновления rqbit: ${err instanceof Error ? err.message : String(err)}`);
+            });
+          } else if (!row.not_in_matrix && row.infohash) {
+            void tauriBridge
+              .refreshMatrixTorrent(row.infohash)
+              .then((fresh) => {
+                if (fresh) {
+                  setMediaRows((prev) => prev.map((x) => (x.id === row.id ? { ...x, ...fresh } : x)));
+                }
+                pushToast(`Инфо обновлено из MatriX: ${row.title}`);
+              })
+              .catch((err) =>
+                pushToast(`Ошибка обновления: ${err instanceof Error ? err.message : String(err)}`)
+              );
+            void refreshSeedsForRows([row], true);
+          } else if (row.infohash) {
+            void refreshSeedsForRows([row], true);
+          }
+          const skipMeta = isNonMediaTorrentRow(row) || isMusicRow(row);
+          if (skipMeta || !row.title) {
+            if (row.not_in_matrix && !row.id.startsWith('rq-')) {
+              pushToast(`Торрент-инфо обновлено: ${row.title}`);
+            }
+            break;
+          }
+          posterInFlightRef.current.add(k);
+          const topicMatch = row.description?.match(/https?:\/\/[^\s()]*rutor[^\s()]*\/torrent\/\d+[^\s()]*/i);
+          const topicUrl = row.topic_url || (topicMatch ? topicMatch[0] : null);
+          void metadataBridge
+            .resolveMediaMetadata(
+              row.raw_name || row.title,
+              row.year > 1900 ? row.year : null,
+              isLikelySeriesRow(row),
+              true,
+              row.infohash,
+              topicUrl
+            )
+            .then((res) => {
+              if (res) {
+                applyResolvedMetaToApp(row, res, true);
+                markMetaCheckedResult(
+                  k,
+                  (res.poster_url || row.poster_url) && (res.kp_rating != null || res.imdb_rating != null)
+                    ? 'ok'
+                    : 'partial'
+                );
+                pushToast(
+                  res.poster_url || res.kp_rating != null || res.imdb_rating != null
+                    ? `Инфо и метаданные обновлены: ${row.title}`
+                    : `Новые метаданные не найдены: ${row.title}`
+                );
+              } else {
+                pushToast(`Метаданные не найдены: ${row.title}`);
+              }
+            })
+            .catch((err) => {
+              pushToast(`Ошибка обновления метаданных: ${err instanceof Error ? err.message : String(err)}`);
+            })
+            .finally(() => {
+              posterInFlightRef.current.delete(k);
+            });
+          break;
+        }
         case 'act_remove_list':
         case 'act_delete_disk': {
           const activePlObj =
@@ -7542,6 +7830,7 @@ export default function App() {
     },
     [
       activeTab,
+      applyResolvedMetaToApp,
       deck.currentTrack?.id,
       deck.nextTrack,
       dlPlaylistId,
@@ -7564,6 +7853,7 @@ export default function App() {
       recordMusicFeedback,
       refreshPlaylists,
       refreshRqbit,
+      refreshSeedsForRows,
       releasePlaylist,
       runSearchQuery,
       selectedMusicPlaylistId,
@@ -8654,107 +8944,7 @@ export default function App() {
                     onMoveBetweenPlaylists={handleMoveBetweenPlaylists}
                     onOpenPlaylistsManager={() => openSettingsAt('playlists')}
                     onMetadataResolved={(targetRow, meta, forceOverwrite = false) => {
-                      const resDesc = (meta.description || '').trim();
-                      const isRawDesc = (d?: string | null) => {
-                        const s = (d || '').trim();
-                        return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
-                      };
-                      const resolveYear = (cur: number, rawName: string | undefined, title: string) => {
-                        const my = meta.year;
-                        if (!my || my <= 1900) return cur;
-                        if (forceOverwrite) return my;
-                        if (cur <= 1900) return my;
-                        if (cur === 2025 && my !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${rawName || ''} ${title || ''}`)) {
-                          return my;
-                        }
-                        return cur;
-                      };
-                      const apply = (prev: MediaRow[]) =>
-                        prev.map((item) => {
-                          if (item.id !== targetRow.id && !isSameTitleAndYear(item, targetRow)) return item;
-                          const nextPoster = forceOverwrite
-                            ? meta.poster_url || item.poster_url || undefined
-                            : item.poster_url || meta.poster_url || undefined;
-                          const nextImdbId = forceOverwrite
-                            ? meta.imdb_id || item.imdb_id || undefined
-                            : item.imdb_id || meta.imdb_id || undefined;
-                          const nextKpId = forceOverwrite
-                            ? meta.kp_id || item.kp_id || undefined
-                            : item.kp_id || meta.kp_id || undefined;
-                          const nextTopicUrl = forceOverwrite
-                            ? meta.topic_url || item.topic_url || undefined
-                            : item.topic_url || meta.topic_url || undefined;
-                          const nextKp = forceOverwrite
-                            ? meta.kp_rating ?? item.kp ?? null
-                            : item.kp ?? meta.kp_rating ?? null;
-                          const nextImdb = forceOverwrite
-                            ? meta.imdb_rating ?? item.imdb ?? null
-                            : item.imdb ?? meta.imdb_rating ?? null;
-                          const nextYear = resolveYear(item.year, item.raw_name, item.title);
-                          const nextDescription =
-                            resDesc && (forceOverwrite || isRawDesc(item.description))
-                              ? resDesc
-                              : item.description;
-                          if (
-                            nextPoster === item.poster_url &&
-                            nextImdbId === item.imdb_id &&
-                            nextKpId === item.kp_id &&
-                            nextTopicUrl === item.topic_url &&
-                            nextKp === item.kp &&
-                            nextImdb === item.imdb &&
-                            nextYear === item.year &&
-                            nextDescription === item.description
-                          ) {
-                            return item;
-                          }
-                          return {
-                            ...item,
-                            poster_url: nextPoster,
-                            imdb_id: nextImdbId,
-                            kp_id: nextKpId,
-                            topic_url: nextTopicUrl,
-                            kp: nextKp,
-                            imdb: nextImdb,
-                            year: nextYear,
-                            description: nextDescription,
-                          };
-                        });
-                      setMediaRows(apply);
-                      setSearchRows(apply);
-                      setInlineTabFeed((prev) =>
-                        prev.releases
-                          ? { ...prev, releases: { ...prev.releases, rows: apply(prev.releases.rows) } }
-                          : prev
-                      );
-                      setRqbitRows(apply);
-                      setHistoryRows(apply);
-                      const updatedForCache: MediaRow = {
-                        ...targetRow,
-                        poster_url: forceOverwrite
-                          ? meta.poster_url || targetRow.poster_url || undefined
-                          : targetRow.poster_url || meta.poster_url || undefined,
-                        imdb_id: forceOverwrite
-                          ? meta.imdb_id || targetRow.imdb_id || undefined
-                          : targetRow.imdb_id || meta.imdb_id || undefined,
-                        kp_id: forceOverwrite
-                          ? meta.kp_id || targetRow.kp_id || undefined
-                          : targetRow.kp_id || meta.kp_id || undefined,
-                        topic_url: forceOverwrite
-                          ? meta.topic_url || targetRow.topic_url || undefined
-                          : targetRow.topic_url || meta.topic_url || undefined,
-                        kp: forceOverwrite
-                          ? meta.kp_rating ?? targetRow.kp ?? null
-                          : targetRow.kp ?? meta.kp_rating ?? null,
-                        imdb: forceOverwrite
-                          ? meta.imdb_rating ?? targetRow.imdb ?? null
-                          : targetRow.imdb ?? meta.imdb_rating ?? null,
-                        year: resolveYear(targetRow.year, targetRow.raw_name, targetRow.title),
-                        description:
-                          resDesc && (forceOverwrite || isRawDesc(targetRow.description))
-                            ? resDesc
-                            : targetRow.description,
-                      };
-                      setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updatedForCache]));
+                      applyResolvedMetaToApp(targetRow, meta, forceOverwrite);
                     }}
                     onRefreshInfo={(r) => {
                       if (!isTauri) {

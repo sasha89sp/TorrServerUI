@@ -198,7 +198,7 @@ async fn fetch_ratings_dedup(
         tx,
     });
     fetch_ratings_fresh(
-        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, infohash, existing, prefetched_rutor,
+        http, userdata_dir, process_mgr, cache_key, variants, y_hint, strict_year, is_series, topic_url, infohash, existing, prefetched_rutor, false,
     )
     .await
 }
@@ -236,10 +236,12 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
     existing: Option<ResolvedMetadata>,
     prefetched_rutor: Option<RutorTopicMeta>,
 ) -> Option<ResolvedMetadata> {
-    if let Some(ref m) = existing {
-        let has_valid_poster = m.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false);
-        if m.kp_rating.is_some() && m.imdb_rating.is_some() && has_valid_poster && !m.description.trim().is_empty() {
-            return existing;
+    if !force_refresh {
+        if let Some(ref m) = existing {
+            let has_valid_poster = m.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false);
+            if m.kp_rating.is_some() && m.imdb_rating.is_some() && has_valid_poster && !m.description.trim().is_empty() {
+                return existing;
+            }
         }
     }
     let (variants, parsed_year) = extract_clean_variants(raw_title);
@@ -279,7 +281,7 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
         }
     } else {
         fetch_ratings_fresh(
-            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, infohash, existing.as_ref(), prefetched_rutor,
+            http, userdata_dir, process_mgr, &key, &variants, y_hint, strict_year, is_series, topic_url, infohash, existing.as_ref(), prefetched_rutor, true,
         )
         .await
     };
@@ -291,18 +293,33 @@ pub async fn enrich_metadata_with_ratings_with_prefetched(
     });
 
     if let Some(mut meta) = existing {
-        if meta.kp_rating.is_none() { meta.kp_rating = ratings.kp_rating; }
-        if meta.imdb_rating.is_none() { meta.imdb_rating = ratings.imdb_rating; }
-        if meta.imdb_id.is_none() { meta.imdb_id = ratings.imdb_id; }
-        if meta.kp_id.is_none() { meta.kp_id = ratings.kp_id; }
-        if meta.topic_url.is_none() { meta.topic_url = ratings.topic_url; }
-        if meta.year.is_none() { meta.year = ratings.year; }
-        if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(true) {
-            meta.poster_url = ratings.poster_url;
-        }
-        if meta.description.trim().is_empty() {
+        if force_refresh {
+            if ratings.kp_rating.is_some() { meta.kp_rating = ratings.kp_rating; }
+            if ratings.imdb_rating.is_some() { meta.imdb_rating = ratings.imdb_rating; }
+            if ratings.imdb_id.is_some() { meta.imdb_id = ratings.imdb_id; }
+            if ratings.kp_id.is_some() { meta.kp_id = ratings.kp_id; }
+            if ratings.topic_url.is_some() { meta.topic_url = ratings.topic_url; }
+            if ratings.year.is_some() { meta.year = ratings.year; }
+            if ratings.poster_url.as_deref().map(|u| !is_bogus_poster_url(u)).unwrap_or(false) {
+                meta.poster_url = ratings.poster_url;
+            }
             if let Some(d) = ratings.description.clone().filter(|s| !s.trim().is_empty()) {
                 meta.description = d;
+            }
+        } else {
+            if meta.kp_rating.is_none() { meta.kp_rating = ratings.kp_rating; }
+            if meta.imdb_rating.is_none() { meta.imdb_rating = ratings.imdb_rating; }
+            if meta.imdb_id.is_none() { meta.imdb_id = ratings.imdb_id; }
+            if meta.kp_id.is_none() { meta.kp_id = ratings.kp_id; }
+            if meta.topic_url.is_none() { meta.topic_url = ratings.topic_url; }
+            if meta.year.is_none() { meta.year = ratings.year; }
+            if meta.poster_url.as_deref().map(is_bogus_poster_url).unwrap_or(true) {
+                meta.poster_url = ratings.poster_url;
+            }
+            if meta.description.trim().is_empty() {
+                if let Some(d) = ratings.description.clone().filter(|s| !s.trim().is_empty()) {
+                    meta.description = d;
+                }
             }
         }
         if meta.diag.is_none() {
@@ -422,11 +439,12 @@ async fn fetch_ratings_fresh(
     infohash: Option<&str>,
     existing: Option<&ResolvedMetadata>,
     prefetched_rutor: Option<RutorTopicMeta>,
+    force_refresh: bool,
 ) -> CachedRatings {
     let has_http_topic = topic_url.map(|u| u.trim().starts_with("http")).unwrap_or(false);
     let mut out = CachedRatings {
-        kp_rating: existing.and_then(|m| m.kp_rating),
-        imdb_rating: existing.and_then(|m| m.imdb_rating),
+        kp_rating: if force_refresh { None } else { existing.and_then(|m| m.kp_rating) },
+        imdb_rating: if force_refresh { None } else { existing.and_then(|m| m.imdb_rating) },
         imdb_id: existing.and_then(|m| m.imdb_id.clone()),
         poster_url: existing.and_then(|m| m.poster_url.clone()).filter(|u| !is_bogus_poster_url(u)),
         description: existing.map(|m| m.description.trim().to_string()).filter(|s| !s.is_empty()),

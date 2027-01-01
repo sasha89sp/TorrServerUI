@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.11"
+version: "1.7.12"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.12 (фикс force_refresh метаданных + SQLite, действие act_refresh как в инспекторе, столбец «Обновить инфо» перед «Удалить» в режиме Лайт):
+  1) `metadata_ratings.rs`, `App.tsx`: при `force_refresh = true` рейтинговый каскад не выходит досрочно и перезаписывает старые оценки/постер/описание/ID/год; `metaQueue`, выбор строки и `applyResolvedMetaToApp` сохраняют принудительно обновлённые данные в SQLite `asrx_playlist_meta`.
+  2) `App.tsx`: реализован `case 'act_refresh'` в `handleRowAction` (идентично «Обновить инфо» в инспекторе — обновляет `MatriX`/`rqbit` + сиды + принудительно метаданные для видео-строк с сохранением в SQLite).
+  3) `litePresetSnapshot.ts`, `tablePresets.ts`, `App.tsx`: столбец `act_refresh` включён по умолчанию сразу перед `act_delete_disk` в `releases` и `offline_downloads` для пресета «Лайт» (с неразрушающей миграцией `asrx.lite_preset_act_refresh_v1`).
+  4) Версия `1.7.11 → 1.7.12` синхронизирована, обновлены `CHANGELOG.md` и `AboutUpdatesPanel.tsx` (`force_refresh_meta_act_refresh_v1712`).
+  Следующий шаг: запушить `v1.7.12` в GitHub, проверить CI и подтвердить в Windows/macOS работу «Обновить инфо» перед «Удалить» в «Фильмах» и «Офлайн загрузках», а также перезапись оценок/описаний при `↻ Обновить всё`.
   v1.7.11 (фикс сборки Rust в `music.rs:230` — убран лишний `?` перед `.and_then(Value::as_array)`, версия синхронизирована):
   v1.7.10 (переключение Lampa TV в списке «Плейлист», обновлённый «Лайт» v9, ускорение старта/чартов/метаданных и фикс DLNA mpeg4/Samsung):
   1) `ActivePlaylistWidget.tsx`, `App.tsx`: в раскрытом списке виджета «Плейлист» («Фильмы») на каждой строке (включая «Все») добавлена кликабельная иконка `TV` для переключения `lampa_playlist_id` в 1 клик с сохранением меню открытым и записью в «Реальный монитор».
