@@ -93,6 +93,11 @@ fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
     if Utc::now().timestamp() - c.fetched_at > ttl {
         return None;
     }
+    if let Some(d) = c.diag.as_deref() {
+        if d.contains("rejected(year:") && d.contains("imdb_tsv(") && !d.contains("skipped:cin_rejected") {
+            return None;
+        }
+    }
     Some(c)
 }
 
@@ -562,15 +567,22 @@ async fn fetch_ratings_fresh(
             (None, s_diag)
         }
     );
+    let existing_has_imdb_id = existing.and_then(|m| m.imdb_id.as_deref()).map(|s| s.starts_with("tt")).unwrap_or(false);
     if let Some((kp_r, imdb_r, xml_diag)) = kp_xml_res {
         diag.push(xml_diag);
         if kp_r.is_some() && (out.kp_rating.is_none() || rutor_html_kp) {
             out.kp_rating = kp_r;
             rutor_html_kp = false;
         }
-        if imdb_r.is_some() && (out.imdb_rating.is_none() || rutor_html_imdb) {
-            out.imdb_rating = imdb_r;
-            rutor_html_imdb = false;
+        if let Some(new_imdb) = imdb_r {
+            let can_overwrite_unbacked = !existing_has_imdb_id && out.imdb_rating.map(|old| (old - new_imdb).abs() >= 0.15).unwrap_or(false);
+            if out.imdb_rating.is_none() || rutor_html_imdb || can_overwrite_unbacked {
+                if let Some(old) = out.imdb_rating.filter(|&o| (o - new_imdb).abs() >= 0.05) {
+                    diag.push(format!("imdb_overwrite({old:.1}->{new_imdb:.1},src=kp_xml)"));
+                }
+                out.imdb_rating = Some(new_imdb);
+                rutor_html_imdb = false;
+            }
         }
     }
     let _ = (rutor_html_kp, rutor_html_imdb);
@@ -582,6 +594,7 @@ async fn fetch_ratings_fresh(
         diag.push("imdb=skipped(disabled)".into());
     } else {
         // 3b + 4. Wave B: Local IMDb TSV + Cinemeta by ID (year-checked) in parallel.
+        let mut rejected_tts: Vec<String> = Vec::new();
         if let Some(tt) = out.imdb_id.clone() {
             let need_tsv = out.imdb_rating.is_none();
             let need_cin = out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none();
@@ -598,6 +611,9 @@ async fn fetch_ratings_fresh(
                     if out.poster_url.is_none() { out.poster_url = p; }
                     if out.description.is_none() { out.description = d; }
                 }
+            }
+            if cin_rejected {
+                rejected_tts.push(tt.clone());
             }
             if cin_rejected && (!rutor_or_wd_imdb || out.kp_rating.is_none()) {
                 if let Some((r, td)) = tsv_res {
@@ -627,15 +643,24 @@ async fn fetch_ratings_fresh(
             }
         }
 
-        // 6. Verified Cinemeta search fallback + TSV / IMDb page JSON-LD only for a NEW tt ID.
+        // 6. Verified Cinemeta search fallback + TSV / IMDb page JSON-LD only for a NEW non-rejected tt ID.
         if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
             let prev_tt = out.imdb_id.clone();
             for q in &latin_candidates {
                 let (r, tt, p, desc, cs_diag) = search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
                 diag.push(cs_diag);
+                if let Some(cand_tt) = tt.as_deref() {
+                    if rejected_tts.iter().any(|rej| rej.eq_ignore_ascii_case(cand_tt)) {
+                        diag.push(format!("cin_srch_skip_rejected({cand_tt})"));
+                        continue;
+                    }
+                }
                 if r.is_none() && tt.is_none() && p.is_none() && desc.is_none() { continue; }
                 if out.imdb_rating.is_none() { out.imdb_rating = r; }
-                let new_tt = tt.as_deref().filter(|f| prev_tt.as_deref().map(|p0| !f.eq_ignore_ascii_case(p0)).unwrap_or(true));
+                let new_tt = tt.as_deref().filter(|f| {
+                    !rejected_tts.iter().any(|rej| rej.eq_ignore_ascii_case(f))
+                        && prev_tt.as_deref().map(|p0| !f.eq_ignore_ascii_case(p0)).unwrap_or(true)
+                });
                 if out.imdb_id.is_none() { out.imdb_id = tt.clone(); }
                 if out.poster_url.is_none() { out.poster_url = p; }
                 if out.description.is_none() { out.description = desc; }

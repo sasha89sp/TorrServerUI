@@ -479,20 +479,26 @@ export function useHumPlayer(
       return;
     }
     let cancelled = false;
-    prefetchBusyRef.current.add(nextItem.video_id);
-    void humBridge
-      .resolveStream(nextItem.video_id)
-      .then((res) => {
-        if (cancelled) return;
-        prefetchRef.current.set(nextItem.video_id, res);
-        setPrefetchedVideoId(nextItem.video_id);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        prefetchBusyRef.current.delete(nextItem.video_id);
-      });
+    const timerId = window.setTimeout(() => {
+      if (cancelled || prefetchRef.current.has(nextItem.video_id) || prefetchBusyRef.current.has(nextItem.video_id)) {
+        return;
+      }
+      prefetchBusyRef.current.add(nextItem.video_id);
+      void humBridge
+        .resolveStream(nextItem.video_id)
+        .then((res) => {
+          if (cancelled) return;
+          prefetchRef.current.set(nextItem.video_id, res);
+          setPrefetchedVideoId(nextItem.video_id);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          prefetchBusyRef.current.delete(nextItem.video_id);
+        });
+    }, 7000);
     return () => {
       cancelled = true;
+      window.clearTimeout(timerId);
     };
   }, [isPlaying, externalAudioActive, currentIndex, queue, repeatMode]);
 

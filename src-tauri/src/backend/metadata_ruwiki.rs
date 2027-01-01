@@ -55,6 +55,15 @@ fn clear_ruwiki_429(label: &str) {
 
 pub fn is_media_description(desc: &str) -> bool {
     let low = desc.to_lowercase();
+    let strong_non_media = [
+        "кинокомпания", "производственная компания", "телекомпания", "киностудия",
+        "медиахолдинг", "медиакомпания", "издательство", "лейбл", "франшиза",
+        "production company", "film studio", "television company", "entertainment company",
+        "media franchise", "media company", "record label",
+    ];
+    if strong_non_media.iter().any(|k| low.contains(k)) {
+        return false;
+    }
     let ok_kw = [
         "фильм", "сериал", "телесериал", "мультфильм", "аниме", "кино", "картина", "мини-сериал",
         "кинолент", "кинофильм", "телефильм", "мультсериал", "режиссёр", "режиссер",
@@ -69,6 +78,13 @@ pub fn is_media_description(desc: &str) -> bool {
         return false;
     }
     ok_kw.iter().any(|k| low.contains(k))
+}
+
+fn has_company_title_suffix(title: &str) -> bool {
+    let low = title.trim().to_lowercase();
+    ["entertainment", "productions", "pictures", "studios", "media group"]
+        .iter()
+        .any(|suf| low.ends_with(suf))
 }
 
 pub fn extract_first_year(text: &str) -> Option<u16> {
@@ -231,7 +247,10 @@ async fn fetch_ruwiki_page_meta(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|en| en.split(" (").next().unwrap_or(en).trim().to_string())
-                .filter(|s| s.len() >= 2);
+                .filter(|s| s.len() >= 2 && !has_company_title_suffix(s));
+            if en_title.is_none() && has_company_title_suffix(title_str) && !has_media_suffix(title_str) {
+                continue;
+            }
             let wikidata_qid = page
                 .pointer("/pageprops/wikibase_item")
                 .and_then(Value::as_str)

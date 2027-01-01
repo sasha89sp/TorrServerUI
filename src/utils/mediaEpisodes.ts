@@ -14,7 +14,7 @@ export interface EpisodeItem {
 
 const VIDEO_EXT_RE = /\.(mkv|mp4|avi|mov|m4v|webm|ts|m2ts|wmv|mpg|mpeg)$/i;
 const SERIES_TITLE_RE =
-  /(?:\(\s*сериал\s*\)|\bмини[- ]?сериал\b|\bсериал\b|\[\s*\d{1,2}\s*[xх×]\s*\d{1,3}(?:\s*-\s*\d{1,3})?(?:\s*из\s*\d{1,3})?\s*\]|\[\s*\d{1,2}(?:-\d{1,2})?\s*сезон|\b\d{1,2}\s*сезон\b|\bсезон\s*\d{1,2}\b|\bseason\s*\d{1,2}\b|\bs\d{1,2}\s*e\d{1,3}\b|\b\d{1,2}\s*[xх×]\s*\d{1,3}\b|\bep\.?\s*\d{1,3}\b|\bсери[яий]\s*\d{1,3}|\b\d{1,3}\s*-\s*\d{1,3}\s*из\s*\d{1,3}\b|\bвсе\s*серии\b)/i;
+  /(?:\(\s*сериал\s*\)|\bмини[- ]?сериал\b|\bсериал\b|\[\s*\d{1,2}\s*[xх×]\s*\d{1,3}(?:\s*-\s*\d{1,3})?(?:\s*(?:из|iz)\s*\d{1,3})?\s*\]|\[\s*\d{1,2}(?:-\d{1,2})?\s*сезон|\[\s*s\d{1,2}\s*\]|\b\d{1,2}\s*сезон\b|\bсезон\s*\d{1,2}\b|\bseason\s*\d{1,2}\b|\bs\d{1,2}\s*e\d{1,3}\b|(?:^|[\s._\-[/])s0?\d{1,2}(?:[\s._\-/\]]|$)|\b\d{1,2}\s*[xх×]\s*\d{1,3}(?:\s*-\s*\d{1,3})?(?:\s*(?:из|iz)\s*\d{1,3})?\b|\bep\.?\s*\d{1,3}\b|\bсери[яий]\s*\d{1,3}|\b\d{1,3}\s*-\s*\d{1,3}\s*(?:из|iz)\s*\d{1,3}\b|\bвсе\s*серии\b)/i;
 
 export function parseSeasonEpisode(raw: string, fallbackIdx: number): { season: number; episode: number } {
   const base = raw.split(/[\\/]/).pop() || raw;
@@ -116,7 +116,11 @@ export function isLikelySeriesRow(row: MediaRow): boolean {
   }
   if (row.type === 'Сериал') return true;
   if (getEpisodeItems(row).length > 1) return true;
-  return isLikelySeriesTitle(row.raw_name || '') || isLikelySeriesTitle(row.title || '');
+  return (
+    isLikelySeriesTitle(row.raw_name || '') ||
+    isLikelySeriesTitle(row.title || '') ||
+    isLikelySeriesTitle(row.topic_url || '')
+  );
 }
 
 /**

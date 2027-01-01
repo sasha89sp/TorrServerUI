@@ -487,39 +487,49 @@ pub async fn fetch_top24_full(
     let rutor_fut = async {
         if cfg.enable_rutor {
             if cfg.vpn_mode == "vpn" && cfg.vpn_proxy.is_none() && cfg.tor_proxy.is_none() {
-                return Some(Err("VPN/Tor не запущен (режим «Только VPN»)".to_string()));
+                return (Some(Err("VPN/Tor не запущен (режим «Только VPN»)".to_string())), 0u128);
             }
+            let t0 = Instant::now();
             let res = fetch_rutor_top24(&client, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await;
-            if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
-                Some(fetch_rutor_top24(default_http, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await)
+            let final_res = if res.is_err() && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                fetch_rutor_top24(default_http, &cfg.rutor_url, cfg.tor_proxy.as_deref()).await
             } else {
-                Some(res)
-            }
+                res
+            };
+            (Some(final_res), t0.elapsed().as_millis())
         } else {
-            None
+            (None, 0u128)
         }
     };
     let jacred_fut = async {
         if cfg.enable_jacred {
             if cfg.vpn_mode == "vpn" && cfg.vpn_proxy.is_none() {
-                return Some(Err("VPN не запущен (режим «Только VPN»)".to_string()));
+                return (Some(Err("VPN не запущен (режим «Только VPN»)".to_string())), 0u128);
             }
-            let res = fetch_jacred_top24_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key).await;
-            let need_fb = match &res {
-                Ok((items, _, _)) => items.is_empty(),
-                Err(_) => true,
+            let t0 = Instant::now();
+            let inner = async {
+                let res = fetch_jacred_top24_parallel(&client, Some(&cfg.jacred_url), &cfg.api_key).await;
+                let need_fb = match &res {
+                    Ok((items, _, _)) => items.is_empty(),
+                    Err(_) => true,
+                };
+                if need_fb && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
+                    fetch_jacred_top24_parallel(default_http, Some(&cfg.jacred_url), &cfg.api_key).await
+                } else {
+                    res
+                }
             };
-            if need_fb && cfg.vpn_proxy.is_some() && cfg.vpn_mode != "vpn" {
-                Some(fetch_jacred_top24_parallel(default_http, Some(&cfg.jacred_url), &cfg.api_key).await)
-            } else {
-                Some(res)
-            }
+            let res = match tokio::time::timeout(Duration::from_millis(3500), inner).await {
+                Ok(r) => r,
+                Err(_) => Err("JacRed Top: timeout 3.5s".to_string()),
+            };
+            (Some(res), t0.elapsed().as_millis())
         } else {
-            None
+            (None, 0u128)
         }
     };
 
-    let (rutor_res, jacred_res) = tokio::join!(rutor_fut, jacred_fut);
+    let ((rutor_res, rutor_ms), (jacred_res, jacred_ms)) = tokio::join!(rutor_fut, jacred_fut);
     let mut combined = Vec::new();
     let mut sources = Vec::new();
     if let Some(note) = fallback_note {
@@ -530,7 +540,7 @@ pub async fn fetch_top24_full(
         match res {
             Ok((mut items, mirror)) => {
                 if !items.is_empty() {
-                    sources.push(format!("RuTor Top24 ({})", extract_host_label(&mirror)));
+                    sources.push(format!("RuTor Top24 ({}, {}ms)", extract_host_label(&mirror), rutor_ms));
                     combined.append(&mut items);
                 }
             }
@@ -541,7 +551,7 @@ pub async fn fetch_top24_full(
         match res {
             Ok((mut items, ok, total)) => {
                 if !items.is_empty() {
-                    sources.push(format!("JacRed Top ({ok}/{total})"));
+                    sources.push(format!("JacRed Top ({ok}/{total}, {}ms)", jacred_ms));
                     combined.append(&mut items);
                 }
             }

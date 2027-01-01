@@ -166,8 +166,14 @@ async fn fetch_rutor_top_html(
     } else {
         client.clone()
     };
+    let per_mirror_timeout = if is_onion_url(base) {
+        Duration::from_secs(18)
+    } else {
+        Duration::from_millis(4500)
+    };
     let resp = active_client
         .get(&url)
+        .timeout(per_mirror_timeout)
         .send()
         .await
         .map_err(|e| format!("RuTor ({base}/top): {e}"))?;

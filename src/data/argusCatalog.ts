@@ -290,7 +290,7 @@ function buildBuiltinLitePreset(): WorkspacePreset {
     },
     left_blocks: {
       nav: parsed.left_blocks?.nav ?? true,
-      audio: true,
+      audio: parsed.left_blocks?.audio ?? false,
       quick_panel: parsed.left_blocks?.quick_panel ?? false,
     },
     nav_order: nextNavOrder,

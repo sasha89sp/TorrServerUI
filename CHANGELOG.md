@@ -2,6 +2,20 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.1] - 2027-01-01
+- **Новый дефолтный пресет «Лайт» (v8) (`litePresetSnapshot.ts`, `argusCatalog.ts`, `App.tsx`):**
+  - Встроен актуальный снимок «Лайт» с полным визуалом `v1.7.0` (`argus_graphite`, `#38bdf8`, `icon_system`, `downloads_top`, `movies_top`, `libreget_top`, порядок нижнего бара, `width_mode: "auto"`, `date_format: "dd.mm.yy"`, `hover_freeze: true`, `sidebar_power_expanded: true`, `left_blocks.audio: false`, включая `releases::pl:mine`).
+  - Убрано принудительное `audio: true` в `buildBuiltinLitePreset()` — теперь уважается значение из пресета (`false`).
+  - Миграция обновлена до `asrx.lite_preset_sync_v8` с принудительным применением нового «Лайт» и контрольной записью `Обновлён пресет Лайт (v8)` в «Реальный монитор».
+- **Исправления по логу `v1.7.0`:**
+  - **`metadata_ratings.rs`:** список `rejected_tts` запрещает повторное принятие отклонённого `tt` в шаге 6 (`cin_srch_skip_rejected`); устаревшие кэш-записи до `v1.6.98` с `rejected(year:` и `imdb_tsv(` без `skipped:cin_rejected` автоматически инвалидируются; `kp_xml` может перезаписывать неподтверждённый (без `imdb_id`) отличающийся рейтинг IMDb с логом `imdb_overwrite`.
+  - **`metadata_ruwiki.rs`:** усилен фильтр не-медиа (отклоняются кинокомпании, студии, франшизы и заголовки с суффиксами `Entertainment` / `Productions` / `Pictures` / `Studios`).
+  - **`mediaEpisodes.ts`:** `SERIES_TITLE_RE` и `isLikelySeriesRow` теперь учитывают `[S01]`, `-s01-`, `01x01-02-iz-08` в названии, релизе и `topic_url`.
+  - **`useHumPlayer.ts`:** фоновый префетч следующего трека (`yt-dlp`) откладывается на `7000 мс` активного воспроизведения и отменяется при паузе/переключении.
+  - **`search_rutor_top.rs` и `search.rs`:** таймаут на каждое clearnet-зеркало RuTor `/top` снижен до `4.5 с`, ожидание `JacRed Top` в `fetch_top24('24h')` ограничено `3.5 с`, добавлены замеры `rutor=...ms` / `jacred=...ms` в источник.
+  - **`navTreeMeta.ts`:** подпись «Настройки» обновлена с `Sidecar Hub (11 движков)` на `Sidecar Hub (10 движков)`.
+- **Версия (`1.7.0 → 1.7.1`):** синхронно повышена, обновлены `HANDOFF.yaml`, `SPEC.md` и QA-сценарий `lite_v8_and_log_fixes_v171`.
+
 ## [1.7.0] - 2027-01-01
 - **Полная фиксация всего визуала в пресетах (`WorkspacePreset`, `presetDesignSanitize.ts`, `workspacePresets.ts`, `LeftSidebar.tsx`, `LayoutConstructorPanel.tsx`, `App.tsx`):**
   - В `design_snapshot` добавлены `theme`, `accent`, `use_system_accent` и полный `icon_system` (сетка, прозрачность швов, стили и анимации для заставки, шапки и иконок ОС).

@@ -476,6 +476,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Измените тему, акцент, систему иконок, ширину/формат дат, режим дерева левого меню, раскрытость блока «Питание / ОЗУ» и стили отдельных вкладок; 2) Создайте или обновите пресет и скопируйте JSON; 3) Смените визуал вручную и примените сохранённый пресет (или импортируйте JSON); 4) Проверьте старый JSON без новых полей.',
     expected: 'Пресет полностью восстанавливает тему, акцент, use_system_accent, icon_system, width_mode, date_format, hover_freeze, show_dev_toolbar, collapsed/scope зон и полные tab_zone_overrides, nav_tree_mode и sidebar_power_expanded (обновляются без перезагрузки). Старые JSON без этих полей остаются совместимыми и не затирают текущие настройки.',
   },
+  {
+    id: 'lite_v8_and_log_fixes_v171',
+    module: 'Раскладка и Метаданные',
+    title: 'Новый пресет «Лайт» (v8) и исправления по логу v1.7.0',
+    steps: '1) Запустите AsrX и проверьте лог «Обновлён пресет Лайт (v8)» и состояние левой панели (аудиоплеер выключен, блок «Питание / ОЗУ» раскрыт, тема argus_graphite + #38bdf8); 2) Проверьте сериалы с [S01] / 01x01-02-iz-08 и «Crystal Lake» в «Реальном мониторе»; 3) Включите Hum и нажмите паузу через 2–3 с; 4) Проверьте время стартового fetch_top24(24h).',
+    expected: 'Новый «Лайт» применился принудительно (audio=false, releases::pl:mine сохранён); для сериалов передаётся isSeries=true; отклонённый tt не возвращается в cin_srch и RuWiki не берёт статьи про кинокомпании; kp_xml может исправлять неподтверждённый IMDb; Hum не запускает префетч yt-dlp при короткой паузе; стартовый 24h ограничен таймаутами (RuTor 4.5s, JacRed 3.5s) с таймингами в логе.',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -510,7 +517,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.0',
+    version: '1.7.1',
     build_number: null,
     changelog: '',
     credits: [],

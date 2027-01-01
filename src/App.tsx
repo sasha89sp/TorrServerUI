@@ -748,7 +748,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.0');
+  const [appVersion, setAppVersion] = useState<string>('1.7.1');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1128,7 +1128,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.0',
+            version: '1.7.1',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1464,13 +1464,13 @@ export default function App() {
             }
           }
         }
-        let appliedLiteV7 = false;
+        let appliedLiteV8 = false;
         let finalTableStore = normalized;
         let finalHeaderConfig =
           hCfg && typeof hCfg === 'object' ? normalizeHeaderConfig(hCfg) : null;
         try {
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v7') !== '1') {
-            window.localStorage.setItem('asrx.lite_preset_sync_v7', '1');
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v8') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v8', '1');
             const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
             if (builtinLite) {
               const basePresets =
@@ -1527,7 +1527,7 @@ export default function App() {
                 if (typeof builtinLite.nav_collapsed === 'boolean') {
                   setLeftCollapsed(builtinLite.nav_collapsed);
                 }
-                appliedLiteV7 = true;
+                appliedLiteV8 = true;
               }
               nextLayout = syncedLayout;
               setLayout(syncedLayout);
@@ -1535,8 +1535,8 @@ export default function App() {
               logUiAction(
                 'Раскладка',
                 'ok',
-                'Обновлён пресет Лайт (v7)',
-                `applied=${appliedLiteV7} · default=lite · cb_off=all · sort=added_at:desc · active_playlist=5 · settings.widgets=false`
+                'Обновлён пресет Лайт (v8)',
+                `applied=${appliedLiteV8} · default=lite · audio=${builtinLite.left_blocks?.audio ?? false} · theme=${builtinLite.design_snapshot?.theme ?? '-'} · accent=${builtinLite.design_snapshot?.accent ?? '-'} · width_mode=${builtinLite.width_mode ?? '-'} · power_exp=${builtinLite.sidebar_power_expanded ?? '-'}`
               );
             }
           }
@@ -1558,7 +1558,7 @@ export default function App() {
                   cfg?.columns?.some((c) => c.id === 'select_cb' && c.visible)
               )
           );
-          if (!appliedLiteV7 && (typeof rawVer !== 'number' || rawVer < 3 || rawHadCbOrAlways)) {
+          if (!appliedLiteV8 && (typeof rawVer !== 'number' || rawVer < 3 || rawHadCbOrAlways)) {
             void tauriBridge.saveTableTabs(finalTableStore).catch(() => undefined);
           }
         }

@@ -87,7 +87,7 @@ export const NAV_ITEM_META: Partial<Record<string, NavItemTooltipMeta>> = {
   },
   settings: {
     summary:
-      '16 разделов настроек: Sidecar Hub (11 движков), VPN/Tor (amnezia-box), MatriX, WebDAV, Уведомления, Диагностика и Реальный монитор (F9).',
+      '16 разделов настроек: Sidecar Hub (10 движков), VPN/Tor (amnezia-box), MatriX, WebDAV, Уведомления, Диагностика и Реальный монитор (F9).',
     links: ['Все модули и движки', 'WebDAV', 'F9 / Логи'],
   },
 };

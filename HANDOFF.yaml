@@ -1,13 +1,18 @@
 project: AsrX
-version: "1.7.0"
+version: "1.7.1"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.1 (новый дефолтный пресет «Лайт» v8 и фиксы по логу v1.7.0):
+  1) `litePresetSnapshot.ts`, `argusCatalog.ts`, `App.tsx`: сохранён новый пресет «Лайт» (с `left_blocks.audio: false` и `releases::pl:mine`), убран принудительный `audio: true`, включена принудительная миграция `asrx.lite_preset_sync_v8`.
+  2) `metadata_ratings.rs`, `metadata_ruwiki.rs`, `mediaEpisodes.ts`: защита `rejected_tts` в шаге 6, инвалидация до-v1.6.98 `cin_rejected` кэша, `imdb_overwrite` от `kp_xml` для неподтверждённого старого IMDb, фильтр кинокомпаний/студий в RuWiki, расширенный `isLikelySeriesRow` (`[S01]`, `-s01-`, `iz`, `topic_url`).
+  3) `useHumPlayer.ts`, `search_rutor_top.rs`, `search.rs`, `navTreeMeta.ts`: префетч Hum с задержкой 7 с, таймаут clearnet RuTor `/top` 4.5 с, лимит JacRed `top24` 3.5 с с логом таймингов, исправлен счётчик `10 движков`.
+  4) Версия `1.7.0 → 1.7.1` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md` и QA-сценарий `lite_v8_and_log_fixes_v171`.
+  Следующий шаг: запушить `v1.7.1` в GitHub и проверить зелёную CI-сборку и лог новой сессии.
   v1.7.0 (полное сохранение всего визуала в WorkspacePreset):
   1) `src/types/argus.ts`, `src/utils/presetDesignSanitize.ts`, `src/utils/workspacePresets.ts`: добавлены `theme`, `accent`, `use_system_accent`, `icon_system`, `width_mode`, `date_format`, `hover_freeze`, `show_dev_toolbar`, `sidebar_power_expanded`, `nav_tree_mode`, `collapsed`/`scope` в `zone_styles` и полные `tab_zone_overrides` (с полной обратной совместимостью со старым JSON).
   2) `src/components/LeftSidebar.tsx`, `src/components/settings/LayoutConstructorPanel.tsx`, `src/App.tsx`: живая синхронизация `sidebar_power_expanded` и `nav_tree_mode` при применении пресета, расширенный лог в «Реальный монитор».
   3) Версия `1.6.99 → 1.7.0` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md`, `ATLAS.md` и QA-сценарий `full_visual_preset_v170`.
-  Следующий шаг: принять новый JSON-пресет от пользователя и сохранить его как дефолтный.
   v1.6.99 (split-button для виджетов «Топы» и «Плейлист» во всех разделах):
   1) `ActiveTopFeedWidget.tsx`, `ActivePlaylistWidget.tsx`, `argus-layout.css`: разделение на левую зону (прямой переход / обновление) и правую зону со стрелкой (меню; 34px на узких экранах/Android) в вариантах `card` и `chip`.
   2) `topFeedsCatalog.ts`, `App.tsx`: память последнего выбранного топа в `localStorage` для `Фильмов`, `Оффлайн загрузок` и `LibreGet` (видео/аудио), показ названия последнего топа в неактивном состоянии, обновление при повторном клике слева, возврат к плейлисту в 1 клик слева (добавлен `dimmed` и для `offline_downloads`/`music_playlists`/`libreget`).
