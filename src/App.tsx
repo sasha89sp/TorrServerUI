@@ -755,7 +755,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.9');
+  const [appVersion, setAppVersion] = useState<string>('1.7.10');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1136,7 +1136,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.9',
+            version: '1.7.10',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1392,20 +1392,28 @@ export default function App() {
               }
             })();
           };
-          if (onSearchOrTopAtBoot || !info.is_tauri || info.engines_booted || enginesBootedRef.current) {
-            fireTop24();
+          if (onSearchOrTopAtBoot) {
+            if (!info.is_tauri || info.engines_booted || enginesBootedRef.current) {
+              fireTop24();
+            } else {
+              const topWaitStart = Date.now();
+              const topWaitTimer = window.setInterval(() => {
+                if (!alive) {
+                  window.clearInterval(topWaitTimer);
+                  return;
+                }
+                if (enginesBootedRef.current || Date.now() - topWaitStart >= 9500) {
+                  window.clearInterval(topWaitTimer);
+                  window.setTimeout(() => {
+                    if (alive) fireTop24();
+                  }, 1200);
+                }
+              }, 250);
+            }
           } else {
-            const topWaitStart = Date.now();
-            const topWaitTimer = window.setInterval(() => {
-              if (!alive) {
-                window.clearInterval(topWaitTimer);
-                return;
-              }
-              if (enginesBootedRef.current || Date.now() - topWaitStart >= 9500) {
-                window.clearInterval(topWaitTimer);
-                fireTop24();
-              }
-            }, 250);
+            // Non-search tabs (e.g. settings/releases) should not trigger RuTor Top-24 on boot
+            // while amnezia-box is still handshaking; Top-24 loads lazily when user opens Search/Top.
+            recordUiBootPhase('top24', 0);
           }
         }
         void tauriBridge.listTrashItems().then((tRows) => {
@@ -1514,12 +1522,13 @@ export default function App() {
             }
           }
         }
-        let appliedLiteV8 = false;
+        let appliedLiteV9 = false;
         let finalTableStore = normalized;
         let finalHeaderConfig =
           hCfg && typeof hCfg === 'object' ? normalizeHeaderConfig(hCfg) : null;
         try {
-          if (window.localStorage.getItem('asrx.lite_preset_sync_v8') !== '1') {
+          if (window.localStorage.getItem('asrx.lite_preset_sync_v9') !== '1') {
+            window.localStorage.setItem('asrx.lite_preset_sync_v9', '1');
             window.localStorage.setItem('asrx.lite_preset_sync_v8', '1');
             const builtinLite = DEFAULT_WORKSPACE_PRESETS.find((p) => p.id === 'lite');
             if (builtinLite) {
@@ -1531,62 +1540,61 @@ export default function App() {
               const updatedPresets = hasLite
                 ? basePresets.map((p) => (p.id === 'lite' ? builtinLite : p))
                 : [...basePresets, builtinLite];
-              const isLiteActive =
-                (nextLayout.active_workspace_preset_id || 'lite') === 'lite';
+              const prevPresetId = nextLayout.active_workspace_preset_id || 'lite';
               let syncedLayout: LayoutConfig = {
                 ...nextLayout,
+                active_workspace_preset_id: 'lite',
                 workspace_presets: updatedPresets,
               };
-              if (isLiteActive) {
-                const applied = applyWorkspacePresetToState(
-                  builtinLite,
-                  syncedLayout,
-                  normalized ?? createDefaultPerTabStore(),
-                  {
-                    design: d,
-                    headerConfig: finalHeaderConfig ?? buildHeaderPreset('compact'),
-                    topStatusConfig: loadTopStatusConfig(),
-                  }
-                );
-                syncedLayout = {
-                  ...applied.nextLayout,
-                  workspace_presets: updatedPresets,
-                };
-                if (applied.nextTableStore) {
-                  finalTableStore = applied.nextTableStore;
-                  void tauriBridge.saveTableTabs(applied.nextTableStore).catch(() => undefined);
+              const applied = applyWorkspacePresetToState(
+                builtinLite,
+                syncedLayout,
+                normalized ?? createDefaultPerTabStore(),
+                {
+                  design: d,
+                  headerConfig: finalHeaderConfig ?? buildHeaderPreset('compact'),
+                  topStatusConfig: loadTopStatusConfig(),
                 }
-                if (applied.nextDesign) {
-                  setDesign(applied.nextDesign);
-                  void tauriBridge.saveDesign(applied.nextDesign).catch(() => undefined);
-                }
-                if (applied.nextHeaderConfig) {
-                  finalHeaderConfig = applied.nextHeaderConfig;
-                  void tauriBridge.saveHeaderConfig(applied.nextHeaderConfig).catch(() => undefined);
-                }
-                if (applied.nextTopStatusConfig) {
-                  setTopStatusConfig(applied.nextTopStatusConfig);
-                  saveTopStatusConfig(applied.nextTopStatusConfig);
-                }
-                if (typeof applied.nextSidebarPowerExpanded === 'boolean') {
-                  applySidebarPowerExpanded(applied.nextSidebarPowerExpanded);
-                }
-                if (typeof applied.nextNavTreeMode === 'boolean') {
-                  saveNavTreeMode(applied.nextNavTreeMode);
-                }
-                if (typeof builtinLite.nav_collapsed === 'boolean') {
-                  setLeftCollapsed(builtinLite.nav_collapsed);
-                }
-                appliedLiteV8 = true;
+              );
+              syncedLayout = {
+                ...applied.nextLayout,
+                active_workspace_preset_id: 'lite',
+                workspace_presets: updatedPresets,
+              };
+              if (applied.nextTableStore) {
+                finalTableStore = applied.nextTableStore;
+                void tauriBridge.saveTableTabs(applied.nextTableStore).catch(() => undefined);
               }
+              if (applied.nextDesign) {
+                setDesign(applied.nextDesign);
+                void tauriBridge.saveDesign(applied.nextDesign).catch(() => undefined);
+              }
+              if (applied.nextHeaderConfig) {
+                finalHeaderConfig = applied.nextHeaderConfig;
+                void tauriBridge.saveHeaderConfig(applied.nextHeaderConfig).catch(() => undefined);
+              }
+              if (applied.nextTopStatusConfig) {
+                setTopStatusConfig(applied.nextTopStatusConfig);
+                saveTopStatusConfig(applied.nextTopStatusConfig);
+              }
+              if (typeof applied.nextSidebarPowerExpanded === 'boolean') {
+                applySidebarPowerExpanded(applied.nextSidebarPowerExpanded);
+              }
+              if (typeof applied.nextNavTreeMode === 'boolean') {
+                saveNavTreeMode(applied.nextNavTreeMode);
+              }
+              if (typeof builtinLite.nav_collapsed === 'boolean') {
+                setLeftCollapsed(builtinLite.nav_collapsed);
+              }
+              appliedLiteV9 = true;
               nextLayout = syncedLayout;
               setLayout(syncedLayout);
               void tauriBridge.saveLayout(syncedLayout).catch(() => undefined);
               logUiAction(
                 'Раскладка',
                 'ok',
-                'Обновлён пресет Лайт (v8)',
-                `applied=${appliedLiteV8} · default=lite · audio=${builtinLite.left_blocks?.audio ?? false} · theme=${builtinLite.design_snapshot?.theme ?? '-'} · accent=${builtinLite.design_snapshot?.accent ?? '-'} · width_mode=${builtinLite.width_mode ?? '-'} · power_exp=${builtinLite.sidebar_power_expanded ?? '-'}`
+                'Обновлён и применён пресет Лайт (v9)',
+                `prev=${prevPresetId} → active=lite · default=lite · forced=true · audio=${builtinLite.left_blocks?.audio ?? false} · theme=${builtinLite.design_snapshot?.theme ?? '-'} · accent=${builtinLite.design_snapshot?.accent ?? '-'}`
               );
             }
           }
@@ -1608,7 +1616,7 @@ export default function App() {
                   cfg?.columns?.some((c) => c.id === 'select_cb' && c.visible)
               )
           );
-          if (!appliedLiteV8 && (typeof rawVer !== 'number' || rawVer < 3 || rawHadCbOrAlways)) {
+          if (!appliedLiteV9 && (typeof rawVer !== 'number' || rawVer < 3 || rawHadCbOrAlways)) {
             void tauriBridge.saveTableTabs(finalTableStore).catch(() => undefined);
           }
         }
@@ -6393,14 +6401,23 @@ export default function App() {
   const activePlaylistControl = useMemo<ActivePlaylistControl | undefined>(() => {
     const onManage = () => openSettingsAt('playlists');
     if (activeTab === 'releases') {
+      const lampaPlId = (lampaTvPrefs.lampa_playlist_id || '').trim();
       const options = [
-        { id: 'Все', name: 'Все', count: mediaRows.length, isSystem: true },
+        {
+          id: 'Все',
+          name: 'Все',
+          count: mediaRows.length,
+          isSystem: true,
+          isLampa: !lampaPlId,
+          lampaTargetId: '',
+        },
         ...playlistsState.playlists.map((p) => ({
           id: p.name,
           name: p.name,
           count: (playlistsState.links[p.id] || []).length,
           isSystem: p.is_system,
-          isLampa: Boolean(lampaTvPrefs.lampa_playlist_id && lampaTvPrefs.lampa_playlist_id === p.id),
+          isLampa: lampaPlId === p.id,
+          lampaTargetId: p.id,
         })),
       ];
       const curOpt = options.find((o) => o.id === releasePlaylist) || options[0];
@@ -6422,6 +6439,16 @@ export default function App() {
         options,
         onSelect: returnToReleasePlaylist,
         onPrimaryClick: () => returnToReleasePlaylist(curOpt.id),
+        onToggleLampa: (targetId) => {
+          if (!targetId) {
+            if (lampaPlId) {
+              patchLampaTvPrefs({ lampa_playlist_id: '' });
+              pushToast('Lampa ТВ теперь получает все раздачи');
+            }
+            return;
+          }
+          handleToggleLampaPlaylist(targetId);
+        },
         onManage,
       };
     }
@@ -6553,17 +6580,21 @@ export default function App() {
     dlPlaylistId,
     dlPlaylistsState.playlists,
     handleChangeReleasePlaylist,
+    handleToggleLampaPlaylist,
     humWs,
     isDlFeedActive,
     isMusicFeedActive,
     isRelFeedActive,
+    lampaTvPrefs.lampa_playlist_id,
     libreWs,
     mediaRows.length,
     musicPlaylistLinks,
     openSettingsAt,
+    patchLampaTvPrefs,
     playlistsState.links,
     playlistsState.music_playlists,
     playlistsState.playlists,
+    pushToast,
     releasePlaylist,
     selectedMusicPlaylistId,
   ]);

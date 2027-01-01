@@ -92,6 +92,18 @@ export function useDlnaRemote(
   const volWarnShownRef = useRef(false);
   const videoInfoRef = useRef<DlnaVideoStreamInfo | null>(null);
   const remoteEndedSentRef = useRef(false);
+  const sawTransitioningRef = useRef(false);
+  const silentFallbackDoneRef = useRef(false);
+  const sessionStartedAtRef = useRef(session.startedAt || Date.now());
+  const applyRemuxRef = useRef<
+    (overrides?: {
+      seekSecs?: number;
+      audioIdx?: number;
+      subIdx?: number | null;
+      aspectMode?: DlnaAspectMode;
+      forceVideoH264?: boolean;
+    }) => Promise<void>
+  >(async () => undefined);
   const onToastRef = useRef(onToast);
   const onStateChangeRef = useRef(onStateChange);
   const onRemoteEndedRef = useRef(onRemoteEnded);
@@ -152,6 +164,9 @@ export function useDlnaRemote(
     setDurSecs(initDur);
     durSecsRef.current = initDur;
     remoteEndedSentRef.current = false;
+    sawTransitioningRef.current = false;
+    silentFallbackDoneRef.current = false;
+    sessionStartedAtRef.current = session.startedAt || Date.now();
     setSelectedAudio(0);
     setSelectedSub(null);
     setAspectMode('fit');
@@ -318,9 +333,47 @@ export function useDlnaRemote(
         if (effectivePos > maxPosSeenRef.current) {
           maxPosSeenRef.current = effectivePos;
         }
+        if (stUpper.includes('TRANSITION')) {
+          sawTransitioningRef.current = true;
+        }
         if (stUpper.includes('PLAY')) {
           wasPlayingRef.current = true;
           setNextEpPrompt((prev) => (prev ? false : prev));
+        }
+
+        const elapsedSinceStart = Date.now() - sessionStartedAtRef.current;
+        const silentRejectedAtZero =
+          !wasPlayingRef.current &&
+          !remuxActiveRef.current &&
+          !remuxLockRef.current &&
+          (stUpper.includes('STOP') || stUpper === 'NO_MEDIA_PRESENT') &&
+          p.rel_time_secs === 0 &&
+          (sawTransitioningRef.current || elapsedSinceStart >= 3500);
+        if (silentRejectedAtZero && !silentFallbackDoneRef.current) {
+          silentFallbackDoneRef.current = true;
+          const tvCompat = getEffectiveDlnaCompat(session.controlUrl, {
+            name: session.tvName,
+            is_legacy_tv: session.isLegacyTv,
+            is_samsung: session.isSamsung,
+          });
+          const codecNote = videoInfoRef.current?.summary || videoInfoRef.current?.codec || 'unknown';
+          logUiAction(
+            'Smart TV',
+            'warn',
+            'DLNA: ТВ сбросил прямое воспроизведение',
+            `${session.tvName} · ${session.title} · state=${stUpper} · pos=0 · codec=${codecNote}`
+          );
+          if (tvCompat.remuxMode !== 'off' && tvCompat.videoMode !== 'off') {
+            onToastRef.current('ТВ не поддержал формат — переключаю на H.264 (remux)');
+            logUiAction(
+              'Smart TV',
+              'retry',
+              'DLNA автооткат в H.264 (remux)',
+              `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+            );
+            void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true });
+            return;
+          }
         }
 
         // Detect when the user exits media playback on the TV remote or switches to another input/app.
@@ -508,6 +561,7 @@ export function useDlnaRemote(
     audioIdx?: number;
     subIdx?: number | null;
     aspectMode?: DlnaAspectMode;
+    forceVideoH264?: boolean;
   }) => {
     if (remuxLockRef.current) {
       queuedRemuxRef.current = {
@@ -540,11 +594,15 @@ export function useDlnaRemote(
     const encoderMode = tvCompat.encoderMode;
     const vInfo = videoInfoRef.current;
     const videoH264 =
-      videoMode === 'always'
+      Boolean(overrides?.forceVideoH264) ||
+      (videoMode === 'always'
         ? Boolean(vInfo?.needs_legacy_transcode)
         : videoMode === 'auto'
-          ? Boolean(tvCompat.isLegacyTv && vInfo?.needs_legacy_transcode)
-          : false;
+          ? Boolean(
+              vInfo?.needs_universal_h264 ||
+                (tvCompat.isLegacyTv && !tvCompat.isSamsung && vInfo?.needs_legacy_transcode)
+            )
+          : false);
 
     if (videoH264 && vInfo?.is_hdr) {
       logUiAction('Smart TV', 'ok', 'DLNA HDR10→SDR (проверка tone-mapping)', `${session.title}: ${vInfo.codec} ${vInfo.width}x${vInfo.height}`);
@@ -605,6 +663,7 @@ export function useDlnaRemote(
       }
     }
   };
+  applyRemuxRef.current = applyRemux;
 
   const handleSeek = async (targetRaw: number) => {
     const target = Math.max(0, Math.floor(targetRaw));

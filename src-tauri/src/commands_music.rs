@@ -73,6 +73,7 @@ pub(crate) async fn search_all_music_sources_diag_opts(
     query: &str,
     limit: usize,
     allow_ytdlp: bool,
+    allow_dz_it_fallback: bool,
 ) -> (Result<Vec<Value>, String>, String) {
     let cfg: MusicSettings = load_section(&backend.userdata_dir, "music_settings.json", "music");
     let client = music_http_client(backend);
@@ -90,7 +91,7 @@ pub(crate) async fn search_all_music_sources_diag_opts(
         .map(ProviderDiag::format_short)
         .collect::<Vec<_>>()
         .join(" · ");
-    if primary.len() >= limit.min(10) {
+    if !allow_dz_it_fallback || primary.len() >= limit.min(10) {
         return (Ok(primary), diag_str);
     }
     let fallback = search_music_tracks(&client, query, limit)
@@ -105,7 +106,7 @@ pub(crate) async fn search_all_music_sources_diag(
     query: &str,
     limit: usize,
 ) -> (Result<Vec<Value>, String>, String) {
-    search_all_music_sources_diag_opts(backend, query, limit, true).await
+    search_all_music_sources_diag_opts(backend, query, limit, true, true).await
 }
 
 async fn fetch_charts_with_fallback_diag(
@@ -113,9 +114,13 @@ async fn fetch_charts_with_fallback_diag(
     limit: usize,
 ) -> (Result<Vec<Value>, String>, String) {
     let client = music_http_client(backend);
-    let ((ru_res, ru_diag), chart_res) = tokio::join!(
-        search_all_music_sources_diag_opts(backend, "русские хиты", limit, false),
-        fetch_music_charts(&client, limit)
+    let chart_t0 = Instant::now();
+    let ((ru_res, ru_diag), (chart_res, chart_ms)) = tokio::join!(
+        search_all_music_sources_diag_opts(backend, "русские хиты", limit, false, false),
+        async {
+            let r = fetch_music_charts(&client, limit).await;
+            (r, chart_t0.elapsed().as_millis() as u64)
+        }
     );
     let ru_rows: Vec<Value> = ru_res.unwrap_or_default();
     let chart_rows: Vec<Value> = match chart_res {
@@ -131,7 +136,11 @@ async fn fetch_charts_with_fallback_diag(
         Err(_) => Vec::new(),
     };
     let chart_cnt = chart_rows.len();
-    let full_diag = format!("{ru_diag} · Charts={chart_cnt}");
+    let full_diag = if ru_diag.is_empty() {
+        format!("Charts={chart_cnt}({chart_ms}ms)")
+    } else {
+        format!("{ru_diag} · Charts={chart_cnt}({chart_ms}ms)")
+    };
     let mut mixed = Vec::with_capacity(limit);
     let max_len = ru_rows.len().max(chart_rows.len());
     for i in 0..max_len {

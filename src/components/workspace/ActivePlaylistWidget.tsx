@@ -9,6 +9,7 @@ export interface ActivePlaylistOption {
   count?: number;
   isSystem?: boolean;
   isLampa?: boolean;
+  lampaTargetId?: string;
 }
 
 export interface ActivePlaylistControl {
@@ -22,6 +23,8 @@ export interface ActivePlaylistControl {
   /** Клик по левой части: сразу перейти к текущему плейлисту без раскрытия списка */
   onPrimaryClick?: () => void;
   onManage?: () => void;
+  /** Клик по иконке телевизора в раскрытом списке: переключить источник Lampa TV, не закрывая меню */
+  onToggleLampa?: (lampaTargetId: string) => void;
 }
 
 interface ActivePlaylistWidgetProps {
@@ -57,6 +60,7 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
   variant,
 }) => {
   const [open, setOpen] = useState(false);
+  const [hoveredLampaId, setHoveredLampaId] = useState<string | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number }>({
     left: 12,
     top: 64,
@@ -69,7 +73,9 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
     const el = wrapRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const width = Math.min(260, Math.max(196, Math.round(rect.width + 44)), window.innerWidth - 16);
+    const minW = control.onToggleLampa ? 228 : 196;
+    const maxW = control.onToggleLampa ? 286 : 260;
+    const width = Math.min(maxW, Math.max(minW, Math.round(rect.width + 64)), window.innerWidth - 16);
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     const estH = Math.min(340, control.options.length * 32 + 52);
     const top =
@@ -350,6 +356,10 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
           >
             <div
               style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
                 fontSize: 10,
                 fontWeight: 600,
                 color: 'var(--text-dim)',
@@ -358,84 +368,160 @@ export const ActivePlaylistWidget: React.FC<ActivePlaylistWidgetProps> = ({
                 marginBottom: 2,
               }}
             >
-              Выбрать плейлист
+              <span>Выбрать плейлист</span>
+              {control.onToggleLampa && (
+                <span style={{ fontWeight: 500, opacity: 0.85 }}>TV = Lampa</span>
+              )}
             </div>
             {control.options.map((opt) => {
               const active = opt.id === control.currentId;
+              const canToggleLampa = Boolean(control.onToggleLampa && opt.lampaTargetId !== undefined);
+              const lampaHovered = hoveredLampaId === opt.id;
+              const lampaTip = opt.isLampa
+                ? opt.lampaTargetId
+                  ? 'Сейчас передаётся на Lampa TV (нажмите, чтобы передавать «Все»)'
+                  : 'Сейчас передаются все раздачи на Lampa TV'
+                : opt.lampaTargetId
+                  ? `Передавать «${opt.name}» на Lampa TV`
+                  : 'Передавать все раздачи на Lampa TV';
               return (
-                <button
+                <div
                   key={opt.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={active}
-                  aria-label={typeof opt.count === 'number' ? `${opt.name} (${opt.count})${opt.isLampa ? ' — Lampa TV' : ''}` : opt.name}
-                  data-log-action={typeof opt.count === 'number' ? `${opt.name} (${opt.count})` : opt.name}
-                  onClick={() => handlePick(opt)}
+                  role="none"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
+                    gap: 4,
                     width: '100%',
-                    padding: '6px 8px',
                     borderRadius: 6,
-                    border: 'none',
                     background: active ? 'rgba(var(--accent-rgb), 0.14)' : 'transparent',
-                    color: active ? 'var(--accent)' : 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: active ? 600 : 400,
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    fontFamily: 'inherit',
                   }}
                 >
-                  <span
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={active}
+                    aria-label={typeof opt.count === 'number' ? `${opt.name} (${opt.count})${opt.isLampa ? ' — Lampa TV' : ''}` : opt.name}
+                    data-log-action={typeof opt.count === 'number' ? `${opt.name} (${opt.count})` : opt.name}
+                    onClick={() => handlePick(opt)}
                     style={{
-                      display: 'inline-flex',
+                      display: 'flex',
                       alignItems: 'center',
-                      gap: 6,
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flex: 1,
                       minWidth: 0,
-                      overflow: 'hidden',
+                      padding: canToggleLampa ? '6px 4px 6px 8px' : '6px 8px',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: active ? 'var(--accent)' : 'var(--text)',
+                      fontSize: 12,
+                      fontWeight: active ? 600 : 400,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
                     }}
                   >
-                    <span style={{ width: 12, display: 'inline-flex', justifyContent: 'center', flexShrink: 0 }}>
-                      {active ? <ArgusIcon name="check" size={11} /> : null}
-                    </span>
                     <span
                       style={{
-                        whiteSpace: 'nowrap',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        minWidth: 0,
                         overflow: 'hidden',
-                        textOverflow: 'ellipsis',
                       }}
                     >
-                      {opt.name}
-                    </span>
-                    {opt.isLampa && (
+                      <span style={{ width: 12, display: 'inline-flex', justifyContent: 'center', flexShrink: 0 }}>
+                        {active ? <ArgusIcon name="check" size={11} /> : null}
+                      </span>
                       <span
-                        title="Передаётся на Lampa TV"
-                        aria-hidden="true"
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          flexShrink: 0,
-                          color: 'var(--accent)',
-                          opacity: 0.95,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
                         }}
                       >
-                        <ArgusIcon name="tv" size={11} />
+                        {opt.name}
+                      </span>
+                      {!canToggleLampa && opt.isLampa && (
+                        <span
+                          title="Передаётся на Lampa TV"
+                          aria-hidden="true"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            flexShrink: 0,
+                            color: 'var(--accent)',
+                            opacity: 0.95,
+                          }}
+                        >
+                          <ArgusIcon name="tv" size={11} />
+                        </span>
+                      )}
+                    </span>
+                    {typeof opt.count === 'number' && (
+                      <span
+                        className="mono tnum"
+                        style={{ fontSize: 10.5, color: active ? 'var(--accent)' : 'var(--text-dim)', flexShrink: 0 }}
+                      >
+                        {' '}
+                        {opt.count}
                       </span>
                     )}
-                  </span>
-                  {typeof opt.count === 'number' && (
-                    <span
-                      className="mono tnum"
-                      style={{ fontSize: 10.5, color: active ? 'var(--accent)' : 'var(--text-dim)', flexShrink: 0 }}
+                  </button>
+                  {canToggleLampa && (
+                    <button
+                      type="button"
+                      title={lampaTip}
+                      aria-label={lampaTip}
+                      aria-pressed={Boolean(opt.isLampa)}
+                      data-log-action={`Lampa TV: ${opt.name}`}
+                      onMouseEnter={() => setHoveredLampaId(opt.id)}
+                      onMouseLeave={() => setHoveredLampaId((prev) => (prev === opt.id ? null : prev))}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        logUiAction(
+                          'Lampa TV',
+                          'ok',
+                          'Переключение плейлиста Lampa TV (верхний виджет)',
+                          `${opt.name} → ${opt.isLampa && opt.lampaTargetId ? 'Все' : opt.name}`
+                        );
+                        control.onToggleLampa?.(opt.lampaTargetId ?? '');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 24,
+                        height: 24,
+                        marginRight: 4,
+                        flexShrink: 0,
+                        borderRadius: 5,
+                        border: opt.isLampa
+                          ? '1px solid rgba(var(--accent-rgb), 0.45)'
+                          : lampaHovered
+                            ? '1px solid var(--border)'
+                            : '1px solid transparent',
+                        background: opt.isLampa
+                          ? 'rgba(var(--accent-rgb), 0.16)'
+                          : lampaHovered
+                            ? 'var(--bg-row-hover)'
+                            : 'transparent',
+                        color: opt.isLampa
+                          ? 'var(--accent)'
+                          : lampaHovered
+                            ? 'var(--text)'
+                            : 'var(--text-dim)',
+                        opacity: opt.isLampa ? 1 : lampaHovered ? 0.95 : 0.45,
+                        cursor: 'pointer',
+                        transition: 'opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease',
+                      }}
                     >
-                      {' '}
-                      {opt.count}
-                    </span>
+                      <ArgusIcon name="tv" size={12} />
+                    </button>
                   )}
-                </button>
+                </div>
               );
             })}
             {control.onManage && (

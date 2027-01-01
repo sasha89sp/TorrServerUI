@@ -435,6 +435,7 @@ async fn fetch_ratings_fresh(
         topic_url: topic_url.filter(|u| u.trim().starts_with("http")).map(|u| u.trim().to_string()),
         ..Default::default()
     };
+    let cascade_started = std::time::Instant::now();
     let cfg = crate::backend::metadata::load_metadata_settings(userdata_dir);
     let clients = build_proxy_client_list(http, userdata_dir, process_mgr);
     let mut diag: Vec<String> = vec![format!("v={}", variants.join("/"))];
@@ -650,7 +651,10 @@ async fn fetch_ratings_fresh(
                 }
             }
             if let Some(valid_tt) = out.imdb_id.clone() {
-                if !cin_rejected && (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none()) {
+                if !cin_rejected
+                    && (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none())
+                    && cascade_started.elapsed() < std::time::Duration::from_secs(9)
+                {
                     let (r, p, d, pd) = fetch_imdb_page_rating(&clients, &valid_tt).await;
                     diag.push(pd);
                     if out.imdb_rating.is_none() { out.imdb_rating = r; }
@@ -661,9 +665,17 @@ async fn fetch_ratings_fresh(
         }
 
         // 6. Verified Cinemeta search fallback + TSV / IMDb page JSON-LD only for a NEW non-rejected tt ID.
-        if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
+        if (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none())
+            && cascade_started.elapsed() >= std::time::Duration::from_secs(9)
+        {
+            diag.push(format!("budget_cap({}ms)", cascade_started.elapsed().as_millis()));
+        } else if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
             let prev_tt = out.imdb_id.clone();
             for q in &latin_candidates {
+                if cascade_started.elapsed() >= std::time::Duration::from_secs(10) {
+                    diag.push(format!("budget_cap({}ms)", cascade_started.elapsed().as_millis()));
+                    break;
+                }
                 let (r, tt, p, desc, cs_diag) = search_cinemeta_rating(&clients, q, y_hint, strict_year, is_series).await;
                 diag.push(cs_diag);
                 if let Some(cand_tt) = tt.as_deref() {
@@ -687,7 +699,9 @@ async fn fetch_ratings_fresh(
                         diag.push(td);
                         if tr.is_some() { out.imdb_rating = tr; }
                     }
-                    if out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none() {
+                    if (out.imdb_rating.is_none() || out.poster_url.is_none() || out.description.is_none())
+                        && cascade_started.elapsed() < std::time::Duration::from_secs(10)
+                    {
                         let (pr, pp, pdsc, pd) = fetch_imdb_page_rating(&clients, found_tt).await;
                         diag.push(pd);
                         if out.imdb_rating.is_none() { out.imdb_rating = pr; }

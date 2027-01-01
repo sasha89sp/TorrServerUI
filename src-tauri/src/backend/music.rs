@@ -209,99 +209,91 @@ fn itunes_track_to_row(item: &Value, idx: usize, source_label: &str) -> Option<V
 
 pub async fn fetch_music_charts(http: &Client, limit: usize) -> Result<Vec<Value>, String> {
     let lim = limit.clamp(10, 60);
-    // 1. Deezer Global Top Chart (keyless)
-    let dz_url = format!("https://api.deezer.com/chart/0/tracks?limit={lim}");
-    if let Ok(resp) = http.get(&dz_url).timeout(Duration::from_secs(8)).send().await {
-        if resp.status().is_success() {
-            if let Ok(val) = resp.json::<Value>().await {
-                if let Some(arr) = val.get("data").and_then(Value::as_array) {
-                    let rows: Vec<Value> = arr
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, it)| deezer_track_to_row(it, i, "Deezer Chart"))
-                        .collect();
-                    if !rows.is_empty() {
-                        return Ok(rows);
-                    }
-                }
-            }
-        }
-    }
+    let dz_fut = async {
+        let dz_url = format!("https://api.deezer.com/chart/0/tracks?limit={lim}");
+        let resp = http.get(&dz_url).timeout(Duration::from_secs(4)).send().await.ok()?;
+        if !resp.status().is_success() { return None; }
+        let val = resp.json::<Value>().await.ok()?;
+        let arr = val.get("data").and_then(Value::as_array)?;
+        let rows: Vec<Value> = arr
+            .iter()
+            .enumerate()
+            .filter_map(|(i, it)| deezer_track_to_row(it, i, "Deezer Chart"))
+            .collect();
+        if rows.is_empty() { None } else { Some(rows) }
+    };
+    let apple_fut = async {
+        let apple_url = format!("https://rss.applemarketingtools.com/api/v2/ru/music/most-played/{lim}/songs.json");
+        let resp = http.get(&apple_url).timeout(Duration::from_secs(4)).send().await.ok()?;
+        if !resp.status().is_success() { return None; }
+        let val = resp.json::<Value>().await.ok()?;
+        let arr = val.get("feed")?.get("results")?.and_then(Value::as_array)?;
+        let rows: Vec<Value> = arr
+            .iter()
+            .enumerate()
+            .filter_map(|(i, it)| {
+                let id = it.get("id")?.as_str()?;
+                let name = it.get("name")?.as_str()?;
+                let artist = it.get("artistName").and_then(Value::as_str).unwrap_or("—");
+                let cover = it.get("artworkUrl100").and_then(Value::as_str).unwrap_or("");
+                Some(json!({
+                    "id": format!("ap-{id}"),
+                    "title": name,
+                    "year": 2025,
+                    "type": "Трек",
+                    "raw_name": format!("{artist} - {name}"),
+                    "studio": "Apple RSS",
+                    "tracker": "Apple RSS",
+                    "playlist": "Музыка",
+                    "quality": "AAC",
+                    "hdr": "—",
+                    "kp": Value::Null,
+                    "imdb": Value::Null,
+                    "seeds": 50,
+                    "leechers": 0,
+                    "peers": 50,
+                    "size_gb": 0.01,
+                    "downloaded_gb": 0.0,
+                    "speed_dl_mb": 0.0,
+                    "speed_ul_mb": 0.0,
+                    "progress": 0,
+                    "ratio": 0.0,
+                    "eta": "—",
+                    "status": "Чарт",
+                    "date_ts": Utc::now().timestamp_millis() - (i as i64) * 1000,
+                    "in_lib": false,
+                    "watched": false,
+                    "resume": "—",
+                    "opens": 0,
+                    "artist": artist,
+                    "album": "Apple Music Top RU",
+                    "format": "AAC",
+                    "bitrate": 256,
+                    "duration": "3:15",
+                    "source": "Apple RSS",
+                    "rgain": "—",
+                    "liked": false,
+                    "offline_state": "online",
+                    "poster_tint": "244, 114, 182",
+                    "poster_code": "AP",
+                    "poster_url": if cover.is_empty() { Value::Null } else { json!(cover) },
+                    "infohash": format!("ap-{id}"),
+                    "note": "",
+                    "files": [],
+                    "description": format!("{artist} — {name} (Apple Music Top RU)"),
+                }))
+            })
+            .collect();
+        if rows.is_empty() { None } else { Some(rows) }
+    };
 
-    // 2. Apple Music RU RSS fallback (keyless)
-    let apple_url = format!("https://rss.applemarketingtools.com/api/v2/ru/music/most-played/{lim}/songs.json");
-    if let Ok(resp) = http.get(&apple_url).timeout(Duration::from_secs(8)).send().await {
-        if resp.status().is_success() {
-            if let Ok(val) = resp.json::<Value>().await {
-                if let Some(arr) = val
-                    .get("feed")
-                    .and_then(|f| f.get("results"))
-                    .and_then(Value::as_array)
-                {
-                    let rows: Vec<Value> = arr
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, it)| {
-                            let id = it.get("id")?.as_str()?;
-                            let name = it.get("name")?.as_str()?;
-                            let artist = it.get("artistName").and_then(Value::as_str).unwrap_or("—");
-                            let cover = it.get("artworkUrl100").and_then(Value::as_str).unwrap_or("");
-                            Some(json!({
-                                "id": format!("ap-{id}"),
-                                "title": name,
-                                "year": 2025,
-                                "type": "Трек",
-                                "raw_name": format!("{artist} - {name}"),
-                                "studio": "Apple RSS",
-                                "tracker": "Apple RSS",
-                                "playlist": "Музыка",
-                                "quality": "AAC",
-                                "hdr": "—",
-                                "kp": Value::Null,
-                                "imdb": Value::Null,
-                                "seeds": 50,
-                                "leechers": 0,
-                                "peers": 50,
-                                "size_gb": 0.01,
-                                "downloaded_gb": 0.0,
-                                "speed_dl_mb": 0.0,
-                                "speed_ul_mb": 0.0,
-                                "progress": 0,
-                                "ratio": 0.0,
-                                "eta": "—",
-                                "status": "Чарт",
-                                "date_ts": Utc::now().timestamp_millis() - (i as i64) * 1000,
-                                "in_lib": false,
-                                "watched": false,
-                                "resume": "—",
-                                "opens": 0,
-                                "artist": artist,
-                                "album": "Apple Music Top RU",
-                                "format": "AAC",
-                                "bitrate": 256,
-                                "duration": "3:15",
-                                "source": "Apple RSS",
-                                "rgain": "—",
-                                "liked": false,
-                                "offline_state": "online",
-                                "poster_tint": "244, 114, 182",
-                                "poster_code": "AP",
-                                "poster_url": if cover.is_empty() { Value::Null } else { json!(cover) },
-                                "infohash": format!("ap-{id}"),
-                                "note": "",
-                                "files": [],
-                                "description": format!("{artist} — {name} (Apple Music Top RU)"),
-                            }))
-                        })
-                        .collect();
-                    if !rows.is_empty() {
-                        return Ok(rows);
-                    }
-                }
-            }
-        }
+    let (dz_res, apple_res) = tokio::join!(dz_fut, apple_fut);
+    if let Some(rows) = dz_res {
+        return Ok(rows);
     }
-
+    if let Some(rows) = apple_res {
+        return Ok(rows);
+    }
     Err("Не удалось загрузить музыкальные чарты (проверьте интернет или прокси)".to_string())
 }
 
@@ -311,40 +303,17 @@ pub async fn search_music_tracks(http: &Client, query: &str, limit: usize) -> Re
         return fetch_music_charts(http, limit).await;
     }
     let lim = limit.clamp(5, 50);
-    let mut rows = Vec::new();
-
-    if let Ok(mut u) = url::Url::parse("https://api.deezer.com/search") {
-        u.query_pairs_mut().append_pair("q", q).append_pair("limit", &lim.to_string());
-        if let Ok(resp) = http.get(u).timeout(Duration::from_secs(8)).send().await {
-            if resp.status().is_success() {
-                if let Ok(val) = resp.json::<Value>().await {
-                    if let Some(arr) = val.get("data").and_then(Value::as_array) {
-                        for (i, it) in arr.iter().enumerate() {
-                            if let Some(r) = deezer_track_to_row(it, i, "Deezer") {
-                                rows.push(r);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if rows.is_empty() {
-        if let Ok(mut u) = url::Url::parse("https://itunes.apple.com/search") {
-            u.query_pairs_mut()
-                .append_pair("term", q)
-                .append_pair("country", "ru")
-                .append_pair("media", "music")
-                .append_pair("entity", "song")
-                .append_pair("limit", &lim.to_string());
-            if let Ok(resp) = http.get(u).timeout(Duration::from_secs(8)).send().await {
+    let dz_fut = async {
+        let mut out = Vec::new();
+        if let Ok(mut u) = url::Url::parse("https://api.deezer.com/search") {
+            u.query_pairs_mut().append_pair("q", q).append_pair("limit", &lim.to_string());
+            if let Ok(resp) = http.get(u).timeout(Duration::from_secs(4)).send().await {
                 if resp.status().is_success() {
                     if let Ok(val) = resp.json::<Value>().await {
-                        if let Some(arr) = val.get("results").and_then(Value::as_array) {
+                        if let Some(arr) = val.get("data").and_then(Value::as_array) {
                             for (i, it) in arr.iter().enumerate() {
-                                if let Some(r) = itunes_track_to_row(it, i, "iTunes RU") {
-                                    rows.push(r);
+                                if let Some(r) = deezer_track_to_row(it, i, "Deezer") {
+                                    out.push(r);
                                 }
                             }
                         }
@@ -352,8 +321,41 @@ pub async fn search_music_tracks(http: &Client, query: &str, limit: usize) -> Re
                 }
             }
         }
-    }
+        out
+    };
+    let it_fut = async {
+        let mut out = Vec::new();
+        if let Ok(mut u) = url::Url::parse("https://itunes.apple.com/search") {
+            u.query_pairs_mut()
+                .append_pair("term", q)
+                .append_pair("country", "ru")
+                .append_pair("media", "music")
+                .append_pair("entity", "song")
+                .append_pair("limit", &lim.to_string());
+            if let Ok(resp) = http.get(u).timeout(Duration::from_secs(4)).send().await {
+                if resp.status().is_success() {
+                    if let Ok(val) = resp.json::<Value>().await {
+                        if let Some(arr) = val.get("results").and_then(Value::as_array) {
+                            for (i, it) in arr.iter().enumerate() {
+                                if let Some(r) = itunes_track_to_row(it, i, "iTunes RU") {
+                                    out.push(r);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    };
 
+    let (dz_rows, it_rows) = tokio::join!(dz_fut, it_fut);
+    let mut rows = dz_rows;
+    if rows.is_empty() {
+        rows = it_rows;
+    } else if rows.len() < lim && !it_rows.is_empty() {
+        rows.extend(it_rows.into_iter().take(lim - rows.len()));
+    }
     Ok(rows)
 }
 

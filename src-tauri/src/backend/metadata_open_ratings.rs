@@ -98,15 +98,20 @@ pub async fn fetch_kp_xml_ratings(
 ) -> (Option<f64>, Option<f64>, String) {
     let url = format!("https://rating.kinopoisk.ru/{kp_id}.xml");
     let mut notes: Vec<String> = Vec::new();
+    let mut saw_empty_200 = false;
     for (label, http) in clients {
+        if label == "Tor" && saw_empty_200 {
+            notes.push("Tor:skip(empty_200)".to_string());
+            continue;
+        }
         for attempt in 0..2 {
             if attempt > 0 {
-                tokio::time::sleep(Duration::from_millis(300)).await;
+                tokio::time::sleep(Duration::from_millis(250)).await;
             }
             let resp = match http
                 .get(&url)
                 .header("User-Agent", BROWSER_UA)
-                .timeout(Duration::from_secs(6))
+                .timeout(Duration::from_secs(4))
                 .send()
                 .await
             {
@@ -135,6 +140,7 @@ pub async fn fetch_kp_xml_ratings(
                     // rating.kinopoisk.ru intermittently returns empty XML with HTTP 200; retry once.
                     continue;
                 }
+                saw_empty_200 = true;
                 notes.push(format!("{label}:empty({code})"));
                 break;
             }
@@ -201,7 +207,12 @@ pub async fn fetch_imdb_page_rating(
 ) -> (Option<f64>, Option<String>, Option<String>, String) {
     let url = format!("https://www.imdb.com/title/{imdb_id}/");
     let mut notes: Vec<String> = Vec::new();
+    let mut saw_waf_202 = false;
     for (label, client) in clients {
+        if label == "Tor" && saw_waf_202 {
+            notes.push("Tor:skip(waf_202)".to_string());
+            continue;
+        }
         if is_imdb_pg_cooling_down(label) {
             notes.push(format!("{label}:waf_cooldown"));
             continue;
@@ -211,7 +222,7 @@ pub async fn fetch_imdb_page_rating(
             .header("User-Agent", BROWSER_UA)
             .header("Accept", "text/html,application/xhtml+xml")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .timeout(Duration::from_secs(6))
+            .timeout(Duration::from_secs(4))
             .send()
             .await
         {
@@ -223,6 +234,7 @@ pub async fn fetch_imdb_page_rating(
         };
         let code = resp.status().as_u16();
         if code == 202 {
+            saw_waf_202 = true;
             mark_imdb_pg_waf(label);
             notes.push(format!("{label}:waf_202"));
             continue;
@@ -366,12 +378,13 @@ pub async fn fetch_cinemeta_by_id(
             notes.push(format!("{label}:cooldown"));
             continue;
         }
+        let mut reachable = false;
         for kind in kinds {
             let url = format!("https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json");
             let resp = match http
                 .get(&url)
                 .header("User-Agent", BROWSER_UA)
-                .timeout(Duration::from_secs(6))
+                .timeout(Duration::from_secs(4))
                 .send()
                 .await
             {
@@ -382,6 +395,7 @@ pub async fn fetch_cinemeta_by_id(
                     break;
                 }
             };
+            reachable = true;
             let code = resp.status().as_u16();
             if !resp.status().is_success() {
                 notes.push(format!("{label}/{kind}:HTTP {code}"));
@@ -431,6 +445,9 @@ pub async fn fetch_cinemeta_by_id(
             }
             notes.push(format!("{label}/{kind}:no_rating"));
         }
+        if reachable {
+            break;
+        }
     }
     (None, None, None, format!("cin({imdb_id}):{}", notes.join("|")))
 }
@@ -459,7 +476,7 @@ pub async fn search_cinemeta_rating(
             let resp = match http
                 .get(&url)
                 .header("User-Agent", BROWSER_UA)
-                .timeout(Duration::from_secs(6))
+                .timeout(Duration::from_secs(4))
                 .send()
                 .await
             {

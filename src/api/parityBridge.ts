@@ -69,6 +69,7 @@ export interface DlnaVideoStreamInfo {
   is_hdr: boolean;
   is_high_res: boolean;
   needs_legacy_transcode: boolean;
+  needs_universal_h264?: boolean;
   summary: string;
 }
 

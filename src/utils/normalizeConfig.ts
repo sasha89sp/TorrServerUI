@@ -341,7 +341,7 @@ export function normalizeLayoutConfig(raw: unknown): LayoutConfig {
   const active_workspace_preset_id = onlyLegacyStock
     ? wasLegacyLite
       ? 'lite'
-      : 'main'
+      : DEFAULT_LAYOUT.active_workspace_preset_id
     : rawActivePresetId || (wasLegacyLite ? 'lite' : DEFAULT_LAYOUT.active_workspace_preset_id);
 
   return {

@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.9"
+version: "1.7.10"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.10 (переключение Lampa TV в списке «Плейлист», обновлённый «Лайт» v9, ускорение старта/чартов/метаданных и фикс DLNA mpeg4/Samsung):
+  1) `ActivePlaylistWidget.tsx`, `App.tsx`: в раскрытом списке виджета «Плейлист» («Фильмы») на каждой строке (включая «Все») добавлена кликабельная иконка `TV` для переключения `lampa_playlist_id` в 1 клик с сохранением меню открытым и записью в «Реальный монитор».
+  2) `litePresetSnapshot.ts`, `normalizeConfig.ts`, `App.tsx`: обновлён встроенный пресет «Лайт» (`lite`) по новому снимку (включая `vpn_speed_chart` / `vpn_speed`), добавлена принудительная разовая миграция `asrx.lite_preset_sync_v9` (вариант Б) и исправлен legacy-fallback на `'lite'`.
+  3) `App.tsx`, `music.rs`, `commands_music.rs`, `metadata_open_ratings.rs`, `metadata_ratings.rs`: убран лишний стартовый `fetch_top24` на не-поисковых вкладках, распараллелены чарты/поиск музыки с 4 с таймаутами, отключён дублирующий fallback `"русские хиты"`, пропущен `Tor` после `kp_xml empty(200)` / `imdb_pg waf_202`, добавлены `budget_cap` (`9 с / 10 с`) в `fetch_ratings_fresh`.
+  4) `tv_remux_video.rs`, `dlna_cast.rs`, `parityBridge.ts`, `useDlnaRemote.ts`: добавлен `needs_universal_h264` (`mpeg4`/`.avi`/`wmv3`/`vc1`/`vp8`) для автоматического перекодирования в `H.264 + AAC` даже на Samsung (при сохранении `direct-first` для 4K HEVC/HDR), а при тихом сбросе ТВ в `STOPPED`/`NO_MEDIA_PRESENT` на `00:00` пишется `WARN` и выполняется автооткат в `remux`.
+  5) Версия `1.7.9 → 1.7.10` синхронизирована, обновлены `CHANGELOG.md`, `SPEC.md` и QA-сценарий `lampa_switch_lite_v9_dlna_mpeg4_v1710`.
+  Следующий шаг: запушить `v1.7.10` в GitHub, проверить CI и на macOS/Windows подтвердить переключение Lampa TV из меню «Плейлист», миграцию «Лайт» v9, быстрый старт без `top24`/чарт-лагов и воспроизведение `.avi`/`mpeg4` на Samsung Crystal UHD.
   v1.7.9 (виджет скорости и трафика VPN-канала в нижней панели и вверху + поповер доменов и счётчики):
   1) `vpn_traffic_monitor.rs`, `telemetry.rs`, `commands_modules_ext.rs`, `lib.rs`: опрос loopback `clash_api` (`/connections`) только при запущенном `amnezia_box` с честным разделением `vpn-out` / `direct` / `tor-out`; добавлены поля `vpn_dl_bps`, `vpn_ul_bps`, `vpn_session_bytes`, `vpn_active_conns` в `LiveTelemetryPayload`; команда `get_vpn_traffic_details`; автосохранение `month_*`/`total_*` раз в 60 с и при остановке VPN; сброс в памяти при `reset_vpn_traffic_stats`.
   2) `VpnTrafficWidget.tsx`, `BottomStatusBar.tsx`, `HeaderStatusBar.tsx`, `topStatusRegistry.ts`, `BarsConfigSubPanel.tsx`, `argusCatalog.ts`, `App.tsx`: компактный чип `vpn_speed` внизу и карточка/чип `vpn_speed_chart` с графиком вверху; единый адаптивный поповер (скорость `↓/↑`, `Сессия/За месяц/Всего`, строка `Мимо VPN (Direct)`, топ-8 доменов, сброс и переход в настройки VPN); мягкие миграции `asrx.bottom_add_vpn_speed_v1` и `asrx.top_status_add_vpn_speed_v1`.

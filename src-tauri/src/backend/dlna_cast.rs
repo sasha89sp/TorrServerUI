@@ -299,8 +299,7 @@ pub async fn cast_url_to_tv(
         && remux_mode != "off"
         && !effective_url.contains("/tv-remux/")
         && (remux_mode == "always"
-            || video_mode == "always"
-            || (video_mode == "auto" && compat.is_legacy_tv && !compat.is_samsung && !cfg!(target_os = "android"))
+            || video_mode != "off"
             || matches!(audio_mode, "ac3" | "aac")
             || (audio_mode == "auto" && compat.is_legacy_tv && !compat.is_samsung));
 
@@ -331,21 +330,27 @@ pub async fn cast_url_to_tv(
     let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_hint, audio_mode, compat.is_samsung);
     let need_audio_transcode = !audio_hint.is_empty() && audio_plan != "copy";
     let is_hdr = video_info.map(|v| v.is_hdr).unwrap_or(false);
-    // Direct-first for Samsung & modern TVs in auto mode: do not force HDR10→SDR transcoding
-    // before the TV actually rejects direct playback.
+    let is_legacy_non_samsung =
+        compat.is_legacy_tv && !compat.is_samsung && !cfg!(target_os = "android");
+    // Direct-first for Samsung & modern TVs on HEVC/4K/HDR; always transcode universal-legacy codecs (mpeg4/avi/wmv3/vc1).
     let need_video_transcode = match video_mode {
         "off" => false,
         "always" => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false),
         _ => {
-            compat.is_legacy_tv
-                && !compat.is_samsung
-                && !cfg!(target_os = "android")
-                && video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false)
+            !cfg!(target_os = "android")
+                && video_info
+                    .map(|v| {
+                        v.needs_universal_h264 || (is_legacy_non_samsung && v.needs_legacy_transcode)
+                    })
+                    .unwrap_or_else(|| {
+                        let low_u = effective_url.to_ascii_lowercase();
+                        low_u.contains(".avi") || low_u.contains(".wmv") || low_u.contains(".flv")
+                    })
         }
     };
     let fallback_video_transcode = match video_mode {
         "off" => false,
-        _ => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(false),
+        _ => video_info.map(|v| v.needs_legacy_transcode).unwrap_or(true),
     };
 
     let tonemap_hdr = if (need_video_transcode || fallback_video_transcode) && is_hdr {

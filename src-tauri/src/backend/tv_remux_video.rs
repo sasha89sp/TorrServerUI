@@ -19,6 +19,7 @@ pub struct VideoStreamInfo {
     pub is_hdr: bool,
     pub is_high_res: bool,
     pub needs_legacy_transcode: bool,
+    pub needs_universal_h264: bool,
     pub summary: String,
 }
 
@@ -111,10 +112,12 @@ pub fn parse_video_stream_line(line: &str) -> Option<VideoStreamInfo> {
         || low.contains("hdr10")
         || low.contains("dolby vision");
     let is_high_res = width > 1920 || height > 1080;
-    let incompatible_codec = matches!(
+    let needs_universal_h264 = matches!(
         codec.as_str(),
-        "hevc" | "h265" | "av1" | "vp9" | "vp8" | "vc1" | "wmv3" | "mpeg4" | "msmpeg4v3"
+        "mpeg4" | "msmpeg4v3" | "msmpeg4v2" | "msmpeg4v1" | "wmv3" | "vc1" | "vp8" | "flv1" | "theora"
     );
+    let incompatible_codec =
+        needs_universal_h264 || matches!(codec.as_str(), "hevc" | "h265" | "av1" | "vp9");
     let needs_legacy_transcode = incompatible_codec || is_10bit || is_hdr || is_high_res;
 
     Some(VideoStreamInfo {
@@ -126,6 +129,7 @@ pub fn parse_video_stream_line(line: &str) -> Option<VideoStreamInfo> {
         is_hdr,
         is_high_res,
         needs_legacy_transcode,
+        needs_universal_h264,
         summary: line.trim().to_string(),
     })
 }
