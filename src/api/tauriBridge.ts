@@ -184,6 +184,14 @@ function slowThresholdForCmd(cmd: string): number {
   ) {
     return 6000;
   }
+  if (
+    cmd === 'launch_tracked_player_cmd' ||
+    cmd === 'libreget_play_file' ||
+    cmd === 'hum_resolve_stream' ||
+    cmd === 'libreget_resolve_audio'
+  ) {
+    return 9000;
+  }
   return 400;
 }
 
@@ -510,7 +518,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.7.12-tauri-preview',
+      version: '1.7.13-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.12"
+version: "1.7.13"
 current_stage: 8
 last_updated: "2027-01-01"
 next_action: >
+  v1.7.13 (виджет скорости P2P с графиком/поповером/месячным трафиком, кэш метаданных Поиска на N дней, 3-я опция клика «постер+описание» и фиксы по логу v1.7.12):
+  1) `p2p_traffic_monitor.rs`, `telemetry.rs`, `commands_media.rs`, `SpeedTrafficWidget.tsx`, `SpeedTrafficPopover.tsx`, `VpnTrafficWidget.tsx`: живой учёт P2P-трафика (`UserData/p2p_traffic.json`: Сессия/Месяц/Всего, MatriX vs rqbit, пики), анимированные SVG-виджеты скорости и адаптивный поповер с двойным графиком.
+  2) `db_search_meta.rs`, `metadata.rs`, `metadata_cache.rs`, `commands_metadata.rs`, `MetadataSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`: SQLite-кэш метаданных Поиска/Топов (`asrx_search_meta`) с настраиваемым сроком хранения (`0..365` дней, по умолчанию `14`), синхронизированным TTL на дисковых кэшах; добавлена 3-я опция клика `'poster_desc_ok'` и отдельный тумблер фоновой очереди `queue_skip_ratings_if_poster_desc`.
+  3) `boot.rs`, `commands.rs`, `matrix.rs`, `hum_stream.rs`, `sidecars.rs`, `commands_libreget.rs`, `useLibreGetWorkspace.ts`, `tauriBridge.ts`, `App.tsx`: пропуск стартового 5-кратного опроса `MatriX` при `restore_last` без `matrix` и быстрый `127.0.0.1` probe, сжатие `yt-dlp` таймаута в Hum (`9s`) и запрет `IOS_1MiB_throttled` fallback для треков `>50s`, защита от двойного окна `mpv.exe`, калибровка `slowThresholdForCmd` (`9000 мс`) и регистрация всех 6 новых команд в `lib.rs`.
+  4) Версия `1.7.12 → 1.7.13` синхронизирована, обновлены `CHANGELOG.md` и `AboutUpdatesPanel.tsx` (`p2p_speed_widget_search_cache_v1713`).
+  Следующий шаг: запушить `v1.7.13` в GitHub, проверить сборку CI и подтвердить в Windows/macOS поповер скорости P2P, работу `asrx_search_meta` (TTL, очистка), 3-ю опцию `'poster_desc_ok'` и отсутствие дублей `mpv.exe`/ретраев `MatriX` на старте.
   v1.7.12 (фикс force_refresh метаданных + SQLite, действие act_refresh как в инспекторе, столбец «Обновить инфо» перед «Удалить» в режиме Лайт):
   1) `metadata_ratings.rs`, `App.tsx`: при `force_refresh = true` рейтинговый каскад не выходит досрочно и перезаписывает старые оценки/постер/описание/ID/год; `metaQueue`, выбор строки и `applyResolvedMetaToApp` сохраняют принудительно обновлённые данные в SQLite `asrx_playlist_meta`.
   2) `App.tsx`: реализован `case 'act_refresh'` в `handleRowAction` (идентично «Обновить инфо» в инспекторе — обновляет `MatriX`/`rqbit` + сиды + принудительно метаданные для видео-строк с сохранением в SQLite).

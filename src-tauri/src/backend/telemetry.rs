@@ -44,6 +44,12 @@ pub struct LiveTelemetryPayload {
     pub vpn_ul_bps: u64,
     pub vpn_session_bytes: u64,
     pub vpn_active_conns: usize,
+    pub matrix_dl_bps: u64,
+    pub matrix_ul_bps: u64,
+    pub rqbit_dl_bps: u64,
+    pub rqbit_ul_bps: u64,
+    pub p2p_session_bytes: u64,
+    pub p2p_month_bytes: u64,
 }
 
 async fn get_cached_rqbit_totals(http: &Client) -> RqbitTotals {
@@ -155,6 +161,19 @@ pub async fn sample_telemetry_bundle(
     let webdav_rev = get_cached_playlist_revisions(backend);
 
     let vpn_snap = crate::backend::vpn_traffic_monitor::current_snapshot();
+    let p2p_snap = crate::backend::p2p_traffic_monitor::tick_p2p_traffic(
+        &backend.userdata_dir,
+        mtx_dl,
+        mtx_ul,
+        rq_totals.dl_bps,
+        rq_totals.ul_bps,
+        probe.online,
+        rq_totals.online,
+        probe.ping_ms,
+        mtx_cache,
+        probe.active_torrents,
+        rq_totals.count,
+    );
 
     let payload = LiveTelemetryPayload {
         online: probe.online,
@@ -175,6 +194,12 @@ pub async fn sample_telemetry_bundle(
         vpn_ul_bps: vpn_snap.vpn_ul_bps,
         vpn_session_bytes: vpn_snap.vpn_session_rx.saturating_add(vpn_snap.vpn_session_tx),
         vpn_active_conns: vpn_snap.active_vpn_conns,
+        matrix_dl_bps: mtx_dl,
+        matrix_ul_bps: mtx_ul,
+        rqbit_dl_bps: rq_totals.dl_bps,
+        rqbit_ul_bps: rq_totals.ul_bps,
+        p2p_session_bytes: p2p_snap.session_rx.saturating_add(p2p_snap.session_tx),
+        p2p_month_bytes: p2p_snap.month_rx.saturating_add(p2p_snap.month_tx),
     };
     (payload, probe, rq_totals.online)
 }

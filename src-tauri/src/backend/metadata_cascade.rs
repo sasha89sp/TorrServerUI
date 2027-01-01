@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use torrserver_core::metadata_settings::MetadataSettings;
 
 use crate::backend::metadata::load_metadata_settings;
-use crate::backend::metadata_cache::CACHE_TTL_SECS;
+use crate::backend::metadata_cache::{effective_cache_ttl_secs, effective_meta_ttl_days};
 use crate::backend::metadata_match::{
     extract_clean_variants, has_cyrillic, is_bogus_poster_url, title_match_score, year_matches,
     BROWSER_UA,
@@ -58,6 +58,10 @@ fn cache_file_path(userdata_dir: &Path, key: &str) -> PathBuf {
 }
 
 fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
+    let ttl_secs = effective_cache_ttl_secs(userdata_dir);
+    if ttl_secs <= 0 {
+        return None;
+    }
     let path = cache_file_path(userdata_dir, key);
     let raw = fs::read_to_string(path).ok()?;
     let mut meta: ResolvedMetadata = serde_json::from_str(&raw).ok()?;
@@ -68,9 +72,9 @@ fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
             && meta.kp_rating.is_none()
             && meta.imdb_rating.is_none())
     {
-        12 * 3600
+        ttl_secs.min(12 * 3600)
     } else {
-        CACHE_TTL_SECS
+        ttl_secs
     };
     if now - meta.fetched_at > max_age {
         return None;
@@ -81,6 +85,9 @@ fn read_cached(userdata_dir: &Path, key: &str) -> Option<ResolvedMetadata> {
 }
 
 fn write_cached(userdata_dir: &Path, key: &str, meta: &ResolvedMetadata) {
+    if effective_meta_ttl_days(userdata_dir) == 0 {
+        return;
+    }
     let path = cache_file_path(userdata_dir, key);
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);

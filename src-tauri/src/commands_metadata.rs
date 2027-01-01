@@ -123,8 +123,10 @@ pub fn save_metadata_config(
         "ok",
         "Сохранены настройки метаданных",
         &format!(
-            "Открытые источники (авто-infohash: {}, компакт. постеры: {}){pruned_note}",
-            if config.auto_restore_playlist_hashes { "вкл" } else { "выкл" },
+            "Открытые источники (клик: {}, TTL поиска: {} дн., пропуск оценок при п+о: {}, компакт. постеры: {}){pruned_note}",
+            config.selected_fetch_policy,
+            config.meta_cache_ttl_days,
+            if config.queue_skip_ratings_if_poster_desc { "вкл" } else { "выкл" },
             if config.base.compact_posters_only { "вкл" } else { "выкл" },
         ),
         "metadata_settings.json",
@@ -537,4 +539,47 @@ pub fn prune_metadata_cache_frames(
         None,
     );
     Ok(get_cache_stats(&backend.userdata_dir))
+}
+
+#[tauri::command]
+pub fn get_search_meta_cache(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<HashMap<String, crate::backend::db_playlist_meta::PlaylistMetaRecord>, String> {
+    let ttl = load_tauri_metadata_settings(&backend.userdata_dir).meta_cache_ttl_days;
+    backend.db.get_search_meta_map(ttl)
+}
+
+#[tauri::command]
+pub fn save_search_meta_entry(
+    backend: State<'_, Arc<BackendState>>,
+    record: crate::backend::db_playlist_meta::PlaylistMetaRecord,
+) -> Result<usize, String> {
+    let ttl = load_tauri_metadata_settings(&backend.userdata_dir).meta_cache_ttl_days;
+    backend.db.upsert_search_meta_batch(&[record], ttl)
+}
+
+#[tauri::command]
+pub fn clear_search_meta_cache(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<usize, String> {
+    let removed = backend.db.clear_search_meta()?;
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "Метаданные",
+        "ok",
+        "Очистка кэша поиска",
+        &format!("Удалено записей метаданных Поиска/Топов: {removed}"),
+        "SQLite:asrx_search_meta",
+        6,
+        None,
+    );
+    Ok(removed)
+}
+
+#[tauri::command]
+pub fn get_search_meta_count(backend: State<'_, Arc<BackendState>>) -> usize {
+    let ttl = load_tauri_metadata_settings(&backend.userdata_dir).meta_cache_ttl_days;
+    backend.db.get_search_meta_count(ttl)
 }

@@ -293,6 +293,7 @@ pub fn launch_external_player_opts(
             return Ok(format!("Запущен внешний плеер: {}", p.display()));
         }
         if p.is_file() {
+            let _ = crate::backend::process_mgr::ProcessManager::stop_auxiliary_pid(userdata_dir, "mpv_player", p);
             let child = Command::new(p).arg(target_url).spawn()
                 .map_err(|e| format!("Не удалось запустить плеер {}: {e}", p.display()))?;
             crate::platform::process_guard::assign_child(&child, true);
@@ -304,6 +305,7 @@ pub fn launch_external_player_opts(
     if !skip_bundled_mpv {
         let mpv_names = if cfg!(target_os = "windows") { &["mpv.exe"][..] } else { &["mpv"][..] };
         if let Some((mpv_path, mpv_source)) = find_binary_on_disk(userdata_dir, mpv_names) {
+            let _ = crate::backend::process_mgr::ProcessManager::stop_auxiliary_pid(userdata_dir, "mpv_player", &mpv_path);
             let logs_dir = userdata_dir.join("Logs");
             let _ = fs::create_dir_all(&logs_dir);
             let err_file = logs_dir.join("mpv-stderr.log");

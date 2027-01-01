@@ -6,6 +6,7 @@ import {
   type MetadataSettingsConfig,
   type ResolvedMetadata,
 } from '../types/metadata';
+import type { SqlitePlaylistMetaEntry } from '../utils/sqliteMediaRows';
 import { pushMockActivity } from './mockBackend';
 import { invokeTauri, isTauriRuntime } from './tauriBridge';
 
@@ -69,7 +70,8 @@ export const metadataBridge = {
   async loadConfig(): Promise<MetadataSettingsConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<MetadataSettingsConfig>('load_metadata_config');
+        const loaded = await invokeTauri<Partial<MetadataSettingsConfig>>('load_metadata_config');
+        return { ...DEFAULT_METADATA_SETTINGS, ...loaded };
       } catch {
         return readMockSettings();
       }
@@ -238,5 +240,39 @@ export const metadataBridge = {
       return invokeTauri<MetadataCacheStats>('prune_metadata_cache_frames');
     }
     return readMockCacheStats();
+  },
+
+  async getSearchMetaCache(): Promise<Record<string, SqlitePlaylistMetaEntry>> {
+    if (isTauriRuntime()) {
+      try {
+        return await invokeTauri<Record<string, SqlitePlaylistMetaEntry>>(
+          'get_search_meta_cache'
+        );
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  },
+
+  async saveSearchMetaEntry(record: SqlitePlaylistMetaEntry): Promise<number> {
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('save_search_meta_entry', { record }).catch(() => 0);
+    }
+    return 1;
+  },
+
+  async clearSearchMetaCache(): Promise<number> {
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('clear_search_meta_cache');
+    }
+    return 0;
+  },
+
+  async getSearchMetaCount(): Promise<number> {
+    if (isTauriRuntime()) {
+      return invokeTauri<number>('get_search_meta_count').catch(() => 0);
+    }
+    return 0;
   },
 };

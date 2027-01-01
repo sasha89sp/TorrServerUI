@@ -27,9 +27,9 @@ import {
   LampaTvTile,
   MetricTile,
   RatingsTile,
-  SpeedSparkTile,
 } from './workspace/TopStatusWidgets';
 import { ModuleVpnToggle, resolveModuleVpnKeyFromTab } from './workspace/ModuleVpnToggle';
+import { SpeedTopTile } from './workspace/SpeedTrafficWidget';
 import { ThemeQuickToggle } from './workspace/ThemeQuickToggle';
 import { VpnSpeedTopTile } from './workspace/VpnTrafficWidget';
 
@@ -40,6 +40,7 @@ interface HeaderStatusBarProps {
   tableConfig: TableV2Config;
   telemetry: LiveTelemetry;
   speedHistory: number[];
+  ulSpeedHistory?: number[];
   vpnSpeedHistory?: number[];
   ecoMode: boolean;
   design: DesignConfig;
@@ -69,6 +70,8 @@ interface HeaderStatusBarProps {
   lampaSortStatus?: LampaSortStatusBadge;
   onOpenLampaSettings?: () => void;
   onOpenVpnSettings?: () => void;
+  onOpenEngineSettings?: () => void;
+  onOpenDiagnostics?: () => void;
   activePlaylistControl?: ActivePlaylistControl;
   moviesTopControl?: ActiveTopFeedControl;
   downloadsTopControl?: ActiveTopFeedControl;
@@ -91,6 +94,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   selectedIds,
   telemetry,
   speedHistory,
+  ulSpeedHistory = [],
   vpnSpeedHistory = [],
   ecoMode,
   design,
@@ -112,6 +116,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   lampaSortStatus,
   onOpenLampaSettings,
   onOpenVpnSettings,
+  onOpenEngineSettings,
+  onOpenDiagnostics,
   activePlaylistControl,
   moviesTopControl,
   downloadsTopControl,
@@ -397,11 +403,13 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
     if (isCards) {
       if (id === 'speed_chart') {
         return (
-          <SpeedSparkTile
+          <SpeedTopTile
+            telemetry={telemetry}
             speedHistory={speedHistory}
-            dlBps={telemetry.dl_bps}
-            ulBps={telemetry.ul_bps}
-            pingMs={telemetry.ping_ms}
+            ulHistory={ulSpeedHistory}
+            onOpenEngineSettings={onOpenEngineSettings}
+            onOpenDiagnostics={onOpenDiagnostics}
+            onToast={onToast}
           />
         );
       }
@@ -457,13 +465,15 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
 
     // Slim mode (~26 px)
     if (id === 'speed_chart') {
-      const fmt = (b: number) =>
-        b >= 1e6 ? `${(b / 1e6).toFixed(1)} МБ/с` : b >= 1e3 ? `${Math.round(b / 1e3)} КБ/с` : `${b} Б/с`;
       return (
-        <UiStatusWidget
-          label="Скорость"
-          value={`↓ ${fmt(telemetry.dl_bps)} · ↑ ${fmt(telemetry.ul_bps)}`}
-          tone="accent"
+        <SpeedTopTile
+          telemetry={telemetry}
+          speedHistory={speedHistory}
+          ulHistory={ulSpeedHistory}
+          onOpenEngineSettings={onOpenEngineSettings}
+          onOpenDiagnostics={onOpenDiagnostics}
+          onToast={onToast}
+          slim
         />
       );
     }

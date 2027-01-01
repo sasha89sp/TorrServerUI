@@ -7,6 +7,7 @@ use std::time::Duration;
 use chrono::Utc;
 use reqwest::Client;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
@@ -33,6 +34,26 @@ impl Drop for InflightNotifyGuard<'_> {
 }
 
 pub const CACHE_TTL_SECS: i64 = 14 * 86_400;
+
+static META_CACHE_TTL_DAYS: AtomicU16 = AtomicU16::new(14);
+static META_CACHE_TTL_INIT: AtomicBool = AtomicBool::new(false);
+
+pub fn set_meta_cache_ttl_days(days: u16) {
+    META_CACHE_TTL_DAYS.store(days.min(365), Ordering::Release);
+    META_CACHE_TTL_INIT.store(true, Ordering::Release);
+}
+
+pub fn effective_meta_ttl_days(userdata_dir: &Path) -> u16 {
+    if !META_CACHE_TTL_INIT.load(Ordering::Acquire) {
+        let cfg = crate::backend::metadata::load_tauri_metadata_settings(userdata_dir);
+        return cfg.meta_cache_ttl_days.min(365);
+    }
+    META_CACHE_TTL_DAYS.load(Ordering::Acquire).min(365)
+}
+
+pub fn effective_cache_ttl_secs(userdata_dir: &Path) -> i64 {
+    i64::from(effective_meta_ttl_days(userdata_dir)) * 86_400
+}
 
 static SYNCED_MATRIX_POSTERS: std::sync::OnceLock<Mutex<HashMap<String, String>>> = std::sync::OnceLock::new();
 
@@ -111,6 +132,7 @@ pub fn prune_cache_frames(userdata_dir: &Path) -> Result<(usize, u64), String> {
     let mut removed = 0usize;
     let mut freed = 0u64;
     let rd = fs::read_dir(&dir).map_err(|e| format!("Read cache dir failed: {e}"))?;
+    let ttl_secs = effective_cache_ttl_secs(userdata_dir);
     for entry in rd.flatten() {
         let p = entry.path();
         if !p.is_file() {
@@ -122,11 +144,15 @@ pub fn prune_cache_frames(userdata_dir: &Path) -> Result<(usize, u64), String> {
             .unwrap_or("")
             .to_ascii_lowercase();
         let should_remove = if ext == "json" {
-            fs::read_to_string(&p)
-                .ok()
-                .and_then(|s| serde_json::from_str::<ResolvedMetadata>(&s).ok())
-                .map(|m| now - m.fetched_at > CACHE_TTL_SECS)
-                .unwrap_or(true)
+            if ttl_secs <= 0 {
+                true
+            } else {
+                fs::read_to_string(&p)
+                    .ok()
+                    .and_then(|s| serde_json::from_str::<ResolvedMetadata>(&s).ok())
+                    .map(|m| now - m.fetched_at > ttl_secs)
+                    .unwrap_or(true)
+            }
         } else {
             matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "tmp")
         };

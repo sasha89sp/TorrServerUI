@@ -1,5 +1,5 @@
 export type SearchPreviewScope = 'all_matching' | 'selected_only' | 'entire_query';
-export type SelectedFetchPolicy = 'cache_first' | 'always_refresh';
+export type SelectedFetchPolicy = 'cache_first' | 'poster_desc_ok' | 'always_refresh';
 
 export interface MetadataSettingsConfig {
   auto_fetch: boolean;
@@ -10,6 +10,8 @@ export interface MetadataSettingsConfig {
   follow_table_sort: boolean;
   selected_fetch_policy: SelectedFetchPolicy;
   meta_concurrency: number;
+  meta_cache_ttl_days: number;
+  queue_skip_ratings_if_poster_desc: boolean;
 
   enable_tracker_html: boolean;
   enable_kp_api: boolean;
@@ -37,6 +39,8 @@ export const DEFAULT_METADATA_SETTINGS: MetadataSettingsConfig = {
   follow_table_sort: true,
   selected_fetch_policy: 'cache_first',
   meta_concurrency: 2,
+  meta_cache_ttl_days: 14,
+  queue_skip_ratings_if_poster_desc: false,
 
   enable_tracker_html: true,
   enable_kp_api: true,

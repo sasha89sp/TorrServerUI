@@ -199,9 +199,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       !/^загружено напрямую из/i.test(descTrim);
     const hasCompleteMeta =
       Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
+    const hasPosterAndDesc = Boolean(row.poster_url) && hasRealDesc;
     const policy = metaCfg.selected_fetch_policy || 'cache_first';
     const metaSessionKey = row.infohash ? row.infohash.trim().toLowerCase() : row.title;
-    if (policy === 'cache_first' && (hasCompleteMeta || checkedMetaInSession.has(metaSessionKey))) return;
+    if (
+      (policy === 'cache_first' && (hasCompleteMeta || checkedMetaInSession.has(metaSessionKey))) ||
+      (policy === 'poster_desc_ok' && (hasPosterAndDesc || checkedMetaInSession.has(metaSessionKey)))
+    ) {
+      return;
+    }
     checkedMetaInSession.add(metaSessionKey);
     let alive = true;
     const reqRowId = row.id;

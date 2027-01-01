@@ -400,6 +400,12 @@ export interface LiveTelemetry {
   vpn_ul_bps?: number;
   vpn_session_bytes?: number;
   vpn_active_conns?: number;
+  matrix_dl_bps?: number;
+  matrix_ul_bps?: number;
+  rqbit_dl_bps?: number;
+  rqbit_ul_bps?: number;
+  p2p_session_bytes?: number;
+  p2p_month_bytes?: number;
 }
 
 export interface MediaRow {
@@ -496,6 +502,7 @@ export interface RuntimeInfo {
   db_error?: string | null;
   db_path?: string;
   engines_booted?: boolean;
+  matrix_expected_at_boot?: boolean;
 }
 
 export type SearchMatchMode = 'default' | 'exact' | 'all' | 'any';

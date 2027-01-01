@@ -61,6 +61,7 @@ pub async fn ensure_matrix_running(
     }
     let t0 = Instant::now();
     let started = backend.process_mgr.start(&backend.userdata_dir, "matrix")?;
+    backend.matrix_skipped_at_boot.store(false, std::sync::atomic::Ordering::Release);
     emit_activity(
         app,
         &backend.userdata_dir,

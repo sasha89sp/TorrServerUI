@@ -177,7 +177,8 @@ async fn resolve_via_innertube_player(
                     if notes.len() < 8 {
                         notes.push(format!("{cname}/it{}/{}: {err1m}", cand.itag, cand.codec));
                     }
-                    if err1m == "IOS_1MiB_throttled" && ios_fallback.is_none() {
+                    // On tracks > 50s, YouTube throttles desktop c=IOS at ~1 MiB and <audio> aborts mid-playback.
+                    if err1m == "IOS_1MiB_throttled" && cand.dur_sec > 0 && cand.dur_sec <= 50 && ios_fallback.is_none() {
                         let final_mime = if probed_mime.starts_with("audio/") { probed_mime.clone() } else { cand.clean_mime.clone() };
                         if let Ok(local_url) = register_proxied_audio(
                             cand.url.clone(),
@@ -274,7 +275,7 @@ fn run_ytdlp_stream_once(
 ) -> Result<(String, u64), (String, bool)> {
     let mut cmd = Command::new(bin);
     cmd.args([
-        "--no-warnings", "--no-playlist", "--force-ipv4", "--socket-timeout", "8",
+        "--no-warnings", "--no-playlist", "--force-ipv4", "--socket-timeout", "6",
         "--user-agent", YTDLP_UA,
         "-f", "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
         "--print", "%(duration)s\t%(url)s",
@@ -308,7 +309,7 @@ fn run_ytdlp_stream_once(
         if let Some(e) = err_pipe { let _ = e.take(16 * 1024).read_to_end(&mut buf); }
         String::from_utf8_lossy(&buf).to_string()
     });
-    let deadline = Instant::now() + Duration::from_secs(16);
+    let deadline = Instant::now() + Duration::from_secs(9);
     let ok_exit = loop {
         match child.try_wait() {
             Ok(Some(st)) => break st.success(),
@@ -318,7 +319,7 @@ fn run_ytdlp_stream_once(
                 let _ = child.wait();
                 let _ = reader.join();
                 let _ = err_reader.join();
-                return Err(("timeout(16s)".to_string(), false));
+                return Err(("timeout(9s)".to_string(), false));
             }
         }
     };
@@ -482,7 +483,12 @@ pub async fn hum_resolve_stream(
         return Ok(ios);
     }
     let reason = if notes.is_empty() { String::new() } else { format!(" [{}]", notes.join("; ")) };
-    let err_msg = format!("Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){reason}");
+    let has_ios_throttle = notes.iter().any(|n| n.contains("IOS_1MiB_throttled"));
+    let err_msg = if has_ios_throttle {
+        format!("YouTube ограничивает прямой поток после ~1 МБ (IOS throttle) — включите AWG или Tor для Hum{reason}")
+    } else {
+        format!("Не удалось получить устойчивый аудиопоток трека (yt-dlp/InnerTube){reason}")
+    };
     crate::backend::hum_stream_cache::put_last_hum_outcome(vid, Err(err_msg.clone()));
     Err(err_msg)
 }

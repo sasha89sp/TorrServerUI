@@ -39,6 +39,7 @@ pub struct RuntimeInfo {
     pub db_error: Option<String>,
     pub db_path: String,
     pub engines_booted: bool,
+    pub matrix_expected_at_boot: bool,
 }
 
 fn atomic_write_json(path: &Path, value: &Value) -> Result<(), String> {
@@ -86,6 +87,21 @@ pub fn get_runtime_info(
         .join("app_data.db")
         .to_string_lossy()
         .to_string();
+    let engines_booted = backend.engines_booted.load(Ordering::Acquire);
+    let matrix_expected_at_boot = if backend.matrix_skipped_at_boot.load(Ordering::Acquire) {
+        false
+    } else if backend.process_mgr.is_running("matrix") {
+        true
+    } else {
+        let restore_mode = crate::backend::engine_restore::load_engine_restore_mode(&backend.userdata_dir);
+        if restore_mode == crate::backend::engine_restore::ENGINE_RESTORE_MODE_LAST {
+            crate::backend::engine_restore::load_running_engines_snapshot(&backend.userdata_dir)
+                .map(|s| s.engines.iter().any(|e| e == "matrix"))
+                .unwrap_or(true)
+        } else {
+            true
+        }
+    };
     RuntimeInfo {
         is_tauri: true,
         os: std::env::consts::OS.to_string(),
@@ -98,7 +114,8 @@ pub fn get_runtime_info(
         db_in_memory,
         db_error,
         db_path,
-        engines_booted: backend.engines_booted.load(Ordering::Acquire),
+        engines_booted,
+        matrix_expected_at_boot,
     }
 }
 

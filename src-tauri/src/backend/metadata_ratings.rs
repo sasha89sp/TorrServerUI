@@ -34,7 +34,6 @@ use crate::backend::metadata_wikidata::{
 };
 use crate::backend::process_mgr::ProcessManager;
 
-const RATINGS_HIT_TTL_SECS: i64 = 14 * 86_400;
 const RATINGS_RECENT_TTL_SECS: i64 = 12 * 3600;
 const RATINGS_NO_POSTER_TTL_SECS: i64 = 6 * 3600;
 const RATINGS_MISS_TTL_SECS: i64 = 20 * 60;
@@ -77,18 +76,22 @@ fn cache_path(userdata_dir: &Path, key: &str) -> PathBuf {
 }
 
 fn read_cache(userdata_dir: &Path, key: &str) -> Option<CachedRatings> {
+    let hit_ttl = crate::backend::metadata_cache::effective_cache_ttl_secs(userdata_dir);
+    if hit_ttl <= 0 {
+        return None;
+    }
     let c: CachedRatings = serde_json::from_str(&fs::read_to_string(cache_path(userdata_dir, key)).ok()?).ok()?;
     let has_desc = c.description.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false);
     let ttl = if (c.kp_rating.is_some() || c.imdb_rating.is_some()) && c.poster_url.is_some() && has_desc {
         if is_recent_release_year(c.year) && (c.kp_rating.is_none() || c.imdb_rating.is_none()) {
-            RATINGS_RECENT_TTL_SECS
+            hit_ttl.min(RATINGS_RECENT_TTL_SECS)
         } else {
-            RATINGS_HIT_TTL_SECS
+            hit_ttl
         }
     } else if c.kp_rating.is_some() || c.imdb_rating.is_some() || c.poster_url.is_some() {
-        RATINGS_NO_POSTER_TTL_SECS
+        hit_ttl.min(RATINGS_NO_POSTER_TTL_SECS)
     } else {
-        RATINGS_MISS_TTL_SECS
+        hit_ttl.min(RATINGS_MISS_TTL_SECS)
     };
     if Utc::now().timestamp() - c.fetched_at > ttl {
         return None;
@@ -112,6 +115,9 @@ fn mark_cached_diag(mut c: CachedRatings) -> CachedRatings {
 }
 
 fn write_cache(userdata_dir: &Path, key: &str, c: &CachedRatings) {
+    if crate::backend::metadata_cache::effective_meta_ttl_days(userdata_dir) == 0 {
+        return;
+    }
     let p = cache_path(userdata_dir, key);
     if let Some(parent) = p.parent() {
         let _ = fs::create_dir_all(parent);

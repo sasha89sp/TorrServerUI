@@ -222,6 +222,53 @@ export const modulesExtBridge = {
     };
   },
 
+  async getP2pTrafficDetails(): Promise<import('../types/modules567').P2pTrafficDetailsPayload> {
+    if (isTauriRuntime()) {
+      return invokeTauri<import('../types/modules567').P2pTrafficDetailsPayload>('get_p2p_traffic_details');
+    }
+    const now = Date.now();
+    const d = new Date();
+    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      matrix_online: true,
+      rqbit_online: true,
+      server_url: 'http://127.0.0.1:8090',
+      ping_ms: 8,
+      cache_bytes: 33_554_432,
+      free_disk_gb: 245.4,
+      active_torrents: 2,
+      offline_count: 1,
+      dl_bps: 4_850_000,
+      ul_bps: 420_000,
+      matrix_dl_bps: 3_620_000,
+      matrix_ul_bps: 310_000,
+      rqbit_dl_bps: 1_230_000,
+      rqbit_ul_bps: 110_000,
+      peak_dl_bps: 8_400_000,
+      peak_ul_bps: 920_000,
+      session_rx_bytes: 482_000_000,
+      session_tx_bytes: 44_200_000,
+      session_matrix_rx: 342_000_000,
+      session_matrix_tx: 31_000_000,
+      session_rqbit_rx: 140_000_000,
+      session_rqbit_tx: 13_200_000,
+      month_key: monthKey,
+      month_rx_bytes: 18_420_000_000,
+      month_tx_bytes: 1_650_000_000,
+      total_rx_bytes: 64_180_000_000,
+      total_tx_bytes: 5_210_000_000,
+      awg_mode: 'auto',
+      tor_on: false,
+      updated_at_ms: now,
+    };
+  },
+
+  async resetP2pTrafficStats(resetAll = false): Promise<void> {
+    if (isTauriRuntime()) {
+      await invokeTauri<void>('reset_p2p_traffic_stats', { resetAll });
+    }
+  },
+
   async readVpnLogTail(maxLines = 60): Promise<string> {
     if (!isTauriRuntime()) return 'Лог amnezia-box доступен в собранном приложении AsrX';
     return invokeTauri<string>('read_vpn_log_tail', { maxLines });

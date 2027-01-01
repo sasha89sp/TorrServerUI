@@ -1054,6 +1054,18 @@ export function useLibreGetWorkspace(
     [searchLookup, viewMode, audioPlayer.currentTrack?.url, audioPlayer.isPlaying]
   );
 
+  const videoLaunchGuardRef = useRef<{ url: string; ts: number }>({ url: '', ts: 0 });
+  const shouldLaunchVideo = useCallback((targetUrl: string): boolean => {
+    const key = targetUrl.trim();
+    if (!key) return false;
+    const now = Date.now();
+    if (videoLaunchGuardRef.current.url === key && now - videoLaunchGuardRef.current.ts < 1200) {
+      return false;
+    }
+    videoLaunchGuardRef.current = { url: key, ts: now };
+    return true;
+  }, []);
+
   const handleRowAction = useCallback(
     (actionId: string, row: MediaRow) => {
       if (actionId === 'act_add_playlist') {
@@ -1084,6 +1096,7 @@ export function useLibreGetWorkspace(
                 void audioPlayer.playItem(toQueueItem(searchItem), queueItemsFromSearch);
               }
             } else {
+              if (!shouldLaunchVideo(searchItem.url)) break;
               if (videoPlayerMode === 'builtin_browser' && /^https?:\/\//i.test(searchItem.url)) {
                 logUiAction('LibreGet', 'ok', 'Запуск видеоклипа во встроенном браузере', searchItem.title);
                 void libregetBridge
@@ -1156,6 +1169,7 @@ export function useLibreGetWorkspace(
         case 'act_play':
         case 'act_trailer':
           if (playTarget && task.ext !== 'gallery') {
+            if (!shouldLaunchVideo(playTarget)) break;
             if (videoPlayerMode === 'builtin_browser' && /^https?:\/\//i.test(playTarget)) {
               logUiAction('LibreGet', 'ok', 'Запуск задачи во встроенном браузере', task.title);
               void libregetBridge

@@ -112,6 +112,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
         let _ = tokio::task::spawn_blocking(move || {
             if mtx_local {
                 if !mtx_online && want_matrix {
+                    worker_backend.matrix_skipped_at_boot.store(false, std::sync::atomic::Ordering::Release);
                     if let Err(err) = worker_backend.process_mgr.start(&worker_backend.userdata_dir, "matrix") {
                         emit_activity(
                             &worker_app,
@@ -126,6 +127,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                         );
                     }
                 } else if !mtx_online && !want_matrix {
+                    worker_backend.matrix_skipped_at_boot.store(true, std::sync::atomic::Ordering::Release);
                     emit_activity(
                         &worker_app,
                         &worker_backend.userdata_dir,
@@ -138,6 +140,7 @@ pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState
                         None,
                     );
                 } else if mtx_online {
+                    worker_backend.matrix_skipped_at_boot.store(false, std::sync::atomic::Ordering::Release);
                     worker_backend.process_mgr.reparent_or_adopt(&worker_backend.userdata_dir, "matrix", true);
                 }
             }

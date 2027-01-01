@@ -86,6 +86,12 @@ function isSameTitleAndYear(
   if (a.year > 1900 && b.year > 1900 && Math.abs(a.year - b.year) > 1) return false;
   return true;
 }
+function buildSearchMetaTitleKey(title: string, year?: number): string {
+  const norm = metaNormTitleKey(title);
+  if (!norm || norm.length < 2) return '';
+  const y = year && year > 1900 ? year : 0;
+  return `${norm}|${y}`;
+}
 function sortColToReleaseMode(colId?: string): string {
   if (!colId) return 'new';
   if (colId === 'title' || colId === 'name') return 'name';
@@ -460,12 +466,28 @@ export default function App() {
     description?: string | null; topic_url?: string | null; kp_id?: number | null;
     imdb_id?: string | null; source: string;
   }>>({});
+  const searchMetaCacheRef = useRef<Record<string, {
+    infohash: string; title: string; year: number; type: string; studio: string;
+    tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
+    poster_url?: string | null; kp?: number | null; imdb?: number | null;
+    description?: string | null; topic_url?: string | null; kp_id?: number | null;
+    imdb_id?: string | null; source: string;
+  }>>({});
+  const searchMetaTitleMapRef = useRef<Map<string, {
+    infohash: string; title: string; year: number; type: string; studio: string;
+    tracker: string; quality: string; hdr: string; size_gb: number; files: string[];
+    poster_url?: string | null; kp?: number | null; imdb?: number | null;
+    description?: string | null; topic_url?: string | null; kp_id?: number | null;
+    imdb_id?: string | null; source: string;
+  }>>(new Map());
   const playlistMetaSavedSigRef = useRef<Map<string, string>>(new Map());
   const [sqliteMetaVersion, setSqliteMetaVersion] = useState(0);
   const posterInFlightRef = useRef<Set<string>>(new Set());
   const visibleRowsRef = useRef<MediaRow[]>([]);
   const [posterBackfillTick, setPosterBackfillTick] = useState(0);
   const [metaCfg, setMetaCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
+  const metaCfgRef = useRef<MetadataSettingsConfig>(metaCfg);
+  metaCfgRef.current = metaCfg;
   const [musicRows, setMusicRows] = useState<MediaRow[]>([]);
   const musicRowsRef = useRef<MediaRow[]>(musicRows);
   musicRowsRef.current = musicRows;
@@ -716,6 +738,7 @@ export default function App() {
   const [clipboardMonitor, setClipboardMonitor] = useState(true);
   const [runningSidecars, setRunningSidecars] = useState<string[]>([]);
   const [speedHistory, setSpeedHistory] = useState<number[]>(() => Array(24).fill(0));
+  const [ulSpeedHistory, setUlSpeedHistory] = useState<number[]>(() => Array(24).fill(0));
   const [vpnSpeedHistory, setVpnSpeedHistory] = useState<number[]>(() => Array(20).fill(0));
   const [stripDropZone, setStripDropZone] = useState<'top' | 'bottom' | null>(null);
 
@@ -755,7 +778,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.12');
+  const [appVersion, setAppVersion] = useState<string>('1.7.13');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -797,12 +820,33 @@ export default function App() {
     }
   }, []);
 
+  const saveSearchMetaFromRow = useCallback((r: MediaRow, source: string) => {
+    if ((metaCfgRef.current.meta_cache_ttl_days ?? 14) <= 0) return;
+    const rec = buildPlaylistMetaRecord(r, source);
+    if (!rec) return;
+    if (!rec.poster_url && !rec.description && rec.kp == null && rec.imdb == null) return;
+    searchMetaCacheRef.current[rec.infohash] = rec;
+    const tKey = buildSearchMetaTitleKey(rec.title, rec.year);
+    if (tKey) searchMetaTitleMapRef.current.set(tKey, rec);
+    if (isTauri) {
+      void metadataBridge.saveSearchMetaEntry(rec);
+    }
+  }, [isTauri]);
+
   const mergeDbStates = useCallback((rows: MediaRow[]): MediaRow[] => {
     const map = dbStatesRef.current;
     const metaMap = sqliteMetaCacheRef.current;
+    const searchMap = searchMetaCacheRef.current;
+    const searchTitleMap = searchMetaTitleMapRef.current;
+    const searchCacheOn = (metaCfgRef.current.meta_cache_ttl_days ?? 14) > 0;
     return rows.map((r) => {
       const h = r.infohash ? r.infohash.toLowerCase() : '';
-      const meta = h ? metaMap[h] : undefined;
+      const tKey = searchCacheOn ? buildSearchMetaTitleKey(r.title || r.raw_name || '', r.year) : '';
+      const meta =
+        (h ? metaMap[h] : undefined) ??
+        (searchCacheOn
+          ? (h ? searchMap[h] : undefined) ?? (tKey ? searchTitleMap.get(tKey) : undefined)
+          : undefined);
       const cleanMetaYear =
         meta &&
         meta.year === 2025 &&
@@ -1131,12 +1175,12 @@ export default function App() {
         });
       try {
         // STAGE 1: instant local/SQLite boot (ZERO network calls — never waits for MatriX or music!)
-        const [info, d, l, s, svcs, tStore, hCfg, dbStates, plState, metaCache] = await Promise.all([
+        const [info, d, l, s, svcs, tStore, hCfg, dbStates, plState, metaCache, searchMetaCache] = await Promise.all([
           track(tauriBridge.getRuntimeInfo().catch((): RuntimeInfo => ({
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.12',
+            version: '1.7.13',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1157,10 +1201,19 @@ export default function App() {
             return null;
           })),
           track(parityBridge.getPlaylistMetaCache().catch(() => ({}))),
+          track(metadataBridge.getSearchMetaCache()),
         ]);
         if (!alive) return;
         dbStatesRef.current = dbStates;
         sqliteMetaCacheRef.current = metaCache || {};
+        const nextSearchMap = searchMetaCache || {};
+        searchMetaCacheRef.current = nextSearchMap;
+        const tMap = new Map<string, typeof nextSearchMap[string]>();
+        for (const rec of Object.values(nextSearchMap)) {
+          const tk = buildSearchMetaTitleKey(rec.title, rec.year);
+          if (tk && !tMap.has(tk)) tMap.set(tk, rec);
+        }
+        searchMetaTitleMapRef.current = tMap;
         const instantMedia = info.is_tauri
           ? mergeDbStates(buildInstantMediaRowsFromSqlite(sqliteMetaCacheRef.current, plState))
           : mergeDbStates(await tauriBridge.getMediaRows().catch(() => []));
@@ -1321,34 +1374,44 @@ export default function App() {
           }, 250);
         }
         if (info.is_tauri) {
-          void (async () => {
-            const syncT0 = performance.now();
-            const delays = [0, 1000, 2000, 4000, 6000];
-            for (const waitMs of delays) {
-              if (!alive) return;
-              if (waitMs > 0) {
-                await new Promise((res) => window.setTimeout(res, waitMs));
-              }
-              if (!alive) return;
-              try {
-                const live = await tauriBridge.listMatrixTorrents(true);
+          if (info.matrix_expected_at_boot === false) {
+            logUiAction(
+              'Фильмы',
+              'ok',
+              'Синхронизация с MatriX пропущена при старте',
+              'restore_last не включал MatriX — список показан из SQLite без 5-кратного опроса',
+              { source: 'MatriX' }
+            );
+          } else {
+            void (async () => {
+              const syncT0 = performance.now();
+              const delays = [0, 1000, 2000, 4000, 6000];
+              for (const waitMs of delays) {
                 if (!alive) return;
-                if (live.length > 0) {
-                  setMediaRows(mergeDbStates(live));
-                  logUiAction(
-                    'Фильмы',
-                    'ok',
-                    'Синхронизация с MatriX завершена',
-                    `Получено раздач: ${live.length}`,
-                    { source: 'MatriX', durationMs: Math.round(performance.now() - syncT0) }
-                  );
-                  return;
+                if (waitMs > 0) {
+                  await new Promise((res) => window.setTimeout(res, waitMs));
                 }
-              } catch {
-                // retry on next backoff tick while MatriX starts up
+                if (!alive) return;
+                try {
+                  const live = await tauriBridge.listMatrixTorrents(true);
+                  if (!alive) return;
+                  if (live.length > 0) {
+                    setMediaRows(mergeDbStates(live));
+                    logUiAction(
+                      'Фильмы',
+                      'ok',
+                      'Синхронизация с MatriX завершена',
+                      `Получено раздач: ${live.length}`,
+                      { source: 'MatriX', durationMs: Math.round(performance.now() - syncT0) }
+                    );
+                    return;
+                  }
+                } catch {
+                  // retry on next backoff tick while MatriX starts up
+                }
               }
-            }
-          })();
+            })();
+          }
         }
         if (plState) {
           setPlaylistsState(plState);
@@ -1742,12 +1805,25 @@ export default function App() {
         (prev.vpn_dl_bps || 0) === (t.vpn_dl_bps || 0) &&
         (prev.vpn_ul_bps || 0) === (t.vpn_ul_bps || 0) &&
         (prev.vpn_session_bytes || 0) === (t.vpn_session_bytes || 0) &&
-        (prev.vpn_active_conns || 0) === (t.vpn_active_conns || 0)
+        (prev.vpn_active_conns || 0) === (t.vpn_active_conns || 0) &&
+        (prev.matrix_dl_bps || 0) === (t.matrix_dl_bps || 0) &&
+        (prev.matrix_ul_bps || 0) === (t.matrix_ul_bps || 0) &&
+        (prev.rqbit_dl_bps || 0) === (t.rqbit_dl_bps || 0) &&
+        (prev.rqbit_ul_bps || 0) === (t.rqbit_ul_bps || 0) &&
+        (prev.p2p_session_bytes || 0) === (t.p2p_session_bytes || 0) &&
+        (prev.p2p_month_bytes || 0) === (t.p2p_month_bytes || 0)
           ? prev
           : t
       );
       setSpeedHistory((prev) => {
         const nextVal = t.dl_bps > 0 ? t.dl_bps / (1024 * 1024) : 0;
+        if (nextVal === 0 && prev.length >= 8 && prev.every((v) => v === 0)) {
+          return prev;
+        }
+        return [...prev.slice(-23), Math.max(0, nextVal)];
+      });
+      setUlSpeedHistory((prev) => {
+        const nextVal = t.ul_bps > 0 ? t.ul_bps / (1024 * 1024) : 0;
         if (nextVal === 0 && prev.length >= 8 && prev.every((v) => v === 0)) {
           return prev;
         }
@@ -2280,12 +2356,18 @@ export default function App() {
       posterAttemptedRef.current.clear();
       setPosterBackfillTick((t) => t + 1);
     };
+    const onSearchMetaCleared = () => {
+      searchMetaCacheRef.current = {};
+      searchMetaTitleMapRef.current.clear();
+    };
     window.addEventListener('asrx:meta-settings-changed', onCfg);
     window.addEventListener('asrx:meta-backfill-missing', onBackfill);
+    window.addEventListener('asrx:search-meta-cleared', onSearchMetaCleared);
     return () => {
       alive = false;
       window.removeEventListener('asrx:meta-settings-changed', onCfg);
       window.removeEventListener('asrx:meta-backfill-missing', onBackfill);
+      window.removeEventListener('asrx:search-meta-cleared', onSearchMetaCleared);
     };
   }, []);
 
@@ -2405,6 +2487,8 @@ export default function App() {
       if (posterInFlightRef.current.has(k) || posterAttemptedRef.current.has(k)) return 'ok';
       if (forceMetaKeysRef.current.has(k)) return 'need';
       const missingDesc = isRawSourceDesc(r.description);
+      const hasPosterAndDesc = Boolean(r.poster_url) && !missingDesc;
+      if (metaCfg.queue_skip_ratings_if_poster_desc && hasPosterAndDesc) return 'ok';
       const isSufficient = Boolean(r.poster_url) && (r.kp != null || r.imdb != null);
       if (isSufficient) {
         if (!missingDesc) return 'ok';
@@ -2552,6 +2636,31 @@ export default function App() {
             description: nextDescription,
           };
         });
+      const buildMergedForCache = (): MediaRow => ({
+        ...orig,
+        poster_url: forceOverwrite
+          ? res.poster_url || orig.poster_url || undefined
+          : orig.poster_url || res.poster_url || undefined,
+        imdb_id: forceOverwrite
+          ? res.imdb_id || orig.imdb_id || undefined
+          : orig.imdb_id || res.imdb_id || undefined,
+        kp_id: forceOverwrite
+          ? res.kp_id || orig.kp_id || undefined
+          : orig.kp_id || res.kp_id || undefined,
+        topic_url: forceOverwrite
+          ? res.topic_url || orig.topic_url || undefined
+          : orig.topic_url || res.topic_url || undefined,
+        kp: forceOverwrite ? res.kp_rating ?? orig.kp ?? null : orig.kp ?? res.kp_rating ?? null,
+        imdb: forceOverwrite ? res.imdb_rating ?? orig.imdb ?? null : orig.imdb ?? res.imdb_rating ?? null,
+        year:
+          forceOverwrite && res.year && res.year > 1900
+            ? res.year
+            : resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
+        description:
+          resDesc && (forceOverwrite || isRawSourceDesc(orig.description))
+            ? resDesc
+            : orig.description,
+      });
       if (isRelFeed) {
         setInlineTabFeed((prev) =>
           prev.releases
@@ -2559,45 +2668,23 @@ export default function App() {
             : prev
         );
         setMediaRows(apply);
+        saveSearchMetaFromRow(buildMergedForCache(), forceOverwrite ? 'search_force' : 'search_feed');
       } else if (isRel) {
         setMediaRows(apply);
-        const updated: MediaRow = {
-          ...orig,
-          poster_url: forceOverwrite
-            ? res.poster_url || orig.poster_url || undefined
-            : orig.poster_url || res.poster_url || undefined,
-          imdb_id: forceOverwrite
-            ? res.imdb_id || orig.imdb_id || undefined
-            : orig.imdb_id || res.imdb_id || undefined,
-          kp_id: forceOverwrite
-            ? res.kp_id || orig.kp_id || undefined
-            : orig.kp_id || res.kp_id || undefined,
-          topic_url: forceOverwrite
-            ? res.topic_url || orig.topic_url || undefined
-            : orig.topic_url || res.topic_url || undefined,
-          kp: forceOverwrite ? res.kp_rating ?? orig.kp ?? null : orig.kp ?? res.kp_rating ?? null,
-          imdb: forceOverwrite ? res.imdb_rating ?? orig.imdb ?? null : orig.imdb ?? res.imdb_rating ?? null,
-          year:
-            forceOverwrite && res.year && res.year > 1900
-              ? res.year
-              : resolveEffectiveYear(orig.year, orig.raw_name, orig.title, res.year),
-          description:
-            resDesc && (forceOverwrite || isRawSourceDesc(orig.description))
-              ? resDesc
-              : orig.description,
-        };
+        const updated = buildMergedForCache();
         const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_force_refresh' : 'meta_backfill');
         if (metaRec) {
           sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
           playlistMetaSavedSigRef.current.set(
             metaRec.infohash,
-            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id || ''}|${(metaRec.description || '').slice(0, 60)}`
+            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
           );
           void tauriBridge.savePlaylistMetaEntry(metaRec);
         }
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
       } else if (isSrch) {
         setSearchRows(apply);
+        saveSearchMetaFromRow(buildMergedForCache(), forceOverwrite ? 'search_force' : 'search_tab');
       } else if (isDl) {
         setRqbitRows(apply);
       } else if (isHist) {
@@ -2719,6 +2806,8 @@ export default function App() {
     metaCfg.search_preview_scope,
     metaCfg.follow_table_sort,
     metaCfg.meta_concurrency,
+    metaCfg.queue_skip_ratings_if_poster_desc,
+    metaCfg.meta_cache_ttl_days,
     posterBackfillTick,
     unifiedReleasePool.length,
     releasePlaylist,
@@ -4810,11 +4899,13 @@ export default function App() {
     }
     const skipTypes = new Set(['Трек', 'Альбом', 'Игра', 'Софт', 'Файл', 'Книга']);
     const isMissingDesc = isRawMetaDesc(selectedRow.description);
+    const hasPosterAndDesc = Boolean(selectedRow.poster_url) && !isMissingDesc;
     const isMissingMeta =
       !selectedRow.poster_url || selectedRow.kp == null || selectedRow.imdb == null || isMissingDesc;
     const selPolicy = metaCfg.selected_fetch_policy || 'cache_first';
     if (skipTypes.has(selectedRow.type) || !selectedRow.title) return;
     if (selPolicy === 'cache_first' && !isMissingMeta) return;
+    if (selPolicy === 'poster_desc_ok' && hasPosterAndDesc) return;
     const k = metaAttemptKey(selectedRow);
     // Fire `always_refresh` once per selected row identity instead of looping when setMediaRows updates selectedRow.
     if (selPolicy === 'always_refresh') {
@@ -4908,15 +4999,19 @@ export default function App() {
           year: forceOverwrite && res.year && res.year > 1900 ? res.year : target.year > 1900 ? target.year : res.year || target.year,
           description: resDesc && (forceOverwrite || isMissingDesc) ? resDesc : target.description,
         };
-        setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
-        const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_select_force' : 'meta_select');
-        if (metaRec) {
-          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
-          playlistMetaSavedSigRef.current.set(
-            metaRec.infohash,
-            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
-          );
-          void tauriBridge.savePlaylistMetaEntry(metaRec);
+        if (isTopOrSearchRow) {
+          saveSearchMetaFromRow(updated, forceOverwrite ? 'search_select_force' : 'search_select');
+        } else {
+          setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
+          const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_select_force' : 'meta_select');
+          if (metaRec) {
+            sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+            playlistMetaSavedSigRef.current.set(
+              metaRec.infohash,
+              `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+            );
+            void tauriBridge.savePlaylistMetaEntry(metaRec);
+          }
         }
       })
       .catch(() => {
@@ -7032,23 +7127,31 @@ export default function App() {
             ? resDesc
             : targetRow.description,
       };
-      setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updatedForCache]));
-      if (isTauri) {
-        const metaRec = buildPlaylistMetaRecord(
+      const isSearchTarget = targetRow.id.startsWith('srch-') || isRelFeedActive;
+      if (isSearchTarget) {
+        saveSearchMetaFromRow(
           updatedForCache,
-          forceOverwrite ? 'meta_manual_refresh' : 'meta_inspector'
+          forceOverwrite ? 'search_manual_refresh' : 'search_inspector'
         );
-        if (metaRec) {
-          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
-          playlistMetaSavedSigRef.current.set(
-            metaRec.infohash,
-            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+      } else {
+        setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updatedForCache]));
+        if (isTauri) {
+          const metaRec = buildPlaylistMetaRecord(
+            updatedForCache,
+            forceOverwrite ? 'meta_manual_refresh' : 'meta_inspector'
           );
-          void tauriBridge.savePlaylistMetaEntry(metaRec);
+          if (metaRec) {
+            sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+            playlistMetaSavedSigRef.current.set(
+              metaRec.infohash,
+              `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+            );
+            void tauriBridge.savePlaylistMetaEntry(metaRec);
+          }
         }
       }
     },
-    [isTauri]
+    [isRelFeedActive, isTauri, saveSearchMetaFromRow]
   );
 
   const handleRowAction = useCallback(
@@ -9311,6 +9414,7 @@ export default function App() {
                 appVersion={appVersion}
                 telemetry={telemetry}
                 speedHistory={speedHistory}
+                ulSpeedHistory={ulSpeedHistory}
                 design={design}
                 layout={layout}
                 events={events}
@@ -9335,6 +9439,8 @@ export default function App() {
                 onOpenLayoutPresets={() => openSettingsAt('layout')}
                 onOpenLampaSettings={() => openSettingsAt('downloads')}
                 onOpenVpnSettings={() => openSettingsAt('vpn')}
+                onOpenEngineSettings={() => openSettingsAt('matrix')}
+                onOpenDiagnostics={() => openSettingsAt('diagnostics')}
                 onToggleAwg={() => {
                   if (isTauri) {
                     const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
@@ -9413,6 +9519,7 @@ export default function App() {
                   tableConfig={activeTableConfig}
                   telemetry={telemetry}
                   speedHistory={speedHistory}
+                  ulSpeedHistory={ulSpeedHistory}
                   vpnSpeedHistory={vpnSpeedHistory}
                   ecoMode={settings.portable.eco_mode}
                   design={design}
@@ -9433,9 +9540,12 @@ export default function App() {
                   onHideSlot={() => setCenterSlotVisible(activeTab, 'widgets', false)}
                   forceHidden={!getCenterSlotVisible(activeTab, 'widgets')}
                   onUpdateDesign={updateDesign}
+                  onToast={pushToast}
                   lampaSortStatus={lampaSortStatus}
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
                   onOpenVpnSettings={() => openSettingsAt('vpn')}
+                  onOpenEngineSettings={() => openSettingsAt('matrix')}
+                  onOpenDiagnostics={() => openSettingsAt('diagnostics')}
                   activePlaylistControl={activePlaylistControl}
                   moviesTopControl={moviesTopControl}
                   downloadsTopControl={downloadsTopControl}
@@ -9519,7 +9629,6 @@ export default function App() {
                   editMode={editMode}
                   searchFeedMode={searchFeedMode}
                   searchQuery={activeSearchQuery}
-                  onToast={pushToast}
                 />
 
                 {/* Полноценные аудиоплееры перенесены в единый нижний док (bottomSlotNode) */}

@@ -70,6 +70,10 @@ pub struct TauriMetadataSettings {
     pub selected_fetch_policy: String,
     #[serde(default = "default_meta_concurrency")]
     pub meta_concurrency: u8,
+    #[serde(default = "default_meta_cache_ttl_days")]
+    pub meta_cache_ttl_days: u16,
+    #[serde(default)]
+    pub queue_skip_ratings_if_poster_desc: bool,
 }
 
 fn default_true() -> bool {
@@ -84,6 +88,10 @@ fn default_meta_concurrency() -> u8 {
     4
 }
 
+fn default_meta_cache_ttl_days() -> u16 {
+    14
+}
+
 impl Default for TauriMetadataSettings {
     fn default() -> Self {
         Self {
@@ -92,6 +100,8 @@ impl Default for TauriMetadataSettings {
             follow_table_sort: true,
             selected_fetch_policy: default_selected_fetch_policy(),
             meta_concurrency: default_meta_concurrency(),
+            meta_cache_ttl_days: default_meta_cache_ttl_days(),
+            queue_skip_ratings_if_poster_desc: false,
         }
     }
 }
@@ -120,6 +130,8 @@ pub fn load_tauri_metadata_settings(userdata_dir: &Path) -> TauriMetadataSetting
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(mut cfg) = serde_json::from_str::<TauriMetadataSettings>(&raw) {
             cfg.meta_concurrency = cfg.meta_concurrency.clamp(1, 6);
+            cfg.meta_cache_ttl_days = cfg.meta_cache_ttl_days.min(365);
+            crate::backend::metadata_cache::set_meta_cache_ttl_days(cfg.meta_cache_ttl_days);
             return cfg;
         }
     }
@@ -128,12 +140,16 @@ pub fn load_tauri_metadata_settings(userdata_dir: &Path) -> TauriMetadataSetting
             if let Some(meta_val) = val.get("metadata").or_else(|| val.get("portable").and_then(|p| p.get("metadata"))) {
                 if let Ok(mut cfg) = serde_json::from_value::<TauriMetadataSettings>(meta_val.clone()) {
                     cfg.meta_concurrency = cfg.meta_concurrency.clamp(1, 6);
+                    cfg.meta_cache_ttl_days = cfg.meta_cache_ttl_days.min(365);
+                    crate::backend::metadata_cache::set_meta_cache_ttl_days(cfg.meta_cache_ttl_days);
                     return cfg;
                 }
             }
         }
     }
-    TauriMetadataSettings::default()
+    let def = TauriMetadataSettings::default();
+    crate::backend::metadata_cache::set_meta_cache_ttl_days(def.meta_cache_ttl_days);
+    def
 }
 
 pub fn save_metadata_settings(userdata_dir: &Path, cfg: &MetadataSettings) -> Result<(), String> {
@@ -151,6 +167,8 @@ pub fn save_tauri_metadata_settings(
 ) -> Result<(), String> {
     let mut normalized = cfg.clone();
     normalized.meta_concurrency = normalized.meta_concurrency.clamp(1, 6);
+    normalized.meta_cache_ttl_days = normalized.meta_cache_ttl_days.min(365);
+    crate::backend::metadata_cache::set_meta_cache_ttl_days(normalized.meta_cache_ttl_days);
     let encoded = serde_json::to_vec_pretty(&normalized).map_err(|e| format!("Serialize error: {e}"))?;
     atomic_write_bytes(&metadata_settings_path(userdata_dir), &encoded)?;
 

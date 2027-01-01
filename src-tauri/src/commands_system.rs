@@ -150,7 +150,12 @@ pub fn start_sidecar_process(
     id: String,
 ) -> Result<RunningSidecarInfo, String> {
     let info = match backend.process_mgr.start(&backend.userdata_dir, &id) {
-        Ok(i) => i,
+        Ok(i) => {
+            if id == "matrix" {
+                backend.matrix_skipped_at_boot.store(false, std::sync::atomic::Ordering::Release);
+            }
+            i
+        }
         Err(err) => {
             emit_activity(
                 &app,

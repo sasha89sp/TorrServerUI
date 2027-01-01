@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LiveTelemetry } from '../../types/argus';
 import { logUiAction } from '../../utils/activityLogger';
@@ -9,7 +9,7 @@ import {
   fmtVpnSpeed,
 } from './VpnTrafficPopover';
 
-function useAnchoredPopover(
+export function useAnchoredPopover(
   open: boolean,
   setOpen: (v: boolean) => void,
   direction: 'up' | 'down',
@@ -106,7 +106,7 @@ export const VpnSpeedBottomChip: React.FC<VpnSpeedWidgetProps> = ({
         data-log-action="Виджет скорости VPN (нижняя панель)"
         style={{ gap: 5 }}
       >
-        <span className={`status-dot ${info.dotClass}`} style={{ width: 6, height: 6 }} />
+        <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 6, height: 6 }} />
         <span className="sb-hide-xs" style={{ color: 'var(--text-muted)' }}>VPN</span>
         <strong className="mono tnum" style={{ color: !info.isOn ? 'var(--text-dim)' : info.isBusy ? 'var(--emerald)' : 'var(--accent)' }}>
           {info.valueText}
@@ -131,6 +131,7 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
   onToast,
   slim = false,
 }) => {
+  const gradId = useId();
   const [open, setOpen] = useState(false);
   const { btnRef, popRef, pos, updatePos } = useAnchoredPopover(open, setOpen, 'down', 316, 360);
   const info = summarizeChip(telemetry);
@@ -141,6 +142,7 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
   const max = Math.max(1000, ...pts);
   const w = 104;
   const h = 18;
+  const lastY = h - (Math.max(0, pts[pts.length - 1] || 0) / max) * (h - 2) - 1;
   const poly = pts.map((v, i) => `${((i / Math.max(1, pts.length - 1)) * w).toFixed(1)},${(h - (Math.max(0, v) / max) * (h - 2) - 1).toFixed(1)}`).join(' ');
   const area = `0,${h} ${poly} ${w},${h}`;
 
@@ -162,7 +164,7 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
           data-log-action="Виджет скорости VPN (верхняя панель)"
           style={{ gap: 5 }}
         >
-          <span className={`status-dot ${info.dotClass}`} style={{ width: 6, height: 6 }} />
+          <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 6, height: 6 }} />
           <span>VPN</span>
           <strong className="mono tnum" style={{ color: info.isOn ? (info.isBusy ? 'var(--emerald)' : 'var(--accent)') : 'var(--text-dim)' }}>
             {info.valueText}
@@ -176,23 +178,30 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
           title="Скорость и трафик именно по VPN-каналу (amnezia-box). Нажмите для деталей и списка сайтов."
           data-log-action="Виджет скорости VPN (карточка)"
           style={{
-            background: 'var(--card-subtle-bg)', border: '1px solid var(--border-soft)', borderRadius: 6,
+            background: 'var(--card-subtle-bg)', border: `1px solid ${open ? 'var(--emerald)' : 'var(--border-soft)'}`, borderRadius: 6,
             padding: '5px 9px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-            height: 52, minWidth: 144, flexShrink: 0, boxSizing: 'border-box', cursor: 'pointer', textAlign: 'left',
+            height: 52, minWidth: 146, flexShrink: 0, boxSizing: 'border-box', cursor: 'pointer', textAlign: 'left',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, width: '100%' }}>
             <span className="mono tnum" style={{ fontSize: 10, color: !info.isOn ? 'var(--text-dim)' : info.isBusy ? 'var(--emerald)' : 'var(--accent)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span className={`status-dot ${info.dotClass}`} style={{ width: 5, height: 5 }} />
+              <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 5, height: 5 }} />
               VPN {info.isOn ? `↓ ${fmtVpnSpeed(dl)}` : 'Выкл'}
             </span>
             <span className="mono tnum" style={{ fontSize: 9.8, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
               {info.isOn ? (sess > 0 ? fmtVpnBytes(sess) : `↑ ${fmtVpnSpeed(ul)}`) : '—'}
             </span>
           </div>
-          <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: h, display: 'block' }}>
-            <polygon points={area} fill="rgba(52, 211, 153, 0.14)" />
-            <polyline points={poly} fill="none" stroke={info.isOn ? 'var(--emerald)' : 'var(--text-dim)'} strokeWidth="1.5" strokeLinejoin="round" />
+          <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: h, display: 'block', overflow: 'visible' }}>
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={info.isOn ? 'rgba(52, 211, 153, 0.28)' : 'rgba(148, 155, 168, 0.12)'} />
+                <stop offset="100%" stopColor="rgba(52, 211, 153, 0.01)" />
+              </linearGradient>
+            </defs>
+            <polygon points={area} fill={`url(#${gradId})`} />
+            <polyline points={poly} fill="none" stroke={info.isOn ? 'var(--emerald)' : 'var(--text-dim)'} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+            {info.isBusy && <circle cx={w} cy={lastY} r="2.5" fill="var(--emerald)" />}
           </svg>
         </button>
       )}

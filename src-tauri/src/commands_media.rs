@@ -22,6 +22,26 @@ pub async fn get_live_telemetry(
 }
 
 #[tauri::command]
+pub async fn get_p2p_traffic_details(
+    backend: State<'_, Arc<BackendState>>,
+) -> Result<crate::backend::p2p_traffic_monitor::P2pTrafficDetailsPayload, String> {
+    Ok(crate::backend::p2p_traffic_monitor::build_details_payload(&backend).await)
+}
+
+#[tauri::command]
+pub fn reset_p2p_traffic_stats(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    reset_all: Option<bool>,
+) -> Result<(), String> {
+    crate::backend::p2p_traffic_monitor::reset_stats(
+        Some(&app),
+        &backend.userdata_dir,
+        reset_all.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
 pub async fn probe_matrix_engine(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,

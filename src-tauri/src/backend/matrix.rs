@@ -20,14 +20,28 @@ pub struct MatrixProbeResult {
     pub error: Option<String>,
 }
 
+fn fast_local_url(base_url: &str) -> (String, bool) {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    let norm = if let Some(rest) = trimmed.strip_prefix("http://localhost:") {
+        format!("http://127.0.0.1:{rest}")
+    } else if trimmed == "http://localhost" {
+        "http://127.0.0.1".to_string()
+    } else {
+        trimmed.to_string()
+    };
+    let is_loopback = norm.starts_with("http://127.0.0.1") || norm.starts_with("http://[::1]");
+    (norm, is_loopback)
+}
+
 pub async fn probe_matrix_with_totals(
     http: &Client,
     base_url: &str,
 ) -> (MatrixProbeResult, u64, u64, u64) {
-    let url = base_url.trim().trim_end_matches('/').to_string();
+    let (url, is_loopback) = fast_local_url(base_url);
     let t0 = Instant::now();
     let echo_url = format!("{url}/echo");
-    match http.get(&echo_url).timeout(Duration::from_millis(1600)).send().await {
+    let timeout_ms = if is_loopback { 900 } else { 1600 };
+    match http.get(&echo_url).timeout(Duration::from_millis(timeout_ms)).send().await {
         Ok(resp) if resp.status().is_success() => {
             let ping_ms = t0.elapsed().as_millis() as u64;
             let version = resp.text().await.unwrap_or_default().trim().to_string();
@@ -76,11 +90,13 @@ pub async fn probe_matrix(http: &Client, base_url: &str) -> MatrixProbeResult {
 }
 
 pub async fn list_torrents(http: &Client, base_url: &str) -> Result<Vec<Value>, String> {
-    let endpoint = format!("{}/torrents", base_url.trim_end_matches('/'));
+    let (norm, is_loopback) = fast_local_url(base_url);
+    let endpoint = format!("{norm}/torrents");
+    let timeout_ms = if is_loopback { 1800 } else { 5000 };
     let resp = http
         .post(&endpoint)
         .json(&json!({ "action": "list" }))
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_millis(timeout_ms))
         .send()
         .await
         .map_err(|e| format!("MatriX request failed: {e}"))?;

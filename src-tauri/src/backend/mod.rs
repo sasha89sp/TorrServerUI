@@ -19,6 +19,7 @@ pub mod db_playlist_meta;
 pub mod db_playlists;
 pub mod db_playlists_io;
 pub mod db_playlists_move;
+pub mod db_search_meta;
 pub mod db_trash;
 pub mod diagnostics;
 pub mod diagnostics_procs;
@@ -79,6 +80,7 @@ pub mod net_lan;
 pub mod os_url;
 pub mod os_utils;
 pub mod p2p_client;
+pub mod p2p_traffic_monitor;
 pub mod playlist_restore;
 pub mod player_tracker;
 pub mod poster_proxy;
@@ -152,6 +154,7 @@ pub struct BackendState {
     pub libreget_runner: Arc<LibreGetRunnerState>,
     pub libreget_bridge: Arc<LibreGetBridgeState>,
     pub engines_booted: std::sync::atomic::AtomicBool,
+    pub matrix_skipped_at_boot: std::sync::atomic::AtomicBool,
 }
 
 impl BackendState {
@@ -168,7 +171,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.12 (Tauri v2)")
+            .user_agent("AsrX/1.7.13 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 
@@ -193,6 +196,7 @@ impl BackendState {
             libreget_runner: Arc::new(LibreGetRunnerState::default()),
             libreget_bridge: Arc::new(LibreGetBridgeState::default()),
             engines_booted: std::sync::atomic::AtomicBool::new(false),
+            matrix_skipped_at_boot: std::sync::atomic::AtomicBool::new(false),
         }
     }
 

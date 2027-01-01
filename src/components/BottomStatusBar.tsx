@@ -21,6 +21,7 @@ import {
   BottomServicesWidget,
 } from './workspace/QuickStatusPopovers';
 import type { MiniAudioProps } from './workspace/SidebarMiniPlayer';
+import { SpeedBottomChip } from './workspace/SpeedTrafficWidget';
 import { VpnSpeedBottomChip } from './workspace/VpnTrafficWidget';
 
 export const DEFAULT_BOTTOM_WIDGETS: BottomStatusWidgetId[] = [
@@ -54,6 +55,7 @@ interface BottomStatusBarProps {
   appVersion?: string;
   telemetry: LiveTelemetry;
   speedHistory: number[];
+  ulSpeedHistory?: number[];
   design: DesignConfig;
   layout: LayoutConfig;
   events: ActivityEvent[];
@@ -75,6 +77,8 @@ interface BottomStatusBarProps {
   onOpenLayoutPresets?: () => void;
   onOpenLampaSettings?: () => void;
   onOpenVpnSettings?: () => void;
+  onOpenEngineSettings?: () => void;
+  onOpenDiagnostics?: () => void;
   onToggleAwg: () => void;
   onOpenSettings?: () => void;
   onToast?: (msg: string) => void;
@@ -83,17 +87,12 @@ interface BottomStatusBarProps {
   editMode: boolean;
 }
 
-function fmtSpeedShort(bps: number): string {
-  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} МБ/с`;
-  if (bps >= 1_000) return `${Math.round(bps / 1_000)} КБ/с`;
-  return `${bps} Б/с`;
-}
-
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.7.12',
+  appVersion = '1.7.13',
   telemetry,
   speedHistory,
+  ulSpeedHistory = [],
   design,
   layout,
   events,
@@ -115,6 +114,8 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   onOpenLayoutPresets,
   onOpenLampaSettings,
   onOpenVpnSettings,
+  onOpenEngineSettings,
+  onOpenDiagnostics,
   onToggleAwg,
   onOpenSettings,
   onToast,
@@ -422,31 +423,17 @@ export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
           </button>
         );
       }
-      case 'speed_spark': {
-        const bars = speedHistory.slice(-8);
-        const maxVal = Math.max(1, ...bars);
+      case 'speed_spark':
         return (
-          <div className="sb-chip sb-hide-xs" style={{ gap: 6 }}>
-            <span className="tstrip-spark" style={{ height: 12 }}>
-              {bars.map((v, i) => (
-                <span
-                  key={i}
-                  className="tstrip-bar"
-                  style={{
-                    width: 2,
-                    height: v > 0 ? `${Math.max(20, Math.round((v / maxVal) * 100))}%` : '14%',
-                    opacity: v > 0 ? 1 : 0.28,
-                  }}
-                />
-              ))}
-            </span>
-            <span className="mono tnum" style={{ color: 'var(--emerald)' }}>
-              ↓ {fmtSpeedShort(telemetry.dl_bps)}
-            </span>
-            <span className="mono tnum">↑ {fmtSpeedShort(telemetry.ul_bps)}</span>
-          </div>
+          <SpeedBottomChip
+            telemetry={telemetry}
+            speedHistory={speedHistory}
+            ulHistory={ulSpeedHistory}
+            onOpenEngineSettings={onOpenEngineSettings}
+            onOpenDiagnostics={onOpenDiagnostics}
+            onToast={onToast}
+          />
         );
-      }
       case 'vpn_speed':
         return (
           <VpnSpeedBottomChip

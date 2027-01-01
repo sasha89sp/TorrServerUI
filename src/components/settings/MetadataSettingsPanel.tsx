@@ -39,6 +39,7 @@ const PROVIDER_ITEMS: { key: BoolKey; title: string; subtitle: string; icon: str
 export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ onToast }) => {
   const [cfg, setCfg] = useState<MetadataSettingsConfig>(DEFAULT_METADATA_SETTINGS);
   const [cacheStats, setCacheStats] = useState<MetadataCacheStats | null>(null);
+  const [searchMetaCount, setSearchMetaCount] = useState<number>(0);
   const [probeQuery, setProbeQuery] = useState('Дюна');
   const [probeResult, setProbeResult] = useState<MetadataProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
@@ -49,10 +50,12 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
     void Promise.all([
       metadataBridge.loadConfig(),
       metadataBridge.getCacheStats(),
-    ]).then(([loadedCfg, loadedCache]) => {
+      metadataBridge.getSearchMetaCount(),
+    ]).then(([loadedCfg, loadedCache, loadedSearchCnt]) => {
       if (!active) return;
       setCfg(loadedCfg);
       setCacheStats(loadedCache);
+      setSearchMetaCount(loadedSearchCnt);
     });
     return () => {
       active = false;
@@ -108,7 +111,7 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         </div>
         <div style={{ padding: '12px 16px', fontSize: 11.4, lineHeight: 1.5, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)' }}>
           <strong style={{ color: 'var(--text)', display: 'block', marginBottom: 4 }}>
-            Только открытые источники без API-ключей (кеш 14 дн., промахи 20 мин):
+            Только открытые источники без API-ключей (кеш {cfg.meta_cache_ttl_days ?? 14} дн., промахи 20 мин):
           </strong>
           1) Страница RuTor (оценки + ID КП/IMDb с прокси AWG/Tor) → 2) Wikidata (P2603 / P345) → 3) Кинопоиск XML → 4) IMDb Suggest → 5) Stremio Cinemeta → 6) Открытый HTML IMDb (JSON-LD) → 7) Apple iTunes RU / RuWikipedia / TVMaze. Ход поиска и причины промахов пишутся в «Реальный монитор» (раздел «Рейтинги»).
         </div>
@@ -194,10 +197,22 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
         <UiSettingsRow
           icon="database"
           title="Поведение при клике по уже загруженной строке"
-          subtitle="Брать готовые данные мгновенно из кэша или всегда перепроверять сеть"
+          subtitle="Брать готовые данные из кэша (полностью или при наличии постера+описания) либо обновлять сеть"
           statusNode={
-            <UiBadge tone={(cfg.selected_fetch_policy || 'cache_first') === 'cache_first' ? 'emerald' : 'amber'}>
-              {(cfg.selected_fetch_policy || 'cache_first') === 'cache_first' ? 'Из кэша' : 'Всегда'}
+            <UiBadge
+              tone={
+                (cfg.selected_fetch_policy || 'cache_first') === 'always_refresh'
+                  ? 'amber'
+                  : cfg.selected_fetch_policy === 'poster_desc_ok'
+                    ? 'accent'
+                    : 'emerald'
+              }
+            >
+              {(cfg.selected_fetch_policy || 'cache_first') === 'always_refresh'
+                ? 'Всегда'
+                : cfg.selected_fetch_policy === 'poster_desc_ok'
+                  ? 'Постер+опис.'
+                  : 'Из кэша'}
             </UiBadge>
           }
           controlNode={
@@ -205,10 +220,84 @@ export const MetadataSettingsPanel: React.FC<MetadataSettingsPanelProps> = ({ on
               value={cfg.selected_fetch_policy || 'cache_first'}
               options={[
                 { value: 'cache_first', label: 'Брать из кэша (если всё есть)' },
+                { value: 'poster_desc_ok', label: 'Брать из кэша (если есть постер и описание)' },
                 { value: 'always_refresh', label: 'Всегда обновлять при выборе' },
               ]}
               onChange={(v) => patch('selected_fetch_policy', v as SelectedFetchPolicy)}
             />
+          }
+        />
+        <UiSettingsRow
+          icon="layers"
+          title="Фоновая очередь: достаточно постера и описания"
+          subtitle="Опционально не догружать отсутствующие оценки КП/IMDb в фоне, если постер и описание уже есть"
+          statusNode={
+            <UiBadge tone={cfg.queue_skip_ratings_if_poster_desc ? 'emerald' : 'default'}>
+              {cfg.queue_skip_ratings_if_poster_desc ? 'Вкл' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={Boolean(cfg.queue_skip_ratings_if_poster_desc)}
+              onChange={(v) => patch('queue_skip_ratings_if_poster_desc', v)}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="clock"
+          title="Кэш метаданных Поиска и Топов (срок хранения в днях)"
+          subtitle="Хранит только постеры, описания и оценки поисковых запросов в SQLite (0 = отключить кэш)"
+          statusNode={
+            <UiBadge tone={(cfg.meta_cache_ttl_days ?? 14) > 0 ? 'emerald' : 'default'}>
+              {(cfg.meta_cache_ttl_days ?? 14) > 0
+                ? `${cfg.meta_cache_ttl_days ?? 14} дн. · ${searchMetaCount} зап.`
+                : 'Выкл'}
+            </UiBadge>
+          }
+          wide
+          controlNode={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', width: '100%' }}>
+              <input
+                type="number"
+                min={0}
+                max={365}
+                className="argus-inp mono tnum"
+                value={cfg.meta_cache_ttl_days ?? 14}
+                onChange={(e) => {
+                  const raw = Number(e.target.value);
+                  const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(365, Math.round(raw))) : 14;
+                  patch('meta_cache_ttl_days', clamped);
+                }}
+                style={{ width: 68, fontSize: 11.5 }}
+                aria-label="Срок хранения кэша метаданных поиска в днях"
+              />
+              {[0, 7, 14, 30].map((d) => {
+                const active = (cfg.meta_cache_ttl_days ?? 14) === d;
+                return (
+                  <UiButton
+                    key={d}
+                    size="xs"
+                    variant={active ? 'primary' : 'default'}
+                    onClick={() => patch('meta_cache_ttl_days', d)}
+                  >
+                    {d === 0 ? 'Выкл' : `${d}д`}
+                  </UiButton>
+                );
+              })}
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  const removed = await metadataBridge.clearSearchMetaCache();
+                  setSearchMetaCount(0);
+                  window.dispatchEvent(new CustomEvent('asrx:search-meta-cleared'));
+                  setStatusNote(`Кэш метаданных поиска очищен (${removed})`);
+                  onToast(`Кэш метаданных поиска очищен (${removed} записей)`);
+                }}
+              >
+                Очистить кэш поиска
+              </UiButton>
+            </div>
           }
         />
         <UiSettingsRow

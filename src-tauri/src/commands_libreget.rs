@@ -262,7 +262,7 @@ pub fn libreget_play_file(
             let map = LAST_PLAY.get_or_init(|| Mutex::new(HashMap::new()));
             if let Ok(mut g) = map.lock() {
                 if let Some(prev) = g.get(&key) {
-                    if prev.elapsed() < Duration::from_millis(1500) {
+                    if prev.elapsed() < Duration::from_millis(3500) {
                         emit_activity(
                             &app,
                             &backend.userdata_dir,

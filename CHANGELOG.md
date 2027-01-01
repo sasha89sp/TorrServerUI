@@ -2,6 +2,23 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.13] - 2027-01-01
+- **Живой виджет скорости P2P с графиком, статистикой за месяц и поповером (`p2p_traffic_monitor.rs`, `SpeedTrafficWidget.tsx`, `SpeedTrafficPopover.tsx`, `VpnTrafficWidget.tsx`, `telemetry.rs`):**
+  - Верхний виджет (`speed_chart`) и нижний чип (`speed_spark`) обновлены в стиле виджета VPN: плавная SVG-кривая с градиентной заливкой, пульсирующий индикатор и светящаяся конечная точка графика (аналогично доработан и `VpnSpeedTopTile`/`VpnSpeedBottomChip`).
+  - Добавлен учёт трафика P2P (`MatriX` + `rqbit`) за сессию, текущий месяц и за всё время с сохранением в `UserData/p2p_traffic.json`; по клику открывается подробный адаптивный поповер (`SpeedTrafficPopover`: живые `↓ / ↑`, пики, двойной график `DL / UL`, карточки `Сессия / Месяц / Всего`, разбивка `MatriX` / `rqbit`, канал VPN/Tor, свободный диск, сброс счётчиков и переходы в «Движки»/«Монитор»).
+- **Кэш метаданных Поиска и Топов (`asrx_search_meta`) с настраиваемым сроком хранения (`db_search_meta.rs`, `metadata.rs`, `metadata_cache.rs`, `commands_metadata.rs`, `MetadataSettingsPanel.tsx`, `App.tsx`):**
+  - Добавлена таблица SQLite `asrx_search_meta` — сохраняет только метаданные (постер, описание, оценки КП/IMDb, ID, `topic_url`, год) без записи поисковой выдачи в плейлисты.
+  - В «Настройки → Метаданные» добавлена настройка срока хранения (`meta_cache_ttl_days`: `0..=365` дней, по умолчанию `14`, `0` = выключено, быстрые пресеты `Выкл / 7 / 14 / 30 дн.`) со счётчиком записей и кнопкой очистки; тот же TTL синхронизирован с дисковыми кэшами `UserData/cache/posters` и `cache/ratings`.
+- **Новая 3-я опция клика «Брать из кэша (если есть постер и описание)» и опция очереди (`metadata.ts`, `MetadataSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`):**
+  - В `selected_fetch_policy` добавлен режим `'poster_desc_ok'` (достаточно постера + описания без повторного сетевого поиска при клике по строке).
+  - Добавлен отдельный переключатель `queue_skip_ratings_if_poster_desc` (по умолчанию выкл.) для пропуска поиска рейтингов в фоновой очереди, если у фильма уже есть постер и описание.
+- **Исправления по сессионному логу `v1.7.12` (`boot.rs`, `commands.rs`, `matrix.rs`, `hum_stream.rs`, `sidecars.rs`, `commands_libreget.rs`, `useLibreGetWorkspace.ts`, `tauriBridge.ts`, `App.tsx`):**
+  - Подавлены лишние стартовые ретраи `RETRY list_matrix_torrents` и 2-секундные задержки локального IPv6 `localhost`, когда режим `restore_last` осознанно не запускал `MatriX` (при наличии `MatriX` поведение прежнее).
+  - Таймаут `Hum` `yt-dlp` сжат (`16s → 9s`, `--socket-timeout 6`), а потоки с ограничением `IOS_1MiB_throttled` больше не отдаются как fallback для треков длиннее `50с` (выводится подсказка включить AWG/Tor вместо обрыва на `1.44 MiB`).
+  - Устранён двойной запуск `mpv.exe` при повторном/двойном клике (`stop_auxiliary_pid` перед запуском нового окна + `LAST_PLAY` debounce `3500 мс` на бэкенде + `1200 мс` защита на фронте в `useLibreGetWorkspace.ts`).
+  - Откалиброваны пороги `slowThresholdForCmd` (`9000 мс`) для холодного запуска плеера (`launch_tracked_player_cmd`, `libreget_play_file`) и резолва аудио (`hum_resolve_stream`, `libreget_resolve_audio`).
+- **Версия (`1.7.12 → 1.7.13`):** синхронно повышена во всех файлах проекта и QA-чеклисте.
+
 ## [1.7.12] - 2027-01-01
 - **Исправление принудительного обновления метаданных (`force_refresh`, `metadata_ratings.rs`, `App.tsx`):**
   - В `enrich_metadata_with_ratings_with_prefetched` и `fetch_ratings_fresh` при `force_refresh = true` отключён ранний выход по старым полям и старые оценки очищаются перед новым прогоном RuTor / KP XML / IMDb / Cinemeta, а свежие оценки, постер, описание, ID и год перезаписывают прежние значения.

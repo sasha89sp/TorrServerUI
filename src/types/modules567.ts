@@ -61,6 +61,39 @@ export interface VpnTrafficDetailsPayload {
   updated_at_ms: number;
 }
 
+export interface P2pTrafficDetailsPayload {
+  matrix_online: boolean;
+  rqbit_online: boolean;
+  server_url: string;
+  ping_ms: number;
+  cache_bytes: number;
+  free_disk_gb: number;
+  active_torrents: number;
+  offline_count: number;
+  dl_bps: number;
+  ul_bps: number;
+  matrix_dl_bps: number;
+  matrix_ul_bps: number;
+  rqbit_dl_bps: number;
+  rqbit_ul_bps: number;
+  peak_dl_bps: number;
+  peak_ul_bps: number;
+  session_rx_bytes: number;
+  session_tx_bytes: number;
+  session_matrix_rx: number;
+  session_matrix_tx: number;
+  session_rqbit_rx: number;
+  session_rqbit_tx: number;
+  month_key: string;
+  month_rx_bytes: number;
+  month_tx_bytes: number;
+  total_rx_bytes: number;
+  total_tx_bytes: number;
+  awg_mode: string;
+  tor_on: boolean;
+  updated_at_ms: number;
+}
+
 export interface AmneziaSettings {
   mode: AmneziaMode;
   backend: VpnBackendKind;
