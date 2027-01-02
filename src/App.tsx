@@ -779,7 +779,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.14');
+  const [appVersion, setAppVersion] = useState<string>('1.7.15');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1181,7 +1181,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.14',
+            version: '1.7.15',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -6193,7 +6193,7 @@ export default function App() {
                   videoMode,
                   audioMode,
                   encoderMode,
-                  streamMode: cachedCompat.streamMode,
+                  streamMode: cachedCompat.effectiveStreamMode,
                   isLegacyTv: cachedCompat.isLegacyTv,
                   isSamsung: cachedCompat.isSamsung,
                   startSecs: dlnaStartSecs,
@@ -6224,7 +6224,7 @@ export default function App() {
                     initialOffsetSecs: castRes?.start_secs ?? 0,
                     initialDurationSecs: castRes?.duration_secs ?? 0,
                     protocol: castRes?.protocol,
-                    streamMode: cachedCompat.streamMode,
+                    streamMode: cachedCompat.effectiveStreamMode,
                     hlsSessionId: castRes?.hls_session_id,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
@@ -6274,7 +6274,7 @@ export default function App() {
                 videoMode: tvCompat.videoMode,
                 audioMode: tvCompat.audioMode,
                 encoderMode: tvCompat.encoderMode,
-                streamMode: tvCompat.streamMode,
+                streamMode: tvCompat.effectiveStreamMode,
                 isLegacyTv: tvCompat.isLegacyTv,
                 isSamsung: tvCompat.isSamsung,
                 startSecs: dlnaStartSecs,
@@ -6305,7 +6305,7 @@ export default function App() {
                   initialOffsetSecs: castRes?.start_secs ?? 0,
                   initialDurationSecs: castRes?.duration_secs ?? 0,
                   protocol: castRes?.protocol,
-                  streamMode: tvCompat.streamMode,
+                  streamMode: tvCompat.effectiveStreamMode,
                   hlsSessionId: castRes?.hls_session_id,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
@@ -6385,7 +6385,7 @@ export default function App() {
           videoMode: epCompat.videoMode,
           audioMode: epCompat.audioMode,
           encoderMode: epCompat.encoderMode,
-          streamMode: dlnaSession.streamMode ?? epCompat.streamMode,
+          streamMode: dlnaSession.streamMode ?? epCompat.effectiveStreamMode,
           isLegacyTv: epCompat.isLegacyTv,
           isSamsung: epCompat.isSamsung,
           startSecs: dlnaSession.autoResume && rememberEp && epSavedSecs >= 5 ? epSavedSecs : undefined,
@@ -6493,7 +6493,7 @@ export default function App() {
                 videoMode: cachedCompat.videoMode,
                 audioMode: cachedCompat.audioMode,
                 encoderMode: cachedCompat.encoderMode,
-                streamMode: cachedCompat.streamMode,
+                streamMode: cachedCompat.effectiveStreamMode,
                 isLegacyTv: cachedCompat.isLegacyTv,
                 isSamsung: cachedCompat.isSamsung,
                 protocol: cachedTv?.protocol,
@@ -6512,7 +6512,7 @@ export default function App() {
                   initialOffsetSecs: castRes?.start_secs ?? 0,
                   initialDurationSecs: castRes?.duration_secs ?? 0,
                   protocol: castRes?.protocol,
-                  streamMode: cachedCompat.streamMode,
+                  streamMode: cachedCompat.effectiveStreamMode,
                   hlsSessionId: castRes?.hls_session_id,
                   startedAt: Date.now(),
                 });
@@ -6533,7 +6533,7 @@ export default function App() {
               videoMode: tvCompat.videoMode,
               audioMode: tvCompat.audioMode,
               encoderMode: tvCompat.encoderMode,
-              streamMode: tvCompat.streamMode,
+              streamMode: tvCompat.effectiveStreamMode,
               isLegacyTv: tvCompat.isLegacyTv,
               isSamsung: tvCompat.isSamsung,
               protocol: tvs[0].protocol,
@@ -6552,7 +6552,7 @@ export default function App() {
                 initialOffsetSecs: castRes?.start_secs ?? 0,
                 initialDurationSecs: castRes?.duration_secs ?? 0,
                 protocol: castRes?.protocol,
-                streamMode: tvCompat.streamMode,
+                streamMode: tvCompat.effectiveStreamMode,
                 hlsSessionId: castRes?.hls_session_id,
                 startedAt: Date.now(),
               });

@@ -251,6 +251,7 @@ pub fn run() {
             });
             app.manage(backend.clone());
             crate::backend::webview_suspend::init_from_userdata(&backend.userdata_dir);
+            crate::backend::net_lan::init_preferred_lan_ip(&backend.userdata_dir);
             if started_minimized {
                 crate::backend::webview_suspend::on_main_window_hidden("tray");
             }
@@ -445,6 +446,8 @@ pub fn run() {
             commands_tv::lan_bridge_status,
             commands_tv::lan_bridge_start,
             commands_tv::lan_bridge_stop,
+            commands_tv::lan_list_interfaces,
+            commands_tv::lan_set_preferred_ip,
             commands_tv::dlna_discover_tvs,
             commands_tv::dlna_cast_url,
             commands_tv::dlna_control_tv,

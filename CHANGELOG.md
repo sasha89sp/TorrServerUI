@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.15] - 2027-01-02
+- **Привязка SSDP / mDNS и ссылок ТВ к физическому LAN-адаптеру в обход VPN (`net_lan.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `commands_tv.rs`, `commands_cast.rs`, `lib.rs`, `DownloadsLampaPanel.tsx`):**
+  - В `net_lan.rs` добавлен учёт имён интерфейсов и признака виртуальности (`utun`/`tun`/`wintun`/`amnezia`/`docker` и диапазоны `198.18.0.0/15`, `100.64.0.0/10`, `172.17.x.x`), а также сохраняемый выбор основного LAN IP (`UserData/lan_preferred_ip.txt`).
+  - `bind_ssdp_multicast_socket`, `dlna_ssdp` и `cast_discovery` переведены на `detect_physical_lan_ipv4s()` (жёсткий приоритет выбранного/физического LAN-интерфейса с `set_multicast_if_v4` без отправки multicast в VPN/TUN).
+  - Добавлены IPC-команды `lan_list_interfaces` и `lan_set_preferred_ip`, строка «Адаптер LAN для ТВ (обход VPN)» в «Настройки → Загрузки / Lampa» и вывод списка LAN/pin в «Реальный монитор» при поиске DLNA/Cast.
+- **Автооткат DLNA `direct → mpegts → hls` с запоминанием рабочего режима ТВ (`parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`, `DownloadsLampaPanel.tsx`):**
+  - В `useDlnaRemote.ts` реализован 3-ступенчатый автооткат при тихом сбросе ТВ на `00:00`: `direct → MPEG-TS (H.264) → HLS (.m3u8)` с защитой от ручной блокировки режима пользователем и подробным логированием в «Реальный монитор».
+  - После `5с` стабильного воспроизведения (`PLAYING`) выигравший режим (`direct`/`mpegts`/`hls`) сохраняется в профиле ТВ (`lastWorkingMode`), отображается бейджем «Проверен: …» в настройках и автоматически используется как `effectiveStreamMode` при следующих запусках (для `auto`-профиля).
+- **Версия (`1.7.14 → 1.7.15`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-131`.
+
 ## [1.7.14] - 2027-01-02
 - **Миграция LAN-моста (`:8091..=8096`) на `axum 0.7` (`lan_bridge.rs`, `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_routes_lampa.rs`, `lan_routes_tv.rs`, `dlna_server.rs`, `poster_proxy.rs`, `lan_bridge_playback.rs`, `browser_bar.rs`):**
   - Вместо самописного HTTP-сервера маршруты разнесены по модульным роутерам `axum::Router` с единым CORS-middleware, автоматической обработкой `HEAD` на `get(...)` и `ConnectInfo<SocketAddr>`.

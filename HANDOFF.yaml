@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.14"
+version: "1.7.15"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.15 (Жёсткая привязка SSDP/mDNS к физическому LAN мимо VPN + автооткат DLNA direct → mpegts → hls с памятью ТВ):
+  1) `net_lan.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `commands_tv.rs`, `commands_cast.rs`, `lib.rs`: `LanInterfaceInfo`, определение виртуальных адаптеров/диапазонов (`198.18.0.0/15`, `100.64.0.0/10`, `172.17.x.x`), сохранение выбранного `lan_preferred_ip.txt`, `detect_physical_lan_ipv4s()` для SSDP/mDNS и `set_multicast_if_v4`, IPC-команды `lan_list_interfaces` и `lan_set_preferred_ip`, логи LAN/pin в «Реальном мониторе».
+  2) `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`, `DownloadsLampaPanel.tsx`: 3-ступенчатый автооткат DLNA `direct → MPEG-TS → HLS (.m3u8)` при тихом сбросе на `00:00`, сохранение `lastWorkingMode` после `5с` `PLAYING`, `effectiveStreamMode` при следующих запусках (`auto`), выбор LAN-адаптера и бейдж «Проверен: …» в настройках ТВ.
+  3) Версия `1.7.14 → 1.7.15` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-131`).
+  Следующий шаг: запушить `v1.7.15` в GitHub, проверить CI и протестировать поиск ТВ при активном VPN (`amnezia-box`) + автооткат на старых Philips/Samsung/Android TV; далее отдельно спланировать встроенный лёгкий Rust торрент-движок вместо внешнего `MatriX`.
   v1.7.14 (Этап 2 ТВ/LAN-стека: Axum LAN-мост, HLS remux, pure-Rust Chromecast Cast v2 и единый транспорт ТВ):
   1) `Cargo.toml`, `lan_bridge.rs`, `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_routes_lampa.rs`, `lan_routes_tv.rs`, `dlna_server.rs`, `poster_proxy.rs`, `lan_bridge_playback.rs`, `browser_bar.rs`: миграция LAN-моста (`:8091..=8096`) на `axum 0.7` + `tokio-util 0.7` (`ReaderStream` + `tokio::io::duplex`, CORS middleware, авто-`HEAD`, `ConnectInfo<SocketAddr>`); `lan_bridge_http.rs` сохранён для `libreget_bridge.rs`.
   2) `tv_remux_hls.rs`, `lan_routes_tv.rs`, `lib.rs`: кроссплатформенный HLS (`.m3u8` + `.ts`) remux (4с сегменты, `event`, `independent_segments+temp_file`, GOP, HW→CPU fallback, `android_tools` ffmpeg_path, `process_guard`, GC и остановка всех сессий на `quit`/`RunEvent::Exit`).

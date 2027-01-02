@@ -3,19 +3,95 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::sync::{Mutex, OnceLock};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 pub const SSDP_MCAST: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LanInterfaceInfo {
+    pub ip: String,
+    pub name: String,
+    pub is_virtual: bool,
+    pub score: i32,
+    pub is_preferred: bool,
+}
+
 static LAN_CACHE: OnceLock<Mutex<(Instant, Vec<Ipv4Addr>)>> = OnceLock::new();
+static LAN_IFACE_CACHE: OnceLock<Mutex<(Instant, Vec<LanInterfaceInfo>)>> = OnceLock::new();
+static PREFERRED_LAN_IP: OnceLock<RwLock<Option<Ipv4Addr>>> = OnceLock::new();
+
+fn preferred_ip_store() -> &'static RwLock<Option<Ipv4Addr>> {
+    PREFERRED_LAN_IP.get_or_init(|| RwLock::new(None))
+}
+
+fn preferred_lan_file(userdata_dir: &Path) -> PathBuf {
+    userdata_dir.join("lan_preferred_ip.txt")
+}
+
+pub fn get_preferred_lan_ip() -> Option<Ipv4Addr> {
+    preferred_ip_store().read().ok().and_then(|g| *g)
+}
+
+pub fn init_preferred_lan_ip(userdata_dir: &Path) {
+    let path = preferred_lan_file(userdata_dir);
+    let parsed = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| s.trim().parse::<Ipv4Addr>().ok())
+        .filter(|ip| is_usable_lan_ipv4(*ip));
+    if let Ok(mut g) = preferred_ip_store().write() {
+        *g = parsed;
+    }
+    invalidate_lan_ip_cache();
+}
+
+pub fn set_preferred_lan_ip(userdata_dir: &Path, raw: Option<&str>) -> Result<Option<String>, String> {
+    let cleaned = raw.unwrap_or("").trim();
+    let next_ip = if cleaned.is_empty() || cleaned.eq_ignore_ascii_case("auto") {
+        None
+    } else {
+        let ip = cleaned
+            .parse::<Ipv4Addr>()
+            .map_err(|_| format!("Некорректный IPv4-адрес LAN: {cleaned}"))?;
+        if !is_usable_lan_ipv4(ip) {
+            return Err(format!("IPv4-адрес не подходит для LAN: {cleaned}"));
+        }
+        Some(ip)
+    };
+    let path = preferred_lan_file(userdata_dir);
+    match next_ip {
+        Some(ip) => {
+            std::fs::write(&path, ip.to_string())
+                .map_err(|e| format!("Не удалось сохранить preferred LAN IP: {e}"))?;
+        }
+        None => {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    if let Ok(mut g) = preferred_ip_store().write() {
+        *g = next_ip;
+    }
+    invalidate_lan_ip_cache();
+    Ok(next_ip.map(|ip| ip.to_string()))
+}
 
 pub fn invalidate_lan_ip_cache() {
     if let Ok(mut guard) = LAN_CACHE.get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new()))).lock() {
         guard.0 = Instant::now() - Duration::from_secs(60);
     }
+    if let Ok(mut guard) = LAN_IFACE_CACHE.get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new()))).lock() {
+        guard.0 = Instant::now() - Duration::from_secs(60);
+    }
+}
+
+fn is_virtual_ipv4_range(ip: Ipv4Addr) -> bool {
+    let o = ip.octets();
+    (o[0] == 198 && (18..=19).contains(&o[1]))
+        || (o[0] == 100 && (64..=127).contains(&o[1]))
+        || (o[0] == 172 && o[1] == 17)
 }
 
 fn is_usable_lan_ipv4(ip: Ipv4Addr) -> bool {
@@ -183,37 +259,84 @@ fn collect_os_interfaces() -> Vec<(String, Ipv4Addr)> {
     Vec::new()
 }
 
-pub fn refresh_all_lan_ipv4s() -> Vec<Ipv4Addr> {
-    let mut scored: HashMap<Ipv4Addr, i32> = HashMap::new();
+pub fn refresh_all_lan_interfaces() -> Vec<LanInterfaceInfo> {
+    let mut scored: HashMap<Ipv4Addr, (i32, String, bool)> = HashMap::new();
     let probe_default = udp_probe_local_ipv4("8.8.8.8:80");
+    let preferred = get_preferred_lan_ip();
 
     for (iface, ip) in collect_os_interfaces() {
-        let sc = score_ipv4(ip, &iface, probe_default);
+        let mut sc = score_ipv4(ip, &iface, probe_default);
+        let is_virt = is_virtual_iface_name(&iface) || is_virtual_ipv4_range(ip);
+        if preferred == Some(ip) {
+            sc += 1000;
+        }
         scored
             .entry(ip)
             .and_modify(|prev| {
-                if sc > *prev {
-                    *prev = sc;
+                if sc > prev.0 {
+                    *prev = (sc, iface.clone(), is_virt);
                 }
             })
-            .or_insert(sc);
+            .or_insert((sc, iface, is_virt));
     }
 
     for target in ["192.168.1.1:80", "192.168.0.1:80", "192.168.31.1:80", "10.0.0.1:80", "172.16.0.1:80", "8.8.8.8:80"] {
         if let Some(ip) = udp_probe_local_ipv4(target) {
-            let sc = score_ipv4(ip, "", probe_default);
-            scored.entry(ip).or_insert(sc);
+            let mut sc = score_ipv4(ip, "", probe_default);
+            let is_virt = is_virtual_ipv4_range(ip);
+            if preferred == Some(ip) {
+                sc += 1000;
+            }
+            scored.entry(ip).or_insert((sc, String::new(), is_virt));
         }
     }
 
-    let mut items: Vec<(Ipv4Addr, i32)> = scored.into_iter().collect();
-    items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let ips: Vec<Ipv4Addr> = items.into_iter().map(|(ip, _)| ip).collect();
+    let mut items: Vec<LanInterfaceInfo> = scored
+        .into_iter()
+        .map(|(ip, (score, name, is_virtual))| LanInterfaceInfo {
+            ip: ip.to_string(),
+            name,
+            is_virtual,
+            score,
+            is_preferred: preferred == Some(ip),
+        })
+        .collect();
+    items.sort_by(|a, b| {
+        b.is_preferred
+            .cmp(&a.is_preferred)
+            .then_with(|| a.is_virtual.cmp(&b.is_virtual))
+            .then_with(|| b.score.cmp(&a.score))
+            .then_with(|| a.ip.cmp(&b.ip))
+    });
 
-    if let Ok(mut guard) = LAN_CACHE.get_or_init(|| Mutex::new((Instant::now(), Vec::new()))).lock() {
-        *guard = (Instant::now(), ips.clone());
+    let ips: Vec<Ipv4Addr> = items
+        .iter()
+        .filter_map(|info| info.ip.parse::<Ipv4Addr>().ok())
+        .collect();
+
+    if let Ok(mut guard) = LAN_IFACE_CACHE.get_or_init(|| Mutex::new((Instant::now(), Vec::new()))).lock() {
+        *guard = (Instant::now(), items.clone());
     }
-    ips
+    if let Ok(mut guard) = LAN_CACHE.get_or_init(|| Mutex::new((Instant::now(), Vec::new()))).lock() {
+        *guard = (Instant::now(), ips);
+    }
+    items
+}
+
+pub fn list_lan_interfaces() -> Vec<LanInterfaceInfo> {
+    if let Ok(guard) = LAN_IFACE_CACHE.get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new()))).lock() {
+        if guard.0.elapsed() < Duration::from_secs(20) && !guard.1.is_empty() {
+            return guard.1.clone();
+        }
+    }
+    refresh_all_lan_interfaces()
+}
+
+pub fn refresh_all_lan_ipv4s() -> Vec<Ipv4Addr> {
+    refresh_all_lan_interfaces()
+        .into_iter()
+        .filter_map(|info| info.ip.parse::<Ipv4Addr>().ok())
+        .collect()
 }
 
 static LAN_REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -227,8 +350,42 @@ pub fn detect_all_lan_ipv4s() -> Vec<Ipv4Addr> {
     refresh_all_lan_ipv4s()
 }
 
-/// Non-blocking LAN IP lookup: returns cached IP immediately and refreshes stale cache in a background thread.
+/// Returns physical non-virtual LAN IPv4 addresses (bypassing VPN/TUN/Docker interfaces).
+/// If the user explicitly pinned a preferred LAN IP, it is placed first.
+/// Falls back to all detected LAN IPv4s only when no physical interfaces are found.
+pub fn detect_physical_lan_ipv4s() -> Vec<Ipv4Addr> {
+    let preferred = get_preferred_lan_ip();
+    let infos = list_lan_interfaces();
+    let mut out: Vec<Ipv4Addr> = Vec::new();
+    if let Some(pref) = preferred {
+        out.push(pref);
+    }
+    for info in &infos {
+        if !info.is_virtual {
+            if let Ok(ip) = info.ip.parse::<Ipv4Addr>() {
+                if !out.contains(&ip) {
+                    out.push(ip);
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        for info in infos {
+            if let Ok(ip) = info.ip.parse::<Ipv4Addr>() {
+                if !out.contains(&ip) {
+                    out.push(ip);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Non-blocking LAN IP lookup: returns preferred/cached IP immediately and refreshes stale cache in background.
 pub fn detect_lan_ip_fast() -> String {
+    if let Some(pref) = get_preferred_lan_ip() {
+        return pref.to_string();
+    }
     let cached = LAN_CACHE
         .get_or_init(|| Mutex::new((Instant::now() - Duration::from_secs(60), Vec::new())))
         .lock()
@@ -238,7 +395,7 @@ pub fn detect_lan_ip_fast() -> String {
         if age >= Duration::from_secs(15) || first_opt.is_none() {
             if !LAN_REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
                 std::thread::spawn(|| {
-                    let _ = refresh_all_lan_ipv4s();
+                    let _ = refresh_all_lan_interfaces();
                     LAN_REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
                 });
             }
@@ -247,14 +404,14 @@ pub fn detect_lan_ip_fast() -> String {
             return ip.to_string();
         }
     }
-    udp_probe_local_ipv4("8.8.8.8:80")
-        .or_else(|| udp_probe_local_ipv4("192.168.1.1:80"))
+    udp_probe_local_ipv4("192.168.1.1:80")
+        .or_else(|| udp_probe_local_ipv4("8.8.8.8:80"))
         .map(|ip| ip.to_string())
         .unwrap_or_else(|| "127.0.0.1".to_string())
 }
 
 pub fn detect_lan_ip() -> String {
-    detect_all_lan_ipv4s()
+    detect_physical_lan_ipv4s()
         .into_iter()
         .next()
         .map(|ip| ip.to_string())
@@ -292,9 +449,14 @@ pub fn bind_ssdp_multicast_socket() -> Result<tokio::net::UdpSocket, String> {
         .map_err(|e| format!("ssdp bind 0.0.0.0:1900: {e}"))?;
     let _ = sock.set_multicast_loop_v4(true);
     let _ = sock.set_multicast_ttl_v4(4);
-    let _ = sock.join_multicast_v4(&SSDP_MCAST, &Ipv4Addr::UNSPECIFIED);
-    for ip in detect_all_lan_ipv4s() {
-        let _ = sock.join_multicast_v4(&SSDP_MCAST, &ip);
+    let phys_ifaces = detect_physical_lan_ipv4s();
+    if phys_ifaces.is_empty() {
+        let _ = sock.join_multicast_v4(&SSDP_MCAST, &Ipv4Addr::UNSPECIFIED);
+    } else {
+        let _ = sock.set_multicast_if_v4(&phys_ifaces[0]);
+        for ip in phys_ifaces {
+            let _ = sock.join_multicast_v4(&SSDP_MCAST, &ip);
+        }
     }
     sock.set_nonblocking(true)
         .map_err(|e| format!("ssdp set_nonblocking: {e}"))?;

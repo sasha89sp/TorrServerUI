@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 use crate::backend::dlna_cast::DlnaTvDevice;
-use crate::backend::net_lan::detect_all_lan_ipv4s;
+use crate::backend::net_lan::detect_physical_lan_ipv4s;
 
 const MDNS_MCAST: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 const MDNS_PORT: u16 = 5353;
@@ -264,7 +264,7 @@ pub fn make_cast_device(host_ip: &str, port: u16, name: &str, model: &str, id: &
 
 pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastDiscoverStats) {
     let eff_timeout = timeout_ms.clamp(800, 6000);
-    let ifaces = tokio::task::spawn_blocking(detect_all_lan_ipv4s)
+    let ifaces = tokio::task::spawn_blocking(detect_physical_lan_ipv4s)
         .await
         .unwrap_or_default();
     let targets: Vec<Ipv4Addr> = if ifaces.is_empty() {

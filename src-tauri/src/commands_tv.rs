@@ -73,11 +73,17 @@ pub async fn dlna_discover_tvs(
 ) -> Result<Vec<DlnaTvDevice>, String> {
     let t0 = std::time::Instant::now();
     let eff_timeout = timeout_ms.unwrap_or(2400);
-    let ifaces = crate::backend::net_lan::detect_all_lan_ipv4s();
+    let ifaces = crate::backend::net_lan::detect_physical_lan_ipv4s();
+    let pref = crate::backend::net_lan::get_preferred_lan_ip();
     let ifaces_str = if ifaces.is_empty() {
         "none".to_string()
     } else {
-        ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
+        let base = ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ");
+        if let Some(p) = pref {
+            format!("{base} (pin={p})")
+        } else {
+            base
+        }
     };
     match crate::backend::dlna_ssdp::discover_tvs_with_stats(&backend.http, eff_timeout).await {
         Ok((devs, st)) => {
@@ -818,4 +824,42 @@ pub async fn refresh_torrent_seeds(
     }
 
     Ok(out)
+}
+
+#[tauri::command]
+pub async fn lan_list_interfaces(
+    refresh: Option<bool>,
+) -> Result<Vec<crate::backend::net_lan::LanInterfaceInfo>, String> {
+    let do_refresh = refresh.unwrap_or(false);
+    tokio::task::spawn_blocking(move || {
+        if do_refresh {
+            crate::backend::net_lan::refresh_all_lan_interfaces()
+        } else {
+            crate::backend::net_lan::list_lan_interfaces()
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn lan_set_preferred_ip(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    ip: Option<String>,
+) -> Result<Option<String>, String> {
+    let saved = crate::backend::net_lan::set_preferred_lan_ip(&backend.userdata_dir, ip.as_deref())?;
+    let label = saved.as_deref().unwrap_or("Авто (физический LAN)");
+    emit_activity(
+        &app,
+        &backend.userdata_dir,
+        "LAN-мост",
+        "ok",
+        "Адаптер LAN для ТВ обновлён",
+        &format!("preferred_lan_ip={label}"),
+        "LAN NIC",
+        0,
+        None,
+    );
+    Ok(saved)
 }

@@ -71,6 +71,12 @@ pub async fn cast_discover_tvs(
     let eff_timeout = timeout_ms.unwrap_or(2400);
     let (devs, stats) = discover_cast_devices(eff_timeout).await;
     let ms = t0.elapsed().as_millis() as u64;
+    let ifaces = crate::backend::net_lan::detect_physical_lan_ipv4s();
+    let ifaces_str = if ifaces.is_empty() {
+        "none".to_string()
+    } else {
+        ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
+    };
     if devs.is_empty() {
         emit_activity(
             &app,
@@ -79,7 +85,7 @@ pub async fn cast_discover_tvs(
             "info",
             "Cast-поиск: устройства не найдены",
             &format!(
-                "timeout={eff_timeout}ms | sockets={} replies={}",
+                "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} replies={}",
                 stats.sockets, stats.replies
             ),
             "mDNS Cast",
@@ -99,7 +105,7 @@ pub async fn cast_discover_tvs(
             "Smart TV",
             "ok",
             &format!("Cast-поиск: найдено {}", devs.len()),
-            &names,
+            &format!("LAN={ifaces_str} | {names}"),
             "mDNS Cast",
             ms,
             None,

@@ -10,7 +10,7 @@ use tokio::task::JoinSet;
 
 use crate::backend::dlna_cast::DlnaTvDevice;
 use crate::backend::dlna_server::extract_xml_tag_ci;
-use crate::backend::net_lan::{bind_ssdp_search_socket, detect_all_lan_ipv4s};
+use crate::backend::net_lan::{bind_ssdp_search_socket, detect_physical_lan_ipv4s};
 
 /// Detects pre-2016 Smart TVs safely without false positives on substrings like "ue"/"un"/"ps"
 /// or modern 4K Tizen/Android/Google TV sets.
@@ -233,8 +233,8 @@ pub async fn discover_tvs_with_stats(
     let (locations, mut stats): (HashMap<String, String>, SsdpScanStats) =
         tokio::task::spawn_blocking(move || {
             let mut st_out = SsdpScanStats::default();
-            let mut ifaces = detect_all_lan_ipv4s();
-            if !ifaces.contains(&Ipv4Addr::UNSPECIFIED) {
+            let mut ifaces = detect_physical_lan_ipv4s();
+            if ifaces.is_empty() {
                 ifaces.push(Ipv4Addr::UNSPECIFIED);
             }
             let sockets: Vec<std::net::UdpSocket> = ifaces

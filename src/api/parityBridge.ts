@@ -12,6 +12,14 @@ export interface LanBridgeStatus {
   dlna_xml_url?: string;
 }
 
+export interface LanInterfaceInfo {
+  ip: string;
+  name: string;
+  is_virtual: boolean;
+  score: number;
+  is_preferred: boolean;
+}
+
 export interface DlnaTvDevice {
   name: string;
   model?: string;
@@ -49,6 +57,8 @@ export interface DlnaTvProfile {
   encoderMode?: LegacyTvEncoderMode;
   legacyOverride?: 'auto' | 'yes' | 'no';
   streamMode?: TvStreamMode;
+  lastWorkingMode?: 'direct' | 'mpegts' | 'hls';
+  lastWorkingAt?: number;
 }
 
 export interface DlnaCachedTv {
@@ -479,6 +489,24 @@ export function setDlnaTvProfile(controlUrl: string, profile: DlnaTvProfile | nu
   }
 }
 
+export function rememberDlnaWorkingMode(
+  controlUrl: string,
+  mode: 'direct' | 'mpegts' | 'hls'
+): DlnaTvProfile | null {
+  if (!controlUrl || controlUrl === 'auto') return null;
+  const prev = getDlnaTvProfile(controlUrl) ?? {};
+  if (prev.lastWorkingMode === mode && prev.lastWorkingAt && Date.now() - prev.lastWorkingAt < 60_000) {
+    return prev;
+  }
+  const next: DlnaTvProfile = {
+    ...prev,
+    lastWorkingMode: mode,
+    lastWorkingAt: Date.now(),
+  };
+  setDlnaTvProfile(controlUrl, next);
+  return next;
+}
+
 export function getEffectiveDlnaCompat(
   controlUrl: string,
   dev?: {
@@ -494,6 +522,8 @@ export function getEffectiveDlnaCompat(
   audioMode: LegacyTvAudioMode;
   encoderMode: LegacyTvEncoderMode;
   streamMode: TvStreamMode;
+  effectiveStreamMode: TvStreamMode;
+  lastWorkingMode?: 'direct' | 'mpegts' | 'hls';
   isLegacyTv: boolean;
   isSamsung: boolean;
   hasCustomProfile: boolean;
@@ -506,12 +536,19 @@ export function getEffectiveDlnaCompat(
       : prof?.legacyOverride === 'no'
         ? false
         : baseFlags.isLegacyTv;
+  const explicitStream = prof?.streamMode ?? 'auto';
+  const effectiveStreamMode: TvStreamMode =
+    explicitStream === 'auto' && prof?.lastWorkingMode === 'hls'
+      ? 'hls'
+      : explicitStream;
   return {
     remuxMode: prof?.remuxMode ?? getLegacyTvRemuxMode(),
     videoMode: prof?.videoMode ?? getLegacyTvVideoMode(),
     audioMode: prof?.audioMode ?? getLegacyTvAudioMode(),
     encoderMode: prof?.encoderMode ?? getLegacyTvEncoderMode(),
-    streamMode: prof?.streamMode ?? 'auto',
+    streamMode: explicitStream,
+    effectiveStreamMode,
+    lastWorkingMode: prof?.lastWorkingMode,
     isLegacyTv,
     isSamsung: baseFlags.isSamsung,
     hasCustomProfile: Boolean(
@@ -521,6 +558,7 @@ export function getEffectiveDlnaCompat(
           prof.audioMode ||
           prof.encoderMode ||
           (prof.streamMode && prof.streamMode !== 'auto') ||
+          prof.lastWorkingMode ||
           (prof.legacyOverride && prof.legacyOverride !== 'auto'))
     ),
   };
@@ -569,6 +607,14 @@ export const parityBridge = {
   },
   async stopLanBridge(): Promise<LanBridgeStatus> {
     return invokeTauri<LanBridgeStatus>('lan_bridge_stop');
+  },
+  async listLanInterfaces(refresh = false): Promise<LanInterfaceInfo[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<LanInterfaceInfo[]>('lan_list_interfaces', { refresh });
+  },
+  async setPreferredLanIp(ip: string | null): Promise<string | null> {
+    if (!isTauriRuntime()) return ip;
+    return invokeTauri<string | null>('lan_set_preferred_ip', { ip: ip && ip !== 'auto' ? ip : null });
   },
   async discoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
     if (!isTauriRuntime()) return [];

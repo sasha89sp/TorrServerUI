@@ -20,6 +20,7 @@ import {
   type DlnaTvDevice,
   type DlnaTvProfile,
   type LanBridgeStatus,
+  type LanInterfaceInfo,
   type LegacyTvAudioMode,
   type LegacyTvEncoderMode,
   type LegacyTvRemuxMode,
@@ -64,6 +65,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [dlnaRemoteOn, setDlnaRemoteOn] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [castIp, setCastIp] = useState('');
   const [castProbing, setCastProbing] = useState(false);
+  const [lanIfaces, setLanIfaces] = useState<LanInterfaceInfo[]>([]);
+  const [preferredLanIp, setPreferredLanIpState] = useState<string>('auto');
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
@@ -106,6 +109,12 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
       void parityBridge.getLanBridgeStatus().then((st) => {
         if (active && st) setLanStatus(st);
       });
+      void parityBridge.listLanInterfaces(false).then((list) => {
+        if (!active) return;
+        setLanIfaces(list);
+        const pref = list.find((item) => item.is_preferred);
+        setPreferredLanIpState(pref ? pref.ip : 'auto');
+      }).catch(() => undefined);
     }
     return () => {
       active = false;
@@ -593,6 +602,70 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           }
         />
         <UiSettingsRow
+          icon="globe"
+          title="Адаптер LAN для ТВ (обход VPN)"
+          subtitle="Жёсткая привязка SSDP/mDNS и ссылок для ТВ к физическому интерфейсу (мимо TUN/VPN/Docker)"
+          statusNode={
+            <UiBadge tone={preferredLanIp !== 'auto' ? 'accent' : 'emerald'}>
+              {preferredLanIp !== 'auto' ? preferredLanIp : 'Авто LAN'}
+            </UiBadge>
+          }
+          wide
+          controlNode={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <UiSelect
+                value={preferredLanIp}
+                options={[
+                  { value: 'auto', label: 'Авто (приоритет физического LAN)' },
+                  ...lanIfaces.map((iface) => ({
+                    value: iface.ip,
+                    label: `[${iface.is_virtual ? 'VPN/Вирт' : 'LAN'}] ${iface.ip}${iface.name ? ` · ${iface.name}` : ''}`,
+                  })),
+                ]}
+                onChange={async (v) => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Выбор LAN-адаптера доступен в Tauri v2');
+                    return;
+                  }
+                  try {
+                    const saved = await parityBridge.setPreferredLanIp(v === 'auto' ? null : v);
+                    setPreferredLanIpState(saved || 'auto');
+                    const [list, st] = await Promise.all([
+                      parityBridge.listLanInterfaces(true).catch(() => lanIfaces),
+                      parityBridge.getLanBridgeStatus().catch(() => null),
+                    ]);
+                    setLanIfaces(list);
+                    if (st) setLanStatus(st);
+                    onToast(saved ? `LAN-адаптер закреплён: ${saved}` : 'LAN-адаптер: авто (физический)');
+                  } catch (err) {
+                    onToast(`Ошибка выбора LAN: ${err instanceof Error ? err.message : String(err)}`);
+                  }
+                }}
+              />
+              <UiButton
+                size="xs"
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Список адаптеров доступен в Tauri v2');
+                    return;
+                  }
+                  const list = await parityBridge.listLanInterfaces(true).catch(() => []);
+                  setLanIfaces(list);
+                  const pref = list.find((i) => i.is_preferred);
+                  setPreferredLanIpState(pref ? pref.ip : 'auto');
+                  onToast(
+                    list.length > 0
+                      ? `Адаптеры обновлены (${list.filter((i) => !i.is_virtual).length} физ. / ${list.length} всего)`
+                      : 'Сетевые адаптеры IPv4 не найдены'
+                  );
+                }}
+              >
+                Обновить NIC
+              </UiButton>
+            </div>
+          }
+        />
+        <UiSettingsRow
           icon="tv"
           title="Телевизор для «На ТВ» (DLNA / UPnP)"
           subtitle="Обнаружение Samsung / Philips / Android TV в локальной сети (Windows и macOS)"
@@ -717,27 +790,34 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             title="Индивидуальный профиль выбранного ТВ"
             subtitle="Переопределяет общие настройки Remux / H.264 / звука только для этого телевизора (удобно при старом + новом 4K ТВ)"
             statusNode={
-              <UiBadge
-                tone={
-                  tvProfile.remuxMode ||
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                {tvProfile.lastWorkingMode && (
+                  <UiBadge tone="emerald">
+                    Проверен: {tvProfile.lastWorkingMode === 'hls' ? 'HLS' : tvProfile.lastWorkingMode === 'mpegts' ? 'MPEG-TS' : 'Direct'}
+                  </UiBadge>
+                )}
+                <UiBadge
+                  tone={
+                    tvProfile.remuxMode ||
+                    tvProfile.videoMode ||
+                    tvProfile.audioMode ||
+                    tvProfile.encoderMode ||
+                    (tvProfile.streamMode && tvProfile.streamMode !== 'auto') ||
+                    (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
+                      ? 'accent'
+                      : 'default'
+                  }
+                >
+                  {tvProfile.remuxMode ||
                   tvProfile.videoMode ||
                   tvProfile.audioMode ||
                   tvProfile.encoderMode ||
                   (tvProfile.streamMode && tvProfile.streamMode !== 'auto') ||
                   (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
-                    ? 'accent'
-                    : 'default'
-                }
-              >
-                {tvProfile.remuxMode ||
-                tvProfile.videoMode ||
-                tvProfile.audioMode ||
-                tvProfile.encoderMode ||
-                (tvProfile.streamMode && tvProfile.streamMode !== 'auto') ||
-                (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
-                  ? 'Свой профиль'
-                  : 'Как общие'}
-              </UiBadge>
+                    ? 'Свой профиль'
+                    : 'Как общие'}
+                </UiBadge>
+              </div>
             }
             wide
             controlNode={

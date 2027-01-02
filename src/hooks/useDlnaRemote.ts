@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   getEffectiveDlnaCompat,
   parityBridge,
+  rememberDlnaWorkingMode,
   saveDlnaPosition,
   getSavedDlnaPosition,
   type DlnaAspectMode,
   type DlnaRemoteSession,
   type DlnaVideoStreamInfo,
+  type TvStreamMode,
 } from '../api/parityBridge';
 import { detectTvProtocol, tvTransport } from '../api/tvTransport';
 import { logUiAction } from '../utils/activityLogger';
@@ -95,6 +97,17 @@ export function useDlnaRemote(
   const remoteEndedSentRef = useRef(false);
   const sawTransitioningRef = useRef(false);
   const silentFallbackDoneRef = useRef(false);
+  const hlsFallbackDoneRef = useRef(false);
+  const initialStage: 'direct' | 'mpegts' | 'hls' = session.hlsSessionId
+    ? 'hls'
+    : session.initialRemuxActive
+      ? 'mpegts'
+      : 'direct';
+  const fallbackStageRef = useRef<'direct' | 'mpegts' | 'hls'>(initialStage);
+  const stageStartedAtRef = useRef(session.startedAt || Date.now());
+  const stageSawTransRef = useRef(false);
+  const stageWasPlayingRef = useRef(false);
+  const rememberedModeRef = useRef<'direct' | 'mpegts' | 'hls' | null>(null);
   const sessionStartedAtRef = useRef(session.startedAt || Date.now());
   const tvProto = detectTvProtocol(session.controlUrl, session.protocol);
   const hlsSessionIdRef = useRef<string | undefined>(session.hlsSessionId);
@@ -105,6 +118,7 @@ export function useDlnaRemote(
       subIdx?: number | null;
       aspectMode?: DlnaAspectMode;
       forceVideoH264?: boolean;
+      forceStreamMode?: TvStreamMode;
     }) => Promise<void>
   >(async () => undefined);
   const onToastRef = useRef(onToast);
@@ -169,6 +183,17 @@ export function useDlnaRemote(
     remoteEndedSentRef.current = false;
     sawTransitioningRef.current = false;
     silentFallbackDoneRef.current = false;
+    hlsFallbackDoneRef.current = false;
+    const initStage: 'direct' | 'mpegts' | 'hls' = session.hlsSessionId
+      ? 'hls'
+      : initRemux
+        ? 'mpegts'
+        : 'direct';
+    fallbackStageRef.current = initStage;
+    stageStartedAtRef.current = session.startedAt || Date.now();
+    stageSawTransRef.current = false;
+    stageWasPlayingRef.current = false;
+    rememberedModeRef.current = null;
     sessionStartedAtRef.current = session.startedAt || Date.now();
     hlsSessionIdRef.current = session.hlsSessionId;
     setSelectedAudio(0);
@@ -349,45 +374,95 @@ export function useDlnaRemote(
         }
         if (stUpper.includes('TRANSITION')) {
           sawTransitioningRef.current = true;
+          stageSawTransRef.current = true;
         }
         if (stUpper.includes('PLAY')) {
           wasPlayingRef.current = true;
+          stageWasPlayingRef.current = true;
           setNextEpPrompt((prev) => (prev ? false : prev));
-        }
-
-        const elapsedSinceStart = Date.now() - sessionStartedAtRef.current;
-        const silentRejectedAtZero =
-          tvProto === 'dlna' &&
-          !wasPlayingRef.current &&
-          !remuxActiveRef.current &&
-          !remuxLockRef.current &&
-          (stUpper.includes('STOP') || stUpper === 'NO_MEDIA_PRESENT') &&
-          p.rel_time_secs === 0 &&
-          (sawTransitioningRef.current || elapsedSinceStart >= 3500);
-        if (silentRejectedAtZero && !silentFallbackDoneRef.current) {
-          silentFallbackDoneRef.current = true;
-          const tvCompat = getEffectiveDlnaCompat(session.controlUrl, {
-            name: session.tvName,
-            is_legacy_tv: session.isLegacyTv,
-            is_samsung: session.isSamsung,
-          });
-          const codecNote = videoInfoRef.current?.summary || videoInfoRef.current?.codec || 'unknown';
-          logUiAction(
-            'Smart TV',
-            'warn',
-            'DLNA: ТВ сбросил прямое воспроизведение',
-            `${session.tvName} · ${session.title} · state=${stUpper} · pos=0 · codec=${codecNote}`
-          );
-          if (tvCompat.remuxMode !== 'off' && tvCompat.videoMode !== 'off') {
-            onToastRef.current('ТВ не поддержал формат — переключаю на H.264 (remux)');
+          if (
+            tvProto === 'dlna' &&
+            p.rel_time_secs >= 5 &&
+            rememberedModeRef.current !== fallbackStageRef.current
+          ) {
+            const winMode = fallbackStageRef.current;
+            rememberedModeRef.current = winMode;
+            rememberDlnaWorkingMode(session.controlUrl, winMode);
             logUiAction(
               'Smart TV',
-              'retry',
-              'DLNA автооткат в H.264 (remux)',
-              `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+              'ok',
+              'DLNA рабочий режим запомнен',
+              `${session.tvName}: mode=${winMode.toUpperCase()} (${session.title})`
             );
-            void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true });
-            return;
+          }
+        }
+
+        const elapsedSinceStage = Date.now() - stageStartedAtRef.current;
+        const isSilentStopAtZero =
+          tvProto === 'dlna' &&
+          !stageWasPlayingRef.current &&
+          !remuxLockRef.current &&
+          (stUpper.includes('STOP') || stUpper === 'NO_MEDIA_PRESENT') &&
+          p.rel_time_secs === 0;
+
+        if (isSilentStopAtZero && fallbackStageRef.current === 'direct' && !silentFallbackDoneRef.current) {
+          if (stageSawTransRef.current || elapsedSinceStage >= 3500) {
+            silentFallbackDoneRef.current = true;
+            const tvCompat = getEffectiveDlnaCompat(session.controlUrl, {
+              name: session.tvName,
+              is_legacy_tv: session.isLegacyTv,
+              is_samsung: session.isSamsung,
+            });
+            const codecNote = videoInfoRef.current?.summary || videoInfoRef.current?.codec || 'unknown';
+            logUiAction(
+              'Smart TV',
+              'warn',
+              'DLNA: ТВ сбросил прямое воспроизведение',
+              `${session.tvName} · ${session.title} · state=${stUpper} · pos=0 · codec=${codecNote}`
+            );
+            if (tvCompat.remuxMode !== 'off' && tvCompat.videoMode !== 'off') {
+              onToastRef.current('ТВ не поддержал формат — переключаю на H.264 (MPEG-TS)');
+              logUiAction(
+                'Smart TV',
+                'retry',
+                'DLNA автооткат direct → MPEG-TS',
+                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+              );
+              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'mpegts' });
+              return;
+            }
+            if (tvCompat.streamMode !== 'mpegts' && !hlsFallbackDoneRef.current) {
+              hlsFallbackDoneRef.current = true;
+              onToastRef.current('ТВ не поддержал прямой поток — пробую HLS (.m3u8)');
+              logUiAction(
+                'Smart TV',
+                'retry',
+                'DLNA автооткат direct → HLS',
+                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+              );
+              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'hls' });
+              return;
+            }
+          }
+        } else if (isSilentStopAtZero && fallbackStageRef.current === 'mpegts' && !hlsFallbackDoneRef.current) {
+          if (stageSawTransRef.current || elapsedSinceStage >= 5000) {
+            const tvCompat = getEffectiveDlnaCompat(session.controlUrl, {
+              name: session.tvName,
+              is_legacy_tv: session.isLegacyTv,
+              is_samsung: session.isSamsung,
+            });
+            if (tvCompat.streamMode !== 'mpegts') {
+              hlsFallbackDoneRef.current = true;
+              onToastRef.current('ТВ сбросил MPEG-TS — переключаю на HLS (.m3u8)');
+              logUiAction(
+                'Smart TV',
+                'retry',
+                'DLNA автооткат MPEG-TS → HLS',
+                `${session.tvName}: ${session.title} · state=${stUpper} при 00:00`
+              );
+              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'hls' });
+              return;
+            }
           }
         }
 
@@ -577,6 +652,7 @@ export function useDlnaRemote(
     subIdx?: number | null;
     aspectMode?: DlnaAspectMode;
     forceVideoH264?: boolean;
+    forceStreamMode?: TvStreamMode;
   }) => {
     if (remuxLockRef.current) {
       queuedRemuxRef.current = {
@@ -632,6 +708,8 @@ export function useDlnaRemote(
     setBusyRemux(true);
     pollPausedUntilRef.current = Date.now() + 3400;
     pollSeqRef.current += 1;
+    const effectiveReqStreamMode: TvStreamMode =
+      overrides?.forceStreamMode ?? session.streamMode ?? tvCompat.effectiveStreamMode;
     try {
       const prevHls = hlsSessionIdRef.current;
       const recastRes = await tvTransport.recast({
@@ -651,13 +729,20 @@ export function useDlnaRemote(
         isSamsung: tvCompat.isSamsung,
         isHdr: Boolean(vInfo?.is_hdr),
         protocol: tvProto,
-        streamMode: session.streamMode ?? tvCompat.streamMode,
+        streamMode: effectiveReqStreamMode,
       });
       if (prevHls && prevHls !== recastRes.hlsSessionId) {
         void tvTransport.stopHls(prevHls);
       }
       hlsSessionIdRef.current = recastRes.hlsSessionId;
       if (myRemuxSeq !== remuxSeqRef.current) return;
+      const nextStage: 'mpegts' | 'hls' =
+        recastRes.hlsSessionId || effectiveReqStreamMode === 'hls' ? 'hls' : 'mpegts';
+      fallbackStageRef.current = nextStage;
+      stageStartedAtRef.current = Date.now();
+      stageSawTransRef.current = false;
+      stageWasPlayingRef.current = false;
+      rememberedModeRef.current = null;
       remuxActiveRef.current = true;
       remuxOffsetSecsRef.current = ss;
       lastEffectivePosRef.current = ss;
@@ -671,7 +756,7 @@ export function useDlnaRemote(
         persistDlnaPosition(ss, durSecsRef.current, true);
       }
       onToastRef.current(
-        `ТВ обновлён (${fmtDlnaTime(ss)} · звук #${aIdx + 1}${videoH264 ? ' · H.264 1080p' : ''}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`
+        `ТВ обновлён (${nextStage === 'hls' ? 'HLS · ' : ''}${fmtDlnaTime(ss)} · звук #${aIdx + 1}${videoH264 ? ' · H.264 1080p' : ''}${sIdx !== null ? ` · субт #${sIdx + 1}` : ''}${asp !== 'fit' ? ` · ${asp}` : ''})`
       );
     } catch (err) {
       onToastRef.current(`Ошибка remux на ТВ: ${err instanceof Error ? err.message : String(err)}`);
