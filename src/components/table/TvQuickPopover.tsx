@@ -59,7 +59,9 @@ const MODE_OPTIONS: Array<{ value: TvStreamMode; label: string; title: string }>
 ];
 
 const SELF_CHECK_CACHE_TTL_MS = 25_000;
+const TV_AUTO_SCAN_TTL_MS = 45_000;
 const selfCheckCache = new Map<string, { at: number; report: DlnaSelfCheckReport }>();
+let lastTvScanAt = 0;
 
 function formatTvTransportState(reachable: boolean, state?: string): { text: string; color: string } {
   if (!reachable) return { text: 'не отвечает', color: 'var(--amber)' };
@@ -283,18 +285,46 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
     };
   }, [activeDev, activeUrl, infohashLow, profileTick]);
 
-  const scanTvs = useCallback(async () => {
+  const scanTvs = useCallback(async (silent = false) => {
     if (!tauriBridge.isTauri()) {
-      setScanError('Поиск Smart TV доступен в десктопном/мобильном приложении.');
+      if (!silent) setScanError('Поиск Smart TV доступен в десктопном/мобильном приложении.');
       setScannedOnce(true);
       return;
     }
     setScanning(true);
-    setScanError(null);
-    logUiAction('Smart TV', 'ok', 'Быстрый поиск ТВ из поповера', row.title);
+    if (!silent) setScanError(null);
+    logUiAction(
+      'Smart TV',
+      'ok',
+      silent ? 'Автообновление ТВ (поповер)' : 'Быстрый поиск ТВ из поповера',
+      row.title
+    );
     try {
       const found = await parityBridge.discoverAllTvs(2400);
-      setTvs(found);
+      lastTvScanAt = Date.now();
+      for (const dev of found) {
+        saveCachedDlnaTv(dev);
+      }
+      const merged: DlnaTvDevice[] = [...found];
+      for (const c of getAllCachedDlnaTvs()) {
+        if (!merged.some((d) => d.control_url === c.control_url)) {
+          merged.push({
+            name: c.name,
+            model: c.model,
+            manufacturer: c.manufacturer,
+            host_ip: c.host_ip,
+            location: c.location,
+            control_url: c.control_url,
+            rendering_control_url: c.rendering_control_url,
+            connection_manager_url: c.connection_manager_url,
+            is_legacy_tv: c.is_legacy_tv,
+            is_samsung: c.is_samsung,
+            protocol: c.protocol,
+            cast_port: c.cast_port,
+          });
+        }
+      }
+      setTvs(merged);
       setScannedOnce(true);
       if (found.length > 0 && !activeUrl) {
         setActiveUrl(found[0].control_url);
@@ -302,20 +332,28 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
         setActiveName(found[0].name || 'Smart TV');
         setPreferredDlnaTv(found[0].control_url, found[0]);
       }
-      logUiAction('Smart TV', 'ok', `Найдено ТВ: ${found.length}`, found.map((f) => f.name).join(', ') || 'пусто');
+      logUiAction(
+        'Smart TV',
+        'ok',
+        silent ? `Автообновление ТВ: найдено ${found.length}` : `Найдено ТВ: ${found.length}`,
+        found.map((f) => f.name).join(', ') || 'пусто'
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setScanError(msg);
+      if (!silent) setScanError(msg);
       setScannedOnce(true);
-      logUiAction('Smart TV', 'warn', 'Ошибка поиска ТВ из поповера', msg);
+      logUiAction('Smart TV', 'warn', silent ? 'Ошибка автообновления ТВ (поповер)' : 'Ошибка поиска ТВ из поповера', msg);
     } finally {
       setScanning(false);
     }
   }, [activeUrl, row.title]);
 
   useEffect(() => {
-    if (!initial.url && tauriBridge.isTauri()) {
-      void scanTvs();
+    if (!tauriBridge.isTauri()) return;
+    if (!initial.url) {
+      void scanTvs(false);
+    } else if (Date.now() - lastTvScanAt >= TV_AUTO_SCAN_TTL_MS) {
+      void scanTvs(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -323,8 +361,8 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   const handleToggleTvList = () => {
     const next = !tvListOpen;
     setTvListOpen(next);
-    if (next && !scannedOnce && !scanning) {
-      void scanTvs();
+    if (next && !scanning && (!scannedOnce || Date.now() - lastTvScanAt >= TV_AUTO_SCAN_TTL_MS)) {
+      void scanTvs(false);
     }
   };
 
