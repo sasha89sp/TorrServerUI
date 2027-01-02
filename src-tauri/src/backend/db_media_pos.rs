@@ -314,14 +314,28 @@ pub fn apply_media_position(
     let mut approx_blocked = false;
 
     if !input.reset_position && incoming_has_pos {
-        if !incoming_exact && prev_exact && prev_pos >= 5 {
-            approx_blocked = true;
+        if !incoming_exact && prev_exact && prev_pos >= 5 && !switching_episode {
+            let newer_enough =
+                input.pos_updated_at == 0 || prev_ts_ms == 0 || incoming_ts_ms > prev_ts_ms + 30_000;
+            let prev_approx_pct = if prev_dur > 0 {
+                (prev_pos.saturating_mul(100) / prev_dur).clamp(0, 100)
+            } else {
+                prev_pct
+            };
+            let substantially_ahead = incoming_pct >= 92
+                || (prev_dur > 0 && incoming_pct >= prev_approx_pct + 15)
+                || (prev_dur == 0 && prev_pos < 300 && incoming_pct >= 25);
+            if !(newer_enough && substantially_ahead) {
+                approx_blocked = true;
+            }
         } else if input.pos_updated_at > 0 && prev_ts_ms > 0 && incoming_ts_ms < prev_ts_ms {
             stale_ignored = true;
         }
     }
 
-    let final_pos = if input.reset_position {
+    let approx_replacing = !incoming_exact && pos == 0 && incoming_pct > 0 && !approx_blocked && !stale_ignored;
+
+    let final_pos = if input.reset_position || approx_replacing {
         0
     } else if stale_ignored || approx_blocked {
         prev_pos
@@ -383,6 +397,8 @@ pub fn apply_media_position(
         0
     } else if stale_ignored || approx_blocked {
         prev_pct
+    } else if approx_replacing {
+        incoming_pct
     } else if final_dur > 0 && final_pos > 0 {
         (final_pos.saturating_mul(100) / final_dur).clamp(0, 100)
     } else if incoming_pct > 0 {

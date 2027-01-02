@@ -365,14 +365,25 @@ pub fn upsert_episode_progress_v2(
 
     let prev_ts_ms = normalize_ts_ms(prev.4);
     let prev_exact = prev.5 != 0;
-    let incoming_has_pos = args.pos_secs > 0 || args.reset_position || args.progress_pct > 0;
+    let incoming_pct = args.progress_pct.clamp(0, 100);
+    let incoming_has_pos = args.pos_secs > 0 || args.reset_position || incoming_pct > 0;
 
     let accept_pos = if args.reset_position {
         true
     } else if !incoming_has_pos {
         false
     } else if !args.is_exact && prev_exact && prev.0 >= 5 {
-        false
+        let newer_enough =
+            args.pos_updated_at_ms == 0 || prev_ts_ms == 0 || incoming_ts_ms > prev_ts_ms + 30_000;
+        let prev_approx_pct = if prev.1 > 0 {
+            (prev.0.saturating_mul(100) / prev.1).clamp(0, 100)
+        } else {
+            prev.7
+        };
+        let substantially_ahead = incoming_pct >= 92
+            || (prev.1 > 0 && incoming_pct >= prev_approx_pct + 15)
+            || (prev.1 == 0 && prev.0 < 300 && incoming_pct >= 25);
+        newer_enough && substantially_ahead
     } else if args.pos_updated_at_ms > 0 && prev_ts_ms > 0 && incoming_ts_ms < prev_ts_ms {
         false
     } else {
@@ -391,12 +402,21 @@ pub fn upsert_episode_progress_v2(
                 if !args.source.trim().is_empty() { args.source.trim().to_string() } else { prev.9 },
             )
         } else if accept_pos {
-            let p = if args.pos_secs > 0 { args.pos_secs } else { prev.0 };
+            let approx_replacing = !args.is_exact && args.pos_secs == 0 && incoming_pct > 0;
+            let p = if approx_replacing {
+                0
+            } else if args.pos_secs > 0 {
+                args.pos_secs
+            } else {
+                prev.0
+            };
             let d = if args.dur_secs > 0 { args.dur_secs } else { prev.1 };
-            let pct = if d > 0 && p > 0 {
+            let pct = if approx_replacing {
+                incoming_pct
+            } else if d > 0 && p > 0 {
                 (p.saturating_mul(100) / d).clamp(0, 100)
-            } else if args.progress_pct > 0 {
-                args.progress_pct.clamp(0, 100)
+            } else if incoming_pct > 0 {
+                incoming_pct
             } else {
                 prev.7
             };
@@ -436,7 +456,7 @@ pub fn upsert_episode_progress_v2(
     };
     let final_canon = if !canon_in.is_empty() { canon_in } else { prev.6 };
     let auto_w = (final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90))
-        || (!args.is_exact && accept_pos && final_pct >= 92 && final_dur == 0);
+        || (!args.is_exact && accept_pos && final_pct >= 92 && final_pos < 5);
     let watched_i = if prev.3 != 0 || args.watched_hint || auto_w { 1i64 } else { 0i64 };
 
     conn.execute(

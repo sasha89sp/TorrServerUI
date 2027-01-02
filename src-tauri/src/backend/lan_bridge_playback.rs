@@ -70,6 +70,36 @@ fn torrents_seen_ips() -> &'static std::sync::Mutex<std::collections::HashSet<St
     SET.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
 }
 
+fn session_plugin_ips() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+pub fn mark_session_plugin_ip(peer_ip: &str) {
+    let ip = peer_ip.trim();
+    if ip.is_empty() || ip == "127.0.0.1" || ip == "::1" {
+        return;
+    }
+    if let Ok(mut g) = session_plugin_ips().lock() {
+        if g.len() > 128 {
+            g.clear();
+        }
+        g.insert(ip.to_string());
+    }
+}
+
+pub fn has_session_plugin_ip(peer_ip: &str) -> bool {
+    let ip = peer_ip.trim();
+    if ip.is_empty() || ip == "127.0.0.1" || ip == "::1" {
+        return true;
+    }
+    session_plugin_ips()
+        .lock()
+        .map(|g| g.contains(ip))
+        .unwrap_or(false)
+}
+
 pub fn note_lampa_torrents_client(userdata_dir: &Path, peer_ip: &str, user_agent: &str) {
     let ip = peer_ip.trim();
     if ip.is_empty() || ip == "127.0.0.1" || ip == "::1" {
@@ -111,6 +141,7 @@ pub fn log_lampa_plugin_fetch(userdata_dir: &Path, peer_ip: &str, req: &ParsedHt
     let client = detect_client_label(peer_ip, ua);
     let ua_short: String = ua.chars().take(120).collect();
     if allowed {
+        mark_session_plugin_ip(peer_ip);
         touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
     }
     if !throttle_check(format!("plugin|{peer_ip}|{allowed}"), 60) {
@@ -255,6 +286,7 @@ pub async fn handle_playback_position_route(
     }
 
     if req.method == "GET" {
+        mark_session_plugin_ip(peer_ip);
         touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
         let hash = query_param(&req.query, "infohash").unwrap_or_default().trim().to_ascii_lowercase();
         let file_idx = query_param(&req.query, "file_index")
@@ -340,6 +372,7 @@ pub async fn handle_playback_position_route(
         return cors_json_response(StatusCode::METHOD_NOT_ALLOWED, br#"{"ok":false}"#.to_vec(), head_only);
     }
 
+    mark_session_plugin_ip(peer_ip);
     touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
     let raw_json: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or(serde_json::Value::Null);
     let parsed: Result<SaveMediaPositionInput, _> = serde_json::from_slice(&req.body);
@@ -518,6 +551,7 @@ pub async fn handle_lampa_timelines_route(
     let ua = header_ua(req);
     let ua_short: String = ua.chars().take(120).collect();
     let client = detect_client_label(peer_ip, ua);
+    mark_session_plugin_ip(peer_ip);
     touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
 
     let body_json: serde_json::Value = if req.method == "POST" && !req.body.is_empty() {
@@ -603,13 +637,21 @@ fn log_lampa_sync_detailed(
     diag_pl_len: i64,
 ) {
     let ep_changed = prev.ep_idx != res.episode_idx;
-    let is_key_ev = diag_ev == "start"
-        || diag_ev == "pause"
-        || diag_ev == "destroy"
-        || diag_ev == "ended"
-        || diag_ev == "seeked"
-        || diag_ev == "visibilitychange"
-        || diag_ev == "pagehide";
+    let is_key_ev = matches!(
+        diag_ev,
+        "start"
+            | "pause"
+            | "pv_pause"
+            | "destroy"
+            | "ended"
+            | "pv_ended"
+            | "seeked"
+            | "pv_seeked"
+            | "seek_ok"
+            | "seek_fail"
+            | "visibilitychange"
+            | "pagehide"
+    );
     if !res.auto_watched && !ep_changed && !is_key_ev && !res.stale_ignored && !res.approx_blocked {
         if !throttle_check(format!("sync|{}|{client}", res.infohash), 30) {
             return;
@@ -648,8 +690,22 @@ fn log_lampa_sync_detailed(
     );
     crate::backend::hum_audio_proxy::log_module_event(
         "Smart TV",
-        if input.is_movie && prev.ep_idx > 0 { "warn" } else if res.stale_ignored || res.approx_blocked { "info" } else { "ok" },
-        if res.auto_watched { "Lampa: весь сериал/фильм просмотрен (≥90%)" } else { "Lampa: синхронизация позиции" },
+        if diag_ev == "seek_fail" || (input.is_movie && prev.ep_idx > 0) {
+            "warn"
+        } else if res.stale_ignored || res.approx_blocked {
+            "info"
+        } else {
+            "ok"
+        },
+        if res.auto_watched {
+            "Lampa: весь сериал/фильм просмотрен (≥90%)"
+        } else if diag_ev == "seek_ok" {
+            "Lampa: автопродолжение подтверждено плеером"
+        } else if diag_ev == "seek_fail" {
+            "Lampa: не удалось перемотать плеер к сохранённой позиции"
+        } else {
+            "Lampa: синхронизация позиции"
+        },
         &msg,
         None,
     );
@@ -741,6 +797,21 @@ fn save_approx_progress_async(
                     ),
                     None,
                 );
+            } else if res.approx_blocked
+                && throttle_check(format!("approx_blk|{}|{client}", res.infohash), 30)
+            {
+                crate::backend::hum_audio_proxy::log_module_event(
+                    "Smart TV",
+                    "info",
+                    "VLC/поток: оценка ~% удержана (есть точный стоп)",
+                    &format!(
+                        "{client} · [{}] пришло ~{pct}%{detail_suffix}, сохранён точный стоп {} ({}s)",
+                        short_hash(&res.infohash),
+                        if res.resume_text.is_empty() { "—" } else { &res.resume_text },
+                        res.position_secs
+                    ),
+                    None,
+                );
             }
         }
     });
@@ -765,6 +836,36 @@ pub fn record_stream_byte_progress(
         pct,
         "VLC/поток: примерный прогресс",
         format!(" · {mb} МБ · {elapsed_s}с ({reason})"),
+    );
+}
+
+/// Logs short stream sessions (>=3s and >=512KB) that closed before reaching the save threshold.
+pub fn record_stream_short_close(
+    ctx: &StreamProgressContext,
+    bytes_sent: u64,
+    elapsed_s: u64,
+    total_bytes: u64,
+) {
+    if !throttle_check(format!("short_close|{}|{}", ctx.hash, ctx.peer_ip), 20) {
+        return;
+    }
+    let mb = (bytes_sent as f64) / (1024.0 * 1024.0);
+    let total_info = if total_bytes > 0 {
+        let t_mb = (total_bytes as f64) / (1024.0 * 1024.0);
+        format!("/{t_mb:.0} МБ")
+    } else {
+        " (без Content-Length)".to_string()
+    };
+    crate::backend::hum_audio_proxy::log_module_event(
+        "Smart TV",
+        "info",
+        "VLC/поток: короткий просмотр (прогресс ~% не сохранён)",
+        &format!(
+            "{} · [{}] {mb:.1}{total_info} за {elapsed_s}с (порог записи: ≥15с и ≥6 МБ)",
+            ctx.client_label,
+            short_hash(&ctx.hash)
+        ),
+        None,
     );
 }
 
@@ -855,35 +956,44 @@ pub fn record_stream_hit_from_query(
         return None;
     }
     touch_tv_client(userdata_dir, peer_ip, &client, false, &ua_short);
-    let has_plugin = ip_has_lampa_plugin(userdata_dir, peer_ip);
+    let has_plugin_now = has_session_plugin_ip(peer_ip);
+    let has_plugin_db = ip_has_lampa_plugin(userdata_dir, peer_ip);
     let has_range = !range_hdr.is_empty();
-    if !has_plugin {
+    if !has_plugin_now {
         let saw_torrents = torrents_seen_ips()
             .lock()
             .map(|g| g.contains(peer_ip))
             .unwrap_or(false);
-        if saw_torrents && throttle_check(format!("missing_plug_warn|{peer_ip}"), 1800) {
+        if (saw_torrents || has_plugin_db) && throttle_check(format!("missing_plug_warn|{peer_ip}"), 1800) {
+            let reason = if has_plugin_db {
+                "В БД есть старая загрузка /s, но в ЭТОЙ сессии плагин ещё не загружался (Android Lampa APK кэширует старый запуск)."
+            } else {
+                "IP запрашивает /torrents и поток, но /s не загружался."
+            };
             crate::backend::hum_audio_proxy::log_module_event(
                 "Smart TV",
                 "warn",
-                "Lampa: поток без плагина /s",
+                "Lampa: поток без плагина /s в этой сессии",
                 &format!(
-                    "{client} · IP {peer_ip} запрашивает /torrents и поток, но /s не загружался: полностью закройте Lampa на ТВ (не сворачиванием) и откройте заново; если Lampa на https://, используйте http://lampa.mx"
+                    "{client} · {reason} Полностью закройте Lampa (смахнуть / «Остановить» в настройках Android, не сворачиванием) и откройте заново; если Lampa на https://, используйте http://lampa.mx"
                 ),
                 None,
             );
         }
     }
     if throttle_check(format!("stream_log|{hash}|{peer_ip}|{ep_idx}"), 60) {
+        let plug_lbl = if has_plugin_now {
+            "с плагином /s"
+        } else if has_plugin_db {
+            "без /s в этой сессии · кэш APK"
+        } else {
+            "без плагина /s"
+        };
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",
             "info",
-            if has_plugin {
-                "LAN stream hit (с плагином Lampa)"
-            } else {
-                "LAN stream hit (без плагина Lampa)"
-            },
-            &format!("{client} · {path} [{}] · raw_index={ep_idx} · range={has_range}", short_hash(&hash)),
+            &format!("LAN stream hit ({plug_lbl})"),
+            &format!("{client} · {path} [{}] · raw_index={ep_idx} · range={has_range} · plugin_now={has_plugin_now} · plugin_db={has_plugin_db}", short_hash(&hash)),
             None,
         );
     }

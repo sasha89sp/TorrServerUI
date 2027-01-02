@@ -380,6 +380,7 @@ pub async fn proxy_matrix_stream_response(
         let started = Instant::now();
         let mut last_saved_at = started;
         let mut last_saved_pct: i64 = -1;
+        let mut saved_any = false;
         let mut saw_eof = false;
         loop {
             match resp.chunk().await {
@@ -391,9 +392,9 @@ pub async fn proxy_matrix_stream_response(
                     if let Some(ref ctx) = progress_ctx {
                         if total_bytes >= 8 * 1024 * 1024 {
                             let elapsed_s = started.elapsed().as_secs();
-                            if elapsed_s >= 20
-                                && bytes_sent >= 12 * 1024 * 1024
-                                && last_saved_at.elapsed().as_secs() >= 25
+                            if elapsed_s >= 15
+                                && bytes_sent >= 6 * 1024 * 1024
+                                && last_saved_at.elapsed().as_secs() >= 20
                             {
                                 let pos_bytes = start_byte.saturating_add(bytes_sent);
                                 let pct = ((pos_bytes.saturating_mul(100)) / total_bytes)
@@ -401,6 +402,7 @@ pub async fn proxy_matrix_stream_response(
                                 if (3..=95).contains(&pct) && pct != last_saved_pct {
                                     last_saved_pct = pct;
                                     last_saved_at = Instant::now();
+                                    saved_any = true;
                                     crate::backend::lan_bridge_playback::record_stream_byte_progress(
                                         ctx,
                                         pct,
@@ -421,26 +423,31 @@ pub async fn proxy_matrix_stream_response(
             }
         }
         if let Some(ref ctx) = progress_ctx {
-            if total_bytes >= 8 * 1024 * 1024 {
-                let elapsed_s = started.elapsed().as_secs();
-                if elapsed_s >= 20 && bytes_sent >= 12 * 1024 * 1024 {
-                    let pos_bytes = start_byte.saturating_add(bytes_sent);
-                    let raw_pct = ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
-                    let pct = if saw_eof && raw_pct > 95 && elapsed_s >= 45 {
-                        95
-                    } else {
-                        raw_pct
-                    };
-                    if (3..=95).contains(&pct) && pct != last_saved_pct {
-                        crate::backend::lan_bridge_playback::record_stream_byte_progress(
-                            ctx,
-                            pct,
-                            bytes_sent,
-                            elapsed_s,
-                            true,
-                        );
-                    }
+            let elapsed_s = started.elapsed().as_secs();
+            if total_bytes >= 8 * 1024 * 1024 && elapsed_s >= 15 && bytes_sent >= 6 * 1024 * 1024 {
+                let pos_bytes = start_byte.saturating_add(bytes_sent);
+                let raw_pct = ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
+                let pct = if saw_eof && raw_pct > 95 && elapsed_s >= 45 {
+                    95
+                } else {
+                    raw_pct
+                };
+                if (3..=95).contains(&pct) && pct != last_saved_pct {
+                    crate::backend::lan_bridge_playback::record_stream_byte_progress(
+                        ctx,
+                        pct,
+                        bytes_sent,
+                        elapsed_s,
+                        true,
+                    );
                 }
+            } else if !saved_any && elapsed_s >= 3 && bytes_sent >= 512 * 1024 {
+                crate::backend::lan_bridge_playback::record_stream_short_close(
+                    ctx,
+                    bytes_sent,
+                    elapsed_s,
+                    total_bytes,
+                );
             }
         }
         let _ = writer.shutdown().await;

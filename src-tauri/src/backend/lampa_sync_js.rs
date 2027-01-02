@@ -1,5 +1,6 @@
-//! Upgraded `lampa-sync.js` v1.8.0 generator:
+//! Upgraded `lampa-sync.js` v1.8.2 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
+//! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
 //! - Automatic `Lampa.Timeline` & `file_view` hydration from AsrX (including cross-release canonical fallback)
 //! - External Android player capture (Vimu / MX / VLC / Nova) via `Lampa.Timeline.update` interception
 //! - Offline `localStorage` queue (`asrx_sync_queue_v1`) with LWW timestamping for PC-asleep scenarios
@@ -8,7 +9,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.1';
+  var PLUGIN_VER = '1.8.2';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -336,42 +337,145 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     return true;
   }
 
-  function trySeek(sec, triesLeft, fromDev, fromCanon) {
-    if (triesLeft <= 0) return;
-    var suffix = fromDev ? ' (' + fromDev + ')' : (fromCanon ? ' (другой релиз)' : '');
-    try {
-      if (window.Lampa && Lampa.PlayerVideo && typeof Lampa.PlayerVideo.to === 'function') {
-        var vid = document.querySelector('video');
-        if (!vid || (vid.readyState || 0) >= 1) {
-          Lampa.PlayerVideo.to(sec);
-          notify('AsrX: продолжено с ' + fmtSec(sec) + suffix);
-          return;
-        }
-      }
-      var el = document.querySelector('video');
-      if (el && (el.readyState || 0) >= 1 && isFinite(el.duration) && el.duration > sec + 5) {
-        el.currentTime = sec;
-        notify('AsrX: продолжено с ' + fmtSec(sec) + suffix);
-        return;
-      }
-    } catch (e) {}
-    setTimeout(function(){ trySeek(sec, triesLeft - 1, fromDev, fromCanon); }, 800);
-  }
-
   var lastSent = 0;
   var resumeDone = false;
+  var playerReady = false;
+  var pendingSeek = null;
+  var pollTimer = null;
   var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
 
-  function syncDomVideoTime() {
+  function getAvplayState() {
     try {
-      var el = document.querySelector('video');
-      if (el && typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime > 0) {
-        active.pos = el.currentTime;
-      }
-      if (el && typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) {
-        active.dur = el.duration;
+      if (window.webapis && webapis.avplay && typeof webapis.avplay.getState === 'function') {
+        return String(webapis.avplay.getState() || '');
       }
     } catch (e) {}
+    return '';
+  }
+
+  function readPlayerClock() {
+    var pos = 0, dur = 0, ready = false, engine = 'none';
+    try {
+      var el = document.querySelector('video');
+      if (el) {
+        engine = 'html5';
+        if ((el.readyState || 0) >= 1) ready = true;
+        if (typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime > 0) pos = el.currentTime;
+        if (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) dur = el.duration;
+      }
+    } catch (e) {}
+    try {
+      var avState = getAvplayState();
+      if (avState) {
+        if (engine === 'none') engine = 'avplay:' + avState;
+        if (avState === 'READY' || avState === 'PLAYING' || avState === 'PAUSED') ready = true;
+        if (pos <= 0 && typeof webapis.avplay.getCurrentTime === 'function') {
+          var ms = webapis.avplay.getCurrentTime();
+          if (typeof ms === 'number' && isFinite(ms) && ms > 0) pos = ms / 1000;
+        }
+        if (dur <= 0 && typeof webapis.avplay.getDuration === 'function') {
+          var dms = webapis.avplay.getDuration();
+          if (typeof dms === 'number' && isFinite(dms) && dms > 0) dur = dms / 1000;
+        }
+      }
+    } catch (e) {}
+    try {
+      if (window.Lampa && Lampa.PlayerVideo && typeof Lampa.PlayerVideo.video === 'function') {
+        var pv = Lampa.PlayerVideo.video();
+        if (pv) {
+          if ((pv.readyState || 0) >= 1) ready = true;
+          if (pos <= 0 && typeof pv.currentTime === 'number' && isFinite(pv.currentTime) && pv.currentTime > 0) pos = pv.currentTime;
+          if (dur <= 0 && typeof pv.duration === 'number' && isFinite(pv.duration) && pv.duration > 0) dur = pv.duration;
+        }
+      }
+    } catch (e) {}
+    if (playerReady) ready = true;
+    return { pos: pos, dur: dur, ready: ready, engine: engine };
+  }
+
+  function syncPlayerClock() {
+    var cl = readPlayerClock();
+    if (cl.pos > 0) active.pos = cl.pos;
+    if (cl.dur > 0) active.dur = cl.dur;
+    return cl;
+  }
+
+  function attemptPendingSeek() {
+    var ps = pendingSeek;
+    if (!ps || ps.hash !== active.hash || ps.done) return;
+    if (ps.triesLeft <= 0) {
+      pendingSeek = null;
+      send(true, 'seek_fail', false);
+      return;
+    }
+    var cl = syncPlayerClock();
+    var target = ps.sec;
+    // If already near/past target, confirm success and notify once
+    if (cl.pos >= Math.max(5, target - 18)) {
+      ps.done = true;
+      pendingSeek = null;
+      var suffix = ps.fromDev ? ' (' + ps.fromDev + ')' : (ps.fromCanon ? ' (другой релиз)' : '');
+      notify('AsrX: продолжено с ' + fmtSec(target) + suffix);
+      send(true, 'seek_ok', false);
+      return;
+    }
+    var elapsedSinceStart = Date.now() - (ps.startedAt || 0);
+    var canAttempt = cl.ready || cl.dur > target + 5 || elapsedSinceStart >= 1800;
+    if (!canAttempt) {
+      setTimeout(attemptPendingSeek, 700);
+      return;
+    }
+    ps.triesLeft--;
+    try {
+      var usedDirectAvplay = false;
+      if (ps.attemptedTo && window.webapis && webapis.avplay && typeof webapis.avplay.seekTo === 'function') {
+        var st = getAvplayState();
+        if (st === 'PLAYING' || st === 'READY' || st === 'PAUSED') {
+          webapis.avplay.seekTo(Math.floor(target * 1000), function(){}, function(){});
+          usedDirectAvplay = true;
+        }
+      }
+      if (!usedDirectAvplay && window.Lampa && Lampa.PlayerVideo && typeof Lampa.PlayerVideo.to === 'function') {
+        Lampa.PlayerVideo.to(target);
+        ps.attemptedTo = true;
+      } else if (!usedDirectAvplay) {
+        var el = document.querySelector('video');
+        if (el && (el.readyState || 0) >= 1) {
+          el.currentTime = target;
+          ps.attemptedTo = true;
+        }
+      }
+    } catch (e) {}
+    setTimeout(function() {
+      if (!pendingSeek || pendingSeek.hash !== active.hash || pendingSeek.done) return;
+      var verify = syncPlayerClock();
+      if (verify.pos >= Math.max(5, target - 18)) {
+        pendingSeek.done = true;
+        pendingSeek = null;
+        var suffix2 = ps.fromDev ? ' (' + ps.fromDev + ')' : (ps.fromCanon ? ' (другой релиз)' : '');
+        notify('AsrX: продолжено с ' + fmtSec(target) + suffix2);
+        send(true, 'seek_ok', false);
+      } else {
+        attemptPendingSeek();
+      }
+    }, 1000);
+  }
+
+  function resolvePlaylistFileName(d, url, rawEp) {
+    var direct = (d && d.playlist_item && (d.playlist_item.title || d.playlist_item.name || d.playlist_item.path)) || '';
+    if (direct) return direct;
+    var plArr = (d && Array.isArray(d.playlist)) ? d.playlist : [];
+    for (var i = 0; i < plArr.length; i++) {
+      var it = plArr[i];
+      if (!it) continue;
+      if ((url && it.url === url) || (rawEp > 0 && extractIdx(it.url || '') === rawEp)) {
+        return it.title || it.name || it.path || '';
+      }
+    }
+    if (rawEp > 0 && plArr[rawEp - 1]) {
+      return plArr[rawEp - 1].title || plArr[rawEp - 1].name || '';
+    }
+    return '';
   }
 
   function postPositionObj(obj, useBeacon) {
@@ -399,11 +503,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
 
   function send(force, evName, useBeacon) {
     if (!active.hash) return;
-    if (evName !== 'start') syncDomVideoTime();
+    if (evName !== 'start') syncPlayerClock();
     var posInt = Math.floor(active.pos || 0);
     var durInt = Math.floor(active.dur || 0);
     if (evName === 'ended' && durInt >= 30 && posInt < durInt - 5) posInt = durInt;
-    if (evName !== 'start' && posInt < 1 && evName !== 'ended') return;
+    if (evName !== 'start' && evName !== 'seek_fail' && posInt < 1 && evName !== 'ended') return;
     var now = Date.now();
     if (!force && now - lastSent < 10000) return;
     lastSent = now;
@@ -428,7 +532,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     }, useBeacon);
   }
 
-  function pullAndResume(hash, fileIdx, isMovie, canonKey) {
+  function pullAndResume(hash, fileIdx, isMovie, canonKey, tlHash) {
     if (!hash) return;
     try {
       var q = cfg.base + '/api/playback-position?infohash=' + encodeURIComponent(hash)
@@ -458,7 +562,18 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         }
         if (pos >= 15 && (dur === 0 || pos < dur * 0.95) && (active.pos || 0) < 10) {
           resumeDone = true;
-          trySeek(pos, 10, dev, fromCanon);
+          if (tlHash) applyTimelineToLampa(tlHash, pos, dur, false);
+          pendingSeek = {
+            hash: hash,
+            sec: pos,
+            triesLeft: 12,
+            fromDev: dev,
+            fromCanon: fromCanon,
+            startedAt: Date.now(),
+            attemptedTo: false,
+            done: false
+          };
+          attemptPendingSeek();
         }
       }).catch(function(){});
     } catch (e) {}
@@ -524,10 +639,64 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     } catch (e) {}
   }
 
+  function onTimeUpdatePayload(d, evLabel) {
+    if (d) {
+      var cur = (typeof d.current === 'number') ? d.current : (typeof d.currentTime === 'number' ? d.currentTime : -1);
+      var dur = (typeof d.duration === 'number') ? d.duration : -1;
+      if (cur > 0) active.pos = cur;
+      if (dur > 0) active.dur = dur;
+    }
+    if (!playerReady) {
+      playerReady = true;
+      if (pendingSeek && !pendingSeek.done) attemptPendingSeek();
+    }
+    send(false, evLabel || 'timeupdate', false);
+  }
+
+  function hookPlayerVideoEvents() {
+    try {
+      if (!window.Lampa || !Lampa.PlayerVideo || !Lampa.PlayerVideo.listener) return;
+      if (Lampa.PlayerVideo.listener.__asrxPvHooked) return;
+      Lampa.PlayerVideo.listener.__asrxPvHooked = true;
+      var markReadyAndSeek = function() {
+        playerReady = true;
+        if (pendingSeek && !pendingSeek.done) attemptPendingSeek();
+      };
+      Lampa.PlayerVideo.listener.follow('canplay', markReadyAndSeek);
+      Lampa.PlayerVideo.listener.follow('loadeddata', markReadyAndSeek);
+      Lampa.PlayerVideo.listener.follow('play', markReadyAndSeek);
+      Lampa.PlayerVideo.listener.follow('playing', markReadyAndSeek);
+      Lampa.PlayerVideo.listener.follow('timeupdate', function(d) { onTimeUpdatePayload(d, 'pv_time'); });
+      Lampa.PlayerVideo.listener.follow('pause', function() { send(true, 'pv_pause', false); });
+      Lampa.PlayerVideo.listener.follow('seeked', function() { send(true, 'pv_seeked', false); });
+      Lampa.PlayerVideo.listener.follow('ended', function() { send(true, 'pv_ended', false); });
+    } catch (e) {}
+  }
+
+  function stopPollTimer() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function startPollTimer() {
+    stopPollTimer();
+    pollTimer = setInterval(function() {
+      if (!active.hash) { stopPollTimer(); return; }
+      var cl = syncPlayerClock();
+      if (cl.ready && pendingSeek && !pendingSeek.done) attemptPendingSeek();
+      if (active.pos >= 5 && (Date.now() - lastSent) >= 10000) {
+        send(false, 'poll', false);
+      }
+    }, 8000);
+  }
+
   function hook() {
     if (!window.Lampa || !Lampa.Player || !Lampa.Player.listener) return false;
     installTimelineHook();
     registerSettingsPanel();
+    hookPlayerVideoEvents();
 
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function' && !Lampa.Listener.__asrxHooked) {
       Lampa.Listener.__asrxHooked = true;
@@ -545,11 +714,12 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
 
     Lampa.Player.listener.follow('start', function(d) {
       installTimelineHook();
+      hookPlayerVideoEvents();
       var url = (d && d.url) || '';
       active.hash = extractHash(url);
       var rawEp = extractIdx(url);
       var plLen = (d && d.playlist && d.playlist.length) || 0;
-      var fileName = (d && d.playlist_item && (d.playlist_item.title || d.playlist_item.name)) || '';
+      var fileName = resolvePlaylistFileName(d, url, rawEp);
       var isSeries = looksLikeSeries(d, rawEp, plLen, fileName);
       active.rawEp = rawEp;
       active.plLen = plLen;
@@ -562,6 +732,8 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       active.pos = 0;
       active.dur = 0;
       resumeDone = false;
+      playerReady = false;
+      pendingSeek = null;
 
       var tlHash = (d && d.timeline && d.timeline.hash)
         || computeLampaTimelineHash(fileName || active.title);
@@ -582,7 +754,8 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       if (d && d.playlist && d.playlist.length > 0) {
         hydratePlaylistItems(active.hash, d.playlist, d.card || null);
       }
-      pullAndResume(active.hash, active.ep, active.isMovie, active.canon);
+      startPollTimer();
+      pullAndResume(active.hash, active.ep, active.isMovie, active.canon, tlHash);
       send(true, 'start', false);
     });
     Lampa.Player.listener.follow('external', function(d) {
@@ -593,7 +766,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       if (!h) return;
       var rawEp = extractIdx(url) || active.rawEp || 0;
       var plLen = (d.playlist && d.playlist.length) || active.plLen || 0;
-      var fileName = (d.playlist_item && (d.playlist_item.title || d.playlist_item.name)) || active.fileName || '';
+      var fileName = resolvePlaylistFileName(d, url, rawEp) || active.fileName || '';
       var isSeries = looksLikeSeries(d, rawEp, plLen, fileName);
       var ep = isSeries ? (rawEp > 0 ? rawEp : 1) : 0;
       var title = d.title || (d.card && d.card.title) || active.title || '';
@@ -631,19 +804,18 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         diag_pl_len: plLen
       }, true);
     });
-    Lampa.Player.listener.follow('timeupdate', function(d) {
-      if (d && typeof d.current === 'number') active.pos = d.current;
-      if (d && typeof d.duration === 'number') active.dur = d.duration;
-      send(false, 'timeupdate', false);
-    });
+    Lampa.Player.listener.follow('timeupdate', function(d) { onTimeUpdatePayload(d, 'timeupdate'); });
     Lampa.Player.listener.follow('pause', function() { send(true, 'pause', false); });
     Lampa.Player.listener.follow('seeked', function() { send(true, 'seeked', false); });
     Lampa.Player.listener.follow('ended', function() { send(true, 'ended', false); });
     Lampa.Player.listener.follow('destroy', function() {
+      stopPollTimer();
+      pendingSeek = null;
       send(true, 'destroy', true);
       active.hash = '';
       active.canon = '';
       resumeDone = false;
+      playerReady = false;
     });
     return true;
   }
