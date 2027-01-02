@@ -85,6 +85,7 @@ impl ServerCertVerifier for LanCastCertVerifier {
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        #[allow(deprecated)]
         rustls::crypto::ring::default_provider()
             .signature_verification_algorithms
             .supported_schemes()
@@ -94,6 +95,7 @@ impl ServerCertVerifier for LanCastCertVerifier {
 fn tls_connector() -> &'static TlsConnector {
     static CONN: OnceLock<TlsConnector> = OnceLock::new();
     CONN.get_or_init(|| {
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let cfg = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

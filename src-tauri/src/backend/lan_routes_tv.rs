@@ -181,12 +181,13 @@ pub async fn tv_remux_handler(
         );
     };
 
+    let ts_cf = crate::backend::dlna_protocol::build_dlna_content_features("video/mp2t", false, true, Some(&audio_mode));
     let build_hdr = || {
         let mut builder = Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "video/mp2t")
             .header("transferMode.dlna.org", "Streaming")
-            .header("contentFeatures.dlna.org", "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000")
+            .header("contentFeatures.dlna.org", ts_cf.as_str())
             .header("realTimeInfo.dlna.org", "DLNA.ORG_TLAG=*")
             .header(header::CACHE_CONTROL, "no-cache");
         if let Some(s_idx) = sub_idx {

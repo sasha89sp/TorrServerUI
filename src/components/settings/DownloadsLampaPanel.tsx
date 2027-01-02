@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { libregetBridge } from '../../api/libregetBridge';
 import { modulesBridge } from '../../api/modulesBridge';
 import {
+  getCachedDlnaTv,
   getDlnaRemoteEnabled,
   getDlnaTvProfile,
   getLegacyTvAudioMode,
@@ -17,6 +18,7 @@ import {
   setLegacyTvRemuxMode,
   setLegacyTvVideoMode,
   setPreferredDlnaTv,
+  type DlnaSelfCheckReport,
   type DlnaTvDevice,
   type DlnaTvProfile,
   type LanBridgeStatus,
@@ -41,6 +43,7 @@ import { UiBadge } from '../primitives/UiBadge';
 import { UiButton, UiSelect, UiSwitch } from '../primitives/UiControl';
 import { UiSettingsRow } from '../primitives/UiSettingsRow';
 import { ModuleVpnToggle } from '../workspace/ModuleVpnToggle';
+import { DlnaSelfCheckCard } from './DlnaSelfCheckCard';
 import { LampaSyncGuideCard } from './LampaSyncGuideCard';
 
 interface DownloadsLampaPanelProps {
@@ -65,6 +68,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [dlnaRemoteOn, setDlnaRemoteOn] = useState<boolean>(() => getDlnaRemoteEnabled());
   const [castIp, setCastIp] = useState('');
   const [castProbing, setCastProbing] = useState(false);
+  const [selfChecking, setSelfChecking] = useState(false);
+  const [selfCheckReport, setSelfCheckReport] = useState<DlnaSelfCheckReport | null>(null);
   const [lanIfaces, setLanIfaces] = useState<LanInterfaceInfo[]>([]);
   const [preferredLanIp, setPreferredLanIpState] = useState<string>('auto');
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
@@ -153,6 +158,43 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
           onToast(st.running ? `LAN-мост запущен: ${st.base_url}` : 'LAN-мост остановлен');
         })
         .catch((err) => onToast(`Ошибка LAN-моста: ${err instanceof Error ? err.message : String(err)}`));
+    }
+  };
+
+  const runDlnaSelfCheck = async () => {
+    if (!tauriBridge.isTauri()) {
+      onToast('Самопроверка DLNA доступна в Tauri v2');
+      return;
+    }
+    const targetUrl = selectedTvUrl !== 'auto' ? selectedTvUrl : '';
+    const liveTv = targetUrl ? tvs.find((t) => t.control_url === targetUrl) : tvs[0];
+    const cachedTv = getCachedDlnaTv(targetUrl || undefined, 0);
+    const dev = liveTv || cachedTv;
+    const effLegacy =
+      tvProfile.legacyOverride === 'yes'
+        ? true
+        : tvProfile.legacyOverride === 'no'
+          ? false
+          : Boolean(dev?.is_legacy_tv);
+    setSelfChecking(true);
+    try {
+      const report = await parityBridge.dlnaSelfCheck({
+        controlUrl: dev?.control_url || targetUrl || undefined,
+        connectionManagerUrl: dev?.connection_manager_url || undefined,
+        location: dev?.location || undefined,
+        isLegacyTv: effLegacy,
+        isSamsung: Boolean(dev?.is_samsung),
+      });
+      setSelfCheckReport(report);
+      onToast(
+        report.bridge_echo_ok && !report.lan_is_virtual
+          ? `Самопроверка OK · рекомендуемый режим: ${report.recommended_mode.toUpperCase()}`
+          : 'Самопроверка нашла замечания — см. карточку ниже'
+      );
+    } catch (err) {
+      onToast(`Ошибка самопроверки: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSelfChecking(false);
     }
   };
 
@@ -780,6 +822,14 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
               >
                 Проверить ffmpeg
               </UiButton>
+              <UiButton
+                size="xs"
+                variant="primary"
+                disabled={selfChecking}
+                onClick={() => void runDlnaSelfCheck()}
+              >
+                {selfChecking ? 'Проверка…' : 'Проверить ТВ'}
+              </UiButton>
               <UiButton size="xs" onClick={() => onToast('Команда пробуждения (WoL / LAN) отправлена')}>Пробуждение / LAN</UiButton>
             </div>
           }
@@ -924,6 +974,36 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 </UiButton>
               </div>
             }
+          />
+        )}
+        {selfCheckReport && (
+          <DlnaSelfCheckCard
+            report={selfCheckReport}
+            tvName={
+              (selectedTvUrl !== 'auto'
+                ? tvs.find((t) => t.control_url === selectedTvUrl)?.name || getCachedDlnaTv(selectedTvUrl, 0)?.name
+                : tvs[0]?.name || getCachedDlnaTv(undefined, 0)?.name) || undefined
+            }
+            canApplyMode
+            checking={selfChecking}
+            onRecheck={() => void runDlnaSelfCheck()}
+            onApplyMode={(mode) => {
+              if (selectedTvUrl !== 'auto') {
+                const next: DlnaTvProfile = {
+                  ...tvProfile,
+                  streamMode: mode === 'hls' ? 'hls' : mode === 'mpegts' ? 'mpegts' : 'auto',
+                  remuxMode: mode === 'mpegts' ? 'always' : 'auto',
+                };
+                setTvProfileState(next);
+                setDlnaTvProfile(selectedTvUrl, next);
+              } else {
+                const nextRemux: LegacyTvRemuxMode = mode === 'mpegts' ? 'always' : 'auto';
+                setLegacyMode(nextRemux);
+                setLegacyTvRemuxMode(nextRemux);
+              }
+              onToast(`Применён режим ТВ: ${mode === 'hls' ? 'HLS (.m3u8)' : mode === 'mpegts' ? 'MPEG-TS' : 'Direct / авто'}`);
+            }}
+            onClose={() => setSelfCheckReport(null)}
           />
         )}
         <LampaSyncGuideCard

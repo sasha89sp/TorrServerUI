@@ -19,7 +19,7 @@ use tokio::sync::oneshot;
 use tokio_util::io::ReaderStream;
 
 use crate::backend::lan_axum_helpers::{attach_cors_headers, simple_response};
-use crate::backend::sidecars::find_binary_on_disk;
+pub use crate::backend::tv_remux_video::resolve_ffmpeg_binary;
 
 const HLS_IDLE_TIMEOUT_SECS: u64 = 180;
 const HLS_READY_TIMEOUT_MS: u64 = 8500;
@@ -105,15 +105,7 @@ fn next_session_id(media_url: &str, seek_secs: u64) -> String {
     hex[..16].to_string()
 }
 
-pub fn resolve_ffmpeg_binary(userdata_dir: &Path) -> Option<PathBuf> {
-    find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "libffmpeg.so", "ffmpeg"])
-        .map(|(p, _)| p)
-        .or_else(|| {
-            let ff = crate::platform::android_tools::tools_info().ffmpeg_path;
-            let p = PathBuf::from(ff);
-            (!p.as_os_str().is_empty() && p.is_file()).then_some(p)
-        })
-}
+
 
 pub fn build_hls_remux_args(
     params: &HlsRemuxParams,

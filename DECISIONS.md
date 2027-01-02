@@ -1551,3 +1551,12 @@
   - **Версия:** синхронно повышена `1.7.14 → 1.7.15`.
 - **Причина:** Убирает зависимость от внешних крейтов для перечисления интерфейсов, гарантирует работу локального обнаружения ТВ при включённом VPN и избавляет пользователя от повторного ожидания неудачных попыток на старых телевизорах.
 
+## ADR-132: Единый поиск FFmpeg, `GetProtocolInfo`, строгие `DLNA.ORG_PN` и диагностика «Самопроверка ТВ» (`2027-01-02`)
+- **Контекст:** Для доведения передачи видео по DLNA почти до 100% на Windows, macOS, Linux и Android оставались 4 системные слабости: `dlna_cast.rs` не видел `libffmpeg.so`/`android_tools` на Android, выбор кодеков/контейнеров строился на догадках по названию модели ТВ вместо `ConnectionManager:1#GetProtocolInfo`, заголовки `contentFeatures.dlna.org` не содержали `DLNA.ORG_PN` и `<res duration>`, а пользователю не хватало 1-клик проверки всей цепочки `LAN → :8091 → ffmpeg → ТВ`.
+- **Решение:**
+  - **Единый `resolve_ffmpeg_binary` (`tv_remux_video.rs`):** подключён во всех модулях `tv_remux*` и `dlna_cast.rs`, включая поиск `libffmpeg.so` и `android_tools::tools_info().ffmpeg_path`.
+  - **`dlna_protocol.rs` (без новых крейтов):** реализует `parse_protocol_info_sink`, кэш `probe_tv_protocol_info` (15 мин) поверх `dlna_cast::soap_call`, `build_dlna_content_features` со строгими `DLNA.ORG_PN` (только для `mp2t`/`mp4`/`mpeg`/`avi`/`mp3`/`audio/mp4`, без придуманных PN для `mkv`/`hls`/`flac`), `format_dlna_duration` и `get_tv_transport_state`.
+  - **Надёжный старт в `dlna_cast.rs`:** при наличии `GetProtocolInfo` заранее выбирается совместимый звук и пропускается заведомо не поддерживаемый `MKV`; после `Play=200 OK` делается однократная проверка `GetTransportInfo` с дожимом `Play`, если ТВ остался в `PAUSED_PLAYBACK`/`STOPPED`.
+  - **Самопроверка в 1 клик (`commands_dlna_diag.rs`, `DlnaSelfCheckCard.tsx`, `DownloadsLampaPanel.tsx`):** вынесен компактный модуль IPC-команд (`dlna_get_protocol_info`, `dlna_self_check`) с трассой в «Реальный монитор», русскими подсказками (VPN, Брандмауэр Windows `:8091`, macOS Local Network, отсутствие `ffmpeg`), бейджами кодеков и кнопкой «Применить режим».
+  - **Версия:** синхронно повышена `1.7.15 → 1.7.16`.
+- **Причина:** Устраняет платформенные расхождения (особенно Android), убирает лишние неудачные старты на капризных ТВ (Philips/Sony/Panasonic/LG/Samsung) и позволяет мгновенно диагностировать сетевые блокировки.

@@ -172,6 +172,9 @@ pub fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(S
     let rendering_control_url = find_service_control_url(xml, "renderingcontrol")
         .map(|rel| resolve_control_url(base_ref, &rel))
         .unwrap_or_default();
+    let connection_manager_url = find_service_control_url(xml, "connectionmanager")
+        .map(|rel| resolve_control_url(base_ref, &rel))
+        .unwrap_or_default();
 
     let name = extract_xml_tag_ci(xml, "friendlyName")
         .map(|s| decode_xml_entities(&s))
@@ -201,6 +204,7 @@ pub fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(S
             location: location.to_string(),
             control_url,
             rendering_control_url,
+            connection_manager_url,
             is_legacy_tv,
             is_samsung,
             protocol: "dlna".to_string(),

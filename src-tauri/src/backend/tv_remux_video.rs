@@ -2,12 +2,23 @@
 //! and per-TV audio codec planning for legacy DLNA Smart TVs (Philips / Samsung / Sony / LG).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+
+/// Unified cross-platform FFmpeg locator (Windows `ffmpeg.exe`, Android `libffmpeg.so` / `android_tools`, macOS/Linux `ffmpeg`).
+pub fn resolve_ffmpeg_binary(userdata_dir: &Path) -> Option<PathBuf> {
+    crate::backend::sidecars::find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "libffmpeg.so", "ffmpeg"])
+        .map(|(p, _)| p)
+        .or_else(|| {
+            let ff = crate::platform::android_tools::tools_info().ffmpeg_path;
+            let p = PathBuf::from(ff);
+            (!p.as_os_str().is_empty() && p.is_file()).then_some(p)
+        })
+}
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct VideoStreamInfo {

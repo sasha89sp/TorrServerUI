@@ -1,8 +1,19 @@
 project: AsrX
-version: "1.7.15"
+version: "1.7.17"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.17 (Фикс сборки Rust CI):
+  1) `poster_proxy.rs`: добавлен `use tokio::net::TcpStream;` (`E0433`).
+  2) `commands_cast.rs`: добавлены `;` после 3 `match &res` с `emit_activity` (`E0308`).
+  3) `cast_client.rs`: `#[allow(deprecated)]` на `rustls::crypto::ring::default_provider()`.
+  Следующий шаг: запушить `v1.7.17`, подтвердить зелёный CI и прогнать «Проверить ТВ» на реальных ТВ.
+  v1.7.16 (Доведение DLNA до надёжности на 4 ОС: единый ffmpeg, GetProtocolInfo, строгие DLNA.ORG_PN и «Самопроверка ТВ»):
+  1) `tv_remux_video.rs`, `tv_remux.rs`, `tv_remux_srt.rs`, `tv_remux_hls.rs`, `dlna_cast.rs`: единая `resolve_ffmpeg_binary` (включая `libffmpeg.so` и `android_tools::tools_info().ffmpeg_path`), исправлено обнаружение FFmpeg на Android.
+  2) `dlna_protocol.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `dlna_cast.rs`, `lan_axum_helpers.rs`, `lan_routes_tv.rs`: кэшируемый опрос `ConnectionManager:1#GetProtocolInfo` (TTL 900с), автовыбор `audio_plan` и мгновенный remux при отсутствии `MKV` в Sink, строгие `DLNA.ORG_PN` заголовки, `<res duration="H:MM:SS">` и дожим `Play` через `GetTransportInfo`.
+  3) `commands_dlna_diag.rs`, `lib.rs`, `parityBridge.ts`, `DlnaSelfCheckCard.tsx`, `DownloadsLampaPanel.tsx`: IPC-команды `dlna_get_protocol_info` и `dlna_self_check` с логированием в «Реальный монитор», кнопка «Проверить ТВ» и карточка диагностики с 1-клик применением рекомендованного режима.
+  4) Версия `1.7.15 → 1.7.16` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-132`).
+  Следующий шаг: запушить `v1.7.16` в GitHub, проверить сборку CI на Windows/Android/macOS/Linux и прогнать «Проверить ТВ» на реальных телевизорах (Samsung/Philips/LG/Sony/Android TV).
   v1.7.15 (Жёсткая привязка SSDP/mDNS к физическому LAN мимо VPN + автооткат DLNA direct → mpegts → hls с памятью ТВ):
   1) `net_lan.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `commands_tv.rs`, `commands_cast.rs`, `lib.rs`: `LanInterfaceInfo`, определение виртуальных адаптеров/диапазонов (`198.18.0.0/15`, `100.64.0.0/10`, `172.17.x.x`), сохранение выбранного `lan_preferred_ip.txt`, `detect_physical_lan_ipv4s()` для SSDP/mDNS и `set_multicast_if_v4`, IPC-команды `lan_list_interfaces` и `lan_set_preferred_ip`, логи LAN/pin в «Реальном мониторе».
   2) `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`, `DownloadsLampaPanel.tsx`: 3-ступенчатый автооткат DLNA `direct → MPEG-TS → HLS (.m3u8)` при тихом сбросе на `00:00`, сохранение `lastWorkingMode` после `5с` `PLAYING`, `effectiveStreamMode` при следующих запусках (`auto`), выбор LAN-адаптера и бейдж «Проверен: …» в настройках ТВ.

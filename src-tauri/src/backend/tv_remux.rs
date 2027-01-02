@@ -5,8 +5,6 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 
-use crate::backend::sidecars::find_binary_on_disk;
-
 #[derive(Debug, Clone, Serialize)]
 pub struct AudioTrackInfo {
     pub index: usize,
@@ -65,14 +63,7 @@ pub fn probe_tv_audio_tracks(userdata_dir: &Path, media_url: &str) -> TvProbeRes
         }
     }
 
-    let mut found = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "libffmpeg.so", "ffmpeg"]);
-    if found.is_none() && cfg!(target_os = "android") {
-        let ff = crate::platform::android_tools::tools_info().ffmpeg_path;
-        if !ff.is_empty() && Path::new(&ff).is_file() {
-            found = Some((ff.into(), "Android"));
-        }
-    }
-    let Some((bin_path, _)) = found else {
+    let Some(bin_path) = crate::backend::tv_remux_video::resolve_ffmpeg_binary(userdata_dir) else {
         return TvProbeResult {
             ffmpeg_found: false,
             ffmpeg_path: String::new(),

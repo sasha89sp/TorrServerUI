@@ -147,7 +147,7 @@ pub async fn cast_probe_ip(
             ms,
             None,
         ),
-    }
+    };
     res
 }
 
@@ -301,7 +301,7 @@ pub async fn cast_control(
     match &res {
         Ok(()) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "ok", &format!("Cast команда: {action}"), &control_url, "Cast v2", ms, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "warn", &format!("Cast ошибка: {action}"), err, "Cast v2", ms, None),
-    }
+    };
     res
 }
 
@@ -318,7 +318,7 @@ pub async fn cast_seek(
     match &res {
         Ok(()) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "ok", "Cast Seek", &format!("→ {target_secs}s ({ms} мс)"), "Cast v2", ms, None),
         Err(err) => emit_activity(&app, &backend.userdata_dir, "Smart TV", "warn", "Cast Seek ошибка", &format!("{target_secs}s: {err}"), "Cast v2", ms, None),
-    }
+    };
     res
 }
 

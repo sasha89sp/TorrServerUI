@@ -2,6 +2,23 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.17] - 2027-01-02
+- **Исправление сборки Rust/Tauri CI (`poster_proxy.rs`, `commands_cast.rs`, `cast_client.rs`):**
+  - В `poster_proxy.rs` добавлен импорт `tokio::net::TcpStream` для асинхронного `TcpStream::connect` (`E0433`).
+  - В `commands_cast.rs` добавлены точки с запятой после трёх `match &res` с вызовами `emit_activity` (`E0308`: ожидался `()` вместо `TauriActivityEvent`).
+  - В `cast_client.rs` подавлены предупреждения deprecation для намеренного использования pure-Rust провайдера `rustls::crypto::ring::default_provider()`.
+- **Версия (`1.7.16 → 1.7.17`):** синхронно повышена во всех файлах проекта и документации.
+
+## [1.7.16] - 2027-01-02
+- **Единый кроссплатформенный поиск `ffmpeg` (`tv_remux_video.rs`, `tv_remux.rs`, `tv_remux_srt.rs`, `tv_remux_hls.rs`, `dlna_cast.rs`):**
+  - Введена единая функция `resolve_ffmpeg_binary` (`ffmpeg.exe`, `libffmpeg.so`, `ffmpeg` и `android_tools::tools_info().ffmpeg_path`), подключённая во всех модулях DLNA/HLS/SRT — устранена потеря FFmpeg на Android в `dlna_cast.rs`.
+- **`ConnectionManager:1#GetProtocolInfo`, строгие `DLNA.ORG_PN` и дожим `Play` (`dlna_protocol.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `dlna_cast.rs`, `lan_axum_helpers.rs`, `lan_routes_tv.rs`):**
+  - Добавлен модуль `dlna_protocol.rs` с кэшируемым (15 мин) опросом `ConnectionManager:1#GetProtocolInfo` для реального определения поддержки `MKV`/`MP4`/`TS`/`HLS`/`HEVC`/`AC3`/`EAC3`/`DTS`/`AAC`/`FLAC` (и автоподбора аудио/перепаковки до старта воспроизведения).
+  - В `contentFeatures.dlna.org` и DIDL-Lite проставляются строгие `DLNA.ORG_PN` профили (для `mp2t`/`mp4`/`mpeg`/`avi`/`mp3`/`audio/mp4`, без придуманных PN для `mkv`/`hls`/`flac`), добавлен атрибут `<res duration="H:MM:SS">` и однократный повтор `Play` при зависании ТВ в `PAUSED_PLAYBACK`/`STOPPED`.
+- **1-клик «Самопроверка ТВ» (`commands_dlna_diag.rs`, `lib.rs`, `parityBridge.ts`, `DlnaSelfCheckCard.tsx`, `DownloadsLampaPanel.tsx`):**
+  - Добавлены IPC-команды `dlna_get_protocol_info` и `dlna_self_check` с записью диагностики в «Реальный монитор», а также адаптивная карточка проверки в «Настройки → Загрузки / Lampa» (LAN IP, `:8091/echo`, `ffmpeg`, доступность ТВ, бейджи кодеков, русские подсказки и кнопка «Применить режим»).
+- **Версия (`1.7.15 → 1.7.16`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-132`.
+
 ## [1.7.15] - 2027-01-02
 - **Привязка SSDP / mDNS и ссылок ТВ к физическому LAN-адаптеру в обход VPN (`net_lan.rs`, `dlna_ssdp.rs`, `cast_discovery.rs`, `commands_tv.rs`, `commands_cast.rs`, `lib.rs`, `DownloadsLampaPanel.tsx`):**
   - В `net_lan.rs` добавлен учёт имён интерфейсов и признака виртуальности (`utun`/`tun`/`wintun`/`amnezia`/`docker` и диапазоны `198.18.0.0/15`, `100.64.0.0/10`, `172.17.x.x`), а также сохраняемый выбор основного LAN IP (`UserData/lan_preferred_ip.txt`).

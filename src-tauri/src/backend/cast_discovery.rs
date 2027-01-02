@@ -255,6 +255,7 @@ pub fn make_cast_device(host_ip: &str, port: u16, name: &str, model: &str, id: &
         location: loc,
         control_url,
         rendering_control_url: String::new(),
+        connection_manager_url: String::new(),
         is_legacy_tv: false,
         is_samsung: false,
         protocol: "cast".to_string(),

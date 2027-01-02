@@ -5,6 +5,7 @@ pub mod backend;
 pub mod commands;
 pub mod commands_activity;
 pub mod commands_cast;
+pub mod commands_dlna_diag;
 pub mod commands_extra;
 pub mod commands_hum;
 pub mod commands_libreget;
@@ -457,6 +458,8 @@ pub fn run() {
             commands_tv::dlna_set_volume,
             commands_tv::dlna_set_mute,
             commands_tv::dlna_recast_remux,
+            commands_dlna_diag::dlna_get_protocol_info,
+            commands_dlna_diag::dlna_self_check,
             commands_cast::cast_discover_tvs,
             commands_cast::cast_probe_ip,
             commands_cast::cast_url,

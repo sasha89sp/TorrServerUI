@@ -9,13 +9,13 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use torrserver_core::percent_encode_basic;
 
+use crate::backend::dlna_protocol::{
+    build_dlna_content_features, format_dlna_duration, get_cached_protocol_caps,
+};
 use crate::backend::dlna_server::{extract_xml_tag_ci, xml_escape};
-use crate::backend::lan_bridge_http::{guess_mime_from_url, DLNA_FLAGS_SEEKABLE};
+use crate::backend::lan_bridge_http::guess_mime_from_url;
 use crate::backend::net_lan::{detect_lan_ip_fast, rewrite_loopback_to_lan};
-use crate::backend::sidecars::find_binary_on_disk;
-
-const DLNA_FLAGS_LIVE_TS: &str =
-    "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+use crate::backend::tv_remux_video::resolve_ffmpeg_binary;
 
 fn default_dlna_protocol() -> String {
     "dlna".to_string()
@@ -34,6 +34,8 @@ pub struct DlnaTvDevice {
     pub control_url: String,
     #[serde(default)]
     pub rendering_control_url: String,
+    #[serde(default)]
+    pub connection_manager_url: String,
     #[serde(default)]
     pub is_legacy_tv: bool,
     #[serde(default)]
@@ -176,6 +178,21 @@ pub async fn send_set_uri_and_play(
     live_remux: bool,
     subtitle_url: Option<&str>,
 ) -> Result<(), String> {
+    send_set_uri_and_play_ext(control_url, stream_url, title, mime, poster_url, live_remux, subtitle_url, 0, None).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn send_set_uri_and_play_ext(
+    control_url: &str,
+    stream_url: &str,
+    title: &str,
+    mime: &str,
+    poster_url: Option<&str>,
+    live_remux: bool,
+    subtitle_url: Option<&str>,
+    duration_secs: u64,
+    audio_plan: Option<&str>,
+) -> Result<(), String> {
     let art = poster_url
         .map(str::trim)
         .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
@@ -192,22 +209,19 @@ pub async fn send_set_uri_and_play(
             )
         })
         .unwrap_or_default();
-    let sec_ns = if caption.is_empty() {
-        ""
+    let sec_ns = if caption.is_empty() { "" } else { " xmlns:sec=\"http://www.sec.co.kr/\"" };
+    let upnp_class = if mime.starts_with("audio/") { "object.item.audioItem.musicTrack" } else { "object.item.videoItem" };
+    let dlna_flags = build_dlna_content_features(mime, !live_remux, live_remux, audio_plan);
+    let dur_attr = if duration_secs > 0 {
+        format!(" duration=\"{}\"", format_dlna_duration(duration_secs))
     } else {
-        " xmlns:sec=\"http://www.sec.co.kr/\""
+        String::new()
     };
-    let upnp_class = if mime.starts_with("audio/") {
-        "object.item.audioItem.musicTrack"
-    } else {
-        "object.item.videoItem"
-    };
-    let dlna_flags = if live_remux { DLNA_FLAGS_LIVE_TS } else { DLNA_FLAGS_SEEKABLE };
     let didl = format!(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\" xmlns:dlna=\"urn:schemas-dlna-org:metadata-1-0/\"{sec_ns}>\
          <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
          <dc:title>{}</dc:title><upnp:class>{upnp_class}</upnp:class>{art}{caption}\
-         <res protocolInfo=\"http-get:*:{mime}:{dlna_flags}\">{}</res>\
+         <res protocolInfo=\"http-get:*:{mime}:{dlna_flags}\"{dur_attr}>{}</res>\
          </item></DIDL-Lite>",
         xml_escape(title),
         xml_escape(stream_url),
@@ -222,25 +236,30 @@ pub async fn send_set_uri_and_play(
     soap_avt_retry(control_url, "SetAVTransportURI", set_body, 6000).await?;
 
     let play_body = "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>".to_string();
+    let state_body = "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>".to_string();
     let play_delays = [350u64, 650, 1000];
     let mut attempt = 0usize;
     loop {
         match soap_avt_retry(control_url, "Play", play_body.clone(), 6000).await {
             Ok(_) => break,
             Err(err) if is_dlna_transition_701(&err) && attempt < play_delays.len() => {
-                // Samsung/Philips TVs often stay briefly in TRANSITIONING right after SetAVTransportURI.
-                let state_body = "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>".to_string();
-                if let Ok(xml) = soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "GetTransportInfo", state_body, 2000).await {
-                    if let Some(st) = extract_xml_tag_ci(&xml, "CurrentTransportState") {
-                        if st.trim().eq_ignore_ascii_case("PLAYING") {
-                            break;
-                        }
+                if let Ok(xml) = soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "GetTransportInfo", state_body.clone(), 2000).await {
+                    if extract_xml_tag_ci(&xml, "CurrentTransportState").map(|s| s.trim().eq_ignore_ascii_case("PLAYING")).unwrap_or(false) {
+                        break;
                     }
                 }
                 tokio::time::sleep(Duration::from_millis(play_delays[attempt])).await;
                 attempt += 1;
             }
             Err(err) => return Err(err),
+        }
+    }
+    // Some Philips/Sony/LG TVs acknowledge Play=200 OK while staying in STOPPED/PAUSED; nudge once.
+    if let Ok(xml) = soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "GetTransportInfo", state_body, 1800).await {
+        let st = extract_xml_tag_ci(&xml, "CurrentTransportState").unwrap_or_default().trim().to_ascii_uppercase();
+        if st == "PAUSED_PLAYBACK" || st == "STOPPED" {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let _ = soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "Play", play_body, 4000).await;
         }
     }
     Ok(())
@@ -262,8 +281,9 @@ pub async fn cast_url_to_tv(
     let effective_url = rewrite_loopback_to_lan(media_url, &lan_ip);
     let mime = guess_mime_from_url(&effective_url);
     let is_audio = mime.starts_with("audio/");
-    let ffmpeg_bin = find_binary_on_disk(userdata_dir, &["ffmpeg.exe", "ffmpeg"]).map(|(p, _)| p);
+    let ffmpeg_bin = resolve_ffmpeg_binary(userdata_dir);
     let has_ffmpeg = ffmpeg_bin.is_some();
+    let cached_caps = get_cached_protocol_caps(control_url);
     let remux_allowed_url = crate::backend::lan_security::is_allowed_remux_url(&effective_url);
 
     let remux_mode = match compat.remux_mode.trim().to_ascii_lowercase().as_str() {
@@ -335,8 +355,22 @@ pub async fn cast_url_to_tv(
             }
         })
         .unwrap_or_default();
-    let audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_hint, audio_mode, compat.is_samsung);
+    let mut audio_plan = crate::backend::tv_remux_video::decide_audio_plan(&audio_hint, audio_mode, compat.is_samsung);
+    if audio_mode == "auto" {
+        if let Some(caps) = cached_caps.as_ref().filter(|c| c.fetched) {
+            if audio_plan == "ac3" && !caps.supports_ac3 && caps.supports_aac {
+                audio_plan = "aac";
+            } else if audio_plan == "copy" && audio_hint.to_ascii_lowercase().contains("dts") && !caps.supports_dts {
+                audio_plan = if caps.supports_ac3 { "ac3" } else { "aac" };
+            }
+        }
+    }
     let need_audio_transcode = !audio_hint.is_empty() && audio_plan != "copy";
+    let caps_reject_mkv = cached_caps
+        .as_ref()
+        .filter(|c| c.fetched)
+        .map(|c| mime == "video/x-matroska" && !c.supports_mkv && c.supports_mpegts)
+        .unwrap_or(false);
     let is_hdr = video_info.map(|v| v.is_hdr).unwrap_or(false);
     let is_legacy_non_samsung =
         compat.is_legacy_tv && !compat.is_samsung && !cfg!(target_os = "android");
@@ -394,13 +428,15 @@ pub async fn cast_url_to_tv(
 
     let auto_remux_triggered = remux_mode == "always"
         || (remux_mode == "auto"
-            && (need_video_transcode || (compat.is_legacy_tv && !compat.is_samsung && need_audio_transcode)));
+            && (need_video_transcode
+                || caps_reject_mkv
+                || (compat.is_legacy_tv && !compat.is_samsung && need_audio_transcode)));
     let used_ss = start_secs.filter(|&s| s >= 5).unwrap_or(0);
 
     if auto_remux_triggered && !is_audio && has_ffmpeg && remux_allowed_url && !effective_url.contains("/tv-remux/") {
         if let Some(base) = lan_bridge_base {
             let remux_url = build_remux_url(base, used_ss, need_video_transcode);
-            send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
+            send_set_uri_and_play_ext(control_url, &remux_url, title, "video/mp2t", poster_url, true, None, duration_secs, Some(audio_plan)).await?;
             return Ok(CastTvOutcome {
                 mode: "remux".to_string(),
                 start_secs: used_ss,
@@ -421,7 +457,7 @@ pub async fn cast_url_to_tv(
         }
     }
 
-    match send_set_uri_and_play(control_url, &effective_url, title, mime, poster_url, false, None).await {
+    match send_set_uri_and_play_ext(control_url, &effective_url, title, mime, poster_url, false, None, duration_secs, None).await {
         Ok(()) => Ok(CastTvOutcome {
             mode: "direct".to_string(),
             start_secs: 0,
@@ -439,7 +475,7 @@ pub async fn cast_url_to_tv(
         Err(err) if !is_audio && has_ffmpeg && remux_allowed_url && remux_mode != "off" && is_legacy_codec_rejection(&err) => {
             if let Some(base) = lan_bridge_base {
                 let remux_url = build_remux_url(base, used_ss, fallback_video_transcode);
-                send_set_uri_and_play(control_url, &remux_url, title, "video/mp2t", poster_url, true, None).await?;
+                send_set_uri_and_play_ext(control_url, &remux_url, title, "video/mp2t", poster_url, true, None, duration_secs, Some(audio_plan)).await?;
                 Ok(CastTvOutcome {
                     mode: "remux_fallback".to_string(),
                     start_secs: used_ss,

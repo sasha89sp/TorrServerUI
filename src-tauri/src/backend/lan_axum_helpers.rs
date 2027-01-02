@@ -15,8 +15,9 @@ use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, SeekFrom};
 use tokio_util::io::ReaderStream;
 
+use crate::backend::dlna_protocol::build_dlna_content_features;
 use crate::backend::lan_bridge_http::{
-    guess_mime_from_url, guess_mime_type, parse_byte_range, ParsedHttpRequest, DLNA_FLAGS_SEEKABLE,
+    guess_mime_from_url, guess_mime_type, parse_byte_range, ParsedHttpRequest,
 };
 
 fn axum_proxy_http_client() -> &'static Client {
@@ -175,13 +176,14 @@ pub async fn stream_local_file_response(
     };
 
     let len = if total == 0 { 0 } else { end - start + 1 };
+    let dlna_cf = build_dlna_content_features(mime, true, false, None);
     let mut builder = Response::builder()
         .status(status)
         .header(header::CONTENT_TYPE, mime)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CONTENT_LENGTH, len.to_string())
         .header("transferMode.dlna.org", "Streaming")
-        .header("contentFeatures.dlna.org", DLNA_FLAGS_SEEKABLE);
+        .header("contentFeatures.dlna.org", dlna_cf);
     if partial {
         builder = builder.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"));
     }
@@ -292,11 +294,7 @@ pub async fn proxy_matrix_stream_response(
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
     let is_seekable = code.as_u16() == 206 || upstream_accept_ranges || upstream_cl.is_some();
-    let dlna_flags = if is_seekable {
-        DLNA_FLAGS_SEEKABLE
-    } else {
-        "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-    };
+    let dlna_flags = build_dlna_content_features(&resp_mime, is_seekable, false, None);
 
     let ax_status = StatusCode::from_u16(code.as_u16()).unwrap_or(StatusCode::OK);
     let mut out = Response::builder()

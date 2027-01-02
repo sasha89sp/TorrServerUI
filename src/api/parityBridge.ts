@@ -28,6 +28,7 @@ export interface DlnaTvDevice {
   location: string;
   control_url: string;
   rendering_control_url?: string;
+  connection_manager_url?: string;
   is_legacy_tv?: boolean;
   is_samsung?: boolean;
   protocol?: 'dlna' | 'cast';
@@ -67,6 +68,7 @@ export interface DlnaCachedTv {
   manufacturer?: string;
   control_url: string;
   rendering_control_url: string;
+  connection_manager_url?: string;
   location: string;
   host_ip?: string;
   is_legacy_tv?: boolean;
@@ -74,6 +76,42 @@ export interface DlnaCachedTv {
   protocol?: 'dlna' | 'cast';
   cast_port?: number;
   cachedAt: number;
+}
+
+export interface DlnaProtocolCaps {
+  fetched: boolean;
+  supported_count: number;
+  raw_sample: string[];
+  supports_mkv: boolean;
+  supports_mp4: boolean;
+  supports_mpegts: boolean;
+  supports_hls: boolean;
+  supports_hevc: boolean;
+  supports_ac3: boolean;
+  supports_eac3: boolean;
+  supports_dts: boolean;
+  supports_aac: boolean;
+  supports_mp3: boolean;
+  supports_flac: boolean;
+  error?: string | null;
+}
+
+export interface DlnaSelfCheckReport {
+  lan_ip: string;
+  lan_preferred: boolean;
+  lan_is_virtual: boolean;
+  physical_ifaces: string[];
+  bridge_running: boolean;
+  bridge_url: string;
+  bridge_echo_ok: boolean;
+  bridge_echo_ms: number;
+  ffmpeg_found: boolean;
+  ffmpeg_path: string;
+  tv_reachable: boolean;
+  tv_transport_state: string;
+  protocol_caps?: DlnaProtocolCaps | null;
+  recommended_mode: 'direct' | 'mpegts' | 'hls' | string;
+  recommendations: string[];
 }
 
 export interface DlnaVideoStreamInfo {
@@ -362,6 +400,7 @@ export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
       manufacturer: dev.manufacturer,
       control_url: dev.control_url,
       rendering_control_url: dev.rendering_control_url || '',
+      connection_manager_url: dev.connection_manager_url || '',
       location: dev.location || '',
       host_ip: dev.host_ip,
       is_legacy_tv: flags.isLegacyTv,
@@ -825,6 +864,34 @@ export const parityBridge = {
       encoderMode: opts.encoderMode ?? getLegacyTvEncoderMode(),
       isSamsung: opts.isSamsung ?? false,
       isHdr: opts.isHdr ?? false,
+    });
+  },
+  async dlnaGetProtocolInfo(opts: {
+    controlUrl: string;
+    connectionManagerUrl?: string;
+    location?: string;
+    forceRefresh?: boolean;
+  }): Promise<DlnaProtocolCaps> {
+    return invokeTauri<DlnaProtocolCaps>('dlna_get_protocol_info', {
+      controlUrl: opts.controlUrl,
+      connectionManagerUrl: opts.connectionManagerUrl || null,
+      location: opts.location || null,
+      forceRefresh: opts.forceRefresh ?? false,
+    });
+  },
+  async dlnaSelfCheck(opts: {
+    controlUrl?: string;
+    connectionManagerUrl?: string;
+    location?: string;
+    isLegacyTv?: boolean;
+    isSamsung?: boolean;
+  }): Promise<DlnaSelfCheckReport> {
+    return invokeTauri<DlnaSelfCheckReport>('dlna_self_check', {
+      controlUrl: opts.controlUrl || null,
+      connectionManagerUrl: opts.connectionManagerUrl || null,
+      location: opts.location || null,
+      isLegacyTv: opts.isLegacyTv ?? false,
+      isSamsung: opts.isSamsung ?? false,
     });
   },
   async scanStorageCategories(): Promise<StorageCategoryItem[]> {
