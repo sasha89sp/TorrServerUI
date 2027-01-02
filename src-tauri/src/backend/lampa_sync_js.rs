@@ -1,4 +1,4 @@
-//! Upgraded `lampa-sync.js` v1.8.3 generator:
+//! Upgraded `lampa-sync.js` v1.8.4 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
 //! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
@@ -11,7 +11,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.3';
+  var PLUGIN_VER = '1.8.4';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -142,9 +142,9 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(qBody)
       }).then(function(r) {
-        if (r && r.ok) {
+        if (r && (r.ok || r.status === 400 || r.status === 422)) {
           delete q[k];
-          sentCount++;
+          if (r.ok) sentCount++;
         }
         step();
       }).catch(function() {
@@ -365,11 +365,19 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       var plat = (window.Lampa && Lampa.Platform && typeof Lampa.Platform.get === 'function') ? String(Lampa.Platform.get() || '') : '';
       var player = st ? String(st.get('player', '') || '') : '';
       var pa = st ? String(st.get('player_android', '') || '') : '';
+      var pi = st ? String(st.get('player_iptv', '') || '') : '';
+      var pin = st ? String(st.get('player_inner', '') || '') : '';
+      var pnw = st ? String(st.get('player_nw', '') || '') : '';
+      var pt = st ? String(st.get('player_torrent', '') || '') : '';
       var linkMode = st ? String(st.get('torrserver_use_link', '') || '') : '';
       var url = cfg.base + '/api/lampa-ping?v=' + encodeURIComponent(PLUGIN_VER)
         + '&plat=' + encodeURIComponent(plat)
         + '&player=' + encodeURIComponent(player)
         + '&pa=' + encodeURIComponent(pa)
+        + '&pi=' + encodeURIComponent(pi)
+        + '&pin=' + encodeURIComponent(pin)
+        + '&pnw=' + encodeURIComponent(pnw)
+        + '&pt=' + encodeURIComponent(pt)
         + '&link=' + encodeURIComponent(linkMode);
       fetch(url, { method: 'GET' }).catch(function(){});
     } catch (e) {}

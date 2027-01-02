@@ -297,6 +297,21 @@ pub async fn proxy_matrix_stream_response(
 
     let code = resp.status();
     if code.as_u16() >= 400 {
+        let path_low = req.path.to_ascii_lowercase();
+        let is_sub_probe = [
+            ".srt", ".smi", ".sami", ".ssa", ".ass", ".srr", ".idx", ".sub", ".mpl", ".txt", ".vtt",
+            ".sup",
+        ]
+        .iter()
+        .any(|ext| path_low.ends_with(ext));
+        if is_sub_probe {
+            return simple_response(
+                StatusCode::NOT_FOUND,
+                "text/plain; charset=utf-8",
+                Vec::new(),
+                head_only,
+            );
+        }
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",
             "warn",
@@ -426,43 +441,57 @@ pub async fn proxy_matrix_stream_response(
         }
         if let Some(ref ctx) = progress_ctx {
             let elapsed_s = started.elapsed().as_secs();
-            let (agg_bytes, agg_elapsed_s, agg_max_end, was_coalesced, agg_saved_any) =
-                crate::backend::lan_bridge_playback::coalesce_stream_session(
-                    ctx,
-                    start_byte,
-                    bytes_sent,
-                    elapsed_s,
-                    saved_any,
-                );
+            let agg = crate::backend::lan_bridge_playback::coalesce_stream_session(
+                ctx,
+                start_byte,
+                bytes_sent,
+                total_bytes,
+                elapsed_s,
+                saved_any,
+            );
             if total_bytes >= 8 * 1024 * 1024
-                && agg_elapsed_s >= 15
-                && agg_bytes >= 6 * 1024 * 1024
+                && agg.total_elapsed_s >= 15
+                && agg.total_bytes >= 6 * 1024 * 1024
             {
-                let pos_bytes = if was_coalesced {
-                    agg_max_end
+                let bytes_pct =
+                    ((agg.total_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
+                let pos_bytes = if agg.max_end_byte > 0 {
+                    agg.max_end_byte
                 } else {
-                    start_byte.saturating_add(bytes_sent)
+                    0
                 };
-                let raw_pct = ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
-                let pct = if saw_eof && raw_pct > 95 && agg_elapsed_s >= 45 {
+                let range_pct =
+                    ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
+                let raw_pct = if range_pct >= 85 && bytes_pct < 75 && agg.total_elapsed_s < 180 {
+                    bytes_pct
+                } else if range_pct > 0 {
+                    range_pct.max(bytes_pct)
+                } else {
+                    bytes_pct
+                };
+                let pct = if saw_eof && raw_pct > 95 && bytes_pct >= 75 && agg.total_elapsed_s >= 45
+                {
                     95
                 } else {
-                    raw_pct
+                    raw_pct.min(if bytes_pct >= 75 { 95 } else { 89 })
                 };
-                if (3..=95).contains(&pct) && pct != last_saved_pct {
+                if (3..=95).contains(&pct)
+                    && pct != last_saved_pct
+                    && crate::backend::lan_bridge_playback::should_save_coalesced_close(ctx, pct)
+                {
                     crate::backend::lan_bridge_playback::record_stream_byte_progress(
                         ctx,
                         pct,
-                        agg_bytes,
-                        agg_elapsed_s,
+                        agg.total_bytes,
+                        agg.total_elapsed_s,
                         true,
                     );
                 }
-            } else if !agg_saved_any && elapsed_s >= 3 && bytes_sent >= 512 * 1024 {
+            } else if !agg.saved_any && elapsed_s >= 3 && bytes_sent >= 512 * 1024 {
                 crate::backend::lan_bridge_playback::record_stream_short_close(
                     ctx,
-                    agg_bytes,
-                    agg_elapsed_s,
+                    agg.total_bytes,
+                    agg.total_elapsed_s,
                     total_bytes,
                 );
             }

@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.37"
+version: "1.7.38"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.38 (Защита от ложных ~95% Nova, очистка битой 400-очереди, тихие субтитры и расширенный пинг v1.8.4):
+  1) `lan_bridge_playback.rs`, `lan_axum_helpers.rs`: игнор хвостовых Range-проб (`>=90%` и `<16 МБ`), запрет прыжка `>=85%`/`95%` без реальных `>=75%` байт, троттлинг `should_save_coalesced_close` (20с), тихий `404` для `.srt/.smi/.ass/.vtt/...`.
+  2) `lan_bridge_playback.rs`, `lampa_sync_js.rs` (`v1.8.4`): терпимая нормализация чисел/`null` и лог ошибки `serde_json` + тело до 400 символов; `flushQueue` удаляет `400`/`422`; `/api/lampa-ping` расширен ключами `pi`/`pin`/`pnw`/`pt`.
+  3) Версия `1.7.37 → 1.7.38`, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (QA `nova_tail_queue_sub_v1738`), `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: запушить `v1.7.38` в GitHub, дождаться зелёной сборки CI, перезапустить Lampa APK (проверить `v1.8.4` и `player_*` ключи) и перепроверить Nova / Vimu.
   v1.7.37 (Фикс TS18047 в `src/App.tsx`):
   1) `src/App.tsx`: добавлена проверка `if (!saved)` для результата `parityBridge.saveMediaPosition` (`SaveMediaPositionResult | null`) в `flushPos` на закрытии плеера.
   2) Версия `1.7.36 → 1.7.37` синхронизирована во всех файлах проекта и `CHANGELOG.md`.

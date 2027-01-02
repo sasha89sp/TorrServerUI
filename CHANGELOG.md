@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.38] - 2027-01-02
+- **Защита от ложных `~95%` и шторма `close`-записей Nova Video Player (`lan_bridge_playback.rs`, `lan_axum_helpers.rs`):**
+  - В `coalesce_stream_session` игнорируются хвостовые Range-пробы (`start_byte >= 90%` при `bytes_sent < 16 МБ`), а в `lan_axum_helpers.rs` запрещён скачок в `>=85%`/`~95%` без реально переданных `>=75%` байт (при сессии `<180 с`); добавлен троттлинг `should_save_coalesced_close` (`20 с` между записями), убирающий шторм из 10 одинаковых `~95%` событий.
+- **Устранён бесконечный цикл `400 invalid_json` и расширен пинг (`lan_bridge_playback.rs`, `lampa_sync_js.rs`):**
+  - В `POST /api/playback-position` добавлена нормализация `null`/float/строковых чисел и полный лог ошибки `serde_json` (с телом до `400` символов).
+  - В `lampa-sync.js v1.8.4` очередь `flushQueue` удаляет записи при ответе `400`/`422` (не повторяет вечно каждые 45 с), а `GET /api/lampa-ping` дополнительно передаёт `player_iptv` (`pi`), `player_inner` (`pin`), `player_nw` (`pnw`) и `player_torrent` (`pt`).
+- **Убран спам `WARN HTTP 400` на поиск субтитров (`lan_axum_helpers.rs`):**
+  - Запросы отсутствующих файлов субтитров (`.srt`, `.smi`, `.sami`, `.ssa`, `.ass`, `.srr`, `.idx`, `.sub`, `.mpl`, `.txt`, `.vtt`, `.sup`) тихо возвращают `404 Not Found` без `WARN` в «Реальном мониторе».
+- **Версия и документация (`1.7.37 → 1.7.38`):** обновлены все файлы Rule 9, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (+ QA-сценарий `nova_tail_queue_sub_v1738`), `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.37] - 2027-01-02
 - **Фикс ошибки TypeScript (`TS18047` в `src/App.tsx`, `1.7.36 → 1.7.37`):** добавлена проверка `if (!saved)` перед чтением полей `SaveMediaPositionResult | null` в `flushPos` при закрытии `mpv`/`vlc` (с предупреждением в «Реальный монитор»).
 

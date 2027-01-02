@@ -26,6 +26,52 @@ fn short_hash(h: &str) -> String {
     h.trim().chars().take(8).collect::<String>()
 }
 
+fn coerce_json_i64(v: &serde_json::Value) -> i64 {
+    if let Some(n) = v.as_i64() {
+        n
+    } else if let Some(u) = v.as_u64() {
+        u.min(i64::MAX as u64) as i64
+    } else if let Some(f) = v.as_f64() {
+        if f.is_finite() { f.round() as i64 } else { 0 }
+    } else if let Some(s) = v.as_str() {
+        s.trim().parse::<f64>().ok().filter(|f| f.is_finite()).map(|f| f.round() as i64).unwrap_or(0)
+    } else {
+        0
+    }
+}
+
+fn normalize_pos_json(raw: &mut serde_json::Value) {
+    let Some(obj) = raw.as_object_mut() else { return };
+    for k in [
+        "position_secs",
+        "duration_secs",
+        "episode_idx",
+        "total_episodes",
+        "pos_updated_at",
+        "progress_pct",
+    ] {
+        if let Some(v) = obj.get_mut(k) {
+            if !v.is_i64() {
+                *v = serde_json::Value::from(coerce_json_i64(v));
+            }
+        }
+    }
+    for k in ["title", "episode_label", "file_name", "source", "device_label", "canonical_key"] {
+        if let Some(v) = obj.get_mut(k) {
+            if v.is_null() {
+                *v = serde_json::Value::String(String::new());
+            }
+        }
+    }
+    for k in ["is_movie", "reset_position"] {
+        if let Some(v) = obj.get_mut(k) {
+            if v.is_null() {
+                *v = serde_json::Value::Bool(false);
+            }
+        }
+    }
+}
+
 fn header_ua(req: &ParsedHttpRequest) -> &str {
     req.headers.get("user-agent").map(String::as_str).unwrap_or("")
 }
@@ -374,20 +420,40 @@ pub async fn handle_playback_position_route(
 
     mark_session_plugin_ip(peer_ip);
     touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
-    let raw_json: serde_json::Value = serde_json::from_slice(&req.body).unwrap_or(serde_json::Value::Null);
-    let parsed: Result<SaveMediaPositionInput, _> = serde_json::from_slice(&req.body);
-    let Ok(mut input) = parsed else {
-        if throttle_check(format!("pos_bad|{peer_ip}"), 30) {
-            let preview: String = String::from_utf8_lossy(&req.body).chars().take(160).collect();
-            crate::backend::hum_audio_proxy::log_module_event(
-                "Smart TV",
-                "warn",
-                "Lampa: некорректный JSON позиции",
-                &format!("{client} · body={preview}"),
-                None,
+    let mut raw_json: serde_json::Value =
+        serde_json::from_slice(&req.body).unwrap_or(serde_json::Value::Null);
+    let parsed: Result<SaveMediaPositionInput, serde_json::Error> =
+        match serde_json::from_slice::<SaveMediaPositionInput>(&req.body) {
+            Ok(v) => Ok(v),
+            Err(first_err) => {
+                if raw_json.is_object() {
+                    normalize_pos_json(&mut raw_json);
+                    serde_json::from_value::<SaveMediaPositionInput>(raw_json.clone())
+                        .map_err(|_| first_err)
+                } else {
+                    Err(first_err)
+                }
+            }
+        };
+    let mut input = match parsed {
+        Ok(v) => v,
+        Err(err) => {
+            if throttle_check(format!("pos_bad|{peer_ip}"), 30) {
+                let preview: String = String::from_utf8_lossy(&req.body).chars().take(400).collect();
+                crate::backend::hum_audio_proxy::log_module_event(
+                    "Smart TV",
+                    "warn",
+                    "Lampa: некорректный JSON позиции",
+                    &format!("{client} · err={err} · body={preview}"),
+                    None,
+                );
+            }
+            return cors_json_response(
+                StatusCode::BAD_REQUEST,
+                br#"{"ok":false,"error":"invalid_json"}"#.to_vec(),
+                head_only,
             );
         }
-        return cors_json_response(StatusCode::BAD_REQUEST, br#"{"ok":false,"error":"invalid_json"}"#.to_vec(), head_only);
     };
     if input.device_label.trim().is_empty() {
         input.device_label = client.clone();
@@ -857,14 +923,28 @@ pub async fn handle_lampa_ping_route(
     let plat = query_param(&req.query, "plat").unwrap_or_default();
     let player = query_param(&req.query, "player").unwrap_or_default();
     let pa = query_param(&req.query, "pa").unwrap_or_default();
+    let pi = query_param(&req.query, "pi").unwrap_or_default();
+    let pin = query_param(&req.query, "pin").unwrap_or_default();
+    let pnw = query_param(&req.query, "pnw").unwrap_or_default();
+    let pt = query_param(&req.query, "pt").unwrap_or_default();
     let link_mode = query_param(&req.query, "link").unwrap_or_default();
-    if throttle_check(format!("lampa_ping|{peer_ip}|{ver}|{player}|{pa}"), 60) {
+    let extra_players = [
+        ("iptv", pi.as_str()),
+        ("inner", pin.as_str()),
+        ("nw", pnw.as_str()),
+        ("torrent", pt.as_str()),
+    ]
+    .iter()
+    .filter(|(_, v)| !v.is_empty())
+    .map(|(k, v)| format!(" · {k}={v}"))
+    .collect::<String>();
+    if throttle_check(format!("lampa_ping|{peer_ip}|{ver}|{player}|{pa}|{pt}"), 60) {
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",
             "ok",
             "Lampa: пинг плагина /s",
             &format!(
-                "{client} · v{ver} · plat={} · player={} · player_android={} · link={}",
+                "{client} · v{ver} · plat={} · player={} · player_android={} · link={}{extra_players}",
                 if plat.is_empty() { "-" } else { &plat },
                 if player.is_empty() { "-" } else { &player },
                 if pa.is_empty() { "-" } else { &pa },
@@ -883,26 +963,48 @@ struct StreamSessionAgg {
     total_elapsed_s: u64,
     max_end_byte: u64,
     saved_any: bool,
+    last_saved_at_ms: i64,
+    last_saved_pct: i64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CoalescedClose {
+    pub total_bytes: u64,
+    pub total_elapsed_s: u64,
+    pub max_end_byte: u64,
+    pub was_coalesced: bool,
+    pub saved_any: bool,
+}
+
+fn stream_session_map(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, StreamSessionAgg>> {
+    static MAP: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, StreamSessionAgg>>,
+    > = std::sync::OnceLock::new();
+    MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
 /// Coalesces repeated HTTP `/stream` connections from the same client/hash/episode within a 90 s gap
-/// (e.g. Android VLC opening two connections in one sitting) so elapsed watch time and bytes add up
-/// instead of being discarded as separate short probes.
-/// Returns `(agg_bytes, agg_elapsed_s, agg_max_end_byte, was_coalesced, agg_saved_any)`.
+/// while ignoring tiny tail/index Range probes near the end of the file (e.g. Nova Video Player).
 pub fn coalesce_stream_session(
     ctx: &StreamProgressContext,
     start_byte: u64,
     bytes_sent: u64,
+    total_bytes: u64,
     elapsed_s: u64,
     saved_this_conn: bool,
-) -> (u64, u64, u64, bool, bool) {
-    static MAP: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, StreamSessionAgg>>> =
-        std::sync::OnceLock::new();
+) -> CoalescedClose {
     let now_ms = chrono::Utc::now().timestamp_millis();
-    let end_byte = start_byte.saturating_add(bytes_sent);
+    let is_tail_probe = total_bytes > 0
+        && start_byte >= total_bytes.saturating_mul(90) / 100
+        && bytes_sent < 16 * 1024 * 1024;
+    let end_byte = if is_tail_probe {
+        0
+    } else {
+        start_byte.saturating_add(bytes_sent)
+    };
     let key = format!("{}|{}|{}", ctx.hash, ctx.peer_ip, ctx.ep_idx);
-    let map = MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    if let Ok(mut g) = map.lock() {
+    if let Ok(mut g) = stream_session_map().lock() {
         if g.len() > 128 {
             g.retain(|_, v| now_ms - v.last_seen_ms < 600_000);
         }
@@ -911,15 +1013,17 @@ pub fn coalesce_stream_session(
                 prev.last_seen_ms = now_ms;
                 prev.total_bytes = prev.total_bytes.saturating_add(bytes_sent);
                 prev.total_elapsed_s = prev.total_elapsed_s.saturating_add(elapsed_s);
-                prev.max_end_byte = prev.max_end_byte.max(end_byte);
+                if end_byte > prev.max_end_byte {
+                    prev.max_end_byte = end_byte;
+                }
                 prev.saved_any |= saved_this_conn;
-                return (
-                    prev.total_bytes,
-                    prev.total_elapsed_s,
-                    prev.max_end_byte,
-                    true,
-                    prev.saved_any,
-                );
+                return CoalescedClose {
+                    total_bytes: prev.total_bytes,
+                    total_elapsed_s: prev.total_elapsed_s,
+                    max_end_byte: prev.max_end_byte,
+                    was_coalesced: true,
+                    saved_any: prev.saved_any,
+                };
             }
         }
         g.insert(
@@ -930,10 +1034,39 @@ pub fn coalesce_stream_session(
                 total_elapsed_s: elapsed_s,
                 max_end_byte: end_byte,
                 saved_any: saved_this_conn,
+                last_saved_at_ms: 0,
+                last_saved_pct: -1,
             },
         );
     }
-    (bytes_sent, elapsed_s, end_byte, false, saved_this_conn)
+    CoalescedClose {
+        total_bytes: bytes_sent,
+        total_elapsed_s: elapsed_s,
+        max_end_byte: end_byte,
+        was_coalesced: false,
+        saved_any: saved_this_conn,
+    }
+}
+
+/// Prevents close-event storms when players like Nova close 8–12 parallel HTTP sockets at once.
+pub fn should_save_coalesced_close(ctx: &StreamProgressContext, pct: i64) -> bool {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let key = format!("{}|{}|{}", ctx.hash, ctx.peer_ip, ctx.ep_idx);
+    if let Ok(mut g) = stream_session_map().lock() {
+        if let Some(entry) = g.get_mut(&key) {
+            let elapsed_ms = now_ms - entry.last_saved_at_ms;
+            if entry.last_saved_at_ms > 0
+                && (elapsed_ms < 20_000 || (pct == entry.last_saved_pct && elapsed_ms < 45_000))
+            {
+                return false;
+            }
+            entry.last_saved_at_ms = now_ms;
+            entry.last_saved_pct = pct;
+            entry.saved_any = true;
+            return true;
+        }
+    }
+    true
 }
 
 /// Records an approximate progress percentage for continuous 200 OK / 206 streams (e.g. Android VLC).
