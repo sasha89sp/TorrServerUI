@@ -192,8 +192,10 @@ export const HumView: React.FC<HumViewProps> = ({
           query={ws.query}
           onQueryChange={ws.setQuery}
           onSubmit={(override) => {
+            const eff = (override ?? ws.query).trim();
             ws.setActivePreset('');
-            void ws.runSearch(ws.filter, override);
+            void ws.runSearch(ws.filter, eff);
+            if (eff) ws.setQuery('');
           }}
           searchInputRef={searchInputRef}
           searchHistoryScope="tab_hum"

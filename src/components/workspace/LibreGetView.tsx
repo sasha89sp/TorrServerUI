@@ -124,6 +124,7 @@ export const LibreGetView: React.FC<LibreGetViewProps> = ({
               void ws.handleStartDownload();
             } else {
               void ws.handleSearch(eff || undefined);
+              if (eff) ws.setUrlInput('');
             }
           }}
           searchInputRef={searchInputRef}
