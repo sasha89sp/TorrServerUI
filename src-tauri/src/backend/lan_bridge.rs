@@ -17,9 +17,9 @@ use tokio::sync::{Mutex, RwLock};
 use crate::backend::dlna_server::spawn_ssdp_responder;
 use crate::backend::lan_axum_helpers::cors_and_log_middleware;
 use crate::backend::lan_routes_lampa::{
-    browser_api_handler, dlna_handler, lampa_setup_page_handler, lampa_sync_js_handler,
-    lampa_timelines_handler, msx_handler, playback_position_handler, poster_proxy_handler,
-    torrents_post_handler, viewed_handler,
+    browser_api_handler, dlna_handler, lampa_ping_handler, lampa_setup_page_handler,
+    lampa_sync_js_handler, lampa_timelines_handler, msx_handler, playback_position_handler,
+    poster_proxy_handler, torrents_post_handler, viewed_handler,
 };
 use crate::backend::lan_routes_media::{
     all_m3u_handler, echo_handler, offline_by_id_file_handler, offline_by_id_handler,
@@ -104,6 +104,7 @@ fn build_router(shared: LanBridgeShared) -> Router {
         .route("/msx/*rest", get(msx_handler))
         .route("/api/playback-position", any(playback_position_handler))
         .route("/api/lampa-timelines", any(lampa_timelines_handler))
+        .route("/api/lampa-ping", get(lampa_ping_handler))
         .route("/viewed", any(viewed_handler))
         .route("/api/browser/*rest", any(browser_api_handler))
         .route("/api/poster-proxy", get(poster_proxy_handler))

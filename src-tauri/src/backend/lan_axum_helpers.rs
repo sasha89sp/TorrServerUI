@@ -426,10 +426,25 @@ pub async fn proxy_matrix_stream_response(
         }
         if let Some(ref ctx) = progress_ctx {
             let elapsed_s = started.elapsed().as_secs();
-            if total_bytes >= 8 * 1024 * 1024 && elapsed_s >= 15 && bytes_sent >= 6 * 1024 * 1024 {
-                let pos_bytes = start_byte.saturating_add(bytes_sent);
+            let (agg_bytes, agg_elapsed_s, agg_max_end, was_coalesced, agg_saved_any) =
+                crate::backend::lan_bridge_playback::coalesce_stream_session(
+                    ctx,
+                    start_byte,
+                    bytes_sent,
+                    elapsed_s,
+                    saved_any,
+                );
+            if total_bytes >= 8 * 1024 * 1024
+                && agg_elapsed_s >= 15
+                && agg_bytes >= 6 * 1024 * 1024
+            {
+                let pos_bytes = if was_coalesced {
+                    agg_max_end
+                } else {
+                    start_byte.saturating_add(bytes_sent)
+                };
                 let raw_pct = ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
-                let pct = if saw_eof && raw_pct > 95 && elapsed_s >= 45 {
+                let pct = if saw_eof && raw_pct > 95 && agg_elapsed_s >= 45 {
                     95
                 } else {
                     raw_pct
@@ -438,16 +453,16 @@ pub async fn proxy_matrix_stream_response(
                     crate::backend::lan_bridge_playback::record_stream_byte_progress(
                         ctx,
                         pct,
-                        bytes_sent,
-                        elapsed_s,
+                        agg_bytes,
+                        agg_elapsed_s,
                         true,
                     );
                 }
-            } else if !saved_any && elapsed_s >= 3 && bytes_sent >= 512 * 1024 {
+            } else if !agg_saved_any && elapsed_s >= 3 && bytes_sent >= 512 * 1024 {
                 crate::backend::lan_bridge_playback::record_stream_short_close(
                     ctx,
-                    bytes_sent,
-                    elapsed_s,
+                    agg_bytes,
+                    agg_elapsed_s,
                     total_bytes,
                 );
             }

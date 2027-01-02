@@ -221,6 +221,25 @@ pub async fn lampa_timelines_handler(
     .await
 }
 
+pub async fn lampa_ping_handler(
+    State(state): State<LanBridgeShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let head_only = method == Method::HEAD;
+    let parsed = parsed_req_from_axum(&method, &uri, &headers, Vec::new());
+    let peer_ip = addr.ip().to_string();
+    crate::backend::lan_bridge_playback::handle_lampa_ping_route(
+        &state.userdata_dir,
+        &peer_ip,
+        &parsed,
+        head_only,
+    )
+    .await
+}
+
 pub async fn lampa_setup_page_handler(
     State(state): State<LanBridgeShared>,
     method: Method,

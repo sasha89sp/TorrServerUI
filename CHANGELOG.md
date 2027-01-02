@@ -2,6 +2,19 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.36] - 2027-01-02
+- **Lampa Sync v1.8.3: защита от отката на `destroy` Samsung Tizen и пинг плагина (`lampa_sync_js.rs`, `lan_routes_lampa.rs`, `lan_bridge.rs`, `lan_bridge_playback.rs`):**
+  - В `lampa-sync.js v1.8.3` сохраняется последняя корректная позиция (`lastGoodPos`/`lastGoodAt`); при `destroy` / `visibilitychange` / `pagehide` игнорируется внезапный сброс `avplay.getCurrentTime()` вниз (метка `teardown_guard` в «Реальном мониторе»).
+  - Добавлен диагностический эндпоинт `GET /api/lampa-ping`: сразу после загрузки плагина в «Реальном мониторе» видны `plugin_ver`, платформа (`plat`), `player`, `player_android` и `torrserver_use_link`.
+  - Элементы офлайн-очереди в `flushQueue` помечаются `from_queue: true` (ES5-совместимо), чтобы сервер не переписывал реальные отметки времени накопленных офлайн-событий.
+- **Компенсация расхождения часов ТВ (clock skew) и склейка сессий Android VLC (`lan_bridge_playback.rs`, `lan_axum_helpers.rs`):**
+  - В `POST /api/playback-position` для живых запросов (`!from_queue`) при расхождении часов клиента с ПК > `15 с` подставляется серверное время `now_ms` (в лог пишется `skew=±Ns→server_ts`).
+  - Добавлена склейка повторных `/stream`-соединений по ключу `hash|peer_ip|ep_idx` в пределах `90 с` (`coalesce_stream_session`): накопленные время и байты учитывают обе части сессии VLC (с `max_end_byte`), вместо сброса как `короткий просмотр`.
+- **Лог закрытия `mpv` и быстрый старт `restore_missing_playlist_torrents` (`App.tsx`, `playlist_restore.rs`):**
+  - При закрытии `mpv`/`vlc` в `startTrackedPolling` явно логируется результат сохранения финальной позиции (`Сохранена позиция при закрытии` / `stale_ignored` / `approx_blocked` / ошибка).
+  - В `playlist_restore.rs` таймаут запроса уменьшен `5 → 3 с`, на `404`/`410` пропускаются лишние прокси для того же источника, добавлен общий лимит `6 с` на хэш, логируется истечение кеша промахов и атомарная запись `restore_miss.json` с отловом ошибок.
+- **Версия и документация (`1.7.35 → 1.7.36`):** синхронно обновлены все файлы Rule 9 (вкл. устаревший `1.6.96` в `src/api/tauriBridge.ts`), `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (+ QA-сценарий `lampa_tizen_skew_vlc_v1736`), `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.35] - 2027-01-02
 - **Исправление сборки Rust (`matrix_lifecycle.rs`, `1.7.34 → 1.7.35`):**
   - Исправлен `match` результата `process_mgr.stop(..., "matrix")` в `tick_matrix_lifecycle`: вместо `Ok(())` обрабатывается `Ok(stopped: bool)` (с выводом `stopped={stopped}` в «Реальный монитор»).

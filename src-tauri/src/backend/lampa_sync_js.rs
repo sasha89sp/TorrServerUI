@@ -1,6 +1,8 @@
-//! Upgraded `lampa-sync.js` v1.8.2 generator:
+//! Upgraded `lampa-sync.js` v1.8.3 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
+//! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
+//! - Load diagnostic ping (`GET /api/lampa-ping`) reporting plugin version & selected player
 //! - Automatic `Lampa.Timeline` & `file_view` hydration from AsrX (including cross-release canonical fallback)
 //! - External Android player capture (Vimu / MX / VLC / Nova) via `Lampa.Timeline.update` interception
 //! - Offline `localStorage` queue (`asrx_sync_queue_v1`) with LWW timestamping for PC-asleep scenarios
@@ -9,7 +11,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.2';
+  var PLUGIN_VER = '1.8.3';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -130,10 +132,15 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       var k = keys[idx++];
       var item = q[k];
       if (!item) { step(); return; }
+      var qBody = {};
+      for (var fk in item) {
+        if (Object.prototype.hasOwnProperty.call(item, fk)) qBody[fk] = item[fk];
+      }
+      qBody.from_queue = true;
       fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item)
+        body: JSON.stringify(qBody)
       }).then(function(r) {
         if (r && r.ok) {
           delete q[k];
@@ -342,7 +349,31 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var playerReady = false;
   var pendingSeek = null;
   var pollTimer = null;
-  var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
+  var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, lastGoodPos: 0, lastGoodAt: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
+
+  function recordGoodPos(pos) {
+    if (typeof pos === 'number' && isFinite(pos) && pos > 0) {
+      active.pos = pos;
+      active.lastGoodPos = pos;
+      active.lastGoodAt = Date.now();
+    }
+  }
+
+  function sendDiagPing() {
+    try {
+      var st = (window.Lampa && Lampa.Storage && typeof Lampa.Storage.get === 'function') ? Lampa.Storage : null;
+      var plat = (window.Lampa && Lampa.Platform && typeof Lampa.Platform.get === 'function') ? String(Lampa.Platform.get() || '') : '';
+      var player = st ? String(st.get('player', '') || '') : '';
+      var pa = st ? String(st.get('player_android', '') || '') : '';
+      var linkMode = st ? String(st.get('torrserver_use_link', '') || '') : '';
+      var url = cfg.base + '/api/lampa-ping?v=' + encodeURIComponent(PLUGIN_VER)
+        + '&plat=' + encodeURIComponent(plat)
+        + '&player=' + encodeURIComponent(player)
+        + '&pa=' + encodeURIComponent(pa)
+        + '&link=' + encodeURIComponent(linkMode);
+      fetch(url, { method: 'GET' }).catch(function(){});
+    } catch (e) {}
+  }
 
   function getAvplayState() {
     try {
@@ -395,7 +426,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
 
   function syncPlayerClock() {
     var cl = readPlayerClock();
-    if (cl.pos > 0) active.pos = cl.pos;
+    if (cl.pos > 0) recordGoodPos(cl.pos);
     if (cl.dur > 0) active.dur = cl.dur;
     return cl;
   }
@@ -503,12 +534,20 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
 
   function send(force, evName, useBeacon) {
     if (!active.hash) return;
+    var now = Date.now();
+    var isTeardown = (evName === 'destroy' || evName === 'visibilitychange' || evName === 'pagehide');
+    var prevGood = active.lastGoodPos || 0;
+    var prevGoodAt = active.lastGoodAt || 0;
+    var posGuarded = 0;
     if (evName !== 'start') syncPlayerClock();
+    if (isTeardown && prevGood >= 15 && (now - prevGoodAt) < 25000 && (active.pos <= 1 || active.pos < prevGood - 15)) {
+      active.pos = prevGood;
+      posGuarded = 1;
+    }
     var posInt = Math.floor(active.pos || 0);
     var durInt = Math.floor(active.dur || 0);
     if (evName === 'ended' && durInt >= 30 && posInt < durInt - 5) posInt = durInt;
     if (evName !== 'start' && evName !== 'seek_fail' && posInt < 1 && evName !== 'ended') return;
-    var now = Date.now();
     if (!force && now - lastSent < 10000) return;
     lastSent = now;
     postPositionObj({
@@ -527,6 +566,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       canonical_key: active.canon || '',
       plugin_ver: PLUGIN_VER,
       diag_event: evName || 'timeupdate',
+      diag_pos_guarded: posGuarded,
       diag_raw_ep: active.rawEp || 0,
       diag_pl_len: active.plLen || 0
     }, useBeacon);
@@ -643,7 +683,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     if (d) {
       var cur = (typeof d.current === 'number') ? d.current : (typeof d.currentTime === 'number' ? d.currentTime : -1);
       var dur = (typeof d.duration === 'number') ? d.duration : -1;
-      if (cur > 0) active.pos = cur;
+      if (cur > 0) recordGoodPos(cur);
       if (dur > 0) active.dur = dur;
     }
     if (!playerReady) {
@@ -731,6 +771,8 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       active.canon = buildCanonicalKey(d, active.isMovie, active.ep, fileName);
       active.pos = 0;
       active.dur = 0;
+      active.lastGoodPos = 0;
+      active.lastGoodAt = 0;
       resumeDone = false;
       playerReady = false;
       pendingSeek = null;
@@ -814,6 +856,9 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       send(true, 'destroy', true);
       active.hash = '';
       active.canon = '';
+      active.pos = 0;
+      active.lastGoodPos = 0;
+      active.lastGoodAt = 0;
       resumeDone = false;
       playerReady = false;
     });
@@ -821,6 +866,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   }
 
   bindPageLifecycle();
+  setTimeout(sendDiagPing, 800);
   setTimeout(function() { flushQueue(true); }, 1500);
   setInterval(function() { flushQueue(true); }, 45000);
   if (!hook()) {

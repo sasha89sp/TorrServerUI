@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.35"
+version: "1.7.36"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.36 (Lampa Sync v1.8.3: защита destroy Tizen, clock skew, пинг /api/lampa-ping, склейка VLC, лог закрытия mpv и лимит restore_missing_playlist_torrents):
+  1) `lampa_sync_js.rs`, `lan_routes_lampa.rs`, `lan_bridge.rs`: `PLUGIN_VER = '1.8.3'`, защита `lastGoodPos`/`teardown_guard` на `destroy`/`visibilitychange`/`pagehide`, тег `from_queue: true` в `flushQueue` (ES5), диагностический `GET /api/lampa-ping` (версия, платформа, `player`, `player_android`, `link`).
+  2) `lan_bridge_playback.rs`, `lan_axum_helpers.rs`: компенсация clock skew >15с для `!from_queue` (`skew=±Ns→server_ts`), склейка повторных `/stream` сессий VLC (`hash|peer_ip|ep_idx`, окно 90с, `max_end_byte`).
+  3) `src/App.tsx`: явный лог результата финального сохранения при закрытии `mpv`/`vlc` в `startTrackedPolling`.
+  4) `playlist_restore.rs`: таймаут 3с на запрос, пропуск остальных прокси при `404`/`410`, потолок 6с на хэш, лог истечения кеша и атомарная запись `restore_miss.json` с отловом ошибок.
+  5) Версия `1.7.35 → 1.7.36` (и старый `1.6.96` в `tauriBridge.ts`), `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (QA `lampa_tizen_skew_vlc_v1736`), `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: запушить `v1.7.36` в GitHub, дождаться зелёной сборки CI, полностью перезапустить Lampa APK/Tizen (проверить пинг `v1.8.3`) и при желании протестировать встроенный плеер Lampa на Android.
   v1.7.35 (Фикс сборки Rust `matrix_lifecycle.rs`):
   1) `matrix_lifecycle.rs`: в `tick_matrix_lifecycle` исправлен `match` результата `process_mgr.stop(...)` с `Ok(())` на `Ok(stopped)` (`Result<bool, String>`).
   2) Версия `1.7.34 → 1.7.35` синхронизирована во всех файлах проекта и `CHANGELOG.md`.

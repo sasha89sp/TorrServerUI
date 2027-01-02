@@ -846,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.35');
+  const [appVersion, setAppVersion] = useState<string>('1.7.36');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1253,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.35',
+            version: '1.7.36',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5939,8 +5939,19 @@ export default function App() {
             let lastDur = 0;
             let hasTickPos = false;
 
-            const flushPos = (pos: number, dur: number, src: string, force = false) => {
-              if (!rememberPos) return;
+            const flushPos = (
+              pos: number,
+              dur: number,
+              src: string,
+              force = false,
+              reason: 'close' | 'pause' | 'tick' = 'tick'
+            ) => {
+              if (!rememberPos) {
+                if (reason === 'close') {
+                  logUiAction('Плеер', 'ok', 'Сохранение позиции пропущено', `${row.title} · remember_position выкл (${src})`);
+                }
+                return;
+              }
               const p = Math.floor(pos);
               const d = Math.floor(dur);
               if (p < 5) return;
@@ -5962,7 +5973,28 @@ export default function App() {
                   canonical_key: playCanonKey,
                   source: src,
                 })
-                .catch(() => undefined);
+                .then((saved) => {
+                  if (reason === 'close') {
+                    const note = saved.stale_ignored
+                      ? 'отклонено LWW'
+                      : saved.approx_blocked
+                        ? 'удержано approx'
+                        : saved.resume_text || `${saved.position_secs}с`;
+                    logUiAction(
+                      'Плеер',
+                      saved.stale_ignored || saved.approx_blocked ? 'warn' : 'ok',
+                      'Сохранена позиция при закрытии',
+                      `${row.title} → ${note} (${saved.position_secs}с, src=${src})`
+                    );
+                  }
+                })
+                .catch((err) => {
+                  if (reason === 'close') {
+                    logUiAction('Плеер', 'warn', 'Ошибка сохранения позиции при закрытии', `${row.title} (${src})`, {
+                      details: err instanceof Error ? err.message : String(err),
+                    });
+                  }
+                });
             };
 
             setActiveVideoPlayback({ infohash: trackHash, source: sourceLabel, paused: false });
@@ -5982,7 +6014,7 @@ export default function App() {
                   if (!st.connected) {
                     if (wasConnected) {
                       if (hasTickPos) {
-                        flushPos(lastPos, lastDur, activeSrc, true);
+                        flushPos(lastPos, lastDur, activeSrc, true, 'close');
                       }
                       const closeSummary = hasTickPos
                         ? `${row.title} · посл. ${Math.floor(lastPos)}с (${activeSrc})`
@@ -6017,10 +6049,10 @@ export default function App() {
                   }
                   lastDur = st.duration_secs || lastDur;
                   if (st.paused && !lastPaused && st.position_secs >= 5) {
-                    flushPos(st.position_secs, st.duration_secs, activeSrc, true);
+                    flushPos(st.position_secs, st.duration_secs, activeSrc, true, 'pause');
                     logUiAction('Плеер', 'ok', `Пауза (${activeSrc})`, `${row.title} · ${Math.floor(st.position_secs)}с`);
                   } else if (st.position_secs >= 5) {
-                    flushPos(st.position_secs, st.duration_secs, activeSrc, false);
+                    flushPos(st.position_secs, st.duration_secs, activeSrc, false, 'tick');
                   }
                   lastPaused = st.paused;
                 })

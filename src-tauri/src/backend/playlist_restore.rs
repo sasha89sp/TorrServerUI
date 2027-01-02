@@ -77,13 +77,17 @@ pub(crate) async fn fetch_torrent_cache_bytes(
                     "User-Agent",
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
                 )
-                .timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(3))
                 .send()
                 .await
             else {
                 continue;
             };
-            if !resp.status().is_success() {
+            let status = resp.status();
+            if status == reqwest::StatusCode::NOT_FOUND || status == reqwest::StatusCode::GONE {
+                break;
+            }
+            if !status.is_success() {
                 continue;
             }
             let Ok(bytes) = resp.bytes().await else {
@@ -306,11 +310,16 @@ pub async fn restore_playlist_hashes_batch(
                 continue;
             }
         }
-        let cached_miss = miss_map.get(&hash).copied().map(|ts| now_ts - ts < 86_400).unwrap_or(false);
+        let prev_miss = miss_map.get(&hash).copied();
+        let cached_miss = prev_miss.map(|ts| now_ts - ts < 86_400).unwrap_or(false);
         if cached_miss {
             failed += 1;
             trace_notes.push(format!("{} -> пропуск (кеш промаха 24ч)", &hash[..10]));
             continue;
+        }
+        if let Some(ts) = prev_miss {
+            let age_h = (now_ts - ts).max(0) / 3600;
+            trace_notes.push(format!("{} -> повтор (кеш промаха истёк {age_h}ч)", &hash[..10]));
         }
         to_fetch.push((hash, pl_name));
     }
@@ -388,7 +397,13 @@ pub async fn restore_playlist_hashes_batch(
             let clients = proxy_clients.clone();
             let hint = history_hints.get(&hash).cloned();
             set.spawn(async move {
-                if let Some((torrent_bytes, client_label, src_name)) = fetch_torrent_cache_bytes(&clients, &hash).await {
+                let fetched = tokio::time::timeout(
+                    Duration::from_secs(6),
+                    fetch_torrent_cache_bytes(&clients, &hash),
+                )
+                .await
+                .unwrap_or(None);
+                if let Some((torrent_bytes, client_label, src_name)) = fetched {
                     if let Some(parsed) = parse_torrent_bytes(&torrent_bytes) {
                         let via = if client_label == "Прямое" || client_label == "direct" {
                             src_name.to_string()
@@ -475,10 +490,16 @@ pub async fn restore_playlist_hashes_batch(
 
     if miss_dirty {
         if let Some(p) = miss_file.parent() {
-            let _ = std::fs::create_dir_all(p);
+            if let Err(err) = std::fs::create_dir_all(p) {
+                trace_notes.push(format!("miss_cache mkdir err: {err}"));
+            }
         }
         if let Ok(bytes) = serde_json::to_vec(&miss_map) {
-            let _ = std::fs::write(&miss_file, bytes);
+            let tmp = miss_file.with_extension("json.tmp");
+            let write_res = std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &miss_file));
+            if let Err(err) = write_res {
+                trace_notes.push(format!("miss_cache write err: {err}"));
+            }
         }
     }
     if !to_save.is_empty() {

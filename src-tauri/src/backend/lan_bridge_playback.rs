@@ -395,6 +395,28 @@ pub async fn handle_playback_position_route(
     let diag_ev = raw_json.get("diag_event").and_then(|v| v.as_str()).unwrap_or("unknown");
     let diag_raw_ep = raw_json.get("diag_raw_ep").and_then(|v| v.as_i64()).unwrap_or(-1);
     let diag_pl_len = raw_json.get("diag_pl_len").and_then(|v| v.as_i64()).unwrap_or(-1);
+    let from_queue = raw_json.get("from_queue").and_then(|v| v.as_bool()).unwrap_or(false);
+    let pos_guarded = raw_json
+        .get("diag_pos_guarded")
+        .and_then(|v| v.as_i64())
+        .map(|n| n != 0)
+        .unwrap_or(false);
+    let mut diag_notes = String::new();
+    if from_queue {
+        diag_notes.push_str(" · from_queue");
+    } else if input.pos_updated_at > 0 {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let client_ts = crate::backend::db_episodes::normalize_ts_ms(input.pos_updated_at);
+        let diff_ms = client_ts - now_ms;
+        if diff_ms.abs() > 15_000 {
+            let diff_s = diff_ms / 1000;
+            input.pos_updated_at = now_ms;
+            diag_notes.push_str(&format!(" · skew={diff_s:+}s→server_ts"));
+        }
+    }
+    if pos_guarded {
+        diag_notes.push_str(" · teardown_guard");
+    }
     let prev = read_prev_pos_snapshot(userdata_dir, &input.infohash);
     match save_position_and_history_from_userdata(userdata_dir, &input, true) {
         Ok(res) => {
@@ -415,7 +437,7 @@ pub async fn handle_playback_position_route(
             );
             let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
             emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
-            log_lampa_sync_detailed(&client, &input, &prev, &res, diag_ev, diag_raw_ep, diag_pl_len);
+            log_lampa_sync_detailed(&client, &input, &prev, &res, diag_ev, diag_raw_ep, diag_pl_len, &diag_notes);
             let body = serde_json::json!({ "ok": true, "result": res }).to_string();
             cors_json_response(StatusCode::OK, body.into_bytes(), head_only)
         }
@@ -635,6 +657,7 @@ fn log_lampa_sync_detailed(
     diag_ev: &str,
     diag_raw_ep: i64,
     diag_pl_len: i64,
+    diag_notes: &str,
 ) {
     let ep_changed = prev.ep_idx != res.episode_idx;
     let is_key_ev = matches!(
@@ -674,7 +697,7 @@ fn log_lampa_sync_detailed(
         ""
     };
     let msg = format!(
-        "{client} · ev={diag_ev} · {label} [{}] · было: ep={} {}s src={} → стало: ep={} {}s '{}' (exact={}, ts={}, key={}, raw_ep={diag_raw_ep}, pl_len={diag_pl_len}, is_movie={}, file='{}'){ep_flag}",
+        "{client} · ev={diag_ev} · {label} [{}] · было: ep={} {}s src={} → стало: ep={} {}s '{}' (exact={}, ts={}, key={}, raw_ep={diag_raw_ep}, pl_len={diag_pl_len}, is_movie={}, file='{}'){ep_flag}{diag_notes}",
         short_hash(&res.infohash),
         prev.ep_idx,
         prev.pos,
@@ -815,6 +838,102 @@ fn save_approx_progress_async(
             }
         }
     });
+}
+
+/// Lightweight diagnostic ping from `lampa-sync.js` v1.8.3+ so Real-Time Monitor
+/// immediately shows exact plugin version, platform, and selected Android player.
+pub async fn handle_lampa_ping_route(
+    userdata_dir: &Path,
+    peer_ip: &str,
+    req: &ParsedHttpRequest,
+    head_only: bool,
+) -> Response {
+    let ua = header_ua(req);
+    let ua_short: String = ua.chars().take(120).collect();
+    let client = detect_client_label(peer_ip, ua);
+    mark_session_plugin_ip(peer_ip);
+    touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
+    let ver = query_param(&req.query, "v").unwrap_or_else(|| "?".to_string());
+    let plat = query_param(&req.query, "plat").unwrap_or_default();
+    let player = query_param(&req.query, "player").unwrap_or_default();
+    let pa = query_param(&req.query, "pa").unwrap_or_default();
+    let link_mode = query_param(&req.query, "link").unwrap_or_default();
+    if throttle_check(format!("lampa_ping|{peer_ip}|{ver}|{player}|{pa}"), 60) {
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Smart TV",
+            "ok",
+            "Lampa: пинг плагина /s",
+            &format!(
+                "{client} · v{ver} · plat={} · player={} · player_android={} · link={}",
+                if plat.is_empty() { "-" } else { &plat },
+                if player.is_empty() { "-" } else { &player },
+                if pa.is_empty() { "-" } else { &pa },
+                if link_mode.is_empty() { "-" } else { &link_mode },
+            ),
+            Some(format!("UA: {ua_short}")),
+        );
+    }
+    cors_json_response(StatusCode::OK, br#"{"ok":true}"#.to_vec(), head_only)
+}
+
+#[derive(Debug, Clone)]
+struct StreamSessionAgg {
+    last_seen_ms: i64,
+    total_bytes: u64,
+    total_elapsed_s: u64,
+    max_end_byte: u64,
+    saved_any: bool,
+}
+
+/// Coalesces repeated HTTP `/stream` connections from the same client/hash/episode within a 90 s gap
+/// (e.g. Android VLC opening two connections in one sitting) so elapsed watch time and bytes add up
+/// instead of being discarded as separate short probes.
+/// Returns `(agg_bytes, agg_elapsed_s, agg_max_end_byte, was_coalesced, agg_saved_any)`.
+pub fn coalesce_stream_session(
+    ctx: &StreamProgressContext,
+    start_byte: u64,
+    bytes_sent: u64,
+    elapsed_s: u64,
+    saved_this_conn: bool,
+) -> (u64, u64, u64, bool, bool) {
+    static MAP: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, StreamSessionAgg>>> =
+        std::sync::OnceLock::new();
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let end_byte = start_byte.saturating_add(bytes_sent);
+    let key = format!("{}|{}|{}", ctx.hash, ctx.peer_ip, ctx.ep_idx);
+    let map = MAP.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Ok(mut g) = map.lock() {
+        if g.len() > 128 {
+            g.retain(|_, v| now_ms - v.last_seen_ms < 600_000);
+        }
+        if let Some(prev) = g.get_mut(&key) {
+            if now_ms - prev.last_seen_ms <= 90_000 {
+                prev.last_seen_ms = now_ms;
+                prev.total_bytes = prev.total_bytes.saturating_add(bytes_sent);
+                prev.total_elapsed_s = prev.total_elapsed_s.saturating_add(elapsed_s);
+                prev.max_end_byte = prev.max_end_byte.max(end_byte);
+                prev.saved_any |= saved_this_conn;
+                return (
+                    prev.total_bytes,
+                    prev.total_elapsed_s,
+                    prev.max_end_byte,
+                    true,
+                    prev.saved_any,
+                );
+            }
+        }
+        g.insert(
+            key,
+            StreamSessionAgg {
+                last_seen_ms: now_ms,
+                total_bytes: bytes_sent,
+                total_elapsed_s: elapsed_s,
+                max_end_byte: end_byte,
+                saved_any: saved_this_conn,
+            },
+        );
+    }
+    (bytes_sent, elapsed_s, end_byte, false, saved_this_conn)
 }
 
 /// Records an approximate progress percentage for continuous 200 OK / 206 streams (e.g. Android VLC).
