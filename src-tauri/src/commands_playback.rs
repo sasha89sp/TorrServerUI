@@ -39,7 +39,27 @@ pub fn save_media_position(
     } else {
         input.title.trim().to_string()
     };
-    if res.auto_watched {
+    if res.stale_ignored || res.approx_blocked {
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Плеер",
+            "info",
+            if res.approx_blocked {
+                "Позиция защищена (приблизит. оценка не перезаписала точную)"
+            } else {
+                "Устаревшая позиция отклонена (LWW)"
+            },
+            &format!(
+                "{title_label} · сохранёно {} (ts={}, входящ. src={src})",
+                if res.resume_text.is_empty() { "—" } else { res.resume_text.as_str() },
+                res.pos_updated_at
+            ),
+            "SQLite",
+            0,
+            None,
+        );
+    } else if res.auto_watched {
         emit_activity(
             &app,
             &backend.userdata_dir,
@@ -85,8 +105,14 @@ pub fn save_media_position(
                 "ok",
                 "Сохранена позиция",
                 &format!(
-                    "{title_label} → {} (источник: {src})",
-                    if res.resume_text.is_empty() { "—" } else { res.resume_text.as_str() }
+                    "{title_label} → {} (источник: {src}{}{})",
+                    if res.resume_text.is_empty() { "—" } else { res.resume_text.as_str() },
+                    if res.is_exact { "" } else { ", approx" },
+                    if res.canonical_key.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", key={}", res.canonical_key)
+                    }
                 ),
                 "SQLite",
                 0,
@@ -102,8 +128,11 @@ pub fn get_media_episode_position(
     backend: State<'_, Arc<BackendState>>,
     infohash: String,
     file_index: i64,
+    canonical_key: Option<String>,
 ) -> Result<EpisodeSavedPosition, String> {
-    backend.db.get_episode_saved_position(&infohash, file_index)
+    backend
+        .db
+        .get_episode_saved_position_with_canonical(&infohash, file_index, canonical_key.as_deref())
 }
 
 #[tauri::command]

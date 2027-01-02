@@ -1,8 +1,19 @@
 project: AsrX
-version: "1.7.19"
+version: "1.7.21"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.21 (Резервный SSDP 0.0.0.0:0, mDNS Cast QU и лог peers):
+  1) `dlna_ssdp.rs`, `commands_tv.rs`: возвращён резервный сокет `0.0.0.0:0` рядом с физическим LAN-сокетом (сохраняя обход VPN и поведение до `v1.7.15`), регистронезависимая проверка `http://`/`https://`, счётчик `noloc`, `peers=[ip:n]` и вывод всех найденных интерфейсов `(virt)`/`(pin)`.
+  2) `cast_discovery.rs`, `commands_cast.rs`: добавлен резервный сокет `0.0.0.0:0` (с `if !iface_ip.is_unspecified()` для `set_multicast_if_v4`), отправка `QU` (`0x8001`) + `QM` (`0x0001`) и лог `peers=[ip:n]`.
+  3) Версия `1.7.20 → 1.7.21` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-136`).
+  Следующий шаг: запушить `v1.7.21`, проверить сборку Rust CI на GitHub и кнопку «На ТВ (DLNA)» на Windows (посмотреть `sockets=`, `peers=[...]`, `LAN=...` в Мониторе).
+  v1.7.20 (Единое запоминание позиции между всеми ТВ и платформами — Шаги 1 и 2):
+  1) `db_episodes.rs`, `db_media_pos.rs`, `commands_playback.rs`: добавлены `pos_updated_at` (UTC мс), `pos_is_exact`, `canonical_key`, `progress_pct`, `reset_position`, LWW-слияние без затирания точной позиции приблизительной и кросс-релизный поиск `canonical_fallback`.
+  2) `webdav_db.rs`, `webdav_sync.rs`, `webdav_worker.rs`, `stage3.ts`, `WebDavSyncPanel.tsx`: формат `asrx_sync_v3` (совместимый с `v2`) теперь экспортирует и LWW-сливает позиции и всю таблицу `asrx_episode_progress`.
+  3) `lampa_sync_js.rs`, `lan_bridge_playback.rs`, `lan_routes_media.rs`, `parityBridge.ts`, `BuiltinHlsPlayerModal.tsx`, `useDlnaRemote.ts`, `App.tsx`: `lampa-sync.js v1.7.20` (`ended`/`seeked`/`visibilitychange`/`pagehide` + `sendBeacon`/`keepalive`, `canonical_key`), приблизит. `206 Content-Range` (`3..93%`, `is_exact=false`) для прямого DLNA без Lampa и тост при переносе позиции между релизами.
+  4) Версия `1.7.19 → 1.7.20` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-135`).
+  Следующий шаг: запушить `v1.7.20`, подтвердить сборку Rust CI на GitHub и проверить синхронизацию позиций между ПК, Lampa, WebDAV и прямым DLNA на реальных ТВ.
   v1.7.19 (Фикс регресса DLNA-поиска `locs=2 xml=0` + диагностика `loc=[...]`):
   1) `dlna_cast.rs`, `commands_tv.rs`: `tv_http_client()` открыт как `pub(crate)` и возвращён в `dlna_discover_tvs` вместо `&backend.http` без `.no_proxy()`.
   2) `dlna_ssdp.rs`, `commands_tv.rs`: убрано `.ok()?` при загрузке/парсинге SSDP XML; добавлен `SsdpScanStats.loc_diag` с выводом `loc=[...]` в «Реальный монитор».

@@ -18,12 +18,15 @@ pub struct WebDavImportCounts {
     pub music_playlists: usize,
     pub music_tracks: usize,
     pub media_notes: usize,
+    pub episode_progress: usize,
     pub hum_likes: usize,
 }
 
 pub fn export_sync_payload(db: &Arc<AppDb>) -> Result<Value, String> {
     let conn = db.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
     ensure_playlist_tables(&conn)?;
+    let _ = crate::backend::db_media_pos::ensure_media_pos_columns(&conn);
+    let _ = crate::backend::db_episodes::ensure_episode_tables(&conn);
 
     let mut playlists = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
@@ -104,7 +107,10 @@ pub fn export_sync_payload(db: &Arc<AppDb>) -> Result<Value, String> {
 
     let mut media_notes = Vec::new();
     if let Ok(mut stmt) = conn.prepare(
-        "SELECT infohash, in_lib, watched, liked, opens, note, updated_at FROM asrx_media_state ORDER BY updated_at DESC",
+        "SELECT infohash, in_lib, watched, liked, opens, note, updated_at,
+                position_secs, duration_secs, episode_idx, episode_label, resume_text, last_source,
+                pos_updated_at, pos_is_exact, canonical_key, progress_pct
+         FROM asrx_media_state ORDER BY updated_at DESC",
     ) {
         if let Ok(iter) = stmt.query_map([], |r| {
             Ok(json!({
@@ -115,10 +121,50 @@ pub fn export_sync_payload(db: &Arc<AppDb>) -> Result<Value, String> {
                 "opens": r.get::<_, i64>(4)?,
                 "note": r.get::<_, String>(5)?,
                 "updated_at": r.get::<_, i64>(6)?,
+                "position_secs": r.get::<_, i64>(7)?,
+                "duration_secs": r.get::<_, i64>(8)?,
+                "episode_idx": r.get::<_, i64>(9)?,
+                "episode_label": r.get::<_, String>(10)?,
+                "resume_text": r.get::<_, String>(11)?,
+                "last_source": r.get::<_, String>(12)?,
+                "pos_updated_at": crate::backend::db_episodes::normalize_ts_ms(r.get::<_, i64>(13)?),
+                "pos_is_exact": r.get::<_, i64>(14)? != 0,
+                "canonical_key": r.get::<_, String>(15)?,
+                "progress_pct": r.get::<_, i64>(16)?,
             }))
         }) {
             for item in iter.flatten() {
                 media_notes.push(item);
+            }
+        }
+    }
+
+    let mut episode_progress = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT infohash, file_index, episode_code, position_secs, duration_secs, watched,
+                last_device, last_source, updated_at,
+                pos_updated_at, pos_is_exact, canonical_key, progress_pct
+         FROM asrx_episode_progress ORDER BY pos_updated_at DESC, updated_at DESC",
+    ) {
+        if let Ok(iter) = stmt.query_map([], |r| {
+            Ok(json!({
+                "infohash": r.get::<_, String>(0)?,
+                "file_index": r.get::<_, i64>(1)?,
+                "episode_code": r.get::<_, String>(2)?,
+                "position_secs": r.get::<_, i64>(3)?,
+                "duration_secs": r.get::<_, i64>(4)?,
+                "watched": r.get::<_, i64>(5)? != 0,
+                "last_device": r.get::<_, String>(6)?,
+                "last_source": r.get::<_, String>(7)?,
+                "updated_at": r.get::<_, i64>(8)?,
+                "pos_updated_at": crate::backend::db_episodes::normalize_ts_ms(r.get::<_, i64>(9)?),
+                "pos_is_exact": r.get::<_, i64>(10)? != 0,
+                "canonical_key": r.get::<_, String>(11)?,
+                "progress_pct": r.get::<_, i64>(12)?,
+            }))
+        }) {
+            for item in iter.flatten() {
+                episode_progress.push(item);
             }
         }
     }
@@ -147,7 +193,7 @@ pub fn export_sync_payload(db: &Arc<AppDb>) -> Result<Value, String> {
     }
 
     Ok(json!({
-        "format": "asrx_sync_v2",
+        "format": "asrx_sync_v3",
         "exported_at": Utc::now().timestamp(),
         "platform": std::env::consts::OS,
         "playlists": playlists,
@@ -155,6 +201,7 @@ pub fn export_sync_payload(db: &Arc<AppDb>) -> Result<Value, String> {
         "music_playlists": music_playlists,
         "music_tracks": music_tracks,
         "media_notes": media_notes,
+        "episode_progress": episode_progress,
         "hum_likes": hum_likes,
     }))
 }
@@ -163,6 +210,8 @@ pub fn import_sync_payload(db: &Arc<AppDb>, val: &Value) -> Result<WebDavImportC
     let mut counts = WebDavImportCounts::default();
     let mut conn = db.conn.lock().map_err(|_| "DB mutex poisoned".to_string())?;
     ensure_playlist_tables(&conn)?;
+    crate::backend::db_media_pos::ensure_media_pos_columns(&conn)?;
+    crate::backend::db_episodes::ensure_episode_tables(&conn)?;
     crate::backend::db_hum::ensure_hum_tables(&conn)?;
 
     let tx = conn.transaction().map_err(|e| e.to_string())?;
@@ -268,6 +317,7 @@ pub fn import_sync_payload(db: &Arc<AppDb>, val: &Value) -> Result<WebDavImportC
             let note = n.get("note").and_then(|v| v.as_str()).unwrap_or("");
             let updated = n.get("updated_at").and_then(|v| v.as_i64()).unwrap_or_else(|| Utc::now().timestamp());
 
+            // 1. Merge non-position state (never clobbers position_secs / pos_updated_at!).
             tx.execute(
                 "INSERT INTO asrx_media_state(infohash, in_lib, watched, liked, opens, note, updated_at)
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -281,7 +331,166 @@ pub fn import_sync_payload(db: &Arc<AppDb>, val: &Value) -> Result<WebDavImportC
                 params![hash_low, in_lib, watched, liked, opens, note, updated],
             )
             .map_err(|e| format!("Заметка {hash_low}: {e}"))?;
+
+            // 2. Separately LWW-merge playback position if present (asrx_sync_v3).
+            let pos_secs = n.get("position_secs").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let dur_secs = n.get("duration_secs").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let ep_idx = n.get("episode_idx").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let ep_label = n.get("episode_label").and_then(|v| v.as_str()).unwrap_or("");
+            let resume_text = n.get("resume_text").and_then(|v| v.as_str()).unwrap_or("");
+            let last_source = n.get("last_source").and_then(|v| v.as_str()).unwrap_or("");
+            let in_pos_ts = crate::backend::db_episodes::normalize_ts_ms(
+                n.get("pos_updated_at").and_then(|v| v.as_i64()).unwrap_or(0),
+            );
+            let in_exact = n.get("pos_is_exact").and_then(|v| v.as_bool()).unwrap_or(true);
+            let in_canon = n.get("canonical_key").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
+            let in_pct = n.get("progress_pct").and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 100);
+
+            if pos_secs > 0 || in_pct > 0 || in_pos_ts > 0 {
+                let (cur_pos, cur_ts_raw, cur_exact_i, cur_canon): (i64, i64, i64, String) = tx
+                    .query_row(
+                        "SELECT position_secs, pos_updated_at, pos_is_exact, canonical_key
+                         FROM asrx_media_state WHERE infohash = ?1",
+                        params![hash_low],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .unwrap_or((0, 0, 1, String::new()));
+                let cur_ts = crate::backend::db_episodes::normalize_ts_ms(cur_ts_raw);
+                let cur_exact = cur_exact_i != 0;
+                let exact_blocked = !in_exact && cur_exact && cur_pos >= 5;
+                let accept = !exact_blocked
+                    && (in_pos_ts > cur_ts || (cur_ts == 0 && pos_secs > cur_pos));
+                if accept {
+                    tx.execute(
+                        "UPDATE asrx_media_state SET
+                            position_secs = ?2,
+                            duration_secs = CASE WHEN ?3 > 0 THEN ?3 ELSE duration_secs END,
+                            episode_idx = ?4,
+                            episode_label = ?5,
+                            resume_text = ?6,
+                            last_source = CASE WHEN ?7 != '' THEN ?7 ELSE last_source END,
+                            pos_updated_at = ?8,
+                            pos_is_exact = ?9,
+                            canonical_key = CASE WHEN ?10 != '' THEN ?10 ELSE canonical_key END,
+                            progress_pct = ?11
+                         WHERE infohash = ?1",
+                        params![
+                            hash_low,
+                            pos_secs,
+                            dur_secs,
+                            ep_idx,
+                            ep_label,
+                            resume_text,
+                            last_source,
+                            in_pos_ts,
+                            if in_exact { 1i64 } else { 0i64 },
+                            in_canon,
+                            in_pct,
+                        ],
+                    )
+                    .map_err(|e| format!("Позиция {hash_low}: {e}"))?;
+                } else if cur_canon.is_empty() && !in_canon.is_empty() {
+                    let _ = tx.execute(
+                        "UPDATE asrx_media_state SET canonical_key = ?2 WHERE infohash = ?1",
+                        params![hash_low, in_canon],
+                    );
+                }
+            }
             counts.media_notes += 1;
+        }
+    }
+
+    if let Some(arr) = val.get("episode_progress").and_then(|v| v.as_array()) {
+        for e in arr {
+            let Some(hash) = e.get("infohash").and_then(|v| v.as_str()) else { continue };
+            let hash_low = hash.trim().to_lowercase();
+            if hash_low.is_empty() {
+                continue;
+            }
+            let file_idx = e.get("file_index").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let ep_code = e.get("episode_code").and_then(|v| v.as_str()).unwrap_or("");
+            let pos_secs = e.get("position_secs").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let dur_secs = e.get("duration_secs").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
+            let watched_i = if e.get("watched").and_then(|v| v.as_bool()).unwrap_or(false)
+                || e.get("watched").and_then(|v| v.as_i64()).unwrap_or(0) != 0
+            {
+                1i64
+            } else {
+                0i64
+            };
+            let last_dev = e.get("last_device").and_then(|v| v.as_str()).unwrap_or("");
+            let last_src = e.get("last_source").and_then(|v| v.as_str()).unwrap_or("");
+            let upd_s = e.get("updated_at").and_then(|v| v.as_i64()).unwrap_or_else(|| Utc::now().timestamp());
+            let in_pos_ts = crate::backend::db_episodes::normalize_ts_ms(
+                e.get("pos_updated_at").and_then(|v| v.as_i64()).unwrap_or(upd_s),
+            );
+            let in_exact = e.get("pos_is_exact").and_then(|v| v.as_bool()).unwrap_or(true);
+            let in_canon = e.get("canonical_key").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
+            let in_pct = e.get("progress_pct").and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 100);
+
+            let prev: Option<(i64, i64, i64, String)> = tx
+                .query_row(
+                    "SELECT position_secs, pos_updated_at, pos_is_exact, canonical_key
+                     FROM asrx_episode_progress WHERE infohash = ?1 AND file_index = ?2",
+                    params![hash_low, file_idx],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .ok();
+            let (accept_pos, cur_canon) = match prev {
+                None => (true, String::new()),
+                Some((cur_pos, cur_ts_raw, cur_exact_i, c_key)) => {
+                    let cur_ts = crate::backend::db_episodes::normalize_ts_ms(cur_ts_raw);
+                    let cur_exact = cur_exact_i != 0;
+                    let exact_blocked = !in_exact && cur_exact && cur_pos >= 5;
+                    (!exact_blocked && (in_pos_ts > cur_ts || (cur_ts == 0 && pos_secs > cur_pos)), c_key)
+                }
+            };
+            if accept_pos {
+                tx.execute(
+                    "INSERT INTO asrx_episode_progress(
+                        infohash, file_index, episode_code, position_secs, duration_secs,
+                        watched, last_device, last_source, updated_at,
+                        pos_updated_at, pos_is_exact, canonical_key, progress_pct
+                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                     ON CONFLICT(infohash, file_index) DO UPDATE SET
+                        episode_code = CASE WHEN excluded.episode_code != '' THEN excluded.episode_code ELSE asrx_episode_progress.episode_code END,
+                        position_secs = excluded.position_secs,
+                        duration_secs = CASE WHEN excluded.duration_secs > 0 THEN excluded.duration_secs ELSE asrx_episode_progress.duration_secs END,
+                        watched = MAX(asrx_episode_progress.watched, excluded.watched),
+                        last_device = CASE WHEN excluded.last_device != '' THEN excluded.last_device ELSE asrx_episode_progress.last_device END,
+                        last_source = CASE WHEN excluded.last_source != '' THEN excluded.last_source ELSE asrx_episode_progress.last_source END,
+                        updated_at = MAX(asrx_episode_progress.updated_at, excluded.updated_at),
+                        pos_updated_at = excluded.pos_updated_at,
+                        pos_is_exact = excluded.pos_is_exact,
+                        canonical_key = CASE WHEN excluded.canonical_key != '' THEN excluded.canonical_key ELSE asrx_episode_progress.canonical_key END,
+                        progress_pct = excluded.progress_pct",
+                    params![
+                        hash_low,
+                        file_idx,
+                        ep_code,
+                        pos_secs,
+                        dur_secs,
+                        watched_i,
+                        last_dev,
+                        last_src,
+                        upd_s,
+                        in_pos_ts,
+                        if in_exact { 1i64 } else { 0i64 },
+                        in_canon,
+                        in_pct,
+                    ],
+                )
+                .map_err(|err| format!("Прогресс серии {hash_low}#{file_idx}: {err}"))?;
+            } else {
+                let _ = tx.execute(
+                    "UPDATE asrx_episode_progress SET
+                        watched = MAX(watched, ?3),
+                        canonical_key = CASE WHEN canonical_key = '' AND ?4 != '' THEN ?4 ELSE canonical_key END
+                     WHERE infohash = ?1 AND file_index = ?2",
+                    params![hash_low, file_idx, watched_i, if cur_canon.is_empty() { in_canon } else { cur_canon }],
+                );
+            }
+            counts.episode_progress += 1;
         }
     }
 

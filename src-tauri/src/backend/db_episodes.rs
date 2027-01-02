@@ -17,6 +17,29 @@ pub struct EpisodeProgressItem {
     pub last_device: String,
     pub last_source: String,
     pub updated_at: i64,
+    #[serde(default)]
+    pub pos_updated_at: i64,
+    #[serde(default = "default_true")]
+    pub pos_is_exact: bool,
+    #[serde(default)]
+    pub canonical_key: String,
+    #[serde(default)]
+    pub progress_pct: i64,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Normalizes Unix timestamp from seconds (legacy) or milliseconds to milliseconds.
+pub fn normalize_ts_ms(ts: i64) -> i64 {
+    if ts <= 0 {
+        0
+    } else if ts < 1_000_000_000_000 {
+        ts.saturating_mul(1000)
+    } else {
+        ts
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -36,6 +59,40 @@ pub struct TvClientRecord {
     pub last_seen: i64,
 }
 
+pub fn ensure_episode_extra_columns(conn: &Connection) -> Result<(), String> {
+    let mut existing: Vec<String> = Vec::new();
+    {
+        let mut stmt = conn
+            .prepare("PRAGMA table_info(asrx_episode_progress)")
+            .map_err(|e| format!("PRAGMA table_info(asrx_episode_progress) failed: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(1))
+            .map_err(|e| format!("query ep table_info failed: {e}"))?;
+        for r in rows.flatten() {
+            existing.push(r.to_ascii_lowercase());
+        }
+    }
+    let additions = [
+        ("pos_updated_at", "INTEGER NOT NULL DEFAULT 0"),
+        ("pos_is_exact", "INTEGER NOT NULL DEFAULT 1"),
+        ("canonical_key", "TEXT NOT NULL DEFAULT ''"),
+        ("progress_pct", "INTEGER NOT NULL DEFAULT 0"),
+    ];
+    for (col, ddl) in additions {
+        if !existing.iter().any(|c| c == col) {
+            let sql = format!("ALTER TABLE asrx_episode_progress ADD COLUMN {col} {ddl}");
+            conn.execute(&sql, [])
+                .map_err(|e| format!("ALTER TABLE asrx_episode_progress ADD {col} failed: {e}"))?;
+        }
+    }
+    let _ = conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_asrx_ep_canonical
+         ON asrx_episode_progress(canonical_key, pos_updated_at DESC)",
+        [],
+    );
+    Ok(())
+}
+
 pub fn ensure_episode_tables(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS asrx_episode_progress (
@@ -48,6 +105,10 @@ pub fn ensure_episode_tables(conn: &Connection) -> Result<(), String> {
             last_device TEXT NOT NULL DEFAULT '',
             last_source TEXT NOT NULL DEFAULT '',
             updated_at INTEGER NOT NULL DEFAULT 0,
+            pos_updated_at INTEGER NOT NULL DEFAULT 0,
+            pos_is_exact INTEGER NOT NULL DEFAULT 1,
+            canonical_key TEXT NOT NULL DEFAULT '',
+            progress_pct INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (infohash, file_index)
         );
         CREATE INDEX IF NOT EXISTS idx_asrx_ep_hash
@@ -61,7 +122,8 @@ pub fn ensure_episode_tables(conn: &Connection) -> Result<(), String> {
             last_seen INTEGER NOT NULL DEFAULT 0
         );",
     )
-    .map_err(|e| format!("ensure_episode_tables error: {e}"))
+    .map_err(|e| format!("ensure_episode_tables error: {e}"))?;
+    ensure_episode_extra_columns(conn)
 }
 
 /// Parses episode notation from a torrent filename / playlist item title:
@@ -228,6 +290,193 @@ pub fn format_series_resume_text(
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct EpisodeUpsertArgs<'a> {
+    pub infohash: &'a str,
+    pub file_index: i64,
+    pub ep_code_raw: &'a str,
+    pub pos_secs: i64,
+    pub dur_secs: i64,
+    pub watched_hint: bool,
+    pub device: &'a str,
+    pub source: &'a str,
+    pub pos_updated_at_ms: i64,
+    pub is_exact: bool,
+    pub reset_position: bool,
+    pub canonical_key: &'a str,
+    pub progress_pct: i64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CanonicalPositionMatch {
+    pub source_infohash: String,
+    pub file_index: i64,
+    pub position_secs: i64,
+    pub duration_secs: i64,
+    pub episode_code: String,
+    pub watched: bool,
+    pub pos_updated_at: i64,
+    pub pos_is_exact: bool,
+    pub progress_pct: i64,
+    pub last_device: String,
+    pub last_source: String,
+}
+
+pub fn upsert_episode_progress_v2(
+    conn: &Connection,
+    args: &EpisodeUpsertArgs<'_>,
+) -> Result<EpisodeSummary, String> {
+    ensure_episode_tables(conn)?;
+    let hash = args.infohash.trim().to_lowercase();
+    if hash.is_empty() {
+        return Ok(EpisodeSummary::default());
+    }
+    let idx = args.file_index.max(0);
+    let now_s = Utc::now().timestamp();
+    let incoming_ts_ms = if args.pos_updated_at_ms > 0 {
+        normalize_ts_ms(args.pos_updated_at_ms)
+    } else {
+        Utc::now().timestamp_millis()
+    };
+    let canon_in = args.canonical_key.trim().to_ascii_lowercase();
+
+    let prev: (i64, i64, String, i64, i64, i64, String, i64, String, String) = conn
+        .query_row(
+            "SELECT position_secs, duration_secs, episode_code, watched,
+                    pos_updated_at, pos_is_exact, canonical_key, progress_pct, last_device, last_source
+             FROM asrx_episode_progress WHERE infohash = ?1 AND file_index = ?2",
+            params![hash, idx],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                    r.get(8)?,
+                    r.get(9)?,
+                ))
+            },
+        )
+        .unwrap_or((0, 0, String::new(), 0, 0, 1, String::new(), 0, String::new(), String::new()));
+
+    let prev_ts_ms = normalize_ts_ms(prev.4);
+    let prev_exact = prev.5 != 0;
+    let incoming_has_pos = args.pos_secs > 0 || args.reset_position || args.progress_pct > 0;
+
+    let accept_pos = if args.reset_position {
+        true
+    } else if !incoming_has_pos {
+        false
+    } else if !args.is_exact && prev_exact && prev.0 >= 5 {
+        false
+    } else if args.pos_updated_at_ms > 0 && prev_ts_ms > 0 && incoming_ts_ms < prev_ts_ms {
+        false
+    } else {
+        true
+    };
+
+    let (final_pos, final_dur, final_ts_ms, final_exact_i, final_pct, final_dev, final_src) =
+        if accept_pos && args.reset_position {
+            (
+                0,
+                if args.dur_secs > 0 { args.dur_secs } else { prev.1 },
+                incoming_ts_ms,
+                1i64,
+                0i64,
+                if !args.device.trim().is_empty() { args.device.trim().to_string() } else { prev.8 },
+                if !args.source.trim().is_empty() { args.source.trim().to_string() } else { prev.9 },
+            )
+        } else if accept_pos {
+            let p = if args.pos_secs > 0 { args.pos_secs } else { prev.0 };
+            let d = if args.dur_secs > 0 { args.dur_secs } else { prev.1 };
+            let pct = if d > 0 && p > 0 {
+                (p.saturating_mul(100) / d).clamp(0, 100)
+            } else if args.progress_pct > 0 {
+                args.progress_pct.clamp(0, 100)
+            } else {
+                prev.7
+            };
+            (
+                p,
+                d,
+                incoming_ts_ms.max(prev_ts_ms),
+                if args.is_exact { 1i64 } else { 0i64 },
+                pct,
+                if !args.device.trim().is_empty() { args.device.trim().to_string() } else { prev.8 },
+                if !args.source.trim().is_empty() { args.source.trim().to_string() } else { prev.9 },
+            )
+        } else {
+            (
+                prev.0,
+                if args.dur_secs > 0 { args.dur_secs } else { prev.1 },
+                prev_ts_ms,
+                if prev_exact { 1i64 } else { 0i64 },
+                prev.7,
+                if prev.8.is_empty() && !args.device.trim().is_empty() {
+                    args.device.trim().to_string()
+                } else {
+                    prev.8
+                },
+                if prev.9.is_empty() && !args.source.trim().is_empty() {
+                    args.source.trim().to_string()
+                } else {
+                    prev.9
+                },
+            )
+        };
+
+    let final_code = if !args.ep_code_raw.trim().is_empty() {
+        args.ep_code_raw.trim().to_string()
+    } else {
+        prev.2
+    };
+    let final_canon = if !canon_in.is_empty() { canon_in } else { prev.6 };
+    let auto_w = final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
+    let watched_i = if prev.3 != 0 || args.watched_hint || auto_w { 1i64 } else { 0i64 };
+
+    conn.execute(
+        "INSERT INTO asrx_episode_progress(
+            infohash, file_index, episode_code, position_secs, duration_secs,
+            watched, last_device, last_source, updated_at,
+            pos_updated_at, pos_is_exact, canonical_key, progress_pct
+         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT(infohash, file_index) DO UPDATE SET
+            episode_code = excluded.episode_code,
+            position_secs = excluded.position_secs,
+            duration_secs = excluded.duration_secs,
+            watched = MAX(asrx_episode_progress.watched, excluded.watched),
+            last_device = excluded.last_device,
+            last_source = excluded.last_source,
+            updated_at = MAX(asrx_episode_progress.updated_at, excluded.updated_at),
+            pos_updated_at = excluded.pos_updated_at,
+            pos_is_exact = excluded.pos_is_exact,
+            canonical_key = excluded.canonical_key,
+            progress_pct = excluded.progress_pct",
+        params![
+            hash,
+            idx,
+            final_code,
+            final_pos,
+            final_dur,
+            watched_i,
+            final_dev,
+            final_src,
+            now_s,
+            final_ts_ms,
+            final_exact_i,
+            final_canon,
+            final_pct
+        ],
+    )
+    .map_err(|e| format!("upsert_episode_progress_v2 error: {e}"))?;
+
+    get_episode_summary(conn, &hash, 0)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn upsert_episode_progress(
     conn: &Connection,
@@ -240,51 +489,24 @@ pub fn upsert_episode_progress(
     device: &str,
     source: &str,
 ) -> Result<EpisodeSummary, String> {
-    ensure_episode_tables(conn)?;
-    let hash = infohash.trim().to_lowercase();
-    if hash.is_empty() {
-        return Ok(EpisodeSummary::default());
-    }
-    let idx = file_index.max(0);
-    let now = Utc::now().timestamp();
-
-    let (prev_pos, prev_dur, prev_code, prev_watched): (i64, i64, String, i64) = conn
-        .query_row(
-            "SELECT position_secs, duration_secs, episode_code, watched
-             FROM asrx_episode_progress WHERE infohash = ?1 AND file_index = ?2",
-            params![hash, idx],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
-        .unwrap_or((0, 0, String::new(), 0));
-
-    let final_pos = if pos_secs > 0 { pos_secs } else { prev_pos };
-    let final_dur = if dur_secs > 0 { dur_secs } else { prev_dur };
-    let final_code = if !ep_code_raw.trim().is_empty() {
-        ep_code_raw.trim().to_string()
-    } else {
-        prev_code
-    };
-    let auto_w = final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
-    let watched_i = if prev_watched != 0 || watched_hint || auto_w { 1i64 } else { 0i64 };
-
-    conn.execute(
-        "INSERT INTO asrx_episode_progress(
-            infohash, file_index, episode_code, position_secs, duration_secs,
-            watched, last_device, last_source, updated_at
-         ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-         ON CONFLICT(infohash, file_index) DO UPDATE SET
-            episode_code = CASE WHEN excluded.episode_code != '' THEN excluded.episode_code ELSE asrx_episode_progress.episode_code END,
-            position_secs = CASE WHEN excluded.position_secs > 0 THEN excluded.position_secs ELSE asrx_episode_progress.position_secs END,
-            duration_secs = CASE WHEN excluded.duration_secs > 0 THEN excluded.duration_secs ELSE asrx_episode_progress.duration_secs END,
-            watched = MAX(asrx_episode_progress.watched, excluded.watched),
-            last_device = CASE WHEN excluded.last_device != '' THEN excluded.last_device ELSE asrx_episode_progress.last_device END,
-            last_source = CASE WHEN excluded.last_source != '' THEN excluded.last_source ELSE asrx_episode_progress.last_source END,
-            updated_at = excluded.updated_at",
-        params![hash, idx, final_code, final_pos, final_dur, watched_i, device.trim(), source.trim(), now],
+    upsert_episode_progress_v2(
+        conn,
+        &EpisodeUpsertArgs {
+            infohash,
+            file_index,
+            ep_code_raw,
+            pos_secs,
+            dur_secs,
+            watched_hint,
+            device,
+            source,
+            pos_updated_at_ms: 0,
+            is_exact: true,
+            reset_position: false,
+            canonical_key: "",
+            progress_pct: 0,
+        },
     )
-    .map_err(|e| format!("upsert_episode_progress error: {e}"))?;
-
-    get_episode_summary(conn, &hash, 0)
 }
 
 pub fn get_episode_saved_position(
@@ -306,12 +528,52 @@ pub fn get_episode_saved_position(
     .ok()
 }
 
+pub fn find_canonical_position(
+    conn: &Connection,
+    canonical_key: &str,
+    exclude_hash: &str,
+) -> Option<CanonicalPositionMatch> {
+    ensure_episode_tables(conn).ok()?;
+    let canon = canonical_key.trim().to_ascii_lowercase();
+    if canon.is_empty() {
+        return None;
+    }
+    let excl = exclude_hash.trim().to_ascii_lowercase();
+    conn.query_row(
+        "SELECT infohash, file_index, position_secs, duration_secs, episode_code, watched,
+                pos_updated_at, pos_is_exact, progress_pct, last_device, last_source
+         FROM asrx_episode_progress
+         WHERE canonical_key = ?1 AND infohash != ?2 AND (position_secs >= 15 OR progress_pct >= 3)
+         ORDER BY pos_is_exact DESC, pos_updated_at DESC, updated_at DESC
+         LIMIT 1",
+        params![canon, excl],
+        |r| {
+            Ok(CanonicalPositionMatch {
+                source_infohash: r.get(0)?,
+                file_index: r.get(1)?,
+                position_secs: r.get(2)?,
+                duration_secs: r.get(3)?,
+                episode_code: r.get(4)?,
+                watched: r.get::<_, i64>(5)? != 0,
+                pos_updated_at: normalize_ts_ms(r.get(6)?),
+                pos_is_exact: r.get::<_, i64>(7)? != 0,
+                progress_pct: r.get(8)?,
+                last_device: r.get(9)?,
+                last_source: r.get(10)?,
+            })
+        },
+    )
+    .ok()
+}
+
 pub fn get_episode_summary(conn: &Connection, infohash: &str, total_hint: i64) -> Result<EpisodeSummary, String> {
     ensure_episode_tables(conn)?;
     let hash = infohash.trim().to_lowercase();
     let mut stmt = conn
         .prepare(
-            "SELECT file_index, episode_code, position_secs, duration_secs, watched, last_device, last_source, updated_at
+            "SELECT file_index, episode_code, position_secs, duration_secs, watched,
+                    last_device, last_source, updated_at,
+                    pos_updated_at, pos_is_exact, canonical_key, progress_pct
              FROM asrx_episode_progress WHERE infohash = ?1 ORDER BY file_index ASC",
         )
         .map_err(|e| format!("get_episode_summary prepare: {e}"))?;
@@ -326,6 +588,10 @@ pub fn get_episode_summary(conn: &Connection, infohash: &str, total_hint: i64) -
                 last_device: r.get(5)?,
                 last_source: r.get(6)?,
                 updated_at: r.get(7)?,
+                pos_updated_at: normalize_ts_ms(r.get(8)?),
+                pos_is_exact: r.get::<_, i64>(9)? != 0,
+                canonical_key: r.get(10)?,
+                progress_pct: r.get(11)?,
             })
         })
         .map_err(|e| format!("get_episode_summary query: {e}"))?;

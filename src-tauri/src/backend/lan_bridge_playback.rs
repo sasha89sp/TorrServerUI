@@ -96,18 +96,103 @@ pub fn log_lampa_plugin_fetch(userdata_dir: &Path, peer_ip: &str, req: &ParsedHt
     );
 }
 
-fn read_prev_pos_snapshot(userdata_dir: &Path, hash: &str) -> (i64, i64, i64, String, String) {
+#[derive(Debug, Clone, Default)]
+struct PrevPosSnap {
+    pos: i64,
+    dur: i64,
+    ep_idx: i64,
+    ep_label: String,
+    src: String,
+    pos_updated_at: i64,
+    is_exact: bool,
+    canonical_key: String,
+    progress_pct: i64,
+}
+
+fn read_prev_pos_snapshot(userdata_dir: &Path, hash: &str) -> PrevPosSnap {
     let Ok(conn) = rusqlite::Connection::open(userdata_dir.join("app_data.db")) else {
-        return (0, 0, 0, String::new(), String::new());
+        return PrevPosSnap { is_exact: true, ..PrevPosSnap::default() };
     };
     let _ = conn.execute_batch("PRAGMA busy_timeout = 1500;");
+    let _ = crate::backend::db_media_pos::ensure_media_pos_columns(&conn);
     conn.query_row(
-        "SELECT position_secs, duration_secs, episode_idx, episode_label, last_source
+        "SELECT position_secs, duration_secs, episode_idx, episode_label, last_source,
+                pos_updated_at, pos_is_exact, canonical_key, progress_pct
          FROM asrx_media_state WHERE infohash = ?1",
         rusqlite::params![hash.trim().to_ascii_lowercase()],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        |r| {
+            Ok(PrevPosSnap {
+                pos: r.get(0)?,
+                dur: r.get(1)?,
+                ep_idx: r.get(2)?,
+                ep_label: r.get(3)?,
+                src: r.get(4)?,
+                pos_updated_at: crate::backend::db_episodes::normalize_ts_ms(r.get(5)?),
+                is_exact: r.get::<_, i64>(6)? != 0,
+                canonical_key: r.get(7)?,
+                progress_pct: r.get(8)?,
+            })
+        },
     )
-    .unwrap_or((0, 0, 0, String::new(), String::new()))
+    .unwrap_or(PrevPosSnap { is_exact: true, ..PrevPosSnap::default() })
+}
+
+fn lookup_canonical_fallback_json(
+    userdata_dir: &Path,
+    canonical_key: &str,
+    exclude_hash: &str,
+) -> serde_json::Value {
+    let canon = canonical_key.trim().to_ascii_lowercase();
+    if canon.is_empty() {
+        return serde_json::Value::Null;
+    }
+    let Ok(conn) = rusqlite::Connection::open(userdata_dir.join("app_data.db")) else {
+        return serde_json::Value::Null;
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 1500;");
+    let _ = crate::backend::db_media_pos::ensure_media_pos_columns(&conn);
+    if let Some(m) = crate::backend::db_episodes::find_canonical_position(&conn, &canon, exclude_hash) {
+        return serde_json::json!({
+            "source_infohash": m.source_infohash,
+            "file_index": m.file_index,
+            "position_secs": m.position_secs,
+            "duration_secs": m.duration_secs,
+            "episode_code": m.episode_code,
+            "watched": m.watched,
+            "pos_updated_at": m.pos_updated_at,
+            "is_exact": m.pos_is_exact,
+            "progress_pct": m.progress_pct,
+            "last_device": m.last_device,
+            "last_source": m.last_source,
+            "canonical_key": canon,
+        });
+    }
+    conn.query_row(
+        "SELECT infohash, position_secs, duration_secs, episode_idx, episode_label, watched,
+                pos_updated_at, pos_is_exact, progress_pct, last_source
+         FROM asrx_media_state
+         WHERE canonical_key = ?1 AND infohash != ?2 AND (position_secs >= 15 OR progress_pct >= 3)
+         ORDER BY pos_is_exact DESC, pos_updated_at DESC, updated_at DESC
+         LIMIT 1",
+        rusqlite::params![canon, exclude_hash.trim().to_ascii_lowercase()],
+        |r| {
+            Ok(serde_json::json!({
+                "source_infohash": r.get::<_, String>(0)?,
+                "position_secs": r.get::<_, i64>(1)?,
+                "duration_secs": r.get::<_, i64>(2)?,
+                "episode_idx": r.get::<_, i64>(3)?,
+                "episode_code": r.get::<_, String>(4)?,
+                "watched": r.get::<_, i64>(5)? != 0,
+                "pos_updated_at": crate::backend::db_episodes::normalize_ts_ms(r.get::<_, i64>(6)?),
+                "is_exact": r.get::<_, i64>(7)? != 0,
+                "progress_pct": r.get::<_, i64>(8)?,
+                "last_device": "",
+                "last_source": r.get::<_, String>(9)?,
+                "canonical_key": canon,
+            }))
+        },
+    )
+    .unwrap_or(serde_json::Value::Null)
 }
 
 pub async fn handle_playback_position_route(
@@ -142,42 +227,74 @@ pub async fn handle_playback_position_route(
         let file_idx = query_param(&req.query, "file_index")
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(0);
-        if hash.is_empty() {
+        let req_canon = query_param(&req.query, "canonical_key")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if hash.is_empty() && req_canon.is_empty() {
             return cors_json_response(StatusCode::BAD_REQUEST, br#"{"ok":false,"error":"missing_infohash"}"#.to_vec(), head_only);
         }
         let auto_resume = crate::backend::player_tracker::load_auto_resume_enabled(userdata_dir);
-        let prev = read_prev_pos_snapshot(userdata_dir, &hash);
-        let summary = rusqlite::Connection::open(userdata_dir.join("app_data.db"))
-            .ok()
-            .and_then(|c| get_episode_summary(&c, &hash, 0).ok())
-            .unwrap_or_default();
+        let prev = if hash.is_empty() {
+            PrevPosSnap { is_exact: true, ..PrevPosSnap::default() }
+        } else {
+            read_prev_pos_snapshot(userdata_dir, &hash)
+        };
+        let summary = if hash.is_empty() {
+            crate::backend::db_episodes::EpisodeSummary::default()
+        } else {
+            rusqlite::Connection::open(userdata_dir.join("app_data.db"))
+                .ok()
+                .and_then(|c| get_episode_summary(&c, &hash, 0).ok())
+                .unwrap_or_default()
+        };
         let matched = summary.episodes.iter().find(|e| e.file_index == file_idx).cloned();
+        let eff_canon = if !req_canon.is_empty() {
+            req_canon
+        } else if let Some(ref m) = matched {
+            m.canonical_key.clone()
+        } else {
+            prev.canonical_key.clone()
+        };
+        let has_exact_local = matched.as_ref().map(|m| m.position_secs >= 15).unwrap_or(false)
+            || prev.pos >= 15;
+        let canonical_fallback = if !has_exact_local && !eff_canon.is_empty() {
+            lookup_canonical_fallback_json(userdata_dir, &eff_canon, &hash)
+        } else {
+            serde_json::Value::Null
+        };
         let payload = serde_json::json!({
             "ok": true,
             "infohash": hash,
             "auto_resume": auto_resume,
             "latest": {
-                "position_secs": prev.0,
-                "duration_secs": prev.1,
-                "episode_idx": prev.2,
-                "episode_label": prev.3,
-                "last_source": prev.4,
+                "position_secs": prev.pos,
+                "duration_secs": prev.dur,
+                "episode_idx": prev.ep_idx,
+                "episode_label": prev.ep_label,
+                "last_source": prev.src,
+                "pos_updated_at": prev.pos_updated_at,
+                "is_exact": prev.is_exact,
+                "canonical_key": prev.canonical_key,
+                "progress_pct": prev.progress_pct,
             },
             "matched_episode": matched,
+            "canonical_fallback": canonical_fallback,
             "watched_count": summary.watched_count,
             "total_known": summary.total_known,
             "episodes": summary.episodes,
         })
         .to_string();
         if throttle_check(format!("pos_get|{hash}|{peer_ip}|{file_idx}"), 20) {
+            let has_canon_fb = !canonical_fallback.is_null();
             crate::backend::hum_audio_proxy::log_module_event(
                 "Smart TV",
                 "info",
                 "Lampa: запрос позиции (двусторонний синк GET)",
                 &format!(
-                    "{client} · [{}] ep={file_idx} · отдано pos={}s (auto_resume={auto_resume}, viewed={})",
+                    "{client} · [{}] ep={file_idx} · отдано pos={}s (auto_resume={auto_resume}, viewed={}, canon_fb={has_canon_fb})",
                     short_hash(&hash),
-                    matched.as_ref().map(|m| m.position_secs).unwrap_or(prev.0),
+                    matched.as_ref().map(|m| m.position_secs).unwrap_or(prev.pos),
                     summary.watched_count,
                 ),
                 None,
@@ -270,7 +387,7 @@ pub async fn handle_viewed_route(
             let watched = action == "add";
             if let Ok(sum) = set_episode_viewed_from_userdata(userdata_dir, &hash, file_idx, watched, &client) {
                 let prev = read_prev_pos_snapshot(userdata_dir, &hash);
-                let resume_text = format_series_resume_text(prev.0, file_idx, "", sum.watched_count, sum.total_known);
+                let resume_text = format_series_resume_text(prev.pos, file_idx, "", sum.watched_count, sum.total_known);
                 let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
                 emit_media_position_updated(
                     app_opt.as_ref(),
@@ -279,10 +396,16 @@ pub async fn handle_viewed_route(
                         infohash: hash.clone(),
                         resume_text,
                         auto_watched: false,
-                        position_secs: prev.0,
-                        duration_secs: prev.1,
+                        position_secs: prev.pos,
+                        duration_secs: prev.dur,
                         episode_idx: file_idx,
                         episode_label: String::new(),
+                        pos_updated_at: prev.pos_updated_at,
+                        is_exact: prev.is_exact,
+                        canonical_key: prev.canonical_key,
+                        progress_pct: prev.progress_pct,
+                        stale_ignored: false,
+                        approx_blocked: false,
                     },
                 );
                 crate::backend::hum_audio_proxy::log_module_event(
@@ -328,15 +451,21 @@ pub async fn handle_viewed_route(
 fn log_lampa_sync_detailed(
     client: &str,
     input: &SaveMediaPositionInput,
-    prev: &(i64, i64, i64, String, String),
+    prev: &PrevPosSnap,
     res: &SaveMediaPositionResult,
     diag_ev: &str,
     diag_raw_ep: i64,
     diag_pl_len: i64,
 ) {
-    let ep_changed = prev.2 != res.episode_idx;
-    let is_key_ev = diag_ev == "start" || diag_ev == "pause" || diag_ev == "destroy";
-    if !res.auto_watched && !ep_changed && !is_key_ev {
+    let ep_changed = prev.ep_idx != res.episode_idx;
+    let is_key_ev = diag_ev == "start"
+        || diag_ev == "pause"
+        || diag_ev == "destroy"
+        || diag_ev == "ended"
+        || diag_ev == "seeked"
+        || diag_ev == "visibilitychange"
+        || diag_ev == "pagehide";
+    if !res.auto_watched && !ep_changed && !is_key_ev && !res.stale_ignored && !res.approx_blocked {
         if !throttle_check(format!("sync|{}|{client}", res.infohash), 30) {
             return;
         }
@@ -346,7 +475,11 @@ fn log_lampa_sync_detailed(
     } else {
         input.title.trim().to_string()
     };
-    let ep_flag = if input.is_movie && prev.2 > 0 {
+    let ep_flag = if res.approx_blocked {
+        " · защищено от approx"
+    } else if res.stale_ignored {
+        " · устаревший ts отклонён (LWW)"
+    } else if input.is_movie && prev.ep_idx > 0 {
         " · СБРОС серии (is_movie=true!)"
     } else if ep_changed {
         " · смена серии"
@@ -354,27 +487,30 @@ fn log_lampa_sync_detailed(
         ""
     };
     let msg = format!(
-        "{client} · ev={diag_ev} · {label} [{}] · было: ep={} {}s src={} → стало: ep={} {}s '{}' (raw_ep={diag_raw_ep}, pl_len={diag_pl_len}, is_movie={}, file='{}'){ep_flag}",
+        "{client} · ev={diag_ev} · {label} [{}] · было: ep={} {}s src={} → стало: ep={} {}s '{}' (exact={}, ts={}, key={}, raw_ep={diag_raw_ep}, pl_len={diag_pl_len}, is_movie={}, file='{}'){ep_flag}",
         short_hash(&res.infohash),
-        prev.2,
-        prev.0,
-        if prev.4.is_empty() { "—" } else { &prev.4 },
+        prev.ep_idx,
+        prev.pos,
+        if prev.src.is_empty() { "—" } else { &prev.src },
         res.episode_idx,
         res.position_secs,
         if res.resume_text.is_empty() { "—" } else { &res.resume_text },
+        res.is_exact,
+        res.pos_updated_at,
+        if res.canonical_key.is_empty() { "—" } else { &res.canonical_key },
         input.is_movie,
         input.file_name.trim().chars().take(48).collect::<String>(),
     );
     crate::backend::hum_audio_proxy::log_module_event(
         "Smart TV",
-        if input.is_movie && prev.2 > 0 { "warn" } else { "ok" },
+        if input.is_movie && prev.ep_idx > 0 { "warn" } else if res.stale_ignored || res.approx_blocked { "info" } else { "ok" },
         if res.auto_watched { "Lampa: весь сериал/фильм просмотрен (≥90%)" } else { "Lampa: синхронизация позиции" },
         &msg,
         None,
     );
 }
 
-pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &ParsedHttpRequest) {
+fn extract_stream_hash_and_idx(req: &ParsedHttpRequest) -> (String, i64) {
     let path = req.path.as_str();
     let mut hash = String::new();
     let mut ep_idx: i64 = 0;
@@ -395,6 +531,95 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
             }
         }
     }
+    (hash, ep_idx)
+}
+
+/// Parses `bytes <start>-<end>/<total>` into `(start, end, total)`.
+pub fn parse_content_range_progress(cr: &str) -> Option<(u64, u64, u64)> {
+    let rest = cr.trim().strip_prefix("bytes ")?;
+    let (range_part, total_str) = rest.split_once('/')?;
+    let total = total_str.trim().parse::<u64>().ok()?;
+    if total == 0 {
+        return None;
+    }
+    let (s_str, e_str) = range_part.trim().split_once('-')?;
+    let start = s_str.trim().parse::<u64>().ok()?;
+    let end = e_str.trim().parse::<u64>().ok()?;
+    Some((start, end, total))
+}
+
+/// Records an approximate progress percentage for direct DLNA MediaServer playback without Lampa.
+/// Skips header probes (`<3%`) and MKV index/cue tail probes (`>93%`), and never overwrites exact positions.
+pub fn record_range_progress_estimate(
+    userdata_dir: &Path,
+    peer_ip: &str,
+    req: &ParsedHttpRequest,
+    content_range: &str,
+) {
+    let Some((start, _end, total)) = parse_content_range_progress(content_range) else {
+        return;
+    };
+    if start < 512 * 1024 || total < 4 * 1024 * 1024 {
+        return;
+    }
+    let pct = ((start.saturating_mul(100)) / total).clamp(0, 100) as i64;
+    // Ignore opening header reads (<3%) and end-of-file MKV Cues probes (>93%).
+    if !(3..=93).contains(&pct) {
+        return;
+    }
+    let (hash, ep_idx) = extract_stream_hash_and_idx(req);
+    if hash.is_empty() {
+        return;
+    }
+    let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
+    if !smart.publish_tv_sync {
+        return;
+    }
+    if !throttle_check(format!("range_db|{hash}|{peer_ip}|{ep_idx}"), 30) {
+        return;
+    }
+    let ua = header_ua(req);
+    let client = detect_client_label(peer_ip, ua);
+    let file_hint = req.path.rsplit('/').next().unwrap_or("").to_string();
+    let input = SaveMediaPositionInput {
+        infohash: hash,
+        title: String::new(),
+        position_secs: 0,
+        duration_secs: 0,
+        episode_idx: if ep_idx > 1 { ep_idx } else { 0 },
+        episode_label: String::new(),
+        source: "dlna_direct".to_string(),
+        is_movie: false,
+        file_name: file_hint,
+        total_episodes: 0,
+        device_label: client.clone(),
+        pos_updated_at: chrono::Utc::now().timestamp_millis(),
+        is_exact: Some(false),
+        reset_position: false,
+        canonical_key: String::new(),
+        progress_pct: pct,
+    };
+    let ud = userdata_dir.to_path_buf();
+    std::thread::spawn(move || {
+        if let Ok(res) = save_position_and_history_from_userdata(&ud, &input, true) {
+            if !res.approx_blocked && !res.stale_ignored {
+                let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
+                emit_media_position_updated(app_opt.as_ref(), "dlna_direct", &res);
+                crate::backend::hum_audio_proxy::log_module_event(
+                    "Smart TV",
+                    "info",
+                    "DLNA прямой Range: примерный прогресс",
+                    &format!("{client} · [{}] ~{pct}% (is_exact=false)", short_hash(&res.infohash)),
+                    None,
+                );
+            }
+        }
+    });
+}
+
+pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &ParsedHttpRequest) {
+    let path = req.path.as_str();
+    let (hash, ep_idx) = extract_stream_hash_and_idx(req);
     if hash.is_empty() {
         return;
     }
@@ -428,6 +653,11 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
         file_name: file_hint,
         total_episodes: 0,
         device_label: client,
+        pos_updated_at: 0,
+        is_exact: Some(true),
+        reset_position: false,
+        canonical_key: String::new(),
+        progress_pct: 0,
     };
     let ud = userdata_dir.to_path_buf();
     std::thread::spawn(move || {

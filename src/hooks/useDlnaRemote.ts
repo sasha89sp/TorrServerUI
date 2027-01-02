@@ -162,6 +162,9 @@ export function useDlnaRemote(
           file_name: session.fileName || '',
           total_episodes: session.totalEpisodes || 0,
           device_label: session.tvName || '',
+          pos_updated_at: Date.now(),
+          is_exact: true,
+          canonical_key: session.canonicalKey || '',
           source: 'dlna',
         })
         .then((res) => {
@@ -281,11 +284,21 @@ export function useDlnaRemote(
     } else {
       setVolSupported(false);
     }
-    return () => {
-      cancelled = true;
+    const flushOnHide = () => {
       if (lastEffectivePosRef.current >= 5 && rememberPosition) {
         persistDlnaPosition(lastEffectivePosRef.current, durSecsRef.current, true);
       }
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushOnHide();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    window.addEventListener('pagehide', flushOnHide);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('pagehide', flushOnHide);
+      flushOnHide();
       if (hlsSessionIdRef.current) {
         void tvTransport.stopHls(hlsSessionIdRef.current);
       }

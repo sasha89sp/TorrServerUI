@@ -30,6 +30,7 @@ export interface WebDavSyncReport {
   playlists_merged: number;
   links_merged: number;
   notes_merged: number;
+  episode_progress_merged?: number;
   current_revision: number;
   errors: string[];
 }

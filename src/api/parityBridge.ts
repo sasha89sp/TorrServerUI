@@ -198,6 +198,7 @@ export interface DlnaRemoteSession {
   protocol?: 'dlna' | 'cast';
   streamMode?: TvStreamMode;
   hlsSessionId?: string;
+  canonicalKey?: string;
   startedAt: number;
 }
 
@@ -239,6 +240,14 @@ export interface EpisodeSavedPosition {
   episode_idx: number;
   episode_label: string;
   watched: boolean;
+  pos_updated_at?: number;
+  is_exact?: boolean;
+  canonical_key?: string;
+  progress_pct?: number;
+  last_device?: string;
+  last_source?: string;
+  from_canonical?: boolean;
+  source_infohash?: string;
 }
 
 export interface SaveMediaPositionInput {
@@ -253,6 +262,11 @@ export interface SaveMediaPositionInput {
   file_name?: string;
   total_episodes?: number;
   device_label?: string;
+  pos_updated_at?: number;
+  is_exact?: boolean;
+  reset_position?: boolean;
+  canonical_key?: string;
+  progress_pct?: number;
 }
 
 export interface SaveMediaPositionResult {
@@ -263,6 +277,32 @@ export interface SaveMediaPositionResult {
   duration_secs: number;
   episode_idx: number;
   episode_label: string;
+  pos_updated_at?: number;
+  is_exact?: boolean;
+  canonical_key?: string;
+  progress_pct?: number;
+  stale_ignored?: boolean;
+  approx_blocked?: boolean;
+}
+
+export function buildCanonicalMediaKey(
+  meta: { kp_id?: number | null; imdb_id?: string | null; title?: string } | null | undefined,
+  isMovie: boolean,
+  epIdx = 0,
+  fileName = ''
+): string {
+  if (!meta) return '';
+  const kp = typeof meta.kp_id === 'number' && meta.kp_id > 0 ? Math.floor(meta.kp_id) : 0;
+  const imdb = typeof meta.imdb_id === 'string' ? meta.imdb_id.trim().toLowerCase() : '';
+  const prefix = kp > 0 ? `kp:${kp}` : /^tt\d+$/.test(imdb) ? `tt:${imdb}` : '';
+  if (!prefix) return '';
+  if (isMovie) return `${prefix}:0`;
+  const text = `${fileName} ${meta.title || ''}`;
+  const m = text.match(/\bs(\d{1,2})[\s._-]*e(\d{1,3})\b/i) || text.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+  if (m) {
+    return `${prefix}:s${String(parseInt(m[1], 10)).padStart(2, '0')}e${String(parseInt(m[2], 10)).padStart(2, '0')}`;
+  }
+  return `${prefix}:e${String(Math.max(1, Math.floor(epIdx || 1))).padStart(2, '0')}`;
 }
 
 export interface TrackedPlayerLaunch {
@@ -1137,11 +1177,16 @@ export const parityBridge = {
     if (!isTauriRuntime() || !input.infohash) return null;
     return invokeTauri<SaveMediaPositionResult>('save_media_position', { input });
   },
-  async getMediaEpisodePosition(infohash: string, fileIndex: number): Promise<EpisodeSavedPosition | null> {
-    if (!isTauriRuntime() || !infohash) return null;
+  async getMediaEpisodePosition(
+    infohash: string,
+    fileIndex: number,
+    canonicalKey?: string
+  ): Promise<EpisodeSavedPosition | null> {
+    if (!isTauriRuntime() || (!infohash && !canonicalKey)) return null;
     return invokeTauri<EpisodeSavedPosition>('get_media_episode_position', {
-      infohash,
+      infohash: infohash || '',
       fileIndex: Math.max(0, Math.floor(fileIndex)),
+      canonicalKey: canonicalKey || null,
     }).catch(() => null);
   },
   async listBrowserBookmarks(): Promise<BrowserBookmarkItem[]> {

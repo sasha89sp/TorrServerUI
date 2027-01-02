@@ -2,6 +2,23 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.21] - 2027-01-02
+- **Восстановление резервного SSDP `0.0.0.0:0`, mDNS Cast `QU` и диагностика IP ответивших (`dlna_ssdp.rs`, `commands_tv.rs`, `cast_discovery.rs`, `commands_cast.rs`):**
+  - В `dlna_ssdp.rs` рядом с физическим LAN-сокетом возвращён резервный сокет `0.0.0.0:0` (поведение до `v1.7.15` при сохранении обхода VPN), проверка `LOCATION` `http://`/`https://` сделана регистронезависимой, добавлены счётчик `noloc` и топ IP отправителей `peers=[ip:n]` (в `commands_tv.rs` теперь выводятся все найденные адаптеры, включая `(virt)`/`(pin)`).
+  - В `cast_discovery.rs` добавлен резервный сокет `0.0.0.0:0` (с защитой `set_multicast_if_v4` только для непустого IP), отправка `QU` (`QCLASS=0x8001` для прямого unicast-ответа) вместе с `QM` (`0x0001`) и вывод `peers=[ip:n]` в `commands_cast.rs`.
+- **Версия (`1.7.20 → 1.7.21`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-136`.
+
+## [1.7.20] - 2027-01-02
+- **Шаг 1 — Точная синхронизация позиций между всеми ТВ и платформами (`db_episodes.rs`, `db_media_pos.rs`, `commands_playback.rs`, `webdav_db.rs`, `webdav_sync.rs`, `webdav_worker.rs`, `lampa_sync_js.rs`, `BuiltinHlsPlayerModal.tsx`, `useDlnaRemote.ts`):**
+  - В `asrx_media_state` и `asrx_episode_progress` добавлены раздельные поля `pos_updated_at` (UTC мс с автонормализацией старых секунд), `pos_is_exact` (`1` = точная позиция плеера, `0` = приблизительная оценка) и `progress_pct`, а также флаг `reset_position` (явный сброс в `0` вместо случайной перезаписи).
+  - Слияние переведено на Last-Write-Wins строго по `pos_updated_at`: лайки/заметки не трогают время позиции, приблизительная оценка не затирает точную, `watched` считается через `MAX`, устаревшие тики отбрасываются с диагностикой в «Реальном мониторе».
+  - В WebDAV-синхронизацию (`asrx_sync_v3` с обратной совместимостью с `v2`) включены позиции из `asrx_media_state` и вся таблица `asrx_episode_progress` с транзакционным LWW-слиянием и показом `+N серий` в уведомлении/логе (`WebDavSyncPanel.tsx`, `webdav_worker.rs`).
+  - Плагин `lampa-sync.js` обновлён до `v1.7.20`: добавлены события `ended`, `seeked`, `visibilitychange`, `pagehide` с отправкой через `navigator.sendBeacon`/`fetch(..., { keepalive: true })`, передача `pos_updated_at` и защита от записи `0`. Во встроенном HLS-плеере и пульте DLNA добавлены аналогичные сбросы позиции.
+- **Шаг 2 — Кросс-релизный канонический ключ и приблизительный Range для прямого DLNA (`db_media_pos.rs`, `db_episodes.rs`, `lan_bridge_playback.rs`, `lan_routes_media.rs`, `parityBridge.ts`, `App.tsx`):**
+  - Добавлен `canonical_key` (`kp:<id>:0`, `kp:<id>:s01e02`, `tt:<id>:...`) и поиск `canonical_fallback` в `get_media_episode_position` и `GET /api/playback-position`: при открытии другого релиза (например, `4K` вместо `1080p`) позиция подхватывается с уведомлением «продолжено с другого релиза».
+  - Для прямого воспроизведения через `DLNA MediaServer` без плагина Lampa добавлена троттлингуемая (30 с) оценка прогресса по `206 Content-Range` (`is_exact = false`, `source = "dlna_direct"`, отсечка заголовка `<3%` и хвоста MKV Cues `>93%`, никогда не перезаписывает точную позицию).
+- **Версия (`1.7.19 → 1.7.20`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-135`.
+
 ## [1.7.19] - 2027-01-02
 - **Исправление регресса поиска DLNA (`locs=2 xml=0`) после рефакторинга вокруг `axum` (`dlna_cast.rs`, `commands_tv.rs`, `dlna_ssdp.rs`):**
   - В `dlna_discover_tvs` возвращён выделенный `dlna_cast::tv_http_client()` (`.no_proxy()`, `pool_max_idle_per_host(0)`, `connect_timeout(3s)`, `UPnP/1.0 DLNADOC/1.50`) вместо общего `&backend.http` без `.no_proxy()`.

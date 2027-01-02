@@ -219,11 +219,12 @@ pub fn spawn_webdav_worker(app: AppHandle, backend: Arc<BackendState>) {
                                 if rep.errors.is_empty() { "ok" } else { "warn" },
                                 "Синхронизация завершена",
                                 &format!(
-                                    "Файлов: {}, плейлистов: {}, связей: {}, заметок: {} · rev. {}",
+                                    "Файлов: {}, плейлистов: {}, связей: {}, заметок: {}, серий: {} · rev. {}",
                                     rep.files_synced,
                                     rep.playlists_merged,
                                     rep.links_merged,
                                     rep.notes_merged,
+                                    rep.episode_progress_merged,
                                     rep.current_revision
                                 ),
                                 "SYNC",

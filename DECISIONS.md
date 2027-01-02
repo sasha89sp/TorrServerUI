@@ -1578,3 +1578,22 @@
   - В `tauriBridge.ts` порог `SLOW` `3600 мс` распространён на `cast_discover_tvs`.
   - **Версия:** синхронно повышена `1.7.18 → 1.7.19`.
 - **Причина:** Возвращает прямое (мимо прокси) чтение XML телевизора в локальной сети, как до рефакторинга, и полностью убирает слепую зону при разборе любых будущих проблем SSDP-поиска.
+
+## ADR-135: Единое запоминание позиции между всеми ТВ и платформами (`pos_updated_at` LWW, `asrx_sync_v3`, `canonical_key`, DLNA Range) (`2027-01-02`)
+- **Контекст:** Позиции просмотра терялись или расходились между ПК, другими устройствами и телевизорами: `webdav_db.rs` не экспортировал позиции и `asrx_episode_progress`, заметки/лайки делили `updated_at` с позицией, `lampa-sync.js` не сбрасывал время при `ended`/`seeked`/`visibilitychange`/`pagehide`, переключение релиза (1080p → 4K) теряло прогресс, а прямой просмотр через `DLNA MediaServer` без плагина не фиксировал прогресс вообще.
+- **Решение:**
+  - **Раздельная LWW-схема (`db_episodes.rs`, `db_media_pos.rs`, `commands_playback.rs`):** добавлены `pos_updated_at` (UTC мс с нормализацией старых секунд), `pos_is_exact`, `progress_pct`, `canonical_key` и флаг `reset_position`. Приблизительные оценки (`pos_is_exact = 0`) никогда не перезаписывают точные (`1`), устаревшие события по `pos_updated_at` отклоняются, `watched` только растёт (`MAX`).
+  - **WebDAV `asrx_sync_v3` (`webdav_db.rs`, `webdav_sync.rs`, `webdav_worker.rs`):** экспорт и транзакционное LWW-слияние позиций в `media_notes` и полной таблицы `asrx_episode_progress` с обратной совместимостью с `v2`.
+  - **Кросс-релизный ключ и надёжный сброс (`lampa_sync_js.rs`, `lan_bridge_playback.rs`, `lan_routes_media.rs`, `parityBridge.ts`, `BuiltinHlsPlayerModal.tsx`, `useDlnaRemote.ts`, `App.tsx`):** `canonical_key` (`kp:<id>:0` / `kp:<id>:sXXeYY` / `tt:...`) и `canonical_fallback` в API/UI; `sendBeacon`/`keepalive` и события `ended`/`seeked`/`visibilitychange`/`pagehide`; троттлингуемая (30 с) приблизит. оценка `206 Content-Range` (`3..93%` для защиты от заголовка и хвоста MKV Cues, `is_exact = false`).
+  - **Версия:** синхронно повышена `1.7.19 → 1.7.20`.
+- **Причина:** Обеспечивает предсказуемую и неразрушающую синхронизацию прогресса между Lampa, DLNA-пультом, прямым DLNA MediaServer, встроенным HLS-плеером, mpv/VLC и устройствами через WebDAV без правок замороженного `crates/` (`ADR-104`).
+
+## ADR-136: Резервный SSDP/mDNS сокет `0.0.0.0:0`, mDNS Cast `QU` и диагностика `peers` (`2027-01-02`)
+- **Контекст:** По логам Windows `v1.7.17` и `v1.7.19` кнопка «На ТВ (DLNA)» стабильно возвращала `sockets=1 probes=8 udp=36 locs=2 xml=0` (только собственный `:8091` и роутер `192.168.1.1`). После `v1.7.15` (`ADR-131`) в SSDP/mDNS оставили только привязку к физическому IP без `0.0.0.0:0`, а `cast_discovery.rs` отправлял `QCLASS=IN` (`0x0001`), ожидая unicast-ответ на случайном порту без подписки на `224.0.0.251:5353`.
+- **Решение:**
+  - **`dlna_ssdp.rs`, `commands_tv.rs`:** рядом с физическими LAN-сокетами возвращён резервный сокет `0.0.0.0:0`, проверка `http://`/`https://` переведена в нижний регистр, добавлены `no_loc_replies` (`noloc=`), `peer_diag` (`peers=[ip:count]`) и вывод всех интерфейсов `list_lan_interfaces()` с метками `(pin)`/`(virt)`.
+  - **`cast_discovery.rs`, `commands_cast.rs`:** добавлен резервный `0.0.0.0:0` (`set_multicast_if_v4` вызывается только для не-unspecified IP), отправляются оба запроса `QU` (`0x8001`) и `QM` (`0x0001`), добавлен `peer_diag` (`peers=[ip:count]`).
+  - **Версия:** синхронно повышена `1.7.20 → 1.7.21`.
+- **Причина:** Сохраняет обход VPN через физический сокет, возвращает совместимость с pre-`v1.7.15` поведением Windows/multi-NIC, включает unicast-ответы для Chromecast/Android TV и полностью убирает слепую зону по IP отправителей UDP-ответов.
+
+

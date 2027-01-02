@@ -19,6 +19,7 @@ pub struct CastDiscoverStats {
     pub sockets: usize,
     pub replies: usize,
     pub devices_found: usize,
+    pub peer_diag: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -31,7 +32,7 @@ struct ParsedCastRecord {
     id: String,
 }
 
-fn build_mdns_ptr_query(service: &str) -> Vec<u8> {
+fn build_mdns_ptr_query(service: &str, unicast_reply: bool) -> Vec<u8> {
     let mut pkt = Vec::with_capacity(64);
     // Transaction ID=0, Flags=0 (standard query), QDCOUNT=1
     pkt.extend_from_slice(&[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
@@ -44,8 +45,9 @@ fn build_mdns_ptr_query(service: &str) -> Vec<u8> {
         pkt.extend_from_slice(bytes);
     }
     pkt.push(0);
-    // QTYPE = PTR (12), QCLASS = IN (1)
-    pkt.extend_from_slice(&[0, 12, 0, 1]);
+    // QTYPE = PTR (12), QCLASS = IN (0x0001) or QU unicast-response (0x8001)
+    let qclass = if unicast_reply { 0x80u8 } else { 0x00u8 };
+    pkt.extend_from_slice(&[0, 12, qclass, 1]);
     pkt
 }
 
@@ -229,7 +231,9 @@ fn bind_mdns_probe_socket(iface_ip: Ipv4Addr) -> Option<tokio::net::UdpSocket> {
     let bind_addr = SocketAddrV4::new(iface_ip, 0);
     sock.bind(&SockAddr::from(bind_addr)).ok()?;
     let _ = sock.set_multicast_ttl_v4(2);
-    let _ = sock.set_multicast_if_v4(&iface_ip);
+    if !iface_ip.is_unspecified() {
+        let _ = sock.set_multicast_if_v4(&iface_ip);
+    }
     let std_sock: std::net::UdpSocket = sock.into();
     tokio::net::UdpSocket::from_std(std_sock).ok()
 }
@@ -265,14 +269,12 @@ pub fn make_cast_device(host_ip: &str, port: u16, name: &str, model: &str, id: &
 
 pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastDiscoverStats) {
     let eff_timeout = timeout_ms.clamp(800, 6000);
-    let ifaces = tokio::task::spawn_blocking(detect_physical_lan_ipv4s)
+    let mut targets = tokio::task::spawn_blocking(detect_physical_lan_ipv4s)
         .await
         .unwrap_or_default();
-    let targets: Vec<Ipv4Addr> = if ifaces.is_empty() {
-        vec![Ipv4Addr::UNSPECIFIED]
-    } else {
-        ifaces
-    };
+    if !targets.contains(&Ipv4Addr::UNSPECIFIED) {
+        targets.push(Ipv4Addr::UNSPECIFIED);
+    }
 
     let mut stats = CastDiscoverStats::default();
     let mut sockets = Vec::new();
@@ -286,19 +288,24 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
         return (Vec::new(), stats);
     }
 
-    let query = build_mdns_ptr_query("_googlecast._tcp.local");
+    // Send QU (0x8001) so Chromecast/Android TV replies unicast to our ephemeral port, plus standard QM (0x0001).
+    let query_qu = build_mdns_ptr_query("_googlecast._tcp.local", true);
+    let query_qm = build_mdns_ptr_query("_googlecast._tcp.local", false);
     let mcast_addr = SocketAddr::from((MDNS_MCAST, MDNS_PORT));
     for s in &sockets {
-        let _ = s.send_to(&query, mcast_addr).await;
+        let _ = s.send_to(&query_qu, mcast_addr).await;
+        let _ = s.send_to(&query_qm, mcast_addr).await;
     }
 
     let mut found: HashMap<String, ParsedCastRecord> = HashMap::new();
+    let mut peer_counts: HashMap<String, usize> = HashMap::new();
     let mut join_set = tokio::task::JoinSet::new();
     let deadline = Instant::now() + Duration::from_millis(eff_timeout);
     for (idx, sock) in sockets.into_iter().enumerate() {
-        let q = query.clone();
+        let q_qu = query_qu.clone();
         join_set.spawn(async move {
             let mut local: HashMap<String, ParsedCastRecord> = HashMap::new();
+            let mut local_peers: HashMap<String, usize> = HashMap::new();
             let mut replies = 0usize;
             let mut buf = [0u8; 4096];
             let mut resent = false;
@@ -309,12 +316,13 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
                 }
                 if !resent && remain.as_millis() < (eff_timeout as u128 / 2) {
                     resent = true;
-                    let _ = sock.send_to(&q, mcast_addr).await;
+                    let _ = sock.send_to(&q_qu, mcast_addr).await;
                 }
                 let step = remain.min(Duration::from_millis(350));
                 match tokio::time::timeout(step, sock.recv_from(&mut buf)).await {
                     Ok(Ok((n, SocketAddr::V4(peer)))) => {
                         replies += 1;
+                        *local_peers.entry(peer.ip().to_string()).or_insert(0) += 1;
                         parse_mdns_response(&buf[..n], *peer.ip(), &mut local);
                     }
                     _ => {
@@ -322,12 +330,15 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
                     }
                 }
             }
-            (local, replies)
+            (local, local_peers, replies)
         });
     }
 
-    while let Some(Ok((local, replies))) = join_set.join_next().await {
+    while let Some(Ok((local, local_peers, replies))) = join_set.join_next().await {
         stats.replies += replies;
+        for (ip, cnt) in local_peers {
+            *peer_counts.entry(ip).or_insert(0) += cnt;
+        }
         for (k, v) in local {
             let entry = found.entry(k).or_default();
             if entry.host_ip.is_empty() { entry.host_ip = v.host_ip; }
@@ -337,6 +348,14 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
             if entry.id.is_empty() { entry.id = v.id; }
         }
     }
+
+    let mut sorted_peers: Vec<(String, usize)> = peer_counts.into_iter().collect();
+    sorted_peers.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    stats.peer_diag = sorted_peers
+        .into_iter()
+        .take(6)
+        .map(|(ip, cnt)| format!("{ip}:{cnt}"))
+        .collect();
 
     let mut devices: Vec<DlnaTvDevice> = found
         .into_values()

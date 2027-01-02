@@ -21,6 +21,7 @@ export interface BuiltinHlsPlayerRequest {
   engine?: BuiltinPlayerEngine;
   audioMode?: 'auto' | 'ac3' | 'aac' | 'copy';
   directPlay?: boolean;
+  canonicalKey?: string;
 }
 
 interface BuiltinHlsPlayerModalProps {
@@ -59,11 +60,13 @@ export const BuiltinHlsPlayerModal: React.FC<BuiltinHlsPlayerModalProps> = ({
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
 
-  const flushPosition = (force = false) => {
+  const flushPosition = (force = false, explicitPos?: number) => {
     if (!request.rememberPosition || !request.infohash) return;
     const el = videoRef.current;
     if (!el) return;
-    const pos = Math.floor((el.currentTime || 0) + (request.directPlay ? 0 : request.startSecs || 0));
+    const base = request.directPlay ? 0 : request.startSecs || 0;
+    const rawPos = explicitPos !== undefined ? explicitPos : el.currentTime || 0;
+    const pos = Math.floor(rawPos + base);
     const dur = Math.floor(el.duration || 0);
     if (pos < 5) return;
     if (!force && lastSavedRef.current >= 0 && Math.abs(pos - lastSavedRef.current) < 5) return;
@@ -79,6 +82,9 @@ export const BuiltinHlsPlayerModal: React.FC<BuiltinHlsPlayerModalProps> = ({
         is_movie: Boolean(request.isMovie),
         file_name: request.fileName ?? '',
         total_episodes: request.totalEpisodes ?? 0,
+        pos_updated_at: Date.now(),
+        is_exact: true,
+        canonical_key: request.canonicalKey || '',
         source: 'builtin_hls',
       })
       .catch(() => undefined);
@@ -106,7 +112,15 @@ export const BuiltinHlsPlayerModal: React.FC<BuiltinHlsPlayerModalProps> = ({
       flushPosition(true);
       stopSession();
     };
+    const onPageHide = () => {
+      flushPosition(true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPosition(true);
+    };
     window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const start = async () => {
       setStatus('loading');
@@ -210,6 +224,8 @@ export const BuiltinHlsPlayerModal: React.FC<BuiltinHlsPlayerModalProps> = ({
     return () => {
       cancelled = true;
       window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       flushPosition(true);
       stopSession();
     };
@@ -327,6 +343,13 @@ export const BuiltinHlsPlayerModal: React.FC<BuiltinHlsPlayerModalProps> = ({
             onPause={() => {
               setStatus('paused');
               flushPosition(true);
+            }}
+            onSeeked={() => flushPosition(true)}
+            onEnded={(e) => {
+              setStatus('paused');
+              const el = e.currentTarget;
+              const endPos = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : el.currentTime;
+              flushPosition(true, endPos);
             }}
             onWaiting={() => setStatusText('Буферизация…')}
             onTimeUpdate={(e) => {

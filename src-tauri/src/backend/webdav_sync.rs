@@ -33,6 +33,8 @@ pub struct WebDavSyncReport {
     pub playlists_merged: usize,
     pub links_merged: usize,
     pub notes_merged: usize,
+    #[serde(default)]
+    pub episode_progress_merged: usize,
     pub current_revision: u64,
     pub errors: Vec<String>,
 }
@@ -319,6 +321,7 @@ pub async fn webdav_upload_profile(
         playlists_merged: 0,
         links_merged: 0,
         notes_merged: 0,
+        episode_progress_merged: 0,
         current_revision: next_rev,
         errors,
     })
@@ -342,6 +345,7 @@ pub async fn webdav_download_profile(
     let mut playlists_merged = 0usize;
     let mut links_merged = 0usize;
     let mut notes_merged = 0usize;
+    let mut episode_progress_merged = 0usize;
     let mut errors = Vec::new();
 
     for name in SYNC_FILES {
@@ -372,6 +376,7 @@ pub async fn webdav_download_profile(
                                             playlists_merged += counts.playlists;
                                             links_merged += counts.links;
                                             notes_merged += counts.media_notes;
+                                            episode_progress_merged += counts.episode_progress;
                                         }
                                         Err(err) => errors.push(format!("SQLite sync merge: {err}")),
                                     }
@@ -416,6 +421,7 @@ pub async fn webdav_download_profile(
         playlists_merged,
         links_merged,
         notes_merged,
+        episode_progress_merged,
         current_revision,
         errors,
     })

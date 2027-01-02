@@ -106,7 +106,8 @@ export const WebDavSyncPanel: React.FC<WebDavSyncPanelProps> = ({ onToast }) => 
             }
             return next;
           });
-          onToast(`Фоновая синхронизация: rev. ${payload.current_revision} (+${payload.playlists_merged} плейлистов, +${payload.links_merged} связей, +${payload.notes_merged} заметок)`);
+          const epSuffix = payload.episode_progress_merged ? `, +${payload.episode_progress_merged} серий` : '';
+          onToast(`Фоновая синхронизация: rev. ${payload.current_revision} (+${payload.playlists_merged} плейлистов, +${payload.links_merged} связей, +${payload.notes_merged} заметок${epSuffix})`);
         }
       });
     }

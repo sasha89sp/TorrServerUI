@@ -77,6 +77,11 @@ pub async fn cast_discover_tvs(
     } else {
         ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
     };
+    let peers_str = if stats.peer_diag.is_empty() {
+        String::new()
+    } else {
+        format!(" | peers=[{}]", stats.peer_diag.join(", "))
+    };
     if devs.is_empty() {
         emit_activity(
             &app,
@@ -85,7 +90,7 @@ pub async fn cast_discover_tvs(
             "info",
             "Cast-поиск: устройства не найдены",
             &format!(
-                "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} replies={}",
+                "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} replies={}{peers_str}",
                 stats.sockets, stats.replies
             ),
             "mDNS Cast",
@@ -105,7 +110,7 @@ pub async fn cast_discover_tvs(
             "Smart TV",
             "ok",
             &format!("Cast-поиск: найдено {}", devs.len()),
-            &format!("LAN={ifaces_str} | {names}"),
+            &format!("LAN={ifaces_str} | {names}{peers_str}"),
             "mDNS Cast",
             ms,
             None,

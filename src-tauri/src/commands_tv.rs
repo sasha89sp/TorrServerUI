@@ -73,17 +73,24 @@ pub async fn dlna_discover_tvs(
 ) -> Result<Vec<DlnaTvDevice>, String> {
     let t0 = std::time::Instant::now();
     let eff_timeout = timeout_ms.unwrap_or(2400);
-    let ifaces = crate::backend::net_lan::detect_physical_lan_ipv4s();
-    let pref = crate::backend::net_lan::get_preferred_lan_ip();
-    let ifaces_str = if ifaces.is_empty() {
+    let all_ifaces = crate::backend::net_lan::list_lan_interfaces();
+    let ifaces_str = if all_ifaces.is_empty() {
         "none".to_string()
     } else {
-        let base = ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ");
-        if let Some(p) = pref {
-            format!("{base} (pin={p})")
-        } else {
-            base
-        }
+        all_ifaces
+            .iter()
+            .take(6)
+            .map(|info| {
+                let mut tag = String::new();
+                if info.is_preferred {
+                    tag.push_str("(pin)");
+                } else if info.is_virtual {
+                    tag.push_str("(virt)");
+                }
+                format!("{}{tag}", info.ip)
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     match crate::backend::dlna_ssdp::discover_tvs_with_stats(
         crate::backend::dlna_cast::tv_http_client(),
@@ -98,6 +105,16 @@ pub async fn dlna_discover_tvs(
             } else {
                 format!(" | loc=[{}]", st.loc_diag.join("; "))
             };
+            let peers_str = if st.peer_diag.is_empty() {
+                String::new()
+            } else {
+                format!(" | peers=[{}]", st.peer_diag.join(", "))
+            };
+            let noloc_str = if st.no_loc_replies > 0 {
+                format!(" noloc={}", st.no_loc_replies)
+            } else {
+                String::new()
+            };
             if devs.is_empty() {
                 let mac_hint = if cfg!(target_os = "macos") {
                     " | Проверьте macOS: Системные настройки → Конфиденциальность и безопасность → Локальная сеть → AsrX"
@@ -111,7 +128,7 @@ pub async fn dlna_discover_tvs(
                     "warn",
                     "DLNA-поиск: ТВ не найдены",
                     &format!(
-                        "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} probes={} udp={} locs={} xml={}{locs_str}{mac_hint}",
+                        "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} probes={} udp={}{noloc_str} locs={} xml={}{peers_str}{locs_str}{mac_hint}",
                         st.sockets, st.probes_sent, st.udp_replies, st.locations_found, st.xml_ok
                     ),
                     "SSDP",
@@ -131,7 +148,7 @@ pub async fn dlna_discover_tvs(
                     "DLNA",
                     "ok",
                     &format!("DLNA-поиск: найдено {}", devs.len()),
-                    &format!("LAN={ifaces_str} | {names}{locs_str}"),
+                    &format!("LAN={ifaces_str} | {names}{peers_str}{locs_str}"),
                     "SSDP",
                     ms,
                     None,

@@ -218,9 +218,11 @@ pub struct SsdpScanStats {
     pub sockets: usize,
     pub probes_sent: usize,
     pub udp_replies: usize,
+    pub no_loc_replies: usize,
     pub locations_found: usize,
     pub xml_ok: usize,
     pub loc_diag: Vec<String>,
+    pub peer_diag: Vec<String>,
 }
 
 fn short_loc_label(loc: &str) -> String {
@@ -250,7 +252,8 @@ pub async fn discover_tvs_with_stats(
         tokio::task::spawn_blocking(move || {
             let mut st_out = SsdpScanStats::default();
             let mut ifaces = detect_physical_lan_ipv4s();
-            if ifaces.is_empty() {
+            // Always keep a 0.0.0.0:0 fallback alongside physical NIC socket(s) to preserve pre-v1.7.15 Windows/multi-NIC behavior while bypassing VPN multicast.
+            if !ifaces.contains(&Ipv4Addr::UNSPECIFIED) {
                 ifaces.push(Ipv4Addr::UNSPECIFIED);
             }
             let sockets: Vec<std::net::UdpSocket> = ifaces
@@ -274,6 +277,7 @@ pub async fn discover_tvs_with_stats(
             ];
 
             let mut found: HashMap<String, String> = HashMap::new();
+            let mut peer_counts: HashMap<String, usize> = HashMap::new();
             let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(900, 5000));
             let second_pass_at = Instant::now() + Duration::from_millis(160);
             let mut sent_second = false;
@@ -305,15 +309,21 @@ pub async fn discover_tvs_with_stats(
                             Ok((n, peer)) => {
                                 got_any = true;
                                 st_out.udp_replies += 1;
+                                *peer_counts.entry(peer.ip().to_string()).or_insert(0) += 1;
                                 let text = String::from_utf8_lossy(&buf[..n]);
                                 if let Some(loc) = text.lines().find_map(|l| {
                                     l.split_once(':')
                                         .filter(|(k, _)| k.trim().eq_ignore_ascii_case("location"))
                                         .map(|(_, v)| v.trim().to_string())
                                 }) {
-                                    if loc.starts_with("http://") || loc.starts_with("https://") {
+                                    let low = loc.to_ascii_lowercase();
+                                    if low.starts_with("http://") || low.starts_with("https://") {
                                         found.entry(loc).or_insert_with(|| peer.ip().to_string());
+                                    } else {
+                                        st_out.no_loc_replies += 1;
                                     }
+                                } else {
+                                    st_out.no_loc_replies += 1;
                                 }
                             }
                             Err(e) if e.kind() == ErrorKind::WouldBlock => break,
@@ -325,6 +335,13 @@ pub async fn discover_tvs_with_stats(
                     std::thread::sleep(Duration::from_millis(15));
                 }
             }
+            let mut sorted_peers: Vec<(String, usize)> = peer_counts.into_iter().collect();
+            sorted_peers.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            st_out.peer_diag = sorted_peers
+                .into_iter()
+                .take(8)
+                .map(|(ip, cnt)| format!("{ip}:{cnt}"))
+                .collect();
             st_out.probes_sent = probes_sent;
             st_out.locations_found = found.len();
             (found, st_out)

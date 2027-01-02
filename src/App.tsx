@@ -205,6 +205,7 @@ import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/
 import { modulesBridge } from './api/modulesBridge';
 import { modulesExtBridge } from './api/modulesExtBridge';
 import {
+  buildCanonicalMediaKey,
   getCachedDlnaTv,
   getDlnaRemoteEnabled,
   getEffectiveDlnaCompat,
@@ -841,7 +842,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.19');
+  const [appVersion, setAppVersion] = useState<string>('1.7.21');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1243,7 +1244,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.19',
+            version: '1.7.21',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5832,15 +5833,19 @@ export default function App() {
           const epLabel = multiEp ? `С${fileIndex}` : '';
           const playFileName = row.files?.[fileIndex - 1] || row.files?.[0] || '';
           const totalEps = multiEp ? rowEpisodes.length : 0;
+          const playCanonKey = buildCanonicalMediaKey(row, !multiEp, epIdx, playFileName);
           const rememberPos = playerCfg.remember_position !== false;
           const prevState = hash ? dbStatesRef.current[hash] : undefined;
           let sameEp = !multiEp || !prevState?.episode_idx || (epIdx <= 1 && prevState.episode_idx === 0) || prevState.episode_idx === epIdx;
           let savedPos = sameEp ? (prevState?.position_secs ?? 0) : 0;
-          if (hash && multiEp && rememberPos) {
-            const epSaved = await parityBridge.getMediaEpisodePosition(hash, epIdx);
+          if ((hash || playCanonKey) && rememberPos && (multiEp || savedPos < 5)) {
+            const epSaved = await parityBridge.getMediaEpisodePosition(hash || '', epIdx, playCanonKey);
             if (epSaved && epSaved.position_secs >= 5) {
               savedPos = epSaved.position_secs;
               sameEp = true;
+              if (epSaved.from_canonical) {
+                pushToast(`Продолжено с другого релиза: ${Math.floor(savedPos)}с`);
+              }
             } else if (epSaved && epSaved.position_secs === 0 && epIdx > 0 && prevState?.episode_idx !== epIdx) {
               savedPos = 0;
               sameEp = false;
@@ -5882,6 +5887,9 @@ export default function App() {
                   is_movie: !multiEp,
                   file_name: playFileName,
                   total_episodes: totalEps,
+                  pos_updated_at: Date.now(),
+                  is_exact: true,
+                  canonical_key: playCanonKey,
                   source: src,
                 })
                 .catch(() => undefined);
@@ -6033,6 +6041,7 @@ export default function App() {
             rememberPosition: rememberPos,
             engine: playerUxCfg.builtin_player_engine,
             audioMode: 'aac',
+            canonicalKey: playCanonKey,
           };
           try {
             const launched = await parityBridge.launchTrackedPlayer(
@@ -6058,6 +6067,7 @@ export default function App() {
                     is_movie: !multiEp,
                     file_name: playFileName,
                     total_episodes: totalEps,
+                    canonical_key: playCanonKey,
                     source: initialSrc,
                   })
                   .catch(() => undefined);
@@ -6302,13 +6312,30 @@ export default function App() {
           const dlnaRememberPos = playerCfg.remember_position !== false;
           const dlnaAutoResume = dlnaAutoResumeRaw && dlnaRememberPos;
           const dlnaMultiEp = isLikelySeriesRow(effectiveRow) || episodes.length > 1;
+          const dlnaCanonKey = buildCanonicalMediaKey(
+            effectiveRow,
+            !dlnaMultiEp,
+            dlnaMultiEp ? inferredRawIdx : 0,
+            fileName || ''
+          );
           let dlnaSavedPos = 0;
-          if (dlnaRememberPos && dlnaHash) {
-            if (dlnaMultiEp) {
-              const epSaved = await parityBridge.getMediaEpisodePosition(dlnaHash, inferredRawIdx);
+          if (dlnaRememberPos && (dlnaHash || dlnaCanonKey)) {
+            if (dlnaMultiEp || (dbStatesRef.current[dlnaHash]?.position_secs ?? 0) < 5) {
+              const epSaved = await parityBridge.getMediaEpisodePosition(
+                dlnaHash || '',
+                dlnaMultiEp ? inferredRawIdx : 0,
+                dlnaCanonKey
+              );
               if (epSaved && epSaved.position_secs >= 5) {
                 dlnaSavedPos = epSaved.position_secs;
-              } else if ((!fileIdxOverride || savedEpIdx === inferredRawIdx) && (!savedEpIdx || savedEpIdx === inferredRawIdx)) {
+                if (epSaved.from_canonical) {
+                  pushToast(`ТВ: продолжено с другого релиза (${Math.floor(dlnaSavedPos)}с)`);
+                }
+              } else if (
+                dlnaMultiEp &&
+                (!fileIdxOverride || savedEpIdx === inferredRawIdx) &&
+                (!savedEpIdx || savedEpIdx === inferredRawIdx)
+              ) {
                 dlnaSavedPos = dbStatesRef.current[dlnaHash]?.position_secs ?? 0;
               }
             } else {
@@ -6340,6 +6367,7 @@ export default function App() {
             autoResume: dlnaAutoResume,
             rememberPosition: dlnaRememberPos,
             savedPositionSecs: dlnaSavedPos >= 5 ? Math.floor(dlnaSavedPos) : 0,
+            canonicalKey: dlnaCanonKey || undefined,
           };
           if (mpvPollTimerRef.current !== null) {
             window.clearInterval(mpvPollTimerRef.current);
@@ -6532,11 +6560,21 @@ export default function App() {
         const remuxMode = epCompat.remuxMode;
         const remuxLegacy = remuxMode === 'always';
         const rememberEp = dlnaSession.rememberPosition !== false;
+        const epCanonKey = dlnaSession.canonicalKey
+          ? dlnaSession.canonicalKey.replace(/:(s\d+e\d+|e\d+|0)$/i, `:e${String(Math.max(1, rawIdx)).padStart(2, '0')}`)
+          : '';
         let epSavedSecs = 0;
-        if (rememberEp && dlnaSession.infohash) {
-          const epSaved = await parityBridge.getMediaEpisodePosition(dlnaSession.infohash, rawIdx);
+        if (rememberEp && (dlnaSession.infohash || epCanonKey)) {
+          const epSaved = await parityBridge.getMediaEpisodePosition(
+            dlnaSession.infohash || '',
+            rawIdx,
+            epCanonKey || undefined
+          );
           if (epSaved && epSaved.position_secs >= 5) {
             epSavedSecs = Math.floor(epSaved.position_secs);
+            if (epSaved.from_canonical) {
+              pushToast(`ТВ: серия продолжена с другого релиза (${epSavedSecs}с)`);
+            }
           }
         }
         const castTitle = `${dlnaSession.title} · ${label}`;
@@ -6566,6 +6604,7 @@ export default function App() {
                 initialOffsetSecs: castRes?.start_secs ?? 0,
                 initialDurationSecs: castRes?.duration_secs ?? 0,
                 hlsSessionId: castRes?.hls_session_id,
+                canonicalKey: epCanonKey || prev.canonicalKey,
                 startedAt: Date.now(),
               }
             : prev
@@ -6582,6 +6621,9 @@ export default function App() {
               file_name: epOpt?.fileName || '',
               total_episodes: dlnaSession.totalEpisodes || dlnaSession.episodes?.length || 0,
               device_label: dlnaSession.tvName,
+              pos_updated_at: epSavedSecs >= 5 ? Date.now() : 0,
+              is_exact: true,
+              canonical_key: epCanonKey || '',
               is_movie: false,
               source: 'dlna',
             })

@@ -162,5 +162,20 @@ pub async fn proxy_matrix_handler(
         &req,
     );
     let mtx = state.matrix_url.read().await.clone();
-    proxy_matrix_stream_response(&mtx, &req, head_only).await
+    let resp = proxy_matrix_stream_response(&mtx, &req, head_only).await;
+    if !head_only && resp.status() == StatusCode::PARTIAL_CONTENT {
+        if let Some(cr) = resp
+            .headers()
+            .get(axum::http::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+        {
+            crate::backend::lan_bridge_playback::record_range_progress_estimate(
+                &state.userdata_dir,
+                &peer_ip,
+                &req,
+                cr,
+            );
+        }
+    }
+    resp
 }
