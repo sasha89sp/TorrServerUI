@@ -80,8 +80,8 @@ const GUIDE_TOPICS: GuideTopic[] = [
         body: 'В каждой медиа-вкладке («Фильмы», «Офлайн загрузки», «Муз. плейлисты», «Hum», «LibreGet») закреплён приоритетный плейлист «★ Избранное» (первый в списке) и доступны свои пользовательские плейлисты + настройка стартового плейлиста. Кнопка ★/♡ добавляет запись строго в «★ Избранное» текущей вкладки. Для одиночных строк работает «⇄» в меню плейлистов и инспекторе, а для массового переноса отметьте галочкой нужные строки (или «Выбрать все» в шапке) и нажмите «Перенести…» / «В плейлист…» / «Убрать» (вкл. копирование и создание нового плейлиста). Общие «История» и «Корзина» в боковом меню объединяют архив и восстановление всех вкладок.',
       },
       {
-        title: 'Smart TV, двусторонний Lampa Sync v1.8.7, Tizen AVPlay, прогресс Vimu/VLC и памятка BubbleUPnP',
-        body: 'Правый инспектор и «Загрузки и Lampa» выдают короткую ссылку плагина (/s), мобильную страницу (/go), QR-коды, Wi-Fi ADB-помощник для Яндекс/Android TV и пульт DLNA/Cast/Kodi. Lampa Sync v1.8.7 работает на Samsung Player Tizen (подтверждён seek_ok: защита от рекурсии, ожидание выхода из IDLE до 45 с, seekFailGuard 60 с, дедуп pv_pause 3 с и защита destroy) и на Android (предзагрузка recent:true в память + синхронный хук Lampa.Player.play с подстановкой timeline перед запуском Vimu/MX/Nova, чтобы внешние плееры стартовали с нужной секунды, а не с 00:00). В «AsrX LAN → Библиотека MatriX» отображаются метки прогресса ✓ / [MM:SS] / [~%] без спама логов при индексации.',
+        title: 'Smart TV, двусторонний Lampa Sync v1.8.8, Tizen AVPlay, прогресс Vimu/VLC и памятка BubbleUPnP',
+        body: 'Правый инспектор и «Загрузки и Lampa» выдают короткую ссылку плагина (/s), мобильную страницу (/go), QR-коды, Wi-Fi ADB-помощник для Яндекс/Android TV и пульт DLNA/Cast/Kodi. Lampa Sync v1.8.8 работает на Samsung Player Tizen (подтверждён seek_ok: защита от рекурсии, ожидание выхода из IDLE до 45 с, seekFailGuard 60 с, дедуп pv_pause 3 с и защита destroy) и на Android (полная предзагрузка recent:true до 80 хэшей, хуки Lampa.Player.play / Lampa.Android.* / torrent_file с автоперевешиванием и надёжным fetch keepalive вместо sendBeacon, диагностика мостов в /api/lampa-ping). В «AsrX LAN → Библиотека MatriX» отображаются метки прогресса ✓ / [MM:SS] / [~%] без спама логов при индексации и без ложных stream hit на .srt/.ass/.vtt.',
       },
     ],
   },
@@ -637,9 +637,9 @@ const QA_SCENARIOS: QaScenario[] = [
   {
     id: 'android_play_hook_dlna_quiet_v1747',
     module: 'Lampa Sync / Smart TV',
-    title: 'Предзагрузка recent + хук Lampa.Player.play на Android и тишина DLNA Browse',
-    steps: '1) Посмотрите серию на ПК (mpv) или Samsung (до ≥1 мин); 2) Полностью перезапустите Lampa APK на Android (в Мониторе пинг v1.8.7); 3) Запустите ту же серию через Vimu Player; 4) Пролистайте папки в AsrX LAN (UPnP).',
-    expected: 'В Мониторе появляется ev=play_hook с seek(inj=...s,has_tl=1), Vimu получает позицию и стартует с неё (а не с 00:00); индексатор Vimu не спамит 140+ строками «отмечено 0/N».',
+    title: 'Предзагрузка recent + хуки Lampa.Player.play / Lampa.Android на Android и тишина субтитров/DLNA',
+    steps: '1) Посмотрите серию на ПК (mpv) или Samsung (до ≥1 мин); 2) Полностью перезапустите Lampa APK на Android (в Мониторе пинг v1.8.8 со списком hooks: и /api/lampa-timelines отдаёт все recent-хэши, а не hash=1); 3) Запустите ту же серию через Vimu Player; 4) Пролистайте папки в AsrX LAN (UPnP).',
+    expected: 'В Мониторе появляются ev=play_hook / ev=android_hook / ev=torrent_file с seek(inj=...s,has_tl=1) и видны существующие методы L.Android/w.Android; запросы .srt не попадают в LAN stream hit; индексатор Vimu не спамит «отмечено 0/N».',
   },
 ];
 
@@ -675,7 +675,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.48',
+    version: '1.7.49',
     build_number: null,
     changelog: '',
     credits: [],

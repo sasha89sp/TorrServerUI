@@ -2,6 +2,17 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.49] - 2027-01-02
+- **Фикс `отдано hash=1` в `/api/lampa-timelines { recent: true }` (`db_lampa_sync.rs`):**
+  - Проверка `clean_hashes.is_empty()` вынесена до цикла по `asrx_media_state` (с дедупом `HashSet`, до 80 хэшей) — теперь предзагрузка на Android получает всю недавнюю историю и серии, а не только первую строку.
+- **Хуки Android APK, надёжный `fetch keepalive` и диагностика мостов (`lampa_sync_js.rs` v1.8.8, `lan_bridge_playback.rs`):**
+  - `play_hook`, `android_hook`, `torrent_file` и `external` переведены с `sendBeacon(application/json)` на `fetch(..., { keepalive: true })` (исправляет тихое отбрасывание запросов в кросс-доменном Android WebView).
+  - Добавлены безопасные обёртки вокруг `Lampa.Android` (`openPlayer`, `openTorrent`, `play`, `open`) и подписка на `Lampa.Listener.follow('torrent_file', ...)`, а `installPlayerPlayHook()` перепроверяет `__asrxFn` и автоматически перевешивается при замене функции.
+  - `/api/lampa-ping` теперь логирует наличие и состояние мостов (`hp`, `wp`, `wt`, `L.Android`, `w.Android`, `L.Torserver`), чтобы в Мониторе сразу был виден реальный путь запуска плеера в Android APK.
+- **Фильтр субтитров в `record_stream_hit_from_query` (`lan_bridge_playback.rs`):**
+  - Запросы `.srt`/`.smi`/`.sami`/`.ssa`/`.ass`/`.srr`/`.idx`/`.sub`/`.mpl`/`.txt`/`.vtt`/`.sup` больше не попадают в `LAN stream hit` и не создают фоновые записи `stream_db`.
+- **Версия и документация (`1.7.48 → 1.7.49`):** обновлены все файлы Rule 9, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx`, `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.48] - 2027-01-02
 - **Точное соотношение `2/3 + 1/3` у split-кнопки Play (`argus-table.css`):**
   - `.vt-play-split` переведена на `display: inline-grid; grid-template-columns: 2fr 1fr` (`min-width: 72px` в режиме `has-meta`) — раскрывающаяся стрелка `▾` теперь всегда ровно `1/3` ширины кнопки.

@@ -736,6 +736,9 @@ fn log_lampa_sync_detailed(
         diag_ev,
         "start"
             | "play_hook"
+            | "android_hook"
+            | "torrent_file"
+            | "external"
             | "pause"
             | "pv_pause"
             | "destroy"
@@ -935,6 +938,12 @@ pub async fn handle_lampa_ping_route(
     let pnw = query_param(&req.query, "pnw").unwrap_or_default();
     let pt = query_param(&req.query, "pt").unwrap_or_default();
     let link_mode = query_param(&req.query, "link").unwrap_or_default();
+    let hp = query_param(&req.query, "hp").unwrap_or_default();
+    let wp = query_param(&req.query, "wp").unwrap_or_default();
+    let wt = query_param(&req.query, "wt").unwrap_or_default();
+    let ha = query_param(&req.query, "ha").unwrap_or_default();
+    let wa = query_param(&req.query, "wa").unwrap_or_default();
+    let ht = query_param(&req.query, "ht").unwrap_or_default();
     let extra_players = [
         ("iptv", pi.as_str()),
         ("inner", pin.as_str()),
@@ -945,6 +954,16 @@ pub async fn handle_lampa_ping_route(
     .filter(|(_, v)| !v.is_empty())
     .map(|(k, v)| format!(" · {k}={v}"))
     .collect::<String>();
+    let hooks_diag = if !hp.is_empty() || !ha.is_empty() || !wa.is_empty() {
+        format!(
+            " | hooks: play={hp}(w={wp}) tl(w={wt}) L.Android=[{}] w.Android=[{}] L.Torserver=[{}]",
+            if ha.is_empty() { "-" } else { &ha },
+            if wa.is_empty() { "-" } else { &wa },
+            if ht.is_empty() { "-" } else { &ht },
+        )
+    } else {
+        String::new()
+    };
     if throttle_check(format!("lampa_ping|{peer_ip}|{ver}|{player}|{pa}|{pt}"), 60) {
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",
@@ -957,7 +976,7 @@ pub async fn handle_lampa_ping_route(
                 if pa.is_empty() { "-" } else { &pa },
                 if link_mode.is_empty() { "-" } else { &link_mode },
             ),
-            Some(format!("UA: {ua_short}")),
+            Some(format!("UA: {ua_short}{hooks_diag}")),
         );
     }
     cors_json_response(StatusCode::OK, br#"{"ok":true}"#.to_vec(), head_only)
@@ -1174,6 +1193,16 @@ pub fn record_stream_hit_from_query(
     req: &ParsedHttpRequest,
 ) -> Option<StreamProgressContext> {
     let path = req.path.as_str();
+    let path_low = path.to_ascii_lowercase();
+    let is_sub_ext = [
+        ".srt", ".smi", ".sami", ".ssa", ".ass", ".srr", ".idx", ".sub", ".mpl", ".txt", ".vtt",
+        ".sup",
+    ]
+    .iter()
+    .any(|ext| path_low.ends_with(ext));
+    if is_sub_ext {
+        return None;
+    }
     let (hash, ep_idx) = extract_stream_hash_and_idx(req);
     if hash.is_empty() {
         return None;

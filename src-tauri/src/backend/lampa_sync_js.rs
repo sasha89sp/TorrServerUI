@@ -1,8 +1,9 @@
-//! Upgraded `lampa-sync.js` v1.8.7 generator:
+//! Upgraded `lampa-sync.js` v1.8.8 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
+//! - Android APK bridge hooks (`Lampa.Player.play`, `Lampa.Android.*`, `torrent_file`) + `fetch keepalive`
 //! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
-//! - Load diagnostic ping (`GET /api/lampa-ping`) reporting plugin version & selected player
+//! - Load diagnostic ping (`GET /api/lampa-ping`) reporting plugin version, player & JS bridge probes
 //! - Automatic `Lampa.Timeline` & `file_view` hydration from AsrX (including cross-release canonical fallback)
 //! - External Android player capture (Vimu / MX / VLC / Nova) via `Lampa.Timeline.update` interception
 //! - Offline `localStorage` queue (`asrx_sync_queue_v1`) with LWW timestamping for PC-asleep scenarios
@@ -11,7 +12,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.7';
+  var PLUGIN_VER = '1.8.8';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -252,78 +253,144 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     return { pos: pos, dur: dur, watched: watched, pct: Math.floor(match.progress_pct || 0) };
   }
 
+  function listObjMethods(obj, re) {
+    if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return '-';
+    var out = [];
+    try {
+      for (var k in obj) {
+        if (typeof obj[k] === 'function' && (!re || re.test(k))) {
+          out.push(k);
+          if (out.length >= 10) break;
+        }
+      }
+      if (out.length === 0 && Object.getOwnPropertyNames) {
+        var names = Object.getOwnPropertyNames(obj);
+        for (var i = 0; i < names.length; i++) {
+          var nm = names[i];
+          if (typeof obj[nm] === 'function' && (!re || re.test(nm))) {
+            out.push(nm);
+            if (out.length >= 10) break;
+          }
+        }
+      }
+    } catch (e) {}
+    return out.length > 0 ? out.join(',') : 'none';
+  }
+
+  function injectAndLogLaunch(d, urlOverride, diagEvent, methodName, argsCount) {
+    try {
+      var obj = (d && typeof d === 'object') ? d : {};
+      var url = urlOverride || obj.url || '';
+      var h = extractHash(url) || (obj.hash ? String(obj.hash).toLowerCase() : '');
+      if (!h || h.length < 32) return;
+      var rawEp = extractIdx(url) || (typeof obj.index === 'number' ? obj.index : 0);
+      var plLen = (obj.playlist && obj.playlist.length) || 0;
+      var fileName = resolvePlaylistFileName(obj, url, rawEp) || obj.name || '';
+      var isSeries = looksLikeSeries(obj, rawEp, plLen, fileName);
+      var ep = isSeries ? (rawEp > 0 ? rawEp : 1) : 0;
+      var title = obj.title || (obj.card && obj.card.title) || fileName || '';
+      var canon = buildCanonicalKey(obj, !isSeries, ep, fileName);
+      var tlHash = (obj.timeline && obj.timeline.hash) || computeLampaTimelineHash(fileName || title);
+      lastStartedMeta = {
+        infohash: h,
+        epIdx: ep,
+        fileName: fileName,
+        title: title,
+        isMovie: !isSeries,
+        canonKey: canon,
+        totalEps: plLen > 1 ? plLen : 0,
+        startedAt: Date.now()
+      };
+      saveLastMeta(lastStartedMeta);
+      if (tlHash) registerTimelineCandidate(tlHash, lastStartedMeta);
+      var cached = lookupCachedPosition(h, ep, !isSeries);
+      var injected = 0;
+      if (cached && cached.pos >= 15 && (cached.dur === 0 || cached.pos < cached.dur * 0.95)) {
+        injected = cached.pos;
+        var pct = cached.dur > 0 ? Math.min(99, Math.max(1, Math.round((cached.pos * 100) / cached.dur))) : (cached.pct || 0);
+        if (d && typeof d === 'object') {
+          if (!d.timeline || typeof d.timeline !== 'object') {
+            d.timeline = { hash: tlHash || computeLampaTimelineHash(title || h), time: cached.pos, duration: cached.dur, percent: pct };
+          } else {
+            d.timeline.time = cached.pos;
+            if (cached.dur > 0) d.timeline.duration = cached.dur;
+            if (pct > 0) d.timeline.percent = pct;
+          }
+        }
+        if (tlHash) applyTimelineToLampa(tlHash, cached.pos, cached.dur, cached.watched);
+      }
+      var seekInfo = 'inj=' + injected + 's,has_tl=' + (tlHash ? '1' : '0');
+      if (methodName) seekInfo += ',m=' + methodName;
+      if (typeof argsCount === 'number') seekInfo += ',args=' + argsCount;
+      postPositionObj({
+        infohash: h,
+        title: title,
+        position_secs: 0,
+        duration_secs: 0,
+        episode_idx: ep,
+        episode_label: isSeries ? fileName : '',
+        file_name: fileName,
+        total_episodes: plLen > 1 ? plLen : 0,
+        is_movie: !isSeries,
+        source: 'lampa_ext',
+        is_exact: true,
+        pos_updated_at: Date.now(),
+        canonical_key: canon,
+        plugin_ver: PLUGIN_VER,
+        diag_event: diagEvent,
+        diag_seek_info: seekInfo,
+        diag_raw_ep: rawEp,
+        diag_pl_len: plLen
+      }, 'keepalive');
+    } catch (e) {}
+  }
+
   function installPlayerPlayHook() {
     try {
       if (!window.Lampa || !Lampa.Player || typeof Lampa.Player.play !== 'function') return false;
-      if (Lampa.Player.__asrxPlayWrapped) return true;
+      if (Lampa.Player.play.__asrxFn) return true;
       origPlayerPlay = Lampa.Player.play;
-      Lampa.Player.play = function(d) {
-        try {
-          if (d && typeof d === 'object') {
-            var url = d.url || '';
-            var h = extractHash(url);
-            if (h) {
-              var rawEp = extractIdx(url);
-              var plLen = (d.playlist && d.playlist.length) || 0;
-              var fileName = resolvePlaylistFileName(d, url, rawEp);
-              var isSeries = looksLikeSeries(d, rawEp, plLen, fileName);
-              var ep = isSeries ? (rawEp > 0 ? rawEp : 1) : 0;
-              var title = d.title || (d.card && d.card.title) || '';
-              var canon = buildCanonicalKey(d, !isSeries, ep, fileName);
-              var tlHash = (d.timeline && d.timeline.hash) || computeLampaTimelineHash(fileName || title);
-              lastStartedMeta = {
-                infohash: h,
-                epIdx: ep,
-                fileName: fileName,
-                title: title,
-                isMovie: !isSeries,
-                canonKey: canon,
-                totalEps: plLen > 1 ? plLen : 0,
-                startedAt: Date.now()
-              };
-              saveLastMeta(lastStartedMeta);
-              if (tlHash) registerTimelineCandidate(tlHash, lastStartedMeta);
-              var cached = lookupCachedPosition(h, ep, !isSeries);
-              var injected = 0;
-              if (cached && cached.pos >= 15 && (cached.dur === 0 || cached.pos < cached.dur * 0.95)) {
-                injected = cached.pos;
-                var pct = cached.dur > 0 ? Math.min(99, Math.max(1, Math.round((cached.pos * 100) / cached.dur))) : (cached.pct || 0);
-                if (!d.timeline || typeof d.timeline !== 'object') {
-                  d.timeline = { hash: tlHash || computeLampaTimelineHash(title || h), time: cached.pos, duration: cached.dur, percent: pct };
-                } else {
-                  d.timeline.time = cached.pos;
-                  if (cached.dur > 0) d.timeline.duration = cached.dur;
-                  if (pct > 0) d.timeline.percent = pct;
-                }
-                if (tlHash) applyTimelineToLampa(tlHash, cached.pos, cached.dur, cached.watched);
-              }
-              postPositionObj({
-                infohash: h,
-                title: title,
-                position_secs: 0,
-                duration_secs: 0,
-                episode_idx: ep,
-                episode_label: isSeries ? fileName : '',
-                file_name: fileName,
-                total_episodes: plLen > 1 ? plLen : 0,
-                is_movie: !isSeries,
-                source: 'lampa_ext',
-                is_exact: true,
-                pos_updated_at: Date.now(),
-                canonical_key: canon,
-                plugin_ver: PLUGIN_VER,
-                diag_event: 'play_hook',
-                diag_seek_info: 'inj=' + injected + 's,has_tl=' + (tlHash ? '1' : '0'),
-                diag_raw_ep: rawEp,
-                diag_pl_len: plLen
-              }, true);
-            }
-          }
-        } catch (e) {}
+      var wrappedPlay = function(d) {
+        injectAndLogLaunch(d, '', 'play_hook', 'Player.play', arguments.length);
         return origPlayerPlay.apply(this, arguments);
       };
-      Lampa.Player.__asrxPlayWrapped = true;
+      wrappedPlay.__asrxFn = true;
+      Lampa.Player.play = wrappedPlay;
       return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function installAndroidBridgeHook() {
+    try {
+      if (!window.Lampa || !Lampa.Android) return false;
+      var methods = ['openPlayer', 'openTorrent', 'play', 'open'];
+      var hookedAny = false;
+      for (var i = 0; i < methods.length; i++) {
+        (function(mName) {
+          var orig = Lampa.Android[mName];
+          if (typeof orig !== 'function') return;
+          if (orig.__asrxFn) { hookedAny = true; return; }
+          var wrapped = function() {
+            try {
+              var foundUrl = '';
+              var foundObj = null;
+              for (var a = 0; a < arguments.length; a++) {
+                var arg = arguments[a];
+                if (!foundUrl && typeof arg === 'string' && extractHash(arg)) foundUrl = arg;
+                else if (!foundObj && arg && typeof arg === 'object') foundObj = arg;
+              }
+              injectAndLogLaunch(foundObj, foundUrl, 'android_hook', 'Android.' + mName, arguments.length);
+            } catch (e) {}
+            return orig.apply(this, arguments);
+          };
+          wrapped.__asrxFn = true;
+          Lampa.Android[mName] = wrapped;
+          hookedAny = true;
+        })(methods[i]);
+      }
+      return hookedAny;
     } catch (e) {
       return false;
     }
@@ -525,6 +592,15 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       var pnw = st ? String(st.get('player_nw', '') || '') : '';
       var pt = st ? String(st.get('player_torrent', '') || '') : '';
       var linkMode = st ? String(st.get('torrserver_use_link', '') || '') : '';
+      installPlayerPlayHook();
+      installAndroidBridgeHook();
+      var methodRe = /play|open|torrent|start|launch|intent|video/i;
+      var hp = (window.Lampa && Lampa.Player && typeof Lampa.Player.play === 'function') ? '1' : '0';
+      var wp = (window.Lampa && Lampa.Player && Lampa.Player.play && Lampa.Player.play.__asrxFn) ? '1' : '0';
+      var wt = (window.Lampa && Lampa.Timeline && Lampa.Timeline.__asrxWrapped) ? '1' : '0';
+      var ha = listObjMethods(window.Lampa && Lampa.Android, methodRe);
+      var wa = listObjMethods(window.Android, methodRe);
+      var ht = listObjMethods(window.Lampa && Lampa.Torserver, methodRe);
       var url = cfg.base + '/api/lampa-ping?v=' + encodeURIComponent(PLUGIN_VER)
         + '&plat=' + encodeURIComponent(plat)
         + '&player=' + encodeURIComponent(player)
@@ -533,7 +609,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         + '&pin=' + encodeURIComponent(pin)
         + '&pnw=' + encodeURIComponent(pnw)
         + '&pt=' + encodeURIComponent(pt)
-        + '&link=' + encodeURIComponent(linkMode);
+        + '&link=' + encodeURIComponent(linkMode)
+        + '&hp=' + hp + '&wp=' + wp + '&wt=' + wt
+        + '&ha=' + encodeURIComponent(ha)
+        + '&wa=' + encodeURIComponent(wa)
+        + '&ht=' + encodeURIComponent(ht);
       fetch(url, { method: 'GET' }).catch(function(){});
     } catch (e) {}
   }
@@ -695,15 +775,16 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   function postPositionObj(obj, useBeacon) {
     var payload = JSON.stringify(obj);
     var url = cfg.base + '/api/playback-position';
+    var forceFetchKeepalive = (useBeacon === 'keepalive');
     try {
-      if (useBeacon && navigator && typeof navigator.sendBeacon === 'function') {
+      if (!forceFetchKeepalive && useBeacon && navigator && typeof navigator.sendBeacon === 'function') {
         var blob = new Blob([payload], { type: 'application/json' });
         if (navigator.sendBeacon(url, blob)) return;
       }
       fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        keepalive: !!useBeacon,
+        keepalive: !!(useBeacon || forceFetchKeepalive),
         body: payload
       }).then(function(r) {
         if (!r || !r.ok) queuePayload(obj);
@@ -872,6 +953,8 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         if (document.visibilityState === 'hidden' && active.hash) {
           send(true, 'visibilitychange', true);
         } else if (document.visibilityState === 'visible') {
+          installPlayerPlayHook();
+          installAndroidBridgeHook();
           flushQueue(true);
           refreshRecentTimelines(false);
         }
@@ -880,7 +963,12 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         if (active.hash) send(true, 'pagehide', true);
       });
       window.addEventListener('online', function() { flushQueue(true); refreshRecentTimelines(false); });
-      window.addEventListener('focus', function() { flushQueue(true); refreshRecentTimelines(false); });
+      window.addEventListener('focus', function() {
+        installPlayerPlayHook();
+        installAndroidBridgeHook();
+        flushQueue(true);
+        refreshRecentTimelines(false);
+      });
     } catch (e) {}
   }
 
@@ -941,6 +1029,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     if (!window.Lampa || !Lampa.Player || !Lampa.Player.listener) return false;
     installTimelineHook();
     installPlayerPlayHook();
+    installAndroidBridgeHook();
     registerSettingsPanel();
     hookPlayerVideoEvents();
     refreshRecentTimelines(false);
@@ -949,12 +1038,27 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       Lampa.Listener.__asrxHooked = true;
       try {
         Lampa.Listener.follow('torrent', function(ev) {
+          installPlayerPlayHook();
+          installAndroidBridgeHook();
           if (!ev || !ev.data) return;
           var h = ev.data.hash || extractHash(ev.data.url || '');
           var items = ev.data.results || ev.data.files || ev.data.playlist || [];
           if (h || (ev.data.movie)) {
             hydratePlaylistItems(h, items, ev.data.movie || ev.data.card || null);
           }
+        });
+      } catch (e) {}
+      try {
+        Lampa.Listener.follow('torrent_file', function(ev) {
+          installPlayerPlayHook();
+          installAndroidBridgeHook();
+          if (!ev) return;
+          var el = ev.element || ev.data || ev.item || null;
+          if (!el || typeof el !== 'object') return;
+          var tp = ev.type || '';
+          if (tp && tp !== 'click' && tp !== 'enter' && tp !== 'open' && tp !== 'play') return;
+          var u = el.url || el.link || '';
+          if (extractHash(u)) injectAndLogLaunch(el, u, 'torrent_file', 'ev:' + (tp || 'open'), 1);
         });
       } catch (e) {}
     }
@@ -1054,7 +1158,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         diag_event: 'external',
         diag_raw_ep: rawEp,
         diag_pl_len: plLen
-      }, true);
+      }, 'keepalive');
     });
     Lampa.Player.listener.follow('timeupdate', function(d) { onTimeUpdatePayload(d, 'timeupdate'); });
     Lampa.Player.listener.follow('pause', function() { send(true, 'pause', false); });
@@ -1081,7 +1185,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   setTimeout(sendDiagPing, 800);
   setTimeout(function() { refreshRecentTimelines(true); }, 1200);
   setTimeout(function() { flushQueue(true); }, 1500);
-  setInterval(function() { flushQueue(true); }, 45000);
+  setInterval(function() {
+    installPlayerPlayHook();
+    installAndroidBridgeHook();
+    flushQueue(true);
+  }, 45000);
   if (!hook()) {
     var tries = 0;
     var t = setInterval(function(){ tries++; if (hook() || tries > 40) clearInterval(t); }, 500);

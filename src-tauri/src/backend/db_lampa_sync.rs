@@ -176,6 +176,8 @@ pub fn build_lampa_timelines_payload(
         .collect();
 
     let mut recent_list: Vec<serde_json::Value> = Vec::new();
+    let fill_from_recent = clean_hashes.is_empty();
+    let mut seen_recent: HashSet<String> = HashSet::new();
     if include_recent {
         if let Ok(mut stmt) = conn.prepare(
             "SELECT infohash, watched, position_secs, duration_secs, episode_idx, episode_label,
@@ -200,9 +202,12 @@ pub fn build_lampa_timelines_payload(
                 }))
             }) {
                 for item in rows.flatten() {
-                    if clean_hashes.is_empty() {
+                    if fill_from_recent && clean_hashes.len() < 80 {
                         if let Some(h) = item.get("infohash").and_then(|v| v.as_str()) {
-                            clean_hashes.push(h.to_string());
+                            let hl = h.trim().to_ascii_lowercase();
+                            if hl.len() >= 32 && seen_recent.insert(hl.clone()) {
+                                clean_hashes.push(hl);
+                            }
                         }
                     }
                     recent_list.push(item);

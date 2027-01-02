@@ -179,7 +179,7 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
           <ArgusIcon name={open ? 'chevron-down' : 'chevron-right'} size={13} />
-          Синхронизация Lampa ТВ v1.8.7 · QR и быстрая установка (без пульта)
+          Синхронизация Lampa ТВ v1.8.8 · QR и быстрая установка (без пульта)
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {clients.length > 0 && (
@@ -200,7 +200,7 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
                 <tr style={{ background: 'var(--bg-surface)', color: 'var(--text)' }}>
                   <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>Функция</th>
                   <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>Без плагина (:8091)</th>
-                  <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>С плагином /s (v1.8.7)</th>
+                  <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>С плагином /s (v1.8.8)</th>
                 </tr>
               </thead>
               <tbody>

@@ -410,6 +410,10 @@
   - Во всех вкладках с глобальным поиском (`App.tsx` `runSearchQuery`, `HumView.tsx`, `LibreGetView.tsx` в режиме поиска) после отправки запроса строка поиска сразу очищается — запрос остаётся в истории и заголовке результатов (режим URL/`magnet:` не сбрасывается).
 - **Разделённая кнопка Play в таблице (`v1.7.45`, `TableCellRenderer.tsx`, `UnifiedTableV2.tsx`, `argus-table.css`):**
   - Для сериалов и раздач с сохранённой позицией кнопка `act_play` работает как split-кнопка (как виджет плейлистов сверху): левая часть сразу запускает воспроизведение с последней серии/секунды, правая (`▾`, ~`1/3` ширины) открывает выпадающее меню серий и запуска.
+- **Диагностика и хуки Android Lampa (`v1.7.49`, `lampa-sync.js v1.8.8`, `db_lampa_sync.rs`, `lan_bridge_playback.rs`):**
+  - Исправлен баг `build_lampa_timelines_payload`: условие `clean_hashes.is_empty()` вынесено до цикла, поэтому `/api/lampa-timelines { recent: true }` теперь возвращает **все** недавние раздачи (до 80) с сериями вместо одного `hash=1`.
+  - В `lampa-sync.js v1.8.8` добавлены хуки `Lampa.Android` (`openPlayer`/`openTorrent`/`play`/`open`), `Lampa.Listener.follow('torrent_file', ...)`, автоперевешивание `Lampa.Player.play` (маркер `__asrxFn`), переход `play_hook`/`external`/`android_hook` с `sendBeacon` на `fetch(..., { keepalive: true })` и диагностика мостов в `/api/lampa-ping` (`hp`, `wp`, `wt`, `ha`, `wa`, `ht`).
+  - В `record_stream_hit_from_query` отсекаются расширения субтитров (`.srt`, `.smi`, `.sami`, `.ssa`, `.ass`, `.srr`, `.idx`, `.sub`, `.mpl`, `.txt`, `.vtt`, `.sup`), чтобы они не создавали шум `LAN stream hit` и лишние записи в БД.
 - **График VPN `1/3` меню + `2/3` график (`v1.7.48`, `VpnTrafficWidget.tsx`, `ModuleVpnToggle.tsx`, `argus-layout.css`):**
   - Левая `1/3` виджета открывает меню с кнопкой вкл/выкл VPN (`amnezia-box`) и выбором 3 режимов вкладки (`Авто`, `Прямое`, `VPN`), правая `2/3` показывает график скорости и открывает статистику/счётчики. Split-кнопка `act_play` переведена на жёсткую сетку `grid-template-columns: 2fr 1fr`.
 - **Предзагрузка `recent: true` и хук `Lampa.Player.play` для Android (`v1.7.47`, `lampa-sync.js v1.8.7`):**
