@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.44"
+version: "1.7.45"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.45 (Фикс TS2552 в `App.tsx` + разделённая кнопка Play в таблице):
+  1) `App.tsx`: `setTabSearchQuery` → `setTabSearchQueries`.
+  2) `TableCellRenderer.tsx`, `UnifiedTableV2.tsx`, `argus-table.css`: split-кнопка `act_play` (левая часть — сразу играет с сохранённой серии/позиции, правая `▾` — открывает меню `act_play_menu`).
+  3) Версия `1.7.44 → 1.7.45`, `AboutUpdatesPanel.tsx` (QA `split_play_button_v1745`), `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: дождаться зелёной сборки CI на `v1.7.45`.
   v1.7.44 (Автоочистка строки поиска во всех вкладках после отправки):
   1) `App.tsx` (`runSearchQuery`), `HumView.tsx`, `LibreGetView.tsx`: поле поиска очищается сразу после отправки текстового запроса (запрос переходит в историю); URL/`magnet:` не трогаются.
   2) Версия `1.7.43 → 1.7.44`, `SPEC.md`, `CHANGELOG.md`, `HANDOFF.yaml`.

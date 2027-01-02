@@ -8,7 +8,6 @@ import {
   clampExpandedIconScalePct,
   clampExpandedPosterPx,
 } from '../../utils/mediaText';
-import { isNonMediaTorrentRow } from '../../utils/mediaText';
 import { logUiAction } from '../../utils/activityLogger';
 import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
@@ -503,34 +502,24 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       } else if (aid === 'act_tv' && onOpenTvPicker) {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         onOpenTvPicker(r, { x: rect.left, y: rect.bottom });
+      } else if (aid === 'act_play_menu') {
+        const saved = getSavedRowState ? getSavedRowState(r) : null;
+        const summary = getPlayCellSummary(r, saved?.position_secs, saved?.episode_idx);
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        setPickerState({ rowId: r.id, anchor: { x: rect.left, y: rect.bottom } });
+        logUiAction(
+          'Таблицы',
+          'ok',
+          summary.isSeries ? 'Открыто меню серий и позиции' : 'Открыто меню продолжения просмотра',
+          `${r.title}${summary.fullLabel ? ` (${summary.fullLabel})` : ''}`
+        );
       } else if (aid === 'act_play') {
-        const isHexHash = /^[0-9a-f]{32,40}$/i.test(r.infohash || '');
-        const isTrackOrAlbum =
-          !r.id.startsWith('rq-') &&
-          (r.type === 'Трек' || r.type === 'Плейлист' || (r.type === 'Альбом' && !isHexHash));
-        const isNonMedia = isNonMediaTorrentRow(r);
-        const playSt = getRowPlayState ? getRowPlayState(r) : 'idle';
-        if (!isTrackOrAlbum && !isNonMedia && playSt === 'idle') {
-          const saved = getSavedRowState ? getSavedRowState(r) : null;
-          const summary = getPlayCellSummary(r, saved?.position_secs, saved?.episode_idx);
-          if (summary.isSeries || summary.hasResume) {
-            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            setPickerState({ rowId: r.id, anchor: { x: rect.left, y: rect.bottom } });
-            logUiAction(
-              'Таблицы',
-              'ok',
-              summary.isSeries ? 'Открыто меню серий и позиции' : 'Открыто меню продолжения просмотра',
-              `${r.title}${summary.fullLabel ? ` (${summary.fullLabel})` : ''}`
-            );
-            return;
-          }
-        }
         onRowAction(aid, r);
       } else {
         onRowAction(aid, r);
       }
     },
-    [getRowPlayState, getSavedRowState, onOpenPlaylistPicker, onOpenTvPicker, onRowAction]
+    [getSavedRowState, onOpenPlaylistPicker, onOpenTvPicker, onRowAction]
   );
 
 

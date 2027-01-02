@@ -846,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.44');
+  const [appVersion, setAppVersion] = useState<string>('1.7.45');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1253,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.44',
+            version: '1.7.45',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5612,7 +5612,12 @@ export default function App() {
     setSearchTabQuery(q);
     if (q) {
       addSearchHistory(`tab_${curTab}`, q);
-      setTabSearchQuery(curTab, '');
+      setTabSearchQueries((prev) => {
+        if (!prev[curTab]) return prev;
+        const next = { ...prev };
+        delete next[curTab];
+        return next;
+      });
     }
     if (!q) {
       if (inlineSlot === 'releases') {

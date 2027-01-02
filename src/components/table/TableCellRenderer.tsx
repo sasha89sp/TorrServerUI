@@ -254,6 +254,57 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
         ? `${title} · ${playSummary.fullLabel}`
         : title;
 
+    const canSplitPlay =
+      isVideoPlayAct &&
+      !isPlayingNow &&
+      !isPausedNow &&
+      Boolean(playSummary?.isSeries || playSummary?.hasResume);
+
+    if (canSplitPlay) {
+      const showMeta = Boolean(playSummary?.compactLabel) && playCellStyle !== 'icon_only';
+      const isPill = playCellStyle === 'pill';
+      const caretTitle = playSummary?.isSeries
+        ? 'Выбрать серию или запустить сначала'
+        : 'Продолжить или запустить сначала';
+      const mainTitle = playSummary?.hasResume
+        ? `Продолжить с ${playSummary.fullLabel}`
+        : resolvedTitle;
+      return (
+        <div
+          className={`vt-play-split${showMeta ? (isPill ? ' has-meta is-pill' : ' has-meta is-stacked') : ''}${isActiveStyle ? ' active' : ''}`}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="vt-play-split-main"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRowAction('act_play', row, e);
+            }}
+            title={mainTitle}
+            aria-label={`${mainTitle}: ${row.title}`}
+          >
+            <ArgusIcon name={glyph} size={Math.max(10, actionIconSize - (showMeta ? 1 : 2))} />
+            {showMeta && (
+              <span className="vt-play-split-txt mono tnum">{playSummary?.compactLabel}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            className="vt-play-split-caret"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRowAction('act_play_menu', row, e);
+            }}
+            title={caretTitle}
+            aria-label={`${caretTitle}: ${row.title}`}
+          >
+            <span aria-hidden>▾</span>
+          </button>
+        </div>
+      );
+    }
+
     if (isVideoPlayAct && playSummary?.compactLabel && playCellStyle !== 'icon_only') {
       const isPill = playCellStyle === 'pill';
       return (

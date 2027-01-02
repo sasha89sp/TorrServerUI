@@ -617,8 +617,15 @@ const QA_SCENARIOS: QaScenario[] = [
     id: 'samsung_seek_lock_v1740',
     module: 'Lampa Sync / Smart TV',
     title: 'Устранение гонки seek_fail на Samsung, защита 434s→21s и дедуп pv_pause',
-    steps: '1) Посмотрите серию в mpv или Vimu Player (например до 07:14); 2) Полностью перезапустите Lampa на Samsung (проверьте пинг v1.8.5 в Мониторе) и откройте ту же серию; 3) Нажмите паузу.',
-    expected: 'seek_fail не сгорает за <1 с (работает один таймер с ожиданием до 25 с); при seek_fail первые 60 с позиция не перезаписывается с 07:14 на 00:21 (и пишется диагностика seek(engine,av,pos,target,tries)); пауза пишет 1 событие вместо 5; approx_blocked сохраняет корректный суффикс (1/20).',
+    steps: '1) Посмотрите серию в mpv или Vimu Player (например до 07:14); 2) Полностью перезапустите Lampa на Samsung (проверьте пинг v1.8.6 в Мониторе) и откройте ту же серию; 3) Нажмите паузу.',
+    expected: 'seek_fail не сгорает за <1 с (работает один таймер с ожиданием до 45 с); при seek_fail первые 60 с позиция не перезаписывается с 07:14 на 00:21 (и пишется диагностика seek(engine,av,pos,target,tries)); пауза пишет 1 событие вместо 5; approx_blocked сохраняет корректный суффикс (1/20).',
+  },
+  {
+    id: 'split_play_button_v1745',
+    module: 'Таблицы / Плеер',
+    title: 'Разделённая кнопка Play в таблице (левая — запуск с позиции, правая — меню)',
+    steps: '1) Найдите сериал или фильм с сохранённой позицией в таблице; 2) Нажмите левую часть кнопки Play (значок ▶); 3) Нажмите правую часть (▾).',
+    expected: 'Левая часть сразу запускает воспроизведение с последней сохранённой серии и позиции без лишнего меню; правая часть (▾) открывает выпадающий список серий / продолжения / запуска сначала.',
   },
 ];
 
@@ -654,7 +661,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.44',
+    version: '1.7.45',
     build_number: null,
     changelog: '',
     credits: [],
