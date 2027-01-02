@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.31] - 2027-01-02
+- **Исправление сборки Rust (`commands_tv_adb.rs`, `tv_adb.rs`):**
+  - Добавлены точки с запятой после `match &res { ... emit_activity(...) }` в `tv_adb_install_tools` и `tv_adb_run_action` (`error[E0308]: expected (), found TauriActivityEvent`).
+  - Устранено предупреждение `unused_assignments` для `exit_ok` в `run_adb_cmd_sync` (`let exit_ok = loop { ... break st.success(); };`).
+- **Версия (`1.7.30 → 1.7.31`):** синхронно повышена во всех файлах проекта и `HANDOFF.yaml`.
+
 ## [1.7.30] - 2027-01-02
 - **Двусторонний Lampa Sync v1.8 между всеми ТВ и AsrX (`lampa_sync_js.rs`, `db_lampa_sync.rs`, `lan_bridge_playback.rs`, `lan_routes_lampa.rs`):**
   - Добавлен batch-эндпоинт `/api/lampa-timelines` и обратная гидратация UI Lampa (`Lampa.Timeline.update` + `file_view`): просмотренные серии и точные таймкоды из AsrX (`mpv`) и других ТВ сразу отображаются галочками и полосами прогресса на карточках и в списках серий (включая кросс-релизный `canonical_key` fallback).

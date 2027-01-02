@@ -132,13 +132,9 @@ fn run_adb_cmd_sync(adb_path: &Path, args: &[&str], timeout_secs: u64) -> Result
     });
 
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
-    let mut exit_ok = false;
-    loop {
+    let exit_ok = loop {
         match child.try_wait() {
-            Ok(Some(st)) => {
-                exit_ok = st.success();
-                break;
-            }
+            Ok(Some(st)) => break st.success(),
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(40)),
             _ => {
                 let _ = child.kill();
@@ -146,7 +142,7 @@ fn run_adb_cmd_sync(adb_path: &Path, args: &[&str], timeout_secs: u64) -> Result
                 return Err(format!("Таймаут ADB ({timeout_secs}с)"));
             }
         }
-    }
+    };
     let out = out_t.join().unwrap_or_default();
     let err = err_t.join().unwrap_or_default();
     let combined = [out, err]

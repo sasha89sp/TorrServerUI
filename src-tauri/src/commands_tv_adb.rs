@@ -51,7 +51,7 @@ pub async fn tv_adb_install_tools(
             0,
             None,
         ),
-    }
+    };
     res
 }
 
@@ -93,6 +93,6 @@ pub async fn tv_adb_run_action(
             0,
             None,
         ),
-    }
+    };
     res
 }

@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.30"
+version: "1.7.31"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.31 (Фикс сборки Rust `commands_tv_adb.rs` + `tv_adb.rs`):
+  1) `commands_tv_adb.rs`: добавлена точка с запятой после обоих `match &res { ... emit_activity(...) }` (возвращаемое значение `TauriActivityEvent`).
+  2) `tv_adb.rs`: `exit_ok` возвращается напрямую из `loop { ... break st.success(); }` без лишнего `mut exit_ok = false`.
+  3) Версия `1.7.30 → 1.7.31` синхронизирована во всех файлах, `CHANGELOG.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.31` в GitHub для проверки сборки Rust CI (Linux/Windows/Android/macOS) и протестировать Lampa Sync v1.8, QR `/go` и Wi-Fi ADB с телевизорами.
   v1.7.30 (Двусторонний Lampa Sync v1.8, QR + /go + Wi-Fi ADB онбординг и памятка BubbleUPnP):
   1) `db_lampa_sync.rs`, `lan_bridge_playback.rs`, `lan_routes_lampa.rs`, `lampa_sync_js.rs`: batch `/api/lampa-timelines` с обратной гидратацией `Lampa.Timeline` + `file_view`, перехват `Lampa.Timeline.update` (`lampa_ext` для Vimu/MX/VLC/Nova), офлайн-очередь `asrx_sync_queue_v1`, меню `AsrX Sync` в `Lampa.SettingsApi`, обогащение `asrx_tv_clients` (`last_title`, `last_resume`, `last_hash`) и `titleFooter` в `/msx/library.json`.
   2) `lan_bridge.rs`, `lampa_setup_page.rs`, `QrCodeSvg.tsx`, `LampaSyncGuideCard.tsx`, `DownloadsLampaPanel.tsx`: короткий URL `/s` (`/l.js`), страница 1-тап настройки `/go` (`/setup`), QR-коды `/go` / `/s` / `MSX` на базе пакета `qrcode`.
