@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.7.27"
+version: "1.7.28"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.28 (Фикс сборки Rust `tv_probe_ip` → `dlna_cast::tv_http_client()`):
+  1) `commands_cast.rs`: заменён несуществующий `&backend.direct_http` на `crate::backend::dlna_cast::tv_http_client()`.
+  2) Версия `1.7.27 → 1.7.28` синхронизирована во всех файлах, `CHANGELOG.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.28` в GitHub и проверить сборку CI + поповер ТВ, бейдж формата в пульте и зонд по IP.
   v1.7.27 (Фикс подсветки поповера ТВ, значок формата в пульте, mDNS multicast + IP-зонд и сохранение позиции HLS):
   1) `TvQuickPopover.tsx`: `.btn` → `.argus-btn` с яркой подсветкой активного режима/старта, статус ТВ в шапке, 25с-кэш `dlna_self_check`, ручное подключение **«По IP»**.
   2) `cast_discovery.rs`, `dlna_ssdp.rs`, `commands_cast.rs`, `lib.rs`: multicast `:5353` (`224.0.0.251`) в mDNS + `tv_probe_ip` (Cast `:8009` + unicast SSDP `:1900` + DIAL `:8008` диагностика).

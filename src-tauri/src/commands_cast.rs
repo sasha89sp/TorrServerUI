@@ -179,7 +179,11 @@ pub async fn tv_probe_ip(
         );
         return Ok(dev);
     }
-    let res = crate::backend::dlna_ssdp::probe_dlna_device_by_ip(&backend.direct_http, &ip).await;
+    let res = crate::backend::dlna_ssdp::probe_dlna_device_by_ip(
+        crate::backend::dlna_cast::tv_http_client(),
+        &ip,
+    )
+    .await;
     let ms = t0.elapsed().as_millis() as u64;
     match &res {
         Ok(dev) => emit_activity(
