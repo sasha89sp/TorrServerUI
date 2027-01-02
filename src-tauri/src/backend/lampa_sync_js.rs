@@ -1,4 +1,4 @@
-//! Upgraded `lampa-sync.js` v1.8.4 generator:
+//! Upgraded `lampa-sync.js` v1.8.5 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
 //! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
@@ -11,7 +11,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.4';
+  var PLUGIN_VER = '1.8.5';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -348,8 +348,18 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var resumeDone = false;
   var playerReady = false;
   var pendingSeek = null;
+  var pendingSeekTimer = null;
+  var seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
+  var lastPauseSig = { key: '', at: 0 };
   var pollTimer = null;
   var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, lastGoodPos: 0, lastGoodAt: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
+
+  function clearPendingSeekTimer() {
+    if (pendingSeekTimer) {
+      clearTimeout(pendingSeekTimer);
+      pendingSeekTimer = null;
+    }
+  }
 
   function recordGoodPos(pos) {
     if (typeof pos === 'number' && isFinite(pos) && pos > 0) {
@@ -442,29 +452,40 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   function attemptPendingSeek() {
     var ps = pendingSeek;
     if (!ps || ps.hash !== active.hash || ps.done) return;
-    if (ps.triesLeft <= 0) {
-      pendingSeek = null;
-      send(true, 'seek_fail', false);
-      return;
-    }
+    if (pendingSeekTimer) return;
     var cl = syncPlayerClock();
     var target = ps.sec;
+    var now = Date.now();
     // If already near/past target, confirm success and notify once
     if (cl.pos >= Math.max(5, target - 18)) {
       ps.done = true;
       pendingSeek = null;
+      seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
+      clearPendingSeekTimer();
       var suffix = ps.fromDev ? ' (' + ps.fromDev + ')' : (ps.fromCanon ? ' (другой релиз)' : '');
       notify('AsrX: продолжено с ' + fmtSec(target) + suffix);
       send(true, 'seek_ok', false);
       return;
     }
-    var elapsedSinceStart = Date.now() - (ps.startedAt || 0);
-    var canAttempt = cl.ready || cl.dur > target + 5 || elapsedSinceStart >= 1800;
+    if (ps.triesLeft <= 0 || now > (ps.maxWaitAt || (ps.startedAt + 25000))) {
+      var failInfo = String(cl.engine || 'none') + ',av=' + String(getAvplayState() || '-') + ',pos=' + Math.floor(cl.pos || 0) + ',target=' + Math.floor(target || 0) + ',tries=' + String(ps.attempts || 0);
+      seekFailGuard = { hash: active.hash, ep: active.ep, target: target, until: now + 60000 };
+      pendingSeek = null;
+      clearPendingSeekTimer();
+      send(true, 'seek_fail', false, failInfo);
+      return;
+    }
+    var elapsedSinceStart = now - (ps.startedAt || 0);
+    var canAttempt = cl.ready || cl.dur > target + 5 || elapsedSinceStart >= 2500;
     if (!canAttempt) {
-      setTimeout(attemptPendingSeek, 700);
+      pendingSeekTimer = setTimeout(function() {
+        pendingSeekTimer = null;
+        attemptPendingSeek();
+      }, 900);
       return;
     }
     ps.triesLeft--;
+    ps.attempts = (ps.attempts || 0) + 1;
     try {
       var usedDirectAvplay = false;
       if (ps.attemptedTo && window.webapis && webapis.avplay && typeof webapis.avplay.seekTo === 'function') {
@@ -485,19 +506,21 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         }
       }
     } catch (e) {}
-    setTimeout(function() {
+    pendingSeekTimer = setTimeout(function() {
+      pendingSeekTimer = null;
       if (!pendingSeek || pendingSeek.hash !== active.hash || pendingSeek.done) return;
       var verify = syncPlayerClock();
       if (verify.pos >= Math.max(5, target - 18)) {
         pendingSeek.done = true;
         pendingSeek = null;
+        seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
         var suffix2 = ps.fromDev ? ' (' + ps.fromDev + ')' : (ps.fromCanon ? ' (другой релиз)' : '');
         notify('AsrX: продолжено с ' + fmtSec(target) + suffix2);
         send(true, 'seek_ok', false);
       } else {
         attemptPendingSeek();
       }
-    }, 1000);
+    }, 1500);
   }
 
   function resolvePlaylistFileName(d, url, rawEp) {
@@ -540,10 +563,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     }
   }
 
-  function send(force, evName, useBeacon) {
+  function send(force, evName, useBeacon, seekInfo) {
     if (!active.hash) return;
     var now = Date.now();
     var isTeardown = (evName === 'destroy' || evName === 'visibilitychange' || evName === 'pagehide');
+    var isPassiveTick = (evName === 'pv_time' || evName === 'timeupdate' || evName === 'poll');
     var prevGood = active.lastGoodPos || 0;
     var prevGoodAt = active.lastGoodAt || 0;
     var posGuarded = 0;
@@ -556,9 +580,24 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     var durInt = Math.floor(active.dur || 0);
     if (evName === 'ended' && durInt >= 30 && posInt < durInt - 5) posInt = durInt;
     if (evName !== 'start' && evName !== 'seek_fail' && posInt < 1 && evName !== 'ended') return;
+    // Do not overwrite saved progress while auto-resume seek is still in progress.
+    if (isPassiveTick && pendingSeek && !pendingSeek.done && pendingSeek.hash === active.hash) return;
+    // After seek_fail, protect existing deeper progress during initial playback from 00:00.
+    if (seekFailGuard.hash === active.hash && seekFailGuard.ep === active.ep && now < seekFailGuard.until) {
+      var minGuard = Math.max(60, seekFailGuard.target - 30);
+      if ((isPassiveTick || (evName === 'destroy' && posInt < 45)) && posInt < minGuard) return;
+    }
+    if (evName === 'seeked' || evName === 'pv_seeked') {
+      seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
+    }
+    if (evName === 'pause' || evName === 'pv_pause') {
+      var pKey = active.hash + '|' + active.ep + '|' + posInt;
+      if (lastPauseSig.key === pKey && (now - lastPauseSig.at) < 3000) return;
+      lastPauseSig = { key: pKey, at: now };
+    }
     if (!force && now - lastSent < 10000) return;
     lastSent = now;
-    postPositionObj({
+    var payloadObj = {
       infohash: active.hash,
       title: active.title,
       position_secs: posInt,
@@ -577,7 +616,9 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       diag_pos_guarded: posGuarded,
       diag_raw_ep: active.rawEp || 0,
       diag_pl_len: active.plLen || 0
-    }, useBeacon);
+    };
+    if (seekInfo) payloadObj.diag_seek_info = String(seekInfo);
+    postPositionObj(payloadObj, useBeacon);
   }
 
   function pullAndResume(hash, fileIdx, isMovie, canonKey, tlHash) {
@@ -611,13 +652,16 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         if (pos >= 15 && (dur === 0 || pos < dur * 0.95) && (active.pos || 0) < 10) {
           resumeDone = true;
           if (tlHash) applyTimelineToLampa(tlHash, pos, dur, false);
+          clearPendingSeekTimer();
           pendingSeek = {
             hash: hash,
             sec: pos,
             triesLeft: 12,
+            attempts: 0,
             fromDev: dev,
             fromCanon: fromCanon,
             startedAt: Date.now(),
+            maxWaitAt: Date.now() + 25000,
             attemptedTo: false,
             done: false
           };
@@ -783,7 +827,10 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       active.lastGoodAt = 0;
       resumeDone = false;
       playerReady = false;
+      clearPendingSeekTimer();
       pendingSeek = null;
+      seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
+      lastPauseSig = { key: '', at: 0 };
 
       var tlHash = (d && d.timeline && d.timeline.hash)
         || computeLampaTimelineHash(fileName || active.title);
@@ -860,6 +907,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     Lampa.Player.listener.follow('ended', function() { send(true, 'ended', false); });
     Lampa.Player.listener.follow('destroy', function() {
       stopPollTimer();
+      clearPendingSeekTimer();
       pendingSeek = null;
       send(true, 'destroy', true);
       active.hash = '';
@@ -867,6 +915,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       active.pos = 0;
       active.lastGoodPos = 0;
       active.lastGoodAt = 0;
+      seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
       resumeDone = false;
       playerReady = false;
     });

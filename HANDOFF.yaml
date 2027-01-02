@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.39"
+version: "1.7.40"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.40 (Фикс гонки seek_fail на Samsung Tizen, защита от перезаписи 434s→21s, дедуп pv_pause и prev_resume_text):
+  1) `lampa_sync_js.rs` (`v1.8.5`), `lan_bridge_playback.rs`: `pendingSeekTimer` (без гонки `triesLeft`), ожидание до 25с, пауза пассивных тиков при `pendingSeek`, `seekFailGuard` на 60с после `seek_fail`, диагностика `diag_seek_info`, дедуп `pause`/`pv_pause` 3с.
+  2) `db_media_pos.rs`: сохранение `prev_resume_text` при `stale_ignored || approx_blocked` (фикс `(1/7)` vs `(1/20)`).
+  3) Версия `1.7.39 → 1.7.40`, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (QA `samsung_seek_lock_v1740`), `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: запушить `v1.7.40` в GitHub, дождаться зелёной сборки CI, полностью перезапустить Lampa на Samsung (чтобы загрузился `v1.8.5` и пришёл `/api/lampa-ping`) и проверить переход `Vimu Player → Samsung Tizen`.
   v1.7.39 (Метки прогресса и просмотренного в UPnP/DLNA AsrX LAN):
   1) `dlna_labels.rs`, `mod.rs`, `dlna_server.rs`: read-only SQLite загрузка `asrx_media_state` и `asrx_episode_progress` (с проверкой `PRAGMA table_info`) и добавление меток `✓`, `[MM:SS]`, `[~NN%]`, `[<resume> · ✓X/Y]` в `dc:title` для `matrix` и `torrent:{hash}`; троттлированный лог `DLNA Browse: метки прогресса`.
   2) Версия `1.7.38 → 1.7.39`, `ATLAS.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (QA `dlna_browse_labels_v1739`), `CHANGELOG.md`.

@@ -483,6 +483,12 @@ pub async fn handle_playback_position_route(
     if pos_guarded {
         diag_notes.push_str(" · teardown_guard");
     }
+    if let Some(seek_info) = raw_json.get("diag_seek_info").and_then(|v| v.as_str()) {
+        let clean: String = seek_info.trim().chars().take(120).collect();
+        if !clean.is_empty() {
+            diag_notes.push_str(&format!(" · seek({clean})"));
+        }
+    }
     let prev = read_prev_pos_snapshot(userdata_dir, &input.infohash);
     match save_position_and_history_from_userdata(userdata_dir, &input, true) {
         Ok(res) => {

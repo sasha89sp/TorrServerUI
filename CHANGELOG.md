@@ -2,6 +2,16 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.40] - 2027-01-02
+- **Фикс гонки `seek_fail` на Samsung Tizen и защита от сброса прогресса (`lampa_sync_js.rs`, `lan_bridge_playback.rs`):**
+  - В `lampa-sync.js v1.8.5` устранён параллельный перезапуск `attemptPendingSeek()` (`pendingSeekTimer`): 12 попыток больше не сгорают за `0.67 с` до буферизации видео; ожидание готовности увеличено до `25 с`.
+  - Во время активного `pendingSeek` пассивные тики (`pv_time`/`timeupdate`/`poll`) не отправляются, а после `seek_fail` на `60 с` включается `seekFailGuard` (не позволяет первым `00:21` перезаписать сохранённый стоп `07:14`, сбрасывается при ручном `seeked`).
+  - В `seek_fail` добавлена диагностика `diag_seek_info` (`engine`, `av`, `pos`, `target`, `tries`), которая отображается в «Реальном мониторе» как `seek(...)`.
+- **Дедуп `pv_pause` и корректный `resume_text` при `approx_blocked` (`lampa_sync_js.rs`, `db_media_pos.rs`):**
+  - Повторные события `pause`/`pv_pause` с той же `(hash, ep, pos)` в пределах `3 с` отбрасываются (вместо 5 одинаковых строк за 0.9 с).
+  - В `db_media_pos.rs` при `stale_ignored || approx_blocked` сохраняется существующий `prev_resume_text` (исправляет `(1/7)` вместо `(1/20)` в логе `approx_blocked`).
+- **Версия и документация (`1.7.39 → 1.7.40`):** обновлены все файлы Rule 9, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (+ QA-сценарий `samsung_seek_lock_v1740`), `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.39] - 2027-01-02
 - **Метки прогресса и просмотренного в UPnP/DLNA Browse (`dlna_labels.rs`, `dlna_server.rs`, `mod.rs`):**
   - Новый модуль `dlna_labels.rs` (read-only SQLite с проверкой `PRAGMA table_info`) добавляет в `AsrX LAN → Библиотека MatriX` визуальные метки из `asrx_media_state` и `asrx_episode_progress`: `✓` для просмотренных, `[MM:SS]` или `[~NN%]` для начатых фильмов и серий, `[<позиция> · ✓X/Y]` / `[✓ X/Y]` для папок сериалов.

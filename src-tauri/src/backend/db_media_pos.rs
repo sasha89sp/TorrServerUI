@@ -251,10 +251,10 @@ pub fn apply_media_position(
     let incoming_pct = input.progress_pct.clamp(0, 100);
 
     // Preserve previous episode/duration/position metadata if the current update omitted them.
-    let prev: (i64, i64, i64, String, i64, i64, i64, String, i64, String) = conn
+    let prev: (i64, i64, i64, String, i64, i64, i64, String, i64, String, String) = conn
         .query_row(
             "SELECT position_secs, duration_secs, episode_idx, episode_label, watched,
-                    pos_updated_at, pos_is_exact, canonical_key, progress_pct, last_source
+                    pos_updated_at, pos_is_exact, canonical_key, progress_pct, last_source, resume_text
              FROM asrx_media_state WHERE infohash = ?1",
             params![hash],
             |r| {
@@ -269,10 +269,11 @@ pub fn apply_media_position(
                     r.get(7)?,
                     r.get(8)?,
                     r.get(9)?,
+                    r.get(10)?,
                 ))
             },
         )
-        .unwrap_or((0, 0, 0, String::new(), 0, 0, 1, String::new(), 0, String::new()));
+        .unwrap_or((0, 0, 0, String::new(), 0, 0, 1, String::new(), 0, String::new(), String::new()));
 
     let prev_pos = prev.0;
     let prev_dur = prev.1;
@@ -284,6 +285,7 @@ pub fn apply_media_position(
     let prev_canon = prev.7;
     let prev_pct = prev.8;
     let prev_src = prev.9;
+    let prev_resume_text = prev.10;
 
     let parsed_ep = if input.is_movie {
         None
@@ -467,7 +469,9 @@ pub fn apply_media_position(
         ep_auto_watched
     };
 
-    let resume_text = if !final_exact && final_pos < 5 && final_pct >= 3 {
+    let resume_text = if (stale_ignored || approx_blocked) && !prev_resume_text.trim().is_empty() {
+        prev_resume_text
+    } else if !final_exact && final_pos < 5 && final_pct >= 3 {
         if series_mode && !final_ep_label.is_empty() {
             format!("{final_ep_label} · ~{final_pct}%")
         } else if series_mode && final_ep_idx > 0 {
