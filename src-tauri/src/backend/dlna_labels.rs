@@ -1,6 +1,6 @@
 //! Read-only SQLite progress/watched label formatter for UPnP/DLNA Browse (`AsrX LAN`).
 //! Adds concise visual markers (`✓`, `[MM:SS]`, `[~NN%]`, `[✓ X/Y]`) to `dc:title` so players
-//! like Nova Video Player show watched state and last stop position synced from PC / Samsung / Lampa.
+//! like Vimu / Nova Video Player show watched state and last stop position synced from PC / Samsung / Lampa.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -44,7 +44,8 @@ fn has_column(conn: &Connection, table: &str, col: &str) -> bool {
     let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(1)) else {
         return false;
     };
-    rows.flatten().any(|name| name.eq_ignore_ascii_case(col))
+    let found = rows.flatten().any(|name| name.eq_ignore_ascii_case(col));
+    found
 }
 
 pub fn load_media_label_map(userdata_dir: &Path) -> HashMap<String, DlnaMediaLabelState> {

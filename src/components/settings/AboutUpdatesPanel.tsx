@@ -610,7 +610,7 @@ const QA_SCENARIOS: QaScenario[] = [
     id: 'dlna_browse_labels_v1739',
     module: 'DLNA / Smart TV',
     title: 'Метки прогресса и просмотренного (✓ / [MM:SS] / [~%]) в UPnP/DLNA AsrX LAN',
-    steps: '1) Посмотрите фильм/серию частично на ПК (mpv) или Samsung, а другую серию отметьте просмотренной; 2) Откройте в Nova Video Player раздел UPnP/DLNA → AsrX LAN → Библиотека MatriX и папку сериала.',
+    steps: '1) Посмотрите фильм/серию частично на ПК (mpv) или Samsung, а другую серию отметьте просмотренной; 2) Откройте в Vimu / Nova раздел UPnP/DLNA → AsrX LAN → Библиотека MatriX и папку сериала.',
     expected: 'На просмотренных фильмах и сериях отображается «✓», на начатых — «[MM:SS]» или «[~NN%]», на папках сериалов — «[С4Е7 · 02:06 · ✓N/M]» (или «[✓ N/M]»); в «Реальном мониторе» фиксируется «DLNA Browse: метки прогресса».',
   },
   {
@@ -654,7 +654,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.40',
+    version: '1.7.41',
     build_number: null,
     changelog: '',
     credits: [],
