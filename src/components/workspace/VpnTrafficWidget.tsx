@@ -138,7 +138,7 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
   slim = false,
 }) => {
   const gradId = useId();
-  const [open, setOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'none' | 'ctrl' | 'stats'>('none');
   const cardRef = useRef<HTMLDivElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number }>({
@@ -148,28 +148,28 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
   });
   const route = useModuleVpnRoute(vpnModule, onToast);
 
-  const updatePos = useCallback(() => {
+  const updatePos = useCallback((estWidth: number) => {
     const el = cardRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const width = Math.min(316, window.innerWidth - 16);
+    const width = Math.min(estWidth, window.innerWidth - 16);
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 160));
+    const top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 180));
     setPos({ left, top, width });
   }, []);
 
   useEffect(() => {
-    if (!open) return;
-    updatePos();
+    if (openMenu === 'none') return;
+    updatePos(openMenu === 'ctrl' ? 236 : 316);
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
       if (cardRef.current?.contains(target) || popRef.current?.contains(target)) return;
-      setOpen(false);
+      setOpenMenu('none');
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') setOpenMenu('none');
     };
-    const onResize = () => setOpen(false);
+    const onResize = () => setOpenMenu('none');
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
@@ -178,7 +178,7 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
     };
-  }, [open, updatePos]);
+  }, [openMenu, updatePos]);
 
   const info = summarizeChip(telemetry);
   const dl = Math.max(0, telemetry.vpn_dl_bps || 0);
@@ -192,62 +192,61 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
   const poly = pts.map((v, i) => `${((i / Math.max(1, pts.length - 1)) * w).toFixed(1)},${(h - (Math.max(0, v) / max) * (h - 2) - 1).toFixed(1)}`).join(' ');
   const area = `0,${h} ${poly} ${w},${h}`;
 
-  const handleToggleDetails = () => {
-    if (!open) updatePos();
-    logUiAction('VPN', 'ok', open ? 'Закрыть детали VPN' : 'Открыть детали VPN', `top_widget mode=${telemetry.awg_mode}`);
-    setOpen((v) => !v);
+  const toggleCtrlMenu = () => {
+    const next = openMenu === 'ctrl' ? 'none' : 'ctrl';
+    if (next === 'ctrl') updatePos(236);
+    logUiAction('VPN', 'ok', next === 'ctrl' ? 'Открыто меню управления VPN (1/3)' : 'Закрыто меню VPN', `mode=${route.mode} awg=${telemetry.awg_mode}`);
+    setOpenMenu(next);
+  };
+
+  const toggleStatsMenu = () => {
+    const next = openMenu === 'stats' ? 'none' : 'stats';
+    if (next === 'stats') updatePos(316);
+    logUiAction('VPN', 'ok', next === 'stats' ? 'Открыть детали VPN' : 'Закрыть детали VPN', `top_widget mode=${telemetry.awg_mode}`);
+    setOpenMenu(next);
   };
 
   const handleTogglePower = () => {
-    if (!onToggleVpn) {
-      handleToggleDetails();
-      return;
-    }
-    logUiAction('VPN', 'ok', info.isOn ? 'Выключение VPN (график 1/3)' : 'Включение VPN (график 1/3)', `mode=${telemetry.awg_mode}`);
+    if (!onToggleVpn) return;
+    logUiAction('VPN', 'ok', info.isOn ? 'Выключение VPN (меню)' : 'Включение VPN (меню)', `mode=${telemetry.awg_mode}`);
     onToggleVpn();
   };
 
-  const powerTip = onToggleVpn
-    ? `Левая треть: ${info.isOn ? 'выключить' : 'включить'} VPN (amnezia-box)`
-    : 'Скорость и трафик VPN-канала (amnezia-box)';
-  const routeTip = `Средняя треть: режим маршрута «${MODULE_LABELS[vpnModule]}» — ${MODE_LABEL[route.mode]} (клик: Авто → VPN → Прямое)`;
-  const detailsTip = 'Правая треть: счётчики трафика, профили и список сайтов VPN';
+  const ctrlTip = `Управление VPN и режимом «${MODULE_LABELS[vpnModule]}» (${MODE_LABEL[route.mode]}). Нажмите для выбора.`;
+  const statsTip = 'Статистика, счётчики трафика и список сайтов VPN. Нажмите для подробностей.';
+
+  const modeChoices: Array<{ id: 'auto' | 'direct' | 'vpn'; label: string; hint: string }> = [
+    { id: 'auto', label: 'Авто', hint: 'AWG → Tor → Прямое' },
+    { id: 'direct', label: 'Прямое', hint: 'Всегда без прокси' },
+    { id: 'vpn', label: 'VPN', hint: 'Только прокси (без утечки IP)' },
+  ];
 
   return (
     <>
       {slim ? (
         <div
           ref={cardRef}
-          className="sb-chip vpn-tri-chip"
+          className="sb-chip vpn-split-chip"
           style={{ gap: 0, padding: 0, overflow: 'hidden' }}
         >
           <button
             type="button"
-            className="vpn-tri-zone is-slim"
-            onClick={handleTogglePower}
-            title={powerTip}
-            data-log-action="Виджет скорости VPN: вкл/выкл (1/3)"
+            className="vpn-split-btn is-slim"
+            onClick={toggleCtrlMenu}
+            title={ctrlTip}
+            data-log-action="Виджет скорости VPN: меню (1/3)"
+            style={{ color: route.colorVar }}
           >
             <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 6, height: 6 }} />
-            <span>VPN</span>
+            <span>{MODE_LABEL[route.mode]}</span>
+            <span style={{ fontSize: 9, opacity: 0.8 }}>▾</span>
           </button>
           <button
             type="button"
-            className="vpn-tri-zone is-slim"
-            onClick={route.cycleMode}
-            disabled={route.busy}
-            title={routeTip}
-            data-log-action="Виджет скорости VPN: режим (2/3)"
-            style={{ color: route.colorVar, fontWeight: 600 }}
-          >
-            {MODE_LABEL[route.mode]}
-          </button>
-          <button
-            type="button"
-            className="vpn-tri-zone is-slim"
-            onClick={handleToggleDetails}
-            title={detailsTip}
-            data-log-action="Виджет скорости VPN: детали (3/3)"
+            className="vpn-split-btn is-slim"
+            onClick={toggleStatsMenu}
+            title={statsTip}
+            data-log-action="Виджет скорости VPN: статистика (2/3)"
           >
             <strong className="mono tnum" style={{ color: info.isOn ? (info.isBusy ? 'var(--emerald)' : 'var(--accent)') : 'var(--text-dim)' }}>
               {info.valueText}
@@ -257,80 +256,137 @@ export const VpnSpeedTopTile: React.FC<VpnSpeedWidgetProps & { slim?: boolean }>
       ) : (
         <div
           ref={cardRef}
-          className="vpn-tri-card"
+          className="vpn-split-card"
           style={{
-            position: 'relative',
             background: 'var(--card-subtle-bg)',
-            border: `1px solid ${open ? 'var(--emerald)' : 'var(--border-soft)'}`,
+            border: `1px solid ${openMenu !== 'none' ? 'var(--emerald)' : 'var(--border-soft)'}`,
             borderRadius: 6,
-            padding: '5px 9px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
+            display: 'grid',
+            gridTemplateColumns: '1fr 2fr',
             height: 52,
-            minWidth: 162,
+            minWidth: 186,
             flexShrink: 0,
             boxSizing: 'border-box',
             overflow: 'hidden',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, width: '100%', pointerEvents: 'none' }}>
-            <span className="mono tnum" style={{ fontSize: 10, color: !info.isOn ? 'var(--text-dim)' : info.isBusy ? 'var(--emerald)' : 'var(--accent)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 5, height: 5 }} />
-              VPN {info.isOn ? `↓ ${fmtVpnSpeed(dl)}` : 'Выкл'}
+          {/* Left 1/3: Power & Mode menu trigger */}
+          <button
+            type="button"
+            className={`vpn-split-ctrl${openMenu === 'ctrl' ? ' is-open' : ''}`}
+            onClick={toggleCtrlMenu}
+            title={ctrlTip}
+            aria-label={ctrlTip}
+            data-log-action="Виджет скорости VPN: меню (1/3)"
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: info.isOn ? 'var(--text)' : 'var(--text-dim)', fontWeight: 600 }}>
+              <span className={`status-dot ${info.dotClass}${info.isBusy ? ' pulse' : ''}`} style={{ width: 6, height: 6 }} />
+              VPN
             </span>
-            <span className="mono tnum" style={{ fontSize: 9.5, color: route.colorVar, fontWeight: 600, whiteSpace: 'nowrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10.2, color: route.colorVar, fontWeight: 600, whiteSpace: 'nowrap' }}>
               {MODE_LABEL[route.mode]}
+              <span style={{ fontSize: 9, opacity: 0.78 }}>▾</span>
             </span>
-            <span className="mono tnum" style={{ fontSize: 9.8, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
-              {info.isOn ? (sess > 0 ? fmtVpnBytes(sess) : `↑ ${fmtVpnSpeed(ul)}`) : '—'}
-            </span>
-          </div>
-          <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: h, display: 'block', overflow: 'visible', pointerEvents: 'none' }}>
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={info.isOn ? 'rgba(52, 211, 153, 0.28)' : 'rgba(148, 155, 168, 0.12)'} />
-                <stop offset="100%" stopColor="rgba(52, 211, 153, 0.01)" />
-              </linearGradient>
-            </defs>
-            <polygon points={area} fill={`url(#${gradId})`} />
-            <polyline points={poly} fill="none" stroke={info.isOn ? 'var(--emerald)' : 'var(--text-dim)'} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
-            {info.isBusy && <circle cx={w} cy={lastY} r="2.5" fill="var(--emerald)" />}
-          </svg>
-          <div className="vpn-tri-overlay" aria-label="Управление VPN">
-            <button
-              type="button"
-              className="vpn-tri-zone"
-              onClick={handleTogglePower}
-              title={powerTip}
-              aria-label={powerTip}
-              data-log-action="Виджет скорости VPN: вкл/выкл (1/3)"
-            />
-            <button
-              type="button"
-              className="vpn-tri-zone"
-              onClick={route.cycleMode}
-              disabled={route.busy}
-              title={routeTip}
-              aria-label={routeTip}
-              data-log-action="Виджет скорости VPN: режим (2/3)"
-            />
-            <button
-              type="button"
-              className="vpn-tri-zone"
-              onClick={handleToggleDetails}
-              title={detailsTip}
-              aria-label={detailsTip}
-              data-log-action="Виджет скорости VPN: детали (3/3)"
-            />
-          </div>
+          </button>
+
+          {/* Right 2/3: Speed & traffic sparkline graph (opens stats popover) */}
+          <button
+            type="button"
+            className={`vpn-split-graph${openMenu === 'stats' ? ' is-open' : ''}`}
+            onClick={toggleStatsMenu}
+            title={statsTip}
+            aria-label={statsTip}
+            data-log-action="Виджет скорости VPN: статистика (2/3)"
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, width: '100%' }}>
+              <span className="mono tnum" style={{ fontSize: 10, color: !info.isOn ? 'var(--text-dim)' : info.isBusy ? 'var(--emerald)' : 'var(--accent)', whiteSpace: 'nowrap' }}>
+                {info.isOn ? `↓ ${fmtVpnSpeed(dl)}` : 'Выкл'}
+              </span>
+              <span className="mono tnum" style={{ fontSize: 9.6, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                {info.isOn ? (sess > 0 ? fmtVpnBytes(sess) : `↑ ${fmtVpnSpeed(ul)}`) : '—'}
+              </span>
+            </div>
+            <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: h, display: 'block', overflow: 'visible' }}>
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={info.isOn ? 'rgba(52, 211, 153, 0.28)' : 'rgba(148, 155, 168, 0.12)'} />
+                  <stop offset="100%" stopColor="rgba(52, 211, 153, 0.01)" />
+                </linearGradient>
+              </defs>
+              <polygon points={area} fill={`url(#${gradId})`} />
+              <polyline points={poly} fill="none" stroke={info.isOn ? 'var(--emerald)' : 'var(--text-dim)'} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+              {info.isBusy && <circle cx={w} cy={lastY} r="2.5" fill="var(--emerald)" />}
+            </svg>
+          </button>
         </div>
       )}
 
-      {open &&
+      {openMenu === 'ctrl' &&
+        createPortal(
+          <div ref={popRef} style={{ ...VPN_POPOVER_STYLE, left: pos.left, top: pos.top, width: pos.width, gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', padding: '0 2px' }}>
+              <span>VPN · {MODULE_LABELS[vpnModule]}</span>
+              <span style={{ color: info.isOn ? 'var(--emerald)' : 'var(--text-dim)', fontWeight: 600 }}>
+                {info.isOn ? 'Включён' : 'Выключен'}
+              </span>
+            </div>
+            {onToggleVpn && (
+              <button
+                type="button"
+                className={`argus-btn sm${info.isOn ? ' primary' : ''}`}
+                style={{ width: '100%', justifyContent: 'center', gap: 6 }}
+                onClick={() => {
+                  handleTogglePower();
+                  setOpenMenu('none');
+                }}
+              >
+                <span className={`status-dot ${info.dotClass}`} style={{ width: 6, height: 6 }} />
+                {info.isOn ? 'Выключить VPN' : 'Включить VPN'}
+              </button>
+            )}
+            <div style={{ fontSize: 10.2, color: 'var(--text-dim)', padding: '2px 2px 0' }}>
+              Режим маршрута вкладки
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {modeChoices.map((ch) => {
+                const active = route.mode === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    className={`vt-ctx-item${active ? ' active' : ''}`}
+                    disabled={route.busy}
+                    onClick={(e) => {
+                      route.setMode(ch.id, e);
+                      setOpenMenu('none');
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      borderRadius: 5,
+                      border: active ? '1px solid rgba(var(--accent-rgb), 0.55)' : '1px solid transparent',
+                      background: active ? 'rgba(var(--accent-rgb), 0.14)' : 'transparent',
+                      padding: '5px 8px',
+                    }}
+                  >
+                    <span style={{ fontWeight: active ? 600 : 500, color: active ? 'var(--accent)' : 'var(--text)' }}>
+                      {active ? '✓ ' : ''}{ch.label}
+                    </span>
+                    <span style={{ fontSize: 9.8, color: 'var(--text-dim)' }}>{ch.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {openMenu === 'stats' &&
         createPortal(
           <div ref={popRef} style={{ ...VPN_POPOVER_STYLE, left: pos.left, top: pos.top, width: pos.width }}>
-            <VpnTrafficPopoverBody open={open} onClose={() => setOpen(false)} onOpenVpnSettings={onOpenVpnSettings} onToast={onToast} />
+            <VpnTrafficPopoverBody open={openMenu === 'stats'} onClose={() => setOpenMenu('none')} onOpenVpnSettings={onOpenVpnSettings} onToast={onToast} />
           </div>,
           document.body
         )}

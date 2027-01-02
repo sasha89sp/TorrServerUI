@@ -167,7 +167,7 @@ fn build_status(
             } else if let Some(t) = tor_url.clone() {
                 ("tor", Some(t), Some("AWG недоступен — используется Tor".to_string()))
             } else {
-                ("direct", None, Some("VPN выключен — откат на прямое".to_string()))
+                ("direct", None, Some("VPN выключен — прямой доступ заблокирован".to_string()))
             }
         }
         _ => {

@@ -1114,40 +1114,50 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
   }
 }
 
-/* 3-zone clickable overlay on the VPN speed graph widget */
-.vpn-tri-overlay {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  z-index: 2;
-}
-.vpn-tri-zone {
+/* Split VPN speed widget: left 1/3 control menu + right 2/3 sparkline graph */
+.vpn-split-ctrl,
+.vpn-split-graph,
+.vpn-split-btn {
   border: none;
   background: transparent;
   padding: 0;
   margin: 0;
   cursor: pointer;
+  color: inherit;
   transition: background 0.12s ease;
 }
-.vpn-tri-zone + .vpn-tri-zone {
-  border-left: 1px solid rgba(255, 255, 255, 0.05);
+.vpn-split-ctrl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 5px;
+  border-right: 1px solid var(--border-soft);
 }
-.vpn-tri-zone:hover {
-  background: rgba(var(--accent-rgb), 0.13);
+.vpn-split-graph {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5px 8px;
+  min-width: 0;
+  text-align: left;
 }
-.vpn-tri-zone:active {
-  background: rgba(var(--accent-rgb), 0.22);
+.vpn-split-ctrl:hover,
+.vpn-split-graph:hover,
+.vpn-split-btn:hover,
+.vpn-split-ctrl.is-open,
+.vpn-split-graph.is-open {
+  background: rgba(var(--accent-rgb), 0.12);
 }
-.vpn-tri-zone:disabled {
-  cursor: wait;
-}
-.vpn-tri-zone.is-slim {
+.vpn-split-btn.is-slim {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 100%;
   padding: 0 7px;
   font-size: 11px;
-  color: inherit;
+}
+.vpn-split-btn.is-slim + .vpn-split-btn.is-slim {
+  border-left: 1px solid var(--border-soft);
 }

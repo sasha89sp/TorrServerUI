@@ -155,10 +155,9 @@ export function useModuleVpnRoute(module: ModuleVpnKey, onToast?: (msg: string) 
     .filter(Boolean)
     .join('\n');
 
-  const cycleMode = (e?: React.MouseEvent) => {
+  const setMode = (next: ModuleVpnMode, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (busy) return;
-    const next = NEXT_MODE[mode];
+    if (busy || next === mode) return;
     setBusy(true);
     void parityBridge
       .setModuleVpnMode(module, next)
@@ -181,7 +180,11 @@ export function useModuleVpnRoute(module: ModuleVpnKey, onToast?: (msg: string) 
       .finally(() => setBusy(false));
   };
 
-  return { status, mode, eff, effText, hasWarn, colorVar, label, tooltip, busy, cycleMode };
+  const cycleMode = (e?: React.MouseEvent) => {
+    setMode(NEXT_MODE[mode], e);
+  };
+
+  return { status, mode, eff, effText, hasWarn, colorVar, label, tooltip, busy, setMode, cycleMode };
 }
 
 export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
