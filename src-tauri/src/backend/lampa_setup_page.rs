@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use crate::backend::lan_axum_helpers::simple_response;
+use crate::backend::lan_axum_helpers::simple_no_cache_response;
 
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -140,5 +140,5 @@ pub fn build_lampa_setup_page_response(base_url: &str, head_only: bool) -> Respo
 </html>
 "#
     );
-    simple_response(StatusCode::OK, "text/html; charset=utf-8", html.into_bytes(), head_only)
+    simple_no_cache_response(StatusCode::OK, "text/html; charset=utf-8", html.into_bytes(), head_only)
 }

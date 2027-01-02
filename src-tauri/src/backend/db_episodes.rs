@@ -435,7 +435,8 @@ pub fn upsert_episode_progress_v2(
         prev.2
     };
     let final_canon = if !canon_in.is_empty() { canon_in } else { prev.6 };
-    let auto_w = final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
+    let auto_w = (final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90))
+        || (!args.is_exact && accept_pos && final_pct >= 92 && final_dur == 0);
     let watched_i = if prev.3 != 0 || args.watched_hint || auto_w { 1i64 } else { 0i64 };
 
     conn.execute(

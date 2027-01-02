@@ -1,7 +1,7 @@
 //! Axum HTTP response, CORS middleware, Range 206 streaming, and MatriX proxy helpers for LAN Bridge (`:8091`).
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -71,8 +71,38 @@ pub fn simple_response(
         .unwrap_or_else(|_| Response::new(Body::empty()))
 }
 
+pub fn attach_no_cache_headers(headers: &mut HeaderMap) {
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("no-store, no-cache, must-revalidate, max-age=0"),
+    );
+    headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    headers.insert(header::EXPIRES, HeaderValue::from_static("0"));
+}
+
+pub fn simple_no_cache_response(
+    status: StatusCode,
+    content_type: &str,
+    body: Vec<u8>,
+    head_only: bool,
+) -> Response {
+    let mut resp = simple_response(status, content_type, body, head_only);
+    attach_no_cache_headers(resp.headers_mut());
+    resp
+}
+
 pub fn cors_json_response(status: StatusCode, body: Vec<u8>, head_only: bool) -> Response {
-    simple_response(status, "application/json; charset=utf-8", body, head_only)
+    simple_no_cache_response(status, "application/json; charset=utf-8", body, head_only)
+}
+
+#[derive(Debug, Clone)]
+pub struct StreamProgressContext {
+    pub userdata_dir: PathBuf,
+    pub peer_ip: String,
+    pub client_label: String,
+    pub hash: String,
+    pub ep_idx: i64,
+    pub file_hint: String,
 }
 
 pub fn parsed_req_from_axum(
@@ -225,6 +255,7 @@ pub async fn proxy_matrix_stream_response(
     matrix_url: &str,
     req: &ParsedHttpRequest,
     head_only: bool,
+    progress_ctx: Option<StreamProgressContext>,
 ) -> Response {
     if crate::backend::lan_security::has_path_traversal(&req.path, &req.target) {
         return simple_response(
@@ -305,10 +336,18 @@ pub async fn proxy_matrix_stream_response(
     if is_seekable {
         out = out.header(header::ACCEPT_RANGES, "bytes");
     }
+    let upstream_cl_u64 = upstream_cl
+        .as_deref()
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let cr_owned = resp
+        .headers()
+        .get("content-range")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
     if let Some(cl) = upstream_cl {
         out = out.header(header::CONTENT_LENGTH, cl);
     }
-    if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+    if let Some(ref cr) = cr_owned {
         out = out.header(header::CONTENT_RANGE, cr);
     }
     if let Some(disp) = resp.headers().get("content-disposition").and_then(|v| v.to_str().ok()) {
@@ -323,11 +362,85 @@ pub async fn proxy_matrix_stream_response(
             .unwrap_or_else(|_| Response::new(Body::empty()));
     }
 
+    let (start_byte, total_bytes) = if ax_status == StatusCode::PARTIAL_CONTENT {
+        cr_owned
+            .as_deref()
+            .and_then(crate::backend::lan_bridge_playback::parse_content_range_progress)
+            .map(|(s, _, t)| (s, t))
+            .unwrap_or((0, 0))
+    } else if ax_status == StatusCode::OK {
+        (0, upstream_cl_u64.unwrap_or(0))
+    } else {
+        (0, 0)
+    };
+
     let (mut writer, reader) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
-        while let Ok(Some(chunk)) = resp.chunk().await {
-            if writer.write_all(&chunk).await.is_err() {
-                break;
+        let mut bytes_sent: u64 = 0;
+        let started = Instant::now();
+        let mut last_saved_at = started;
+        let mut last_saved_pct: i64 = -1;
+        let mut saw_eof = false;
+        loop {
+            match resp.chunk().await {
+                Ok(Some(chunk)) => {
+                    if writer.write_all(&chunk).await.is_err() {
+                        break;
+                    }
+                    bytes_sent = bytes_sent.saturating_add(chunk.len() as u64);
+                    if let Some(ref ctx) = progress_ctx {
+                        if total_bytes >= 8 * 1024 * 1024 {
+                            let elapsed_s = started.elapsed().as_secs();
+                            if elapsed_s >= 20
+                                && bytes_sent >= 12 * 1024 * 1024
+                                && last_saved_at.elapsed().as_secs() >= 25
+                            {
+                                let pos_bytes = start_byte.saturating_add(bytes_sent);
+                                let pct = ((pos_bytes.saturating_mul(100)) / total_bytes)
+                                    .clamp(0, 100) as i64;
+                                if (3..=95).contains(&pct) && pct != last_saved_pct {
+                                    last_saved_pct = pct;
+                                    last_saved_at = Instant::now();
+                                    crate::backend::lan_bridge_playback::record_stream_byte_progress(
+                                        ctx,
+                                        pct,
+                                        bytes_sent,
+                                        elapsed_s,
+                                        false,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(None) => {
+                    saw_eof = true;
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        if let Some(ref ctx) = progress_ctx {
+            if total_bytes >= 8 * 1024 * 1024 {
+                let elapsed_s = started.elapsed().as_secs();
+                if elapsed_s >= 20 && bytes_sent >= 12 * 1024 * 1024 {
+                    let pos_bytes = start_byte.saturating_add(bytes_sent);
+                    let raw_pct = ((pos_bytes.saturating_mul(100)) / total_bytes).clamp(0, 100) as i64;
+                    let pct = if saw_eof && raw_pct > 95 && elapsed_s >= 45 {
+                        95
+                    } else {
+                        raw_pct
+                    };
+                    if (3..=95).contains(&pct) && pct != last_saved_pct {
+                        crate::backend::lan_bridge_playback::record_stream_byte_progress(
+                            ctx,
+                            pct,
+                            bytes_sent,
+                            elapsed_s,
+                            true,
+                        );
+                    }
+                }
             }
         }
         let _ = writer.shutdown().await;

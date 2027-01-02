@@ -179,7 +179,7 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
           <ArgusIcon name={open ? 'chevron-down' : 'chevron-right'} size={13} />
-          Синхронизация Lampa ТВ v1.8 · QR и быстрая установка (без пульта)
+          Синхронизация Lampa ТВ v1.8.1 · QR и быстрая установка (без пульта)
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {clients.length > 0 && (
@@ -200,18 +200,18 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
                 <tr style={{ background: 'var(--bg-surface)', color: 'var(--text)' }}>
                   <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>Функция</th>
                   <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>Без плагина (:8091)</th>
-                  <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>С плагином /s (v1.8.0)</th>
+                  <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>С плагином /s (v1.8.1)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--text)' }}>Галочки серий и прогресс в списке Lampa</td>
-                  <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--emerald)' }}>Галочки (/viewed)</td>
+                  <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--emerald)' }}>Галочки (/viewed) + ~% потока VLC</td>
                   <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--emerald)' }}>Галочки + Lampa.Timeline + кросс-релизы</td>
                 </tr>
                 <tr>
                   <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--text)' }}>Точные секунды паузы (MM:SS) и автопродолжение</td>
-                  <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--text-dim)' }}>Нет</td>
+                  <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--text-dim)' }}>Нет (только ~% при чтении потока)</td>
                   <td style={{ padding: '5px 8px', borderBottom: '1px solid var(--border-soft)', color: 'var(--emerald)' }}>Да (встроенный + внешний Vimu / MX / VLC)</td>
                 </tr>
                 <tr>
@@ -414,6 +414,11 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
                         {[c.last_title, c.last_resume].filter(Boolean).join(' · ')}
                       </span>
                     )}
+                    {!c.has_plugin && (
+                      <span style={{ fontSize: 10.1, color: 'var(--amber)' }}>
+                        Плагин /s с этого IP ещё не загружался: полностью закройте Lampa на ТВ и откройте снова (если Lampa открыта по https://, используйте http://lampa.mx). Прогресс потока VLC пишется по байтам (~%).
+                      </span>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     {c.ip && (
@@ -428,7 +433,7 @@ export const LampaSyncGuideCard: React.FC<LampaSyncGuideCardProps> = ({
                         IP → ADB
                       </UiButton>
                     )}
-                    <UiBadge tone={c.has_plugin ? 'emerald' : 'default'}>
+                    <UiBadge tone={c.has_plugin ? 'emerald' : 'amber'}>
                       {c.has_plugin ? 'С плагином' : 'Без плагина'}
                     </UiBadge>
                   </div>

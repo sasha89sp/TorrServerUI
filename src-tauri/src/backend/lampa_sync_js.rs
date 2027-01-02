@@ -8,8 +8,9 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.0';
+  var PLUGIN_VER = '1.8.1';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
+  var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
   console.log('AsrX LAN Bridge ready v' + PLUGIN_VER + ':', cfg);
 
@@ -155,10 +156,27 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     return '';
   }
 
+  function loadLastMeta() {
+    try {
+      var raw = localStorage.getItem(LAST_META_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.infohash && (Date.now() - (parsed.startedAt || 0)) < 6 * 3600 * 1000) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function saveLastMeta(meta) {
+    try {
+      if (meta && meta.infohash) localStorage.setItem(LAST_META_KEY, JSON.stringify(meta));
+    } catch (e) {}
+  }
+
   var origTimelineUpdate = null;
   var internalTimelineInject = false;
   var knownTimelineMap = {};
-  var lastStartedMeta = null;
+  var lastStartedMeta = loadLastMeta();
 
   function registerTimelineCandidate(tlHash, meta) {
     if (!tlHash || !meta || !meta.infohash) return;
@@ -557,6 +575,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         totalEps: plLen > 1 ? plLen : 0,
         startedAt: Date.now()
       };
+      saveLastMeta(lastStartedMeta);
       if (tlHash && active.hash) registerTimelineCandidate(tlHash, lastStartedMeta);
 
       flushQueue(true);
@@ -565,6 +584,52 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       }
       pullAndResume(active.hash, active.ep, active.isMovie, active.canon);
       send(true, 'start', false);
+    });
+    Lampa.Player.listener.follow('external', function(d) {
+      if (!d) return;
+      installTimelineHook();
+      var url = d.url || '';
+      var h = extractHash(url) || active.hash || (lastStartedMeta && lastStartedMeta.infohash) || '';
+      if (!h) return;
+      var rawEp = extractIdx(url) || active.rawEp || 0;
+      var plLen = (d.playlist && d.playlist.length) || active.plLen || 0;
+      var fileName = (d.playlist_item && (d.playlist_item.title || d.playlist_item.name)) || active.fileName || '';
+      var isSeries = looksLikeSeries(d, rawEp, plLen, fileName);
+      var ep = isSeries ? (rawEp > 0 ? rawEp : 1) : 0;
+      var title = d.title || (d.card && d.card.title) || active.title || '';
+      var canon = buildCanonicalKey(d, !isSeries, ep, fileName) || active.canon || '';
+      lastStartedMeta = {
+        infohash: h,
+        epIdx: ep,
+        fileName: fileName,
+        title: title,
+        isMovie: !isSeries,
+        canonKey: canon,
+        totalEps: plLen > 1 ? plLen : (active.plLen > 1 ? active.plLen : 0),
+        startedAt: Date.now()
+      };
+      saveLastMeta(lastStartedMeta);
+      var tlHash = (d.timeline && d.timeline.hash) || computeLampaTimelineHash(fileName || title);
+      if (tlHash) registerTimelineCandidate(tlHash, lastStartedMeta);
+      postPositionObj({
+        infohash: h,
+        title: title,
+        position_secs: 0,
+        duration_secs: 0,
+        episode_idx: !isSeries ? 0 : ep,
+        episode_label: !isSeries ? '' : fileName,
+        file_name: fileName,
+        total_episodes: lastStartedMeta.totalEps,
+        is_movie: !isSeries,
+        source: 'lampa_ext',
+        is_exact: true,
+        pos_updated_at: Date.now(),
+        canonical_key: canon,
+        plugin_ver: PLUGIN_VER,
+        diag_event: 'external',
+        diag_raw_ep: rawEp,
+        diag_pl_len: plLen
+      }, true);
     });
     Lampa.Player.listener.follow('timeupdate', function(d) {
       if (d && typeof d.current === 'number') active.pos = d.current;

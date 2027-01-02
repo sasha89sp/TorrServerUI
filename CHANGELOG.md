@@ -2,6 +2,18 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.32] - 2027-01-02
+- **Серверный учёт прогресса потоков Android VLC + Lampa Sync v1.8.1 (`lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_bridge_playback.rs`, `lan_routes_lampa.rs`, `lampa_sync_js.rs`, `db_lampa_sync.rs`, `db_media_pos.rs`, `db_episodes.rs`):**
+  - В реверс-прокси `proxy_matrix_stream_response` добавлен живой подсчёт прочитанных байт для непрерывных потоков `200 OK` и `206` (включая **Android VLC** с `range=false`): после `≥ 20 с` и `≥ 12 МБ` сохраняется примерный прогресс `~NN%` каждые 25 с и при закрытии плеера (а при досмотре `≥ 92%` за `≥ 45 с` серия/фильм отмечается просмотренной); распознавание `VLC / LibVLC / Kodi / BubbleUPnP` в `detect_client_label`.
+  - Для `/s`, `/l.js`, `/lampa-sync.js`, `/go`, `/setup` и JSON API (`/api/*`, `/viewed`, `/torrents`) добавлены заголовки `Cache-Control: no-store, no-cache, must-revalidate` (TV-браузеры не используют устаревший кэш скрипта).
+  - `lampa-sync.js` обновлён до **v1.8.1**: добавлен перехват `Lampa.Player.listener.follow('external', ...)` и сохранение `lastStartedMeta` в `localStorage` (`asrx_last_meta_v1`) на случай выгрузки WebView Lampa при запуске внешнего VLC.
+  - Если клиент с того же IP запрашивает `/torrents` и `/stream` без загруженного `/s`, в «Реальный монитор» пишется разовое предупреждение, а в `LampaSyncGuideCard.tsx` подсвечивается подсказка про полный перезапуск Lampa и `http://` вместо `https://`.
+- **Ускорение самопроверки ТВ, сохранность кэша устройств и выбор другого ТВ (`commands_dlna_diag.rs`, `parityBridge.ts`, `TvQuickPopover.tsx`):**
+  - `dlna_self_check` не запускает лишний `GetProtocolInfo` (`+3 с`) при недоступном DLNA ТВ (`tv_reachable = false`), используя кэшированные возможности при наличии.
+  - Кэш ТВ в `parityBridge.ts` переведён на словарь по `control_url` (`asrx.dlna.cached_tv_map.v1`, до 20 устройств): обнаружение других рендереров (например, `BubbleUPnP`) больше не затирает имя и флаг `is_samsung` у выбранного `75" Crystal UHD`.
+  - В `TvQuickPopover.tsx` список ТВ предзаполняется из кэша всех ранее найденных устройств, а при недоступности выбранного ТВ сразу показывается кнопка **«Выбрать другой ТВ»**.
+- **Версия (`1.7.31 → 1.7.32`):** синхронно повышена во всех файлах проекта, обновлены «Инструкция», QA-чеклист и `HANDOFF.yaml`.
+
 ## [1.7.31] - 2027-01-02
 - **Исправление сборки Rust (`commands_tv_adb.rs`, `tv_adb.rs`):**
   - Добавлены точки с запятой после `match &res { ... emit_activity(...) }` в `tv_adb_install_tools` и `tv_adb_run_action` (`error[E0308]: expected (), found TauriActivityEvent`).

@@ -7,8 +7,8 @@ use tauri::{AppHandle, State};
 
 use crate::backend::activity::emit_activity;
 use crate::backend::dlna_protocol::{
-    get_tv_transport_state, probe_tv_protocol_info, recommend_tv_mode, DlnaProtocolCaps,
-    DlnaSelfCheckReport,
+    get_cached_protocol_caps, get_tv_transport_state, probe_tv_protocol_info, recommend_tv_mode,
+    DlnaProtocolCaps, DlnaSelfCheckReport,
 };
 use crate::backend::net_lan::list_lan_interfaces;
 use crate::backend::tv_remux_video::resolve_ffmpeg_binary;
@@ -155,14 +155,18 @@ pub async fn dlna_self_check(
                 tv_transport_state = err;
             }
         }
-        let caps = probe_tv_protocol_info(
-            &ctrl,
-            connection_manager_url.as_deref(),
-            location.as_deref(),
-            true,
-        )
-        .await;
-        protocol_caps = Some(caps);
+        if tv_reachable {
+            let caps = probe_tv_protocol_info(
+                &ctrl,
+                connection_manager_url.as_deref(),
+                location.as_deref(),
+                true,
+            )
+            .await;
+            protocol_caps = Some(caps);
+        } else {
+            protocol_caps = get_cached_protocol_caps(&ctrl);
+        }
     } else if is_cast {
         match tokio::time::timeout(
             Duration::from_millis(2600),

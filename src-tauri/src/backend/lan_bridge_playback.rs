@@ -10,12 +10,14 @@ use crate::backend::db_episodes::{
     format_series_resume_text, get_episode_summary, list_viewed_indices_from_userdata,
     set_episode_viewed_from_userdata, touch_tv_client,
 };
-use crate::backend::db_lampa_sync::{build_lampa_timelines_payload, touch_tv_client_media};
+use crate::backend::db_lampa_sync::{
+    build_lampa_timelines_payload, ip_has_lampa_plugin, touch_tv_client_media,
+};
 use crate::backend::db_media_pos::{
     emit_media_position_updated, save_position_and_history_from_userdata, SaveMediaPositionInput,
     SaveMediaPositionResult,
 };
-use crate::backend::lan_axum_helpers::cors_json_response;
+use crate::backend::lan_axum_helpers::{cors_json_response, StreamProgressContext};
 use crate::backend::lan_bridge_http::{query_param, ParsedHttpRequest};
 
 pub use crate::backend::lampa_sync_js::build_lampa_sync_js;
@@ -30,7 +32,13 @@ fn header_ua(req: &ParsedHttpRequest) -> &str {
 
 pub fn detect_client_label(peer_ip: &str, user_agent: &str) -> String {
     let ua = user_agent.to_ascii_lowercase();
-    let kind = if ua.contains("tizen") || ua.contains("samsung") || ua.contains("maple") || ua.contains("smart-tv") {
+    let kind = if ua.contains("vlc") || ua.contains("libvlc") {
+        if ua.contains("android") { "Android VLC" } else { "VLC" }
+    } else if ua.contains("kodi") || ua.contains("xbmc") {
+        "Kodi"
+    } else if ua.contains("bubbleupnp") {
+        "BubbleUPnP"
+    } else if ua.contains("tizen") || ua.contains("samsung") || ua.contains("maple") || ua.contains("smart-tv") {
         "Samsung TV"
     } else if ua.contains("bravia")
         || ua.contains("mibox")
@@ -54,6 +62,30 @@ pub fn detect_client_label(peer_ip: &str, user_agent: &str) -> String {
         "TV/Клиент"
     };
     format!("{kind} ({peer_ip})")
+}
+
+fn torrents_seen_ips() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
+pub fn note_lampa_torrents_client(userdata_dir: &Path, peer_ip: &str, user_agent: &str) {
+    let ip = peer_ip.trim();
+    if ip.is_empty() || ip == "127.0.0.1" || ip == "::1" {
+        return;
+    }
+    if let Ok(mut g) = torrents_seen_ips().lock() {
+        if g.len() > 128 {
+            g.clear();
+        }
+        g.insert(ip.to_string());
+    }
+    if throttle_check(format!("tor_client|{ip}"), 60) {
+        let client = detect_client_label(ip, user_agent);
+        let ua_short: String = user_agent.chars().take(120).collect();
+        touch_tv_client(userdata_dir, ip, &client, false, &ua_short);
+    }
 }
 
 fn throttle_check(key: String, secs: u64) -> bool {
@@ -661,39 +693,20 @@ pub fn parse_content_range_progress(cr: &str) -> Option<(u64, u64, u64)> {
     Some((start, end, total))
 }
 
-/// Records an approximate progress percentage for direct DLNA MediaServer playback without Lampa.
-/// Skips header probes (`<3%`) and MKV index/cue tail probes (`>93%`), and never overwrites exact positions.
-pub fn record_range_progress_estimate(
+fn save_approx_progress_async(
     userdata_dir: &Path,
-    peer_ip: &str,
-    req: &ParsedHttpRequest,
-    content_range: &str,
+    client: String,
+    hash: String,
+    ep_idx: i64,
+    file_hint: String,
+    pct: i64,
+    log_title: &'static str,
+    detail_suffix: String,
 ) {
-    let Some((start, _end, total)) = parse_content_range_progress(content_range) else {
-        return;
-    };
-    if start < 512 * 1024 || total < 4 * 1024 * 1024 {
-        return;
-    }
-    let pct = ((start.saturating_mul(100)) / total).clamp(0, 100) as i64;
-    // Ignore opening header reads (<3%) and end-of-file MKV Cues probes (>93%).
-    if !(3..=93).contains(&pct) {
-        return;
-    }
-    let (hash, ep_idx) = extract_stream_hash_and_idx(req);
-    if hash.is_empty() {
-        return;
-    }
     let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
     if !smart.publish_tv_sync {
         return;
     }
-    if !throttle_check(format!("range_db|{hash}|{peer_ip}|{ep_idx}"), 30) {
-        return;
-    }
-    let ua = header_ua(req);
-    let client = detect_client_label(peer_ip, ua);
-    let file_hint = req.path.rsplit('/').next().unwrap_or("").to_string();
     let input = SaveMediaPositionInput {
         infohash: hash,
         title: String::new(),
@@ -721,8 +734,11 @@ pub fn record_range_progress_estimate(
                 crate::backend::hum_audio_proxy::log_module_event(
                     "Smart TV",
                     "info",
-                    "DLNA прямой Range: примерный прогресс",
-                    &format!("{client} · [{}] ~{pct}% (is_exact=false)", short_hash(&res.infohash)),
+                    log_title,
+                    &format!(
+                        "{client} · [{}] ~{pct}% (is_exact=false){detail_suffix}",
+                        short_hash(&res.infohash)
+                    ),
                     None,
                 );
             }
@@ -730,11 +746,77 @@ pub fn record_range_progress_estimate(
     });
 }
 
-pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &ParsedHttpRequest) {
-    let path = req.path.as_str();
+/// Records an approximate progress percentage for continuous 200 OK / 206 streams (e.g. Android VLC).
+pub fn record_stream_byte_progress(
+    ctx: &StreamProgressContext,
+    pct: i64,
+    bytes_sent: u64,
+    elapsed_s: u64,
+    on_close: bool,
+) {
+    let mb = bytes_sent / (1024 * 1024);
+    let reason = if on_close { "close" } else { "tick" };
+    save_approx_progress_async(
+        &ctx.userdata_dir,
+        ctx.client_label.clone(),
+        ctx.hash.clone(),
+        ctx.ep_idx,
+        ctx.file_hint.clone(),
+        pct,
+        "VLC/поток: примерный прогресс",
+        format!(" · {mb} МБ · {elapsed_s}с ({reason})"),
+    );
+}
+
+/// Records an approximate progress percentage for direct DLNA MediaServer playback without Lampa.
+/// Skips header probes (`<3%`) and MKV index/cue tail probes (`>93%`), and never overwrites exact positions.
+pub fn record_range_progress_estimate(
+    userdata_dir: &Path,
+    peer_ip: &str,
+    req: &ParsedHttpRequest,
+    content_range: &str,
+) {
+    let Some((start, _end, total)) = parse_content_range_progress(content_range) else {
+        return;
+    };
+    if start < 512 * 1024 || total < 4 * 1024 * 1024 {
+        return;
+    }
+    let pct = ((start.saturating_mul(100)) / total).clamp(0, 100) as i64;
+    if !(3..=93).contains(&pct) {
+        return;
+    }
     let (hash, ep_idx) = extract_stream_hash_and_idx(req);
     if hash.is_empty() {
         return;
+    }
+    if !throttle_check(format!("range_db|{hash}|{peer_ip}|{ep_idx}"), 30) {
+        return;
+    }
+    let ua = header_ua(req);
+    let client = detect_client_label(peer_ip, ua);
+    let file_hint = req.path.rsplit('/').next().unwrap_or("").to_string();
+    save_approx_progress_async(
+        userdata_dir,
+        client,
+        hash,
+        ep_idx,
+        file_hint,
+        pct,
+        "DLNA прямой Range: примерный прогресс",
+        String::new(),
+    );
+}
+
+pub fn record_stream_hit_from_query(
+    userdata_dir: &Path,
+    peer_ip: &str,
+    req: &ParsedHttpRequest,
+) -> Option<StreamProgressContext> {
+    let path = req.path.as_str();
+    let (hash, ep_idx) = extract_stream_hash_and_idx(req);
+    if hash.is_empty() {
+        return None;
     }
     let ua = header_ua(req);
     let ua_short: String = ua.chars().take(120).collect();
@@ -753,7 +835,7 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
                 None,
             );
         }
-        return;
+        return None;
     }
     let ua_low = ua.to_ascii_lowercase();
     let is_local_ffmpeg = (ua_low.starts_with("lavf/") || ua_low.contains("ffmpeg"))
@@ -770,46 +852,76 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
                 None,
             );
         }
-        return;
+        return None;
     }
     touch_tv_client(userdata_dir, peer_ip, &client, false, &ua_short);
+    let has_plugin = ip_has_lampa_plugin(userdata_dir, peer_ip);
     let has_range = !range_hdr.is_empty();
+    if !has_plugin {
+        let saw_torrents = torrents_seen_ips()
+            .lock()
+            .map(|g| g.contains(peer_ip))
+            .unwrap_or(false);
+        if saw_torrents && throttle_check(format!("missing_plug_warn|{peer_ip}"), 1800) {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "warn",
+                "Lampa: поток без плагина /s",
+                &format!(
+                    "{client} · IP {peer_ip} запрашивает /torrents и поток, но /s не загружался: полностью закройте Lampa на ТВ (не сворачиванием) и откройте заново; если Lampa на https://, используйте http://lampa.mx"
+                ),
+                None,
+            );
+        }
+    }
     if throttle_check(format!("stream_log|{hash}|{peer_ip}|{ep_idx}"), 60) {
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",
             "info",
-            "LAN stream hit (без плагина Lampa)",
+            if has_plugin {
+                "LAN stream hit (с плагином Lampa)"
+            } else {
+                "LAN stream hit (без плагина Lampa)"
+            },
             &format!("{client} · {path} [{}] · raw_index={ep_idx} · range={has_range}", short_hash(&hash)),
             None,
         );
     }
-    if !throttle_check(format!("stream_db|{hash}"), 30) {
-        return;
-    }
     let file_hint = path.rsplit('/').next().unwrap_or("").to_string();
-    let input = SaveMediaPositionInput {
-        infohash: hash,
-        title: String::new(),
-        position_secs: 0,
-        duration_secs: 0,
-        episode_idx: if ep_idx > 1 { ep_idx } else { 0 },
-        episode_label: String::new(),
-        source: "lampa".to_string(),
-        is_movie: false,
-        file_name: file_hint,
-        total_episodes: 0,
-        device_label: client,
-        pos_updated_at: 0,
-        is_exact: Some(true),
-        reset_position: false,
-        canonical_key: String::new(),
-        progress_pct: 0,
+    let ctx = StreamProgressContext {
+        userdata_dir: userdata_dir.to_path_buf(),
+        peer_ip: peer_ip.to_string(),
+        client_label: client.clone(),
+        hash: hash.clone(),
+        ep_idx,
+        file_hint: file_hint.clone(),
     };
-    let ud = userdata_dir.to_path_buf();
-    std::thread::spawn(move || {
-        if let Ok(res) = save_position_and_history_from_userdata(&ud, &input, true) {
-            let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
-            emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
-        }
-    });
+    if throttle_check(format!("stream_db|{hash}"), 30) {
+        let input = SaveMediaPositionInput {
+            infohash: hash,
+            title: String::new(),
+            position_secs: 0,
+            duration_secs: 0,
+            episode_idx: if ep_idx > 1 { ep_idx } else { 0 },
+            episode_label: String::new(),
+            source: "lampa".to_string(),
+            is_movie: false,
+            file_name: file_hint,
+            total_episodes: 0,
+            device_label: client,
+            pos_updated_at: 0,
+            is_exact: Some(true),
+            reset_position: false,
+            canonical_key: String::new(),
+            progress_pct: 0,
+        };
+        let ud = userdata_dir.to_path_buf();
+        std::thread::spawn(move || {
+            if let Ok(res) = save_position_and_history_from_userdata(&ud, &input, true) {
+                let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
+                emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
+            }
+        });
+    }
+    Some(ctx)
 }

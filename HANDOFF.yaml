@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.31"
+version: "1.7.32"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.32 (Потоковый прогресс Android VLC, Lampa Sync v1.8.1 no-store, ускорение SelfCheck и кэш ТВ):
+  1) `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_bridge_playback.rs`, `db_episodes.rs`, `db_media_pos.rs`, `db_lampa_sync.rs`: подсчёт прочитанных байт в `proxy_matrix_stream_response` для непрерывных `200 OK` / `206` потоков (`≥20с` и `≥12МБ`, тики ~25с + финал при закрытии, автоотметка `≥92%`), распознавание `VLC/LibVLC/Kodi/BubbleUPnP`, 1-per-session WARN в Монитор при `/torrents`+`/stream` без `/s`.
+  2) `lan_routes_lampa.rs`, `lampa_setup_page.rs`, `lan_axum_helpers.rs`, `lampa_sync_js.rs`: `Cache-Control: no-store` на `/s`, `/go` и API; `lampa-sync.js v1.8.1` с `external`-листенером и сохранением `asrx_last_meta_v1` в `localStorage`.
+  3) `commands_dlna_diag.rs`, `parityBridge.ts`, `TvQuickPopover.tsx`, `LampaSyncGuideCard.tsx`: пропуск `GetProtocolInfo` при недоступном DLNA ТВ (сокращение таймаута `5.4с → ~2.4с`), словарь кэша ТВ по `control_url` (имя/флаги Samsung не затираются другими ТВ), кнопка «Выбрать другой ТВ» при оффлайне в поповере и подсказка диагностики `/s` для Android Lampa.
+  4) Версия `1.7.31 → 1.7.32` синхронизирована во всех файлах, `AboutUpdatesPanel.tsx`, `CHANGELOG.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.32` в GitHub для проверки сборки Rust CI и протестировать Android Lampa + VLC (перезапуск Lampa после добавления `/s` + проверка ~% прогресса при воспроизведении потока) и поповер «На ТВ».
   v1.7.31 (Фикс сборки Rust `commands_tv_adb.rs` + `tv_adb.rs`):
   1) `commands_tv_adb.rs`: добавлена точка с запятой после обоих `match &res { ... emit_activity(...) }` (возвращаемое значение `TauriActivityEvent`).
   2) `tv_adb.rs`: `exit_ok` возвращается напрямую из `loop { ... break st.success(); }` без лишнего `mut exit_ok = false`.

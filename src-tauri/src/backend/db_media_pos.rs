@@ -409,8 +409,13 @@ pub fn apply_media_position(
         )
     };
 
-    let ep_auto_watched =
-        final_dur >= 30 && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90);
+    let ep_auto_watched = (final_dur >= 30
+        && final_pos.saturating_mul(100) >= final_dur.saturating_mul(90))
+        || (!final_exact
+            && final_pos < 5
+            && final_pct >= 92
+            && !approx_blocked
+            && !stale_ignored);
     let ep_sum = crate::backend::db_episodes::upsert_episode_progress_v2(
         conn,
         &crate::backend::db_episodes::EpisodeUpsertArgs {

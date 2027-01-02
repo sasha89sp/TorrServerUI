@@ -3,6 +3,7 @@ import type { MediaRow } from '../../types/argus';
 import {
   applyDlnaStreamMode,
   buildCanonicalMediaKey,
+  getAllCachedDlnaTvs,
   getCachedDlnaTv,
   getDlnaTvProfile,
   getEffectiveDlnaCompat,
@@ -120,7 +121,27 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   const [profileTick, setProfileTick] = useState(0);
 
   const [tvListOpen, setTvListOpen] = useState(!initial.url);
-  const [tvs, setTvs] = useState<DlnaTvDevice[]>(initial.dev ? [initial.dev] : []);
+  const [tvs, setTvs] = useState<DlnaTvDevice[]>(() => {
+    const cachedList = getAllCachedDlnaTvs();
+    const mapped: DlnaTvDevice[] = cachedList.map((c) => ({
+      name: c.name,
+      model: c.model,
+      manufacturer: c.manufacturer,
+      host_ip: c.host_ip,
+      location: c.location,
+      control_url: c.control_url,
+      rendering_control_url: c.rendering_control_url,
+      connection_manager_url: c.connection_manager_url,
+      is_legacy_tv: c.is_legacy_tv,
+      is_samsung: c.is_samsung,
+      protocol: c.protocol,
+      cast_port: c.cast_port,
+    }));
+    if (initial.dev && !mapped.some((d) => d.control_url === initial.dev?.control_url)) {
+      mapped.unshift(initial.dev);
+    }
+    return mapped;
+  });
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scannedOnce, setScannedOnce] = useState(false);
@@ -758,6 +779,36 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
           );
         })}
       </div>
+
+      {!checking && activeUrl && report && !report.tv_reachable && !tvListOpen && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            padding: '5px 7px',
+            borderRadius: 6,
+            background: 'rgba(245,158,11,0.1)',
+            border: '1px solid rgba(245,158,11,0.34)',
+            fontSize: 10.2,
+            color: 'var(--amber)',
+          }}
+        >
+          <span style={{ minWidth: 0 }}>Выбранный ТВ не в сети</span>
+          <button
+            type="button"
+            className="argus-btn xs accent"
+            style={{ height: 22, padding: '0 7px', fontSize: 10, flexShrink: 0 }}
+            onClick={() => {
+              setTvListOpen(true);
+              if (!scanning) void scanTvs();
+            }}
+          >
+            Выбрать другой ТВ
+          </button>
+        </div>
+      )}
 
       {tvListOpen && (
         <div

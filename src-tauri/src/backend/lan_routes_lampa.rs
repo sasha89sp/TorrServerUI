@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use torrserver_core::percent_encode_basic;
 
 use crate::backend::lan_axum_helpers::{
-    cors_json_response, parsed_req_from_axum, simple_response,
+    cors_json_response, parsed_req_from_axum, simple_no_cache_response, simple_response,
 };
 use crate::backend::lan_bridge::LanBridgeShared;
 use crate::backend::lan_bridge_http::{build_offline_url, collect_offline_media};
@@ -64,7 +64,7 @@ pub async fn lampa_sync_js_handler(
         smart_prefs.publish_lampa,
     );
     if !smart_prefs.publish_lampa {
-        return simple_response(
+        return simple_no_cache_response(
             StatusCode::FORBIDDEN,
             "text/plain; charset=utf-8",
             "Публикация плейлистов в Lampa отключена в настройках".as_bytes().to_vec(),
@@ -78,7 +78,7 @@ pub async fn lampa_sync_js_handler(
         "sortDesc": sort_ctx.sort_desc,
     });
     let js = crate::backend::lan_bridge_playback::build_lampa_sync_js(&meta);
-    simple_response(
+    simple_no_cache_response(
         StatusCode::OK,
         "application/javascript; charset=utf-8",
         js.into_bytes(),
@@ -93,6 +93,16 @@ pub async fn torrents_post_handler(
     body: axum::body::Bytes,
 ) -> Response {
     let peer_ip = addr.ip().to_string();
+    let ua_owned = headers
+        .get("user-agent")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let ud_clone = state.userdata_dir.clone();
+    let ip_clone = peer_ip.clone();
+    tokio::task::spawn_blocking(move || {
+        crate::backend::lan_bridge_playback::note_lampa_torrents_client(&ud_clone, &ip_clone, &ua_owned);
+    });
     let smart_prefs = crate::backend::smart_prefs::load_smart_prefs(&state.userdata_dir);
     if !smart_prefs.publish_lampa {
         crate::backend::hum_audio_proxy::log_module_event(

@@ -131,6 +131,28 @@ pub fn list_tv_clients_enriched(userdata_dir: &Path) -> Vec<TvClientActivityItem
     .unwrap_or_default()
 }
 
+pub fn ip_has_lampa_plugin(userdata_dir: &Path, ip: &str) -> bool {
+    let ip_trim = ip.trim();
+    if ip_trim.is_empty() || ip_trim == "127.0.0.1" || ip_trim == "::1" {
+        return true;
+    }
+    let Ok(conn) = Connection::open(userdata_dir.join("app_data.db")) else {
+        return false;
+    };
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 1000;");
+    if ensure_tv_client_activity_columns(&conn).is_err() {
+        return false;
+    }
+    let count: i64 = conn
+        .query_row(
+            "SELECT COUNT(1) FROM asrx_tv_clients WHERE ip = ?1 AND has_plugin = 1",
+            params![ip_trim],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    count > 0
+}
+
 pub fn build_lampa_timelines_payload(
     userdata_dir: &Path,
     infohashes: &[String],

@@ -45,6 +45,7 @@ export type TvStreamMode = 'auto' | 'direct' | 'mpegts' | 'hls';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
 const CACHED_TV_KEY = 'asrx.dlna.cached_tv.v1';
+const CACHED_TV_MAP_KEY = 'asrx.dlna.cached_tv_map.v1';
 const LEGACY_TV_MODE_KEY = 'asrx.dlna.legacy_remux.v1';
 const LEGACY_TV_VIDEO_MODE_KEY = 'asrx.dlna.video_h264.v1';
 const LEGACY_TV_AUDIO_MODE_KEY = 'asrx.dlna.audio_mode.v1';
@@ -420,15 +421,66 @@ export function getPreferredDlnaTv(): string {
   }
 }
 
+function loadCachedTvMap(): Record<string, DlnaCachedTv> {
+  try {
+    const raw = localStorage.getItem(CACHED_TV_MAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, DlnaCachedTv>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getAllCachedDlnaTvs(maxAgeMs = 0): DlnaCachedTv[] {
+  const map = loadCachedTvMap();
+  const now = Date.now();
+  const list = Object.values(map).filter(
+    (it) => it && it.control_url && (maxAgeMs <= 0 || now - (it.cachedAt || 0) <= maxAgeMs)
+  );
+  if (list.length === 0) {
+    try {
+      const raw = localStorage.getItem(CACHED_TV_KEY);
+      if (raw) {
+        const single = JSON.parse(raw) as DlnaCachedTv;
+        if (single?.control_url && (maxAgeMs <= 0 || now - (single.cachedAt || 0) <= maxAgeMs)) {
+          return [single];
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return list.sort((a, b) => (b.cachedAt || 0) - (a.cachedAt || 0));
+}
+
 export function getCachedDlnaTv(controlUrl?: string, maxAgeMs = 10 * 60 * 1000): DlnaCachedTv | null {
   try {
+    const map = loadCachedTvMap();
+    if (controlUrl && map[controlUrl]) {
+      const hit = map[controlUrl];
+      if (maxAgeMs <= 0 || Date.now() - (hit.cachedAt || 0) <= maxAgeMs) {
+        return hit;
+      }
+      return null;
+    }
     const raw = localStorage.getItem(CACHED_TV_KEY);
-    if (!raw) return null;
-    const item = JSON.parse(raw) as DlnaCachedTv;
-    if (!item || !item.control_url) return null;
-    if (controlUrl && item.control_url !== controlUrl) return null;
-    if (maxAgeMs > 0 && Date.now() - (item.cachedAt || 0) > maxAgeMs) return null;
-    return item;
+    if (raw) {
+      const item = JSON.parse(raw) as DlnaCachedTv;
+      if (item && item.control_url && (!controlUrl || item.control_url === controlUrl)) {
+        if (maxAgeMs <= 0 || Date.now() - (item.cachedAt || 0) <= maxAgeMs) {
+          return item;
+        }
+        return null;
+      }
+    }
+    if (!controlUrl) {
+      const first = Object.values(map).sort((a, b) => (b.cachedAt || 0) - (a.cachedAt || 0))[0];
+      if (first && (maxAgeMs <= 0 || Date.now() - (first.cachedAt || 0) <= maxAgeMs)) {
+        return first;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -459,7 +511,16 @@ export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
       cast_port: dev.cast_port ?? 0,
       cachedAt: Date.now(),
     };
-    localStorage.setItem(CACHED_TV_KEY, JSON.stringify(entry));
+    const map = loadCachedTvMap();
+    map[entry.control_url] = entry;
+    const trimmed = Object.entries(map)
+      .sort((a, b) => (b[1].cachedAt || 0) - (a[1].cachedAt || 0))
+      .slice(0, 20);
+    localStorage.setItem(CACHED_TV_MAP_KEY, JSON.stringify(Object.fromEntries(trimmed)));
+    const pref = getPreferredDlnaTv();
+    if (!pref || pref === entry.control_url) {
+      localStorage.setItem(CACHED_TV_KEY, JSON.stringify(entry));
+    }
   } catch {
     // ignore storage errors
   }
@@ -471,7 +532,12 @@ export function setPreferredDlnaTv(controlUrl: string, dev?: DlnaTvDevice): void
       localStorage.removeItem(PREFERRED_TV_KEY);
     } else {
       localStorage.setItem(PREFERRED_TV_KEY, controlUrl);
-      if (dev) saveCachedDlnaTv(dev);
+      if (dev) {
+        saveCachedDlnaTv(dev);
+      } else {
+        const hit = getCachedDlnaTv(controlUrl, 0);
+        if (hit) localStorage.setItem(CACHED_TV_KEY, JSON.stringify(hit));
+      }
     }
   } catch {
     // ignore storage errors
@@ -799,7 +865,7 @@ export const parityBridge = {
   async discoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
     if (!isTauriRuntime()) return [];
     const list = await invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs });
-    if (list.length > 0) saveCachedDlnaTv(list[0]);
+    list.forEach(saveCachedDlnaTv);
     return list;
   },
   async castDiscoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
@@ -816,7 +882,7 @@ export const parityBridge = {
       ...dlna.map((d) => ({ ...d, protocol: d.protocol || ('dlna' as const) })),
       ...cast.map((c) => ({ ...c, protocol: 'cast' as const })),
     ];
-    if (combined.length > 0) saveCachedDlnaTv(combined[0]);
+    combined.forEach(saveCachedDlnaTv);
     return combined;
   },
   async castProbeIp(ip: string, port?: number): Promise<DlnaTvDevice> {

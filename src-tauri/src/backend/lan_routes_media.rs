@@ -156,13 +156,17 @@ pub async fn proxy_matrix_handler(
     let head_only = method == Method::HEAD;
     let req = parsed_req_from_axum(&method, &uri, &headers, Vec::new());
     let peer_ip = addr.ip().to_string();
-    crate::backend::lan_bridge_playback::record_stream_hit_from_query(
-        &state.userdata_dir,
-        &peer_ip,
-        &req,
-    );
+    let progress_ctx = if head_only {
+        None
+    } else {
+        crate::backend::lan_bridge_playback::record_stream_hit_from_query(
+            &state.userdata_dir,
+            &peer_ip,
+            &req,
+        )
+    };
     let mtx = state.matrix_url.read().await.clone();
-    let resp = proxy_matrix_stream_response(&mtx, &req, head_only).await;
+    let resp = proxy_matrix_stream_response(&mtx, &req, head_only, progress_ctx).await;
     if !head_only && resp.status() == StatusCode::PARTIAL_CONTENT {
         if let Some(cr) = resp
             .headers()
