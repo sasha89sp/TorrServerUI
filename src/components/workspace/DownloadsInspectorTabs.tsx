@@ -63,6 +63,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
   const [tvControlUrl, setTvControlUrl] = useState(() => getPreferredDlnaTv());
   const [legacyAlways, setLegacyAlways] = useState(() => getLegacyTvRemuxMode() === 'always');
   const [tvScanning, setTvScanning] = useState(false);
+  const [castIp, setCastIp] = useState('');
   const [storageCats, setStorageCats] = useState<StorageCategoryItem[]>([]);
   const [storageLoading, setStorageLoading] = useState(false);
 
@@ -224,8 +225,8 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
     ];
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>DLNA Телевизор</div>
-        <div style={{ display: 'flex', gap: 5 }}>
+        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Smart TV (DLNA / Cast)</div>
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           <UiSelect
             compact
             value={tvControlUrl}
@@ -233,12 +234,12 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
               setTvControlUrl(v);
               setPreferredDlnaTv(v, tvs.find((t) => t.control_url === v));
             }}
-            style={{ flex: 1 }}
+            style={{ flex: '1 1 130px' }}
             options={[
-              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : tvControlUrl ? 'Сохранённый ТВ' : 'Автовыбор ТВ…' },
+              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : tvControlUrl ? (tvControlUrl.startsWith('cast://') ? 'Сохранённый Cast' : 'Сохранённый ТВ') : 'Автовыбор ТВ…' },
               ...tvs.map((t) => ({
                 value: t.control_url,
-                label: `${t.name}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+                label: `[${t.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${t.name}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
               })),
             ]}
           />
@@ -248,20 +249,48 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             onClick={() => {
               setTvScanning(true);
               void parityBridge
-                .discoverTvs(2400)
+                .discoverAllTvs(2400)
                 .then((found) => {
                   setTvs(found);
                   if (found.length > 0) {
                     setTvControlUrl(found[0].control_url);
                     setPreferredDlnaTv(found[0].control_url, found[0]);
                   }
-                  onToast(found.length > 0 ? `Найдено ТВ: ${found.length}` : 'DLNA-телевизоры в сети не найдены');
+                  onToast(found.length > 0 ? `Найдено ТВ: ${found.length}` : 'DLNA / Chromecast в сети не найдены');
                 })
                 .catch((err) => onToast(`Ошибка поиска ТВ: ${err instanceof Error ? err.message : String(err)}`))
                 .finally(() => setTvScanning(false));
             }}
           >
             {tvScanning ? 'Поиск…' : 'Найти ТВ'}
+          </UiButton>
+        </div>
+        <div style={{ display: 'flex', gap: 5 }}>
+          <input
+            type="text"
+            className="argus-inp mono"
+            value={castIp}
+            onChange={(e) => setCastIp(e.target.value)}
+            placeholder="Cast IP (192.168.1.x)"
+            style={{ flex: 1, minWidth: 0, height: 24, fontSize: 10.6 }}
+          />
+          <UiButton
+            size="xs"
+            disabled={!castIp.trim()}
+            onClick={() => {
+              void parityBridge
+                .castProbeIp(castIp.trim())
+                .then((dev) => {
+                  setTvs((prev) => [dev, ...prev.filter((t) => t.control_url !== dev.control_url)]);
+                  setTvControlUrl(dev.control_url);
+                  setPreferredDlnaTv(dev.control_url, dev);
+                  setCastIp('');
+                  onToast(`Добавлен Cast: ${dev.name}`);
+                })
+                .catch((err) => onToast(`Cast IP: ${err instanceof Error ? err.message : String(err)}`));
+            }}
+          >
+            + Cast
           </UiButton>
         </div>
 

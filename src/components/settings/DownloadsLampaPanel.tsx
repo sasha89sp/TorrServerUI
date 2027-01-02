@@ -24,6 +24,7 @@ import {
   type LegacyTvEncoderMode,
   type LegacyTvRemuxMode,
   type LegacyTvVideoMode,
+  type TvStreamMode,
 } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
 import type { LibreGetConfig, LibreGetQualityPreset } from '../../types/libreget';
@@ -61,6 +62,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
   const [legacyAudioMode, setLegacyAudioMode] = useState<LegacyTvAudioMode>(() => getLegacyTvAudioMode());
   const [legacyEncoderMode, setLegacyEncoderMode] = useState<LegacyTvEncoderMode>(() => getLegacyTvEncoderMode());
   const [dlnaRemoteOn, setDlnaRemoteOn] = useState<boolean>(() => getDlnaRemoteEnabled());
+  const [castIp, setCastIp] = useState('');
+  const [castProbing, setCastProbing] = useState(false);
   const [lampaPrefs, setLampaPrefs] = useState<LampaTvPrefs>({
     lampa_playlist_id: '',
     seeds_refresh_minutes: 60,
@@ -605,13 +608,16 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                         { value: 'auto', label: 'Автовыбор ТВ в сети' },
                         ...tvs.map((t) => ({
                           value: t.control_url,
-                          label: `${t.name}${t.model ? ` (${t.model})` : ''}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+                          label: `[${t.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${t.name}${t.model ? ` (${t.model})` : ''}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
                         })),
                       ]
                     : selectedTvUrl !== 'auto'
                       ? [
                           { value: 'auto', label: 'Автовыбор ТВ в сети' },
-                          { value: selectedTvUrl, label: 'Сохранённый ТВ' },
+                          {
+                            value: selectedTvUrl,
+                            label: selectedTvUrl.startsWith('cast://') ? 'Сохранённый Cast ТВ' : 'Сохранённый DLNA ТВ',
+                          },
                         ]
                       : [{ value: 'auto', label: 'Автовыбор ТВ в сети' }]
                 }
@@ -626,12 +632,12 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 size="xs"
                 onClick={async () => {
                   if (!tauriBridge.isTauri()) {
-                    onToast('Поиск DLNA ТВ доступен в Tauri v2');
+                    onToast('Поиск DLNA / Chromecast доступен в Tauri v2');
                     return;
                   }
-                  onToast('Поиск Smart TV в сети (SSDP по всем адаптерам)…');
+                  onToast('Поиск Smart TV в сети (DLNA + Chromecast)…');
                   try {
-                    const found = await parityBridge.discoverTvs(2400);
+                    const found = await parityBridge.discoverAllTvs(2400);
                     setTvs(found);
                     if (found.length > 0) {
                       setSelectedTvUrl(found[0].control_url);
@@ -640,15 +646,49 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     }
                     onToast(
                       found.length > 0
-                        ? `Найдено ТВ: ${found.map((f) => `${f.name}${f.host_ip ? ` (${f.host_ip})` : ''}`).join(', ')}`
-                        : 'Smart TV в локальной сети не найдены (проверьте локальную сеть и брандмауэр)'
+                        ? `Найдено ТВ: ${found.map((f) => `[${f.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${f.name}${f.host_ip ? ` (${f.host_ip})` : ''}`).join(', ')}`
+                        : 'Smart TV в локальной сети не найдены (можно добавить Chromecast по IP)'
                     );
                   } catch (err) {
-                    onToast(`Ошибка SSDP: ${err instanceof Error ? err.message : String(err)}`);
+                    onToast(`Ошибка поиска ТВ: ${err instanceof Error ? err.message : String(err)}`);
                   }
                 }}
               >
                 Найти ТВ
+              </UiButton>
+              <input
+                type="text"
+                className="argus-inp mono"
+                value={castIp}
+                onChange={(e) => setCastIp(e.target.value)}
+                placeholder="Cast IP (192.168.1.x)"
+                style={{ width: 138, height: 26, fontSize: 10.8 }}
+              />
+              <UiButton
+                size="xs"
+                disabled={castProbing || !castIp.trim()}
+                onClick={async () => {
+                  if (!tauriBridge.isTauri()) {
+                    onToast('Проверка Chromecast IP доступна в Tauri v2');
+                    return;
+                  }
+                  setCastProbing(true);
+                  try {
+                    const dev = await parityBridge.castProbeIp(castIp.trim());
+                    setTvs((prev) => [dev, ...prev.filter((t) => t.control_url !== dev.control_url)]);
+                    setSelectedTvUrl(dev.control_url);
+                    setPreferredDlnaTv(dev.control_url, dev);
+                    setTvProfileState(getDlnaTvProfile(dev.control_url) ?? {});
+                    setCastIp('');
+                    onToast(`Добавлен Chromecast: ${dev.name} (${dev.host_ip})`);
+                  } catch (err) {
+                    onToast(`Cast IP: ${err instanceof Error ? err.message : String(err)}`);
+                  } finally {
+                    setCastProbing(false);
+                  }
+                }}
+              >
+                {castProbing ? 'Проверка…' : '+ Cast IP'}
               </UiButton>
               <UiButton
                 size="xs"
@@ -683,6 +723,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                   tvProfile.videoMode ||
                   tvProfile.audioMode ||
                   tvProfile.encoderMode ||
+                  (tvProfile.streamMode && tvProfile.streamMode !== 'auto') ||
                   (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
                     ? 'accent'
                     : 'default'
@@ -692,6 +733,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 tvProfile.videoMode ||
                 tvProfile.audioMode ||
                 tvProfile.encoderMode ||
+                (tvProfile.streamMode && tvProfile.streamMode !== 'auto') ||
                 (tvProfile.legacyOverride && tvProfile.legacyOverride !== 'auto')
                   ? 'Свой профиль'
                   : 'Как общие'}
@@ -771,6 +813,23 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     setTvProfileState(next);
                     setDlnaTvProfile(selectedTvUrl, next);
                     onToast('Аудио-профиль ТВ сохранён');
+                  }}
+                />
+                <UiSelect
+                  value={tvProfile.streamMode || 'auto'}
+                  options={[
+                    { value: 'auto', label: 'Поток: авто' },
+                    { value: 'mpegts', label: 'Поток: MPEG-TS' },
+                    { value: 'hls', label: 'Поток: HLS (.m3u8)' },
+                  ]}
+                  onChange={(v) => {
+                    const next: DlnaTvProfile = {
+                      ...tvProfile,
+                      streamMode: (v === 'mpegts' || v === 'hls' ? v : 'auto') as TvStreamMode,
+                    };
+                    setTvProfileState(next);
+                    setDlnaTvProfile(selectedTvUrl, next);
+                    onToast(`Режим потока ТВ: ${v === 'hls' ? 'HLS (.m3u8)' : v === 'mpegts' ? 'MPEG-TS' : 'авто'}`);
                   }}
                 />
                 <UiButton

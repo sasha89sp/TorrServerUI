@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.13"
+version: "1.7.14"
 current_stage: 8
-last_updated: "2027-01-01"
+last_updated: "2027-01-02"
 next_action: >
+  v1.7.14 (Этап 2 ТВ/LAN-стека: Axum LAN-мост, HLS remux, pure-Rust Chromecast Cast v2 и единый транспорт ТВ):
+  1) `Cargo.toml`, `lan_bridge.rs`, `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_routes_lampa.rs`, `lan_routes_tv.rs`, `dlna_server.rs`, `poster_proxy.rs`, `lan_bridge_playback.rs`, `browser_bar.rs`: миграция LAN-моста (`:8091..=8096`) на `axum 0.7` + `tokio-util 0.7` (`ReaderStream` + `tokio::io::duplex`, CORS middleware, авто-`HEAD`, `ConnectInfo<SocketAddr>`); `lan_bridge_http.rs` сохранён для `libreget_bridge.rs`.
+  2) `tv_remux_hls.rs`, `lan_routes_tv.rs`, `lib.rs`: кроссплатформенный HLS (`.m3u8` + `.ts`) remux (4с сегменты, `event`, `independent_segments+temp_file`, GOP, HW→CPU fallback, `android_tools` ffmpeg_path, `process_guard`, GC и остановка всех сессий на `quit`/`RunEvent::Exit`).
+  3) `cast_discovery.rs`, `cast_client.rs`, `commands_cast.rs`, `dlna_cast.rs`, `dlna_ssdp.rs`, `mod.rs`: mDNS `_googlecast._tcp.local` + `probe_cast_device_by_ip`, pure-Rust Cast v2 TLS/Protobuf (`tokio-rustls 0.26` + `rustls 0.23` `ring`, без OpenSSL/`aws-lc-rs`), 11 IPC-команд с трассой в «Реальный монитор», единая модель `DlnaTvDevice` (`protocol`, `cast_port`).
+  4) `parityBridge.ts`, `tvTransport.ts`, `useDlnaRemote.ts`, `DownloadsLampaPanel.tsx`, `DownloadsInspectorTabs.tsx`, `App.tsx`: объединённый поиск `discoverAllTvs()`, бейджи `[Cast]`/`[DLNA]`, ручной ввод `Cast IP`, режим потока `auto | mpegts | hls`, диспетчер `tvTransport.ts` и очистка HLS-сессий.
+  5) Версия `1.7.13 → 1.7.14` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-130`).
+  Следующий шаг: запушить `v1.7.14` в GitHub, проверить сборку Rust/Tauri CI на Windows/Android/macOS/Linux и протестировать HLS remux + Chromecast/DLNA в живой сети.
   v1.7.13 (виджет скорости P2P с графиком/поповером/месячным трафиком, кэш метаданных Поиска на N дней, 3-я опция клика «постер+описание» и фиксы по логу v1.7.12):
   1) `p2p_traffic_monitor.rs`, `telemetry.rs`, `commands_media.rs`, `SpeedTrafficWidget.tsx`, `SpeedTrafficPopover.tsx`, `VpnTrafficWidget.tsx`: живой учёт P2P-трафика (`UserData/p2p_traffic.json`: Сессия/Месяц/Всего, MatriX vs rqbit, пики), анимированные SVG-виджеты скорости и адаптивный поповер с двойным графиком.
   2) `db_search_meta.rs`, `metadata.rs`, `metadata_cache.rs`, `commands_metadata.rs`, `MetadataSettingsPanel.tsx`, `RightInspector.tsx`, `App.tsx`: SQLite-кэш метаданных Поиска/Топов (`asrx_search_meta`) с настраиваемым сроком хранения (`0..365` дней, по умолчанию `14`), синхронизированным TTL на дисковых кэшах; добавлена 3-я опция клика `'poster_desc_ok'` и отдельный тумблер фоновой очереди `queue_skip_ratings_if_poster_desc`.

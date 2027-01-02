@@ -518,7 +518,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.7.13-tauri-preview',
+      version: '1.7.14-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };

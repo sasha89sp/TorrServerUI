@@ -10,6 +10,8 @@ pub mod awg_config;
 pub mod boot;
 pub mod browser_bar;
 pub mod browser_vault;
+pub mod cast_client;
+pub mod cast_discovery;
 pub mod db;
 pub mod db_episodes;
 pub mod db_hum;
@@ -40,10 +42,14 @@ pub mod hum_ytm;
 pub mod hum_ytm_parse;
 pub mod imdb_dataset;
 pub mod lampa_sync_js;
+pub mod lan_axum_helpers;
 pub mod lan_bridge;
 pub mod lan_bridge_http;
 pub mod lan_bridge_playback;
 pub mod lan_bridge_sort;
+pub mod lan_routes_lampa;
+pub mod lan_routes_media;
+pub mod lan_routes_tv;
 pub mod lan_security;
 pub mod sidecar_logs;
 pub mod libreget_audio;
@@ -106,6 +112,7 @@ pub mod telemetry;
 pub mod tor_config;
 pub mod torrent_bencode;
 pub mod tv_remux;
+pub mod tv_remux_hls;
 pub mod tv_remux_srt;
 pub mod tv_remux_video;
 pub mod updater;
@@ -171,7 +178,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.13 (Tauri v2)")
+            .user_agent("AsrX/1.7.14 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

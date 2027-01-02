@@ -2,6 +2,22 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.14] - 2027-01-02
+- **Миграция LAN-моста (`:8091..=8096`) на `axum 0.7` (`lan_bridge.rs`, `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_routes_lampa.rs`, `lan_routes_tv.rs`, `dlna_server.rs`, `poster_proxy.rs`, `lan_bridge_playback.rs`, `browser_bar.rs`):**
+  - Вместо самописного HTTP-сервера маршруты разнесены по модульным роутерам `axum::Router` с единым CORS-middleware, автоматической обработкой `HEAD` на `get(...)` и `ConnectInfo<SocketAddr>`.
+  - Потоковая выдача локальных файлов и прокси `MatriX` переведены на `tokio_util::io::ReaderStream` + `tokio::io::duplex` с полной поддержкой `Range 206` и заголовков DLNA (`lan_bridge_http.rs` сохранён для `libreget_bridge.rs`).
+- **Режим HLS (`.m3u8` + `.ts`) remux с аппаратным/CPU откатом (`tv_remux_hls.rs`, `lan_routes_tv.rs`, `lib.rs`):**
+  - Добавлен кроссплатформенный генератор HLS-сессий (сегменты 4с, `event`-плейлист, `independent_segments+temp_file`, GOP на перекодировании, HW→CPU fallback, привязка PID через `process_guard`, проверка пути против traversal).
+  - Реализованы маршруты `/api/hls/start`, `/api/hls/stop/:sid`, `/api/hls/:sid/index.m3u8`, `/api/hls/:sid/:seg`, фоновый GC неактивных сессий и принудительная очистка при выходе из трея/`RunEvent::Exit`.
+- **Нативная поддержка Chromecast (`Google Cast`) без OpenSSL (`cast_discovery.rs`, `cast_client.rs`, `commands_cast.rs`, `dlna_cast.rs`, `dlna_ssdp.rs`):**
+  - Добавлено чистое Rust-обнаружение mDNS `_googlecast._tcp.local` и ручной ввод IP (`probe_cast_device_by_ip` с ограничением частных/loopback IPv4).
+  - Реализован клиент Cast v2 TLS/Protobuf поверх `tokio-rustls` + `rustls` (`ring`, без OpenSSL/`aws-lc-rs`/CMake) с `PING/PONG`, `CC1AD845`, управлением play/pause/stop/seek/volume/mute/status и полным логированием в «Реальный монитор».
+  - Зарегистрированы 11 новых IPC-команд (`cast_discover_tvs`, `cast_probe_ip`, `cast_url`, `cast_control`, `cast_seek`, `cast_get_status`, `cast_set_volume`, `cast_set_mute`, `hls_start_remux`, `hls_stop_remux`, `dlna_cast_hls`).
+- **Единый транспорт ТВ и UI (`tvTransport.ts`, `parityBridge.ts`, `useDlnaRemote.ts`, `DownloadsLampaPanel.tsx`, `DownloadsInspectorTabs.tsx`, `App.tsx`):**
+  - Модель устройства расширена полями `protocol: 'dlna' | 'cast'` и `cast_port`; добавлен диспетчер `tvTransport.ts` (`dlna` MPEG-TS / `dlna` HLS / `cast`) и профиль `streamMode: 'auto' | 'mpegts' | 'hls'`.
+  - В настройках Lampa/ТВ и инспекторе загрузок объединён поиск `DLNA + Cast`, добавлены бейджи `[Cast]`/`[DLNA]`, поле ручного ввода `Cast IP` и переключатель режима потока; `useDlnaRemote` автоматически завершает активные HLS-сессии при переотправке/закрытии.
+- **Версия (`1.7.13 → 1.7.14`):** синхронно повышена во всех файлах проекта и документации; добавлено архитектурное решение `ADR-130`.
+
 ## [1.7.13] - 2027-01-01
 - **Живой виджет скорости P2P с графиком, статистикой за месяц и поповером (`p2p_traffic_monitor.rs`, `SpeedTrafficWidget.tsx`, `SpeedTrafficPopover.tsx`, `VpnTrafficWidget.tsx`, `telemetry.rs`):**
   - Верхний виджет (`speed_chart`) и нижний чип (`speed_spark`) обновлены в стиле виджета VPN: плавная SVG-кривая с градиентной заливкой, пульсирующий индикатор и светящаяся конечная точка графика (аналогично доработан и `VpnSpeedTopTile`/`VpnSpeedBottomChip`).

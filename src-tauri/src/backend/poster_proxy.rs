@@ -8,12 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use axum::http::StatusCode;
+use axum::response::Response;
 use reqwest::{Client, Proxy};
 use sha2::{Digest, Sha256};
-use tokio::net::TcpStream;
 
 use crate::backend::hum_audio_proxy::log_module_event;
-use crate::backend::lan_bridge_http::{query_param, write_simple_response, ParsedHttpRequest};
+use crate::backend::lan_axum_helpers::simple_response;
+use crate::backend::lan_bridge_http::{query_param, ParsedHttpRequest};
 use crate::backend::metadata_match::{is_bogus_poster_url, BROWSER_UA};
 
 const THUMB_TTL_SECS: u64 = 14 * 86_400;
@@ -235,21 +237,16 @@ fn log_poster_fail(url: &str, reason: &str) {
 }
 
 pub async fn handle_poster_proxy_route(
-    stream: &mut TcpStream,
     userdata_dir: &Path,
     http: &Client,
     req: &ParsedHttpRequest,
     head_only: bool,
-) -> std::io::Result<bool> {
-    if req.path != "/api/poster-proxy" {
-        return Ok(false);
-    }
+) -> Response {
     let raw_url = query_param(&req.query, "url").unwrap_or_default();
     let imdb = query_param(&req.query, "imdb").filter(|s| !s.trim().is_empty());
     let candidates = build_candidate_urls(raw_url.trim(), imdb.as_deref());
     if candidates.is_empty() {
-        write_simple_response(stream, "400 Bad Request", "text/plain; charset=utf-8", b"Missing poster url", head_only).await?;
-        return Ok(true);
+        return simple_response(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", b"Missing poster url".to_vec(), head_only);
     }
 
     let key = if !raw_url.trim().is_empty() {
@@ -259,12 +256,10 @@ pub async fn handle_poster_proxy_route(
     };
     let stem = cache_stem(&key);
     if let Some((mime, bytes)) = read_cached_thumb(userdata_dir, &stem) {
-        write_simple_response(stream, "200 OK", mime, &bytes, head_only).await?;
-        return Ok(true);
+        return simple_response(StatusCode::OK, mime, bytes, head_only);
     }
     if is_poster_neg_cached(&stem) {
-        write_simple_response(stream, "404 Not Found", "text/plain; charset=utf-8", b"Poster unavailable (cached)", head_only).await?;
-        return Ok(true);
+        return simple_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", b"Poster unavailable (cached)".to_vec(), head_only);
     }
 
     let clients = build_poster_clients(userdata_dir, http, &candidates[0]).await;
@@ -382,8 +377,7 @@ pub async fn handle_poster_proxy_route(
                     continue;
                 }
                 write_cached_thumb(userdata_dir, &stem, ext, &bytes);
-                write_simple_response(stream, "200 OK", mime, &bytes, head_only).await?;
-                return Ok(true);
+                return simple_response(StatusCode::OK, mime, bytes, head_only);
             }
             errs.push(format!("{label}:not_image({ct})"));
         }
@@ -392,6 +386,5 @@ pub async fn handle_poster_proxy_route(
     let reason = errs.into_iter().take(4).collect::<Vec<_>>().join(" | ");
     mark_poster_neg_cached(stem);
     log_poster_fail(&candidates[0], &reason);
-    write_simple_response(stream, "404 Not Found", "text/plain; charset=utf-8", b"Poster unavailable", head_only).await?;
-    Ok(true)
+    simple_response(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", b"Poster unavailable".to_vec(), head_only)
 }

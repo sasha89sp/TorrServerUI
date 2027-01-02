@@ -7,15 +7,17 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::http::StatusCode;
+use axum::response::Response;
 use reqwest::Client;
 use serde_json::json;
-use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 use torrserver_core::percent_encode_basic;
 
+use crate::backend::lan_axum_helpers::simple_response;
 use crate::backend::lan_bridge_http::{
     build_offline_url, collect_offline_media, guess_mime_type, is_media_filename,
-    write_simple_response, ParsedHttpRequest, DLNA_FLAGS_SEEKABLE,
+    ParsedHttpRequest, DLNA_FLAGS_SEEKABLE,
 };
 use crate::backend::lan_bridge_sort::{filter_and_sort_matrix_items, load_lampa_sort_context};
 use crate::backend::net_lan::{bind_ssdp_multicast_socket, detect_lan_ip_fast, SSDP_MCAST};
@@ -266,7 +268,6 @@ async fn send_ssdp_notify(sock: &tokio::net::UdpSocket, mcast_addr: SocketAddr, 
 }
 
 pub async fn handle_dlna_request(
-    stream: &mut TcpStream,
     http: &Client,
     matrix_url: &str,
     userdata_dir: &Path,
@@ -275,13 +276,9 @@ pub async fn handle_dlna_request(
     dlna_enabled: bool,
     req: &ParsedHttpRequest,
     head_only: bool,
-) -> std::io::Result<bool> {
-    if !req.path.starts_with("/dlna/") {
-        return Ok(false);
-    }
+) -> Response {
     if !dlna_enabled {
-        write_simple_response(stream, "404 Not Found", "text/plain", b"DLNA disabled", head_only).await?;
-        return Ok(true);
+        return simple_response(StatusCode::NOT_FOUND, "text/plain", b"DLNA disabled".to_vec(), head_only);
     }
     let base = format!("http://{lan_ip}:{port}");
     match req.path.as_str() {
@@ -305,31 +302,23 @@ pub async fn handle_dlna_request(
                  <service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId><SCPDURL>/dlna/cms.xml</SCPDURL><controlURL>/dlna/control/cms</controlURL><eventSubURL>/dlna/event/cms</eventSubURL></service>\
                  </serviceList></device></root>"
             );
-            write_simple_response(stream, "200 OK", "text/xml; charset=\"utf-8\"", xml.as_bytes(), head_only).await?;
-            Ok(true)
+            simple_response(StatusCode::OK, "text/xml; charset=\"utf-8\"", xml.into_bytes(), head_only)
         }
         "/dlna/cds.xml" => {
-            write_simple_response(stream, "200 OK", "text/xml; charset=\"utf-8\"", CDS_SCPD_XML.as_bytes(), head_only).await?;
-            Ok(true)
+            simple_response(StatusCode::OK, "text/xml; charset=\"utf-8\"", CDS_SCPD_XML.as_bytes().to_vec(), head_only)
         }
         "/dlna/cms.xml" => {
-            write_simple_response(stream, "200 OK", "text/xml; charset=\"utf-8\"", CMS_SCPD_XML.as_bytes(), head_only).await?;
-            Ok(true)
+            simple_response(StatusCode::OK, "text/xml; charset=\"utf-8\"", CMS_SCPD_XML.as_bytes().to_vec(), head_only)
         }
         "/dlna/control/cms" => {
             let soap = handle_cms_soap(req);
-            write_simple_response(stream, "200 OK", "text/xml; charset=\"utf-8\"", soap.as_bytes(), head_only).await?;
-            Ok(true)
+            simple_response(StatusCode::OK, "text/xml; charset=\"utf-8\"", soap.into_bytes(), head_only)
         }
         "/dlna/control/cds" => {
             let soap = handle_cds_soap(http, matrix_url, userdata_dir, &base, req).await;
-            write_simple_response(stream, "200 OK", "text/xml; charset=\"utf-8\"", soap.as_bytes(), head_only).await?;
-            Ok(true)
+            simple_response(StatusCode::OK, "text/xml; charset=\"utf-8\"", soap.into_bytes(), head_only)
         }
-        _ => {
-            write_simple_response(stream, "200 OK", "text/plain", b"", head_only).await?;
-            Ok(true)
-        }
+        _ => simple_response(StatusCode::OK, "text/plain", Vec::new(), head_only),
     }
 }
 

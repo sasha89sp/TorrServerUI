@@ -8,6 +8,7 @@ import {
   type DlnaRemoteSession,
   type DlnaVideoStreamInfo,
 } from '../api/parityBridge';
+import { detectTvProtocol, tvTransport } from '../api/tvTransport';
 import { logUiAction } from '../utils/activityLogger';
 
 export interface DlnaTrackOpt {
@@ -95,6 +96,8 @@ export function useDlnaRemote(
   const sawTransitioningRef = useRef(false);
   const silentFallbackDoneRef = useRef(false);
   const sessionStartedAtRef = useRef(session.startedAt || Date.now());
+  const tvProto = detectTvProtocol(session.controlUrl, session.protocol);
+  const hlsSessionIdRef = useRef<string | undefined>(session.hlsSessionId);
   const applyRemuxRef = useRef<
     (overrides?: {
       seekSecs?: number;
@@ -167,6 +170,7 @@ export function useDlnaRemote(
     sawTransitioningRef.current = false;
     silentFallbackDoneRef.current = false;
     sessionStartedAtRef.current = session.startedAt || Date.now();
+    hlsSessionIdRef.current = session.hlsSessionId;
     setSelectedAudio(0);
     setSelectedSub(null);
     setAspectMode('fit');
@@ -228,9 +232,9 @@ export function useDlnaRemote(
       })
       .catch(() => undefined);
 
-    if (session.renderingControlUrl) {
-      void parityBridge
-        .dlnaGetVolume(session.renderingControlUrl)
+    if (session.renderingControlUrl || tvProto === 'cast') {
+      void tvTransport
+        .getVolume(session.controlUrl, session.renderingControlUrl, tvProto)
         .then((v) => {
           if (cancelled || !v.supported) return;
           setVolSupported(true);
@@ -244,7 +248,7 @@ export function useDlnaRemote(
             logUiAction(
               'Smart TV',
               'skip',
-              'DLNA громкость недоступна',
+              `${tvProto.toUpperCase()} громкость недоступна`,
               `${session.tvName}: ${err instanceof Error ? err.message : String(err)}`
             );
           }
@@ -256,6 +260,9 @@ export function useDlnaRemote(
       cancelled = true;
       if (lastEffectivePosRef.current >= 5 && rememberPosition) {
         persistDlnaPosition(lastEffectivePosRef.current, durSecsRef.current, true);
+      }
+      if (hlsSessionIdRef.current) {
+        void tvTransport.stopHls(hlsSessionIdRef.current);
       }
     };
   }, [
@@ -291,9 +298,16 @@ export function useDlnaRemote(
       pollInflightRef.current = true;
       const mySeq = ++pollSeqRef.current;
       try {
-        const p = await parityBridge.dlnaGetPosition(session.controlUrl);
+        const p = await tvTransport.getPosition(session.controlUrl, tvProto);
         if (!alive || mySeq !== pollSeqRef.current || Date.now() < pollPausedUntilRef.current) return;
         pollErrCountRef.current = 0;
+        if (p.castVolume?.supported) {
+          setVolSupported(true);
+          setVolume(p.castVolume.volume);
+          setMuted(p.castVolume.muted);
+          lastConfirmedVolRef.current = p.castVolume.volume;
+          lastConfirmedMuteRef.current = p.castVolume.muted;
+        }
 
         const effectivePos = remuxActiveRef.current
           ? remuxOffsetSecsRef.current + p.rel_time_secs
@@ -343,6 +357,7 @@ export function useDlnaRemote(
 
         const elapsedSinceStart = Date.now() - sessionStartedAtRef.current;
         const silentRejectedAtZero =
+          tvProto === 'dlna' &&
           !wasPlayingRef.current &&
           !remuxActiveRef.current &&
           !remuxLockRef.current &&
@@ -386,7 +401,7 @@ export function useDlnaRemote(
         })();
         const ownMediaLow = (session.mediaUrl || '').toLowerCase();
         const ownHash = session.infohash ? session.infohash.toLowerCase() : '';
-        const isOurBridge = /\/(tv-remux|offline|stream|play)\//.test(decodedUri);
+        const isOurBridge = /\/(tv-remux|offline|stream|play|api\/hls)\//.test(decodedUri);
         const uriChangedOutside =
           wasPlayingRef.current &&
           Boolean(decodedUri) &&
@@ -433,7 +448,7 @@ export function useDlnaRemote(
           const attempt = autoResumeAttemptsRef.current;
           pollPausedUntilRef.current = Date.now() + 2200;
           try {
-            await parityBridge.dlnaSeek(session.controlUrl, resumeTarget);
+            await tvTransport.seek(session.controlUrl, resumeTarget, tvProto);
             autoSeekedRef.current = true;
             lastEffectivePosRef.current = resumeTarget;
             regressGuardUntilRef.current = Date.now() + 10000;
@@ -522,11 +537,11 @@ export function useDlnaRemote(
   const handleControl = async (action: 'play' | 'pause' | 'stop') => {
     pollPausedUntilRef.current = Date.now() + 2000;
     try {
-      await parityBridge.controlTv(session.controlUrl, action);
+      await tvTransport.control(session.controlUrl, action, tvProto);
       const nextSt = action === 'play' ? 'PLAYING' : action === 'pause' ? 'PAUSED_PLAYBACK' : 'STOPPED';
       setTransportState(nextSt);
       onStateChangeRef.current?.(nextSt);
-      logUiAction('Smart TV', 'ok', `DLNA пульт: ${action}`, session.title);
+      logUiAction('Smart TV', 'ok', `${tvProto.toUpperCase()} пульт: ${action}`, session.title);
       if (action === 'pause' || action === 'stop') {
         const flushPos = Math.max(0, lastEffectivePosRef.current || posSecs);
         persistDlnaPosition(flushPos, durSecsRef.current, flushPos >= 5);
@@ -535,7 +550,7 @@ export function useDlnaRemote(
       const msg = err instanceof Error ? err.message : String(err);
       if (/701|Transition not available/i.test(msg)) {
         try {
-          const cur = await parityBridge.dlnaGetPosition(session.controlUrl);
+          const cur = await tvTransport.getPosition(session.controlUrl, tvProto);
           const realSt = (cur.transport_state || '').toUpperCase();
           if (realSt) {
             setTransportState(realSt);
@@ -618,7 +633,8 @@ export function useDlnaRemote(
     pollPausedUntilRef.current = Date.now() + 3400;
     pollSeqRef.current += 1;
     try {
-      await parityBridge.dlnaRecastRemux({
+      const prevHls = hlsSessionIdRef.current;
+      const recastRes = await tvTransport.recast({
         controlUrl: session.controlUrl,
         mediaUrl: session.mediaUrl,
         title: session.title,
@@ -634,7 +650,13 @@ export function useDlnaRemote(
         encoderMode,
         isSamsung: tvCompat.isSamsung,
         isHdr: Boolean(vInfo?.is_hdr),
+        protocol: tvProto,
+        streamMode: session.streamMode ?? tvCompat.streamMode,
       });
+      if (prevHls && prevHls !== recastRes.hlsSessionId) {
+        void tvTransport.stopHls(prevHls);
+      }
+      hlsSessionIdRef.current = recastRes.hlsSessionId;
       if (myRemuxSeq !== remuxSeqRef.current) return;
       remuxActiveRef.current = true;
       remuxOffsetSecsRef.current = ss;
@@ -684,7 +706,7 @@ export function useDlnaRemote(
     }
 
     try {
-      await parityBridge.dlnaSeek(session.controlUrl, target);
+      await tvTransport.seek(session.controlUrl, target, tvProto);
       if (seq !== seekSeqRef.current) return;
       persistDlnaPosition(target, durSecsRef.current, true);
     } catch (err) {
@@ -704,7 +726,7 @@ export function useDlnaRemote(
         await new Promise((r) => window.setTimeout(r, 850));
         if (seq !== seekSeqRef.current) return;
         try {
-          await parityBridge.dlnaSeek(session.controlUrl, target);
+          await tvTransport.seek(session.controlUrl, target, tvProto);
           if (seq !== seekSeqRef.current) return;
           persistDlnaPosition(target, durSecsRef.current, true);
           return;
@@ -754,9 +776,9 @@ export function useDlnaRemote(
     const next = !prev;
     setMuted(next);
     try {
-      await parityBridge.dlnaSetMute(session.renderingControlUrl, next);
+      await tvTransport.setMute(session.controlUrl, session.renderingControlUrl, next, tvProto);
       await new Promise((r) => window.setTimeout(r, 420));
-      const actual = await parityBridge.dlnaGetVolume(session.renderingControlUrl);
+      const actual = await tvTransport.getVolume(session.controlUrl, session.renderingControlUrl, tvProto);
       if (actual.supported && actual.muted !== next) {
         setMuted(actual.muted);
         lastConfirmedMuteRef.current = actual.muted;
@@ -776,9 +798,9 @@ export function useDlnaRemote(
     const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));
     setVolume(clamped);
     try {
-      await parityBridge.dlnaSetVolume(session.renderingControlUrl, clamped);
+      await tvTransport.setVolume(session.controlUrl, session.renderingControlUrl, clamped, tvProto);
       await new Promise((r) => window.setTimeout(r, 420));
-      const actual = await parityBridge.dlnaGetVolume(session.renderingControlUrl);
+      const actual = await tvTransport.getVolume(session.controlUrl, session.renderingControlUrl, tvProto);
       if (actual.supported) {
         setVolume(actual.volume);
         setMuted(actual.muted);

@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
+use axum::http::StatusCode;
+use axum::response::Response;
 
 use crate::backend::db_episodes::{
     format_series_resume_text, get_episode_summary, list_viewed_indices_from_userdata,
@@ -14,32 +14,10 @@ use crate::backend::db_media_pos::{
     emit_media_position_updated, save_position_and_history_from_userdata, SaveMediaPositionInput,
     SaveMediaPositionResult,
 };
+use crate::backend::lan_axum_helpers::cors_json_response;
 use crate::backend::lan_bridge_http::{query_param, ParsedHttpRequest};
 
 pub use crate::backend::lampa_sync_js::build_lampa_sync_js;
-
-pub async fn write_cors_json(
-    stream: &mut TcpStream,
-    status: &str,
-    body: &[u8],
-    head_only: bool,
-) -> Result<(), String> {
-    let header = format!(
-        "HTTP/1.1 {status}\r\n\
-         Content-Type: application/json; charset=utf-8\r\n\
-         Content-Length: {}\r\n\
-         Access-Control-Allow-Origin: *\r\n\
-         Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n\
-         Access-Control-Allow-Headers: Content-Type\r\n\
-         Connection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(header.as_bytes()).await.map_err(|e| e.to_string())?;
-    if !head_only && !body.is_empty() {
-        stream.write_all(body).await.map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
 
 fn short_hash(h: &str) -> String {
     h.trim().chars().take(8).collect::<String>()
@@ -133,21 +111,16 @@ fn read_prev_pos_snapshot(userdata_dir: &Path, hash: &str) -> (i64, i64, i64, St
 }
 
 pub async fn handle_playback_position_route(
-    stream: &mut TcpStream,
     userdata_dir: &Path,
     peer_ip: &str,
     req: &ParsedHttpRequest,
     head_only: bool,
-) -> Result<bool, String> {
-    if req.path != "/api/playback-position" {
-        return Ok(false);
-    }
+) -> Response {
     let ua = header_ua(req);
     let ua_short: String = ua.chars().take(120).collect();
     let client = detect_client_label(peer_ip, ua);
     if req.method == "OPTIONS" {
-        write_cors_json(stream, "204 No Content", b"", true).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::NO_CONTENT, Vec::new(), true);
     }
     let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
     if !smart.publish_tv_sync {
@@ -160,8 +133,7 @@ pub async fn handle_playback_position_route(
                 None,
             );
         }
-        write_cors_json(stream, "403 Forbidden", br#"{"ok":false,"error":"tv_sync_disabled"}"#, head_only).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::FORBIDDEN, br#"{"ok":false,"error":"tv_sync_disabled"}"#.to_vec(), head_only);
     }
 
     if req.method == "GET" {
@@ -171,8 +143,7 @@ pub async fn handle_playback_position_route(
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(0);
         if hash.is_empty() {
-            write_cors_json(stream, "400 Bad Request", br#"{"ok":false,"error":"missing_infohash"}"#, head_only).await?;
-            return Ok(true);
+            return cors_json_response(StatusCode::BAD_REQUEST, br#"{"ok":false,"error":"missing_infohash"}"#.to_vec(), head_only);
         }
         let auto_resume = crate::backend::player_tracker::load_auto_resume_enabled(userdata_dir);
         let prev = read_prev_pos_snapshot(userdata_dir, &hash);
@@ -212,13 +183,11 @@ pub async fn handle_playback_position_route(
                 None,
             );
         }
-        write_cors_json(stream, "200 OK", payload.as_bytes(), head_only).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::OK, payload.into_bytes(), head_only);
     }
 
     if req.method != "POST" {
-        write_cors_json(stream, "405 Method Not Allowed", br#"{"ok":false}"#, head_only).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::METHOD_NOT_ALLOWED, br#"{"ok":false}"#.to_vec(), head_only);
     }
 
     touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
@@ -235,8 +204,7 @@ pub async fn handle_playback_position_route(
                 None,
             );
         }
-        write_cors_json(stream, "400 Bad Request", br#"{"ok":false,"error":"invalid_json"}"#, head_only).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::BAD_REQUEST, br#"{"ok":false,"error":"invalid_json"}"#.to_vec(), head_only);
     };
     if input.device_label.trim().is_empty() {
         input.device_label = client.clone();
@@ -251,7 +219,7 @@ pub async fn handle_playback_position_route(
             emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
             log_lampa_sync_detailed(&client, &input, &prev, &res, diag_ev, diag_raw_ep, diag_pl_len);
             let body = serde_json::json!({ "ok": true, "result": res }).to_string();
-            write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
+            cors_json_response(StatusCode::OK, body.into_bytes(), head_only)
         }
         Err(err) => {
             crate::backend::hum_audio_proxy::log_module_event(
@@ -262,29 +230,23 @@ pub async fn handle_playback_position_route(
                 None,
             );
             let body = serde_json::json!({ "ok": false, "error": err }).to_string();
-            write_cors_json(stream, "500 Internal Server Error", body.as_bytes(), head_only).await?;
+            cors_json_response(StatusCode::INTERNAL_SERVER_ERROR, body.into_bytes(), head_only)
         }
     }
-    Ok(true)
 }
 
 /// Plugin-free TorrServer `/viewed` endpoint (`list` / `add` / `rem`) backed by `asrx_episode_progress`
 /// and mirrored to upstream MatriX, enabling watched-episode sync between Samsung & Android TV without plugin.
 pub async fn handle_viewed_route(
-    stream: &mut TcpStream,
     http: &reqwest::Client,
     matrix_url: &str,
     userdata_dir: &Path,
     peer_ip: &str,
     req: &ParsedHttpRequest,
     head_only: bool,
-) -> Result<bool, String> {
-    if req.path != "/viewed" {
-        return Ok(false);
-    }
+) -> Response {
     if req.method == "OPTIONS" {
-        write_cors_json(stream, "204 No Content", b"", true).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::NO_CONTENT, Vec::new(), true);
     }
     let ua = header_ua(req);
     let ua_short: String = ua.chars().take(120).collect();
@@ -296,8 +258,7 @@ pub async fn handle_viewed_route(
     if action == "add" || action == "rem" || action == "delete" {
         let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
         if !smart.publish_tv_sync {
-            write_cors_json(stream, "403 Forbidden", br#"{"ok":false,"error":"tv_sync_disabled"}"#, head_only).await?;
-            return Ok(true);
+            return cors_json_response(StatusCode::FORBIDDEN, br#"{"ok":false,"error":"tv_sync_disabled"}"#.to_vec(), head_only);
         }
     }
     let hash = body_json.get("hash").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
@@ -334,8 +295,7 @@ pub async fn handle_viewed_route(
             }
         }
         let _ = http.post(&up_url).json(&body_json).send().await;
-        write_cors_json(stream, "200 OK", br#"{"ok":true}"#, head_only).await?;
-        return Ok(true);
+        return cors_json_response(StatusCode::OK, br#"{"ok":true}"#.to_vec(), head_only);
     }
 
     // `list`: merge local SQLite watched indices with MatriX `/viewed`.
@@ -362,8 +322,7 @@ pub async fn handle_viewed_route(
         .map(|fi| serde_json::json!({ "hash": hash, "file_index": fi }))
         .collect();
     let out = serde_json::to_vec(&arr).unwrap_or_else(|_| b"[]".to_vec());
-    write_cors_json(stream, "200 OK", &out, head_only).await?;
-    Ok(true)
+    cors_json_response(StatusCode::OK, out, head_only)
 }
 
 fn log_lampa_sync_detailed(

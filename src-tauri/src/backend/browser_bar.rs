@@ -8,15 +8,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use axum::http::StatusCode;
+use axum::response::Response;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, Url};
-use tokio::net::TcpStream;
 
 use crate::backend::activity::emit_activity;
 use crate::backend::browser_vault;
+use crate::backend::lan_axum_helpers::cors_json_response;
 use crate::backend::lan_bridge_http::ParsedHttpRequest;
-use crate::backend::lan_bridge_playback::write_cors_json;
 
 static BROWSER_TOKENS: OnceLock<(String, String)> = OnceLock::new();
 static UNLOCK_LIMIT: OnceLock<Mutex<(u32, Option<Instant>)>> = OnceLock::new();
@@ -64,17 +65,15 @@ struct BookmarkBody {
 }
 
 pub async fn handle_browser_api_route(
-    stream: &mut TcpStream,
     userdata_dir: &Path,
     req: &ParsedHttpRequest,
     head_only: bool,
-) -> Result<bool, String> {
+) -> Option<Response> {
     if !req.path.starts_with("/api/browser/") {
-        return Ok(false);
+        return None;
     }
     if req.method == "OPTIONS" {
-        write_cors_json(stream, "204 No Content", b"", true).await?;
-        return Ok(true);
+        return Some(cors_json_response(StatusCode::NO_CONTENT, Vec::new(), true));
     }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/browser/status") => {
@@ -82,28 +81,24 @@ pub async fn handle_browser_api_route(
             let net = serde_json::json!({ "mode": px_mode, "label": px_label });
             let bookmarks = browser_vault::list_bookmarks(userdata_dir);
             let body = serde_json::json!({ "ok": true, "network": net, "bookmarks": bookmarks }).to_string();
-            write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
-            Ok(true)
+            Some(cors_json_response(StatusCode::OK, body.into_bytes(), head_only))
         }
         ("POST", "/api/browser/bookmark") => {
             let Ok(b) = serde_json::from_slice::<BookmarkBody>(&req.body) else {
-                write_cors_json(stream, "400 Bad Request", br#"{"ok":false}"#, head_only).await?;
-                return Ok(true);
+                return Some(cors_json_response(StatusCode::BAD_REQUEST, br#"{"ok":false}"#.to_vec(), head_only));
             };
             let _ = browser_vault::toggle_bookmark(userdata_dir, &b.url, &b.title);
             let body = serde_json::json!({ "ok": true, "bookmarks": browser_vault::list_bookmarks(userdata_dir) }).to_string();
-            write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
-            Ok(true)
+            Some(cors_json_response(StatusCode::OK, body.into_bytes(), head_only))
         }
         ("POST", "/api/browser/bookmark-delete") => {
             if let Ok(b) = serde_json::from_slice::<BookmarkBody>(&req.body) {
                 let _ = browser_vault::delete_bookmark(userdata_dir, &b.url);
             }
             let body = serde_json::json!({ "ok": true, "bookmarks": browser_vault::list_bookmarks(userdata_dir) }).to_string();
-            write_cors_json(stream, "200 OK", body.as_bytes(), head_only).await?;
-            Ok(true)
+            Some(cors_json_response(StatusCode::OK, body.into_bytes(), head_only))
         }
-        _ => Ok(false),
+        _ => None,
     }
 }
 

@@ -17,6 +17,10 @@ use crate::backend::sidecars::find_binary_on_disk;
 const DLNA_FLAGS_LIVE_TS: &str =
     "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
+fn default_dlna_protocol() -> String {
+    "dlna".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DlnaTvDevice {
     pub name: String,
@@ -34,6 +38,10 @@ pub struct DlnaTvDevice {
     pub is_legacy_tv: bool,
     #[serde(default)]
     pub is_samsung: bool,
+    #[serde(default = "default_dlna_protocol")]
+    pub protocol: String,
+    #[serde(default)]
+    pub cast_port: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -159,7 +167,7 @@ async fn soap_avt_retry(control_url: &str, action: &str, body_xml: String, timeo
     }
 }
 
-pub(super) async fn send_set_uri_and_play(
+pub async fn send_set_uri_and_play(
     control_url: &str,
     stream_url: &str,
     title: &str,

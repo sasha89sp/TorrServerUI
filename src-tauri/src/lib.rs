@@ -4,6 +4,7 @@
 pub mod backend;
 pub mod commands;
 pub mod commands_activity;
+pub mod commands_cast;
 pub mod commands_extra;
 pub mod commands_hum;
 pub mod commands_libreget;
@@ -130,6 +131,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 if let Some(backend) = app.try_state::<Arc<BackendState>>() {
                     crate::backend::engine_restore::save_exit_snapshot_once(&backend.userdata_dir, &backend.process_mgr, backend.lan_bridge.is_running(), backend.libreget_bridge.status(&backend.userdata_dir).running);
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
+                    crate::backend::tv_remux_hls::stop_all_hls_sessions(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                     crate::backend::activity_writer::flush_activity_writer();
@@ -452,6 +454,17 @@ pub fn run() {
             commands_tv::dlna_set_volume,
             commands_tv::dlna_set_mute,
             commands_tv::dlna_recast_remux,
+            commands_cast::cast_discover_tvs,
+            commands_cast::cast_probe_ip,
+            commands_cast::cast_url,
+            commands_cast::cast_control,
+            commands_cast::cast_seek,
+            commands_cast::cast_get_status,
+            commands_cast::cast_set_volume,
+            commands_cast::cast_set_mute,
+            commands_cast::hls_start_remux,
+            commands_cast::hls_stop_remux,
+            commands_cast::dlna_cast_hls,
             commands_tv::load_lampa_tv_prefs,
             commands_tv::save_lampa_tv_prefs,
             commands_tv::refresh_torrent_seeds,
@@ -509,6 +522,7 @@ pub fn run() {
                     #[cfg(desktop)] if let Some(w) = app.get_webview_window("main") { crate::backend::window_state::capture_and_save_window_state(&w, &backend.userdata_dir); }
                     crate::backend::engine_restore::save_exit_snapshot_once(&backend.userdata_dir, &backend.process_mgr, backend.lan_bridge.is_running(), backend.libreget_bridge.status(&backend.userdata_dir).running);
                     crate::backend::os_utils::clear_owned_system_proxy(&backend.userdata_dir);
+                    crate::backend::tv_remux_hls::stop_all_hls_sessions(&backend.userdata_dir);
                     let _ = backend.db.checkpoint_truncate();
                     backend.process_mgr.stop_all(&backend.userdata_dir);
                     crate::platform::android_bridge::stop_vpn_tun();

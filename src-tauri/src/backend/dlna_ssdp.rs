@@ -203,6 +203,8 @@ pub fn parse_renderer_xml(location: &str, peer_ip: &str, xml: &str) -> Option<(S
             rendering_control_url,
             is_legacy_tv,
             is_samsung,
+            protocol: "dlna".to_string(),
+            cast_port: 0,
         },
     ))
 }

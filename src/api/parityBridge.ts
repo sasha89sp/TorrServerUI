@@ -22,12 +22,15 @@ export interface DlnaTvDevice {
   rendering_control_url?: string;
   is_legacy_tv?: boolean;
   is_samsung?: boolean;
+  protocol?: 'dlna' | 'cast';
+  cast_port?: number;
 }
 
 export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
 export type LegacyTvVideoMode = 'auto' | 'always' | 'off';
 export type LegacyTvAudioMode = 'auto' | 'ac3' | 'aac' | 'copy';
 export type LegacyTvEncoderMode = 'auto' | 'cpu';
+export type TvStreamMode = 'auto' | 'mpegts' | 'hls';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
 const CACHED_TV_KEY = 'asrx.dlna.cached_tv.v1';
@@ -45,6 +48,7 @@ export interface DlnaTvProfile {
   audioMode?: LegacyTvAudioMode;
   encoderMode?: LegacyTvEncoderMode;
   legacyOverride?: 'auto' | 'yes' | 'no';
+  streamMode?: TvStreamMode;
 }
 
 export interface DlnaCachedTv {
@@ -57,6 +61,8 @@ export interface DlnaCachedTv {
   host_ip?: string;
   is_legacy_tv?: boolean;
   is_samsung?: boolean;
+  protocol?: 'dlna' | 'cast';
+  cast_port?: number;
   cachedAt: number;
 }
 
@@ -141,6 +147,9 @@ export interface DlnaRemoteSession {
   initialRemuxActive?: boolean;
   initialOffsetSecs?: number;
   initialDurationSecs?: number;
+  protocol?: 'dlna' | 'cast';
+  streamMode?: TvStreamMode;
+  hlsSessionId?: string;
   startedAt: number;
 }
 
@@ -154,6 +163,26 @@ export interface DlnaCastResult {
   tonemapped?: boolean;
   audio_plan: string;
   detail: string;
+  protocol?: 'dlna' | 'cast';
+  hls_session_id?: string;
+}
+
+export interface CastStatusInfo {
+  transport_state: string;
+  rel_time_secs: number;
+  duration_secs: number;
+  volume: number;
+  muted: boolean;
+  volume_supported: boolean;
+  track_uri: string;
+}
+
+export interface HlsSessionInfo {
+  session_id: string;
+  playlist_url: string;
+  encoder: string;
+  audio_plan: string;
+  start_secs: number;
 }
 
 export interface EpisodeSavedPosition {
@@ -327,6 +356,8 @@ export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
       host_ip: dev.host_ip,
       is_legacy_tv: flags.isLegacyTv,
       is_samsung: flags.isSamsung,
+      protocol: dev.protocol || (dev.control_url.startsWith('cast://') ? 'cast' : 'dlna'),
+      cast_port: dev.cast_port ?? 0,
       cachedAt: Date.now(),
     };
     localStorage.setItem(CACHED_TV_KEY, JSON.stringify(entry));
@@ -462,6 +493,7 @@ export function getEffectiveDlnaCompat(
   videoMode: LegacyTvVideoMode;
   audioMode: LegacyTvAudioMode;
   encoderMode: LegacyTvEncoderMode;
+  streamMode: TvStreamMode;
   isLegacyTv: boolean;
   isSamsung: boolean;
   hasCustomProfile: boolean;
@@ -479,6 +511,7 @@ export function getEffectiveDlnaCompat(
     videoMode: prof?.videoMode ?? getLegacyTvVideoMode(),
     audioMode: prof?.audioMode ?? getLegacyTvAudioMode(),
     encoderMode: prof?.encoderMode ?? getLegacyTvEncoderMode(),
+    streamMode: prof?.streamMode ?? 'auto',
     isLegacyTv,
     isSamsung: baseFlags.isSamsung,
     hasCustomProfile: Boolean(
@@ -487,6 +520,7 @@ export function getEffectiveDlnaCompat(
           prof.videoMode ||
           prof.audioMode ||
           prof.encoderMode ||
+          (prof.streamMode && prof.streamMode !== 'auto') ||
           (prof.legacyOverride && prof.legacyOverride !== 'auto'))
     ),
   };
@@ -541,6 +575,127 @@ export const parityBridge = {
     const list = await invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs });
     if (list.length > 0) saveCachedDlnaTv(list[0]);
     return list;
+  },
+  async castDiscoverTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
+    if (!isTauriRuntime()) return [];
+    return invokeTauri<DlnaTvDevice[]>('cast_discover_tvs', { timeoutMs });
+  },
+  async discoverAllTvs(timeoutMs = 2400): Promise<DlnaTvDevice[]> {
+    if (!isTauriRuntime()) return [];
+    const [dlna, cast] = await Promise.all([
+      invokeTauri<DlnaTvDevice[]>('dlna_discover_tvs', { timeoutMs }).catch(() => [] as DlnaTvDevice[]),
+      invokeTauri<DlnaTvDevice[]>('cast_discover_tvs', { timeoutMs }).catch(() => [] as DlnaTvDevice[]),
+    ]);
+    const combined = [
+      ...dlna.map((d) => ({ ...d, protocol: d.protocol || ('dlna' as const) })),
+      ...cast.map((c) => ({ ...c, protocol: 'cast' as const })),
+    ];
+    if (combined.length > 0) saveCachedDlnaTv(combined[0]);
+    return combined;
+  },
+  async castProbeIp(ip: string, port?: number): Promise<DlnaTvDevice> {
+    const dev = await invokeTauri<DlnaTvDevice>('cast_probe_ip', { ip, port: port ?? null });
+    return { ...dev, protocol: 'cast' };
+  },
+  async castUrlToChromecast(
+    controlUrl: string,
+    mediaUrl: string,
+    title: string,
+    opts?: {
+      posterUrl?: string;
+      streamMode?: TvStreamMode;
+      startSecs?: number;
+      audioIdx?: number;
+      audioCodec?: string;
+      audioMode?: LegacyTvAudioMode;
+      encoderMode?: LegacyTvEncoderMode;
+      forceH264?: boolean;
+    }
+  ): Promise<{
+    mode: string;
+    stream_url: string;
+    content_type: string;
+    hls_session_id: string;
+    encoder: string;
+    audio_plan: string;
+    start_secs: number;
+    detail: string;
+  }> {
+    return invokeTauri('cast_url', {
+      controlUrl,
+      mediaUrl,
+      title,
+      posterUrl: opts?.posterUrl ?? null,
+      streamMode: opts?.streamMode ?? 'auto',
+      startSecs: opts?.startSecs && opts.startSecs >= 5 ? Math.floor(opts.startSecs) : null,
+      audioIdx: opts?.audioIdx ?? 0,
+      audioCodec: opts?.audioCodec ?? null,
+      audioMode: opts?.audioMode ?? null,
+      encoderMode: opts?.encoderMode ?? null,
+      forceH264: opts?.forceH264 ?? false,
+    });
+  },
+  async castControl(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
+    await invokeTauri('cast_control', { controlUrl, action });
+  },
+  async castSeek(controlUrl: string, targetSecs: number): Promise<void> {
+    await invokeTauri('cast_seek', { controlUrl, targetSecs: Math.max(0, Math.floor(targetSecs)) });
+  },
+  async castGetStatus(controlUrl: string): Promise<CastStatusInfo> {
+    return invokeTauri<CastStatusInfo>('cast_get_status', { controlUrl });
+  },
+  async castSetVolume(controlUrl: string, volume: number): Promise<void> {
+    await invokeTauri('cast_set_volume', { controlUrl, volume: Math.max(0, Math.min(100, Math.round(volume))) });
+  },
+  async castSetMute(controlUrl: string, muted: boolean): Promise<void> {
+    await invokeTauri('cast_set_mute', { controlUrl, muted });
+  },
+  async hlsStartRemux(params: {
+    media_url: string;
+    seek_secs?: number;
+    audio_idx?: number;
+    audio_codec?: string;
+    aspect_mode?: string;
+    force_h264_1080p?: boolean;
+    audio_mode?: string;
+    encoder_mode?: string;
+    is_samsung?: boolean;
+    owner_key?: string;
+  }): Promise<HlsSessionInfo> {
+    return invokeTauri<HlsSessionInfo>('hls_start_remux', { params });
+  },
+  async hlsStopRemux(sessionId: string): Promise<void> {
+    if (!sessionId || !isTauriRuntime()) return;
+    await invokeTauri('hls_stop_remux', { sessionId }).catch(() => undefined);
+  },
+  async dlnaCastHls(opts: {
+    controlUrl: string;
+    mediaUrl: string;
+    title: string;
+    posterUrl?: string;
+    seekSecs?: number;
+    audioIdx?: number;
+    audioCodec?: string;
+    aspectMode?: DlnaAspectMode;
+    forceH264?: boolean;
+    audioMode?: LegacyTvAudioMode;
+    encoderMode?: LegacyTvEncoderMode;
+    isSamsung?: boolean;
+  }): Promise<HlsSessionInfo> {
+    return invokeTauri<HlsSessionInfo>('dlna_cast_hls', {
+      controlUrl: opts.controlUrl,
+      mediaUrl: opts.mediaUrl,
+      title: opts.title,
+      posterUrl: opts.posterUrl ?? null,
+      seekSecs: opts.seekSecs && opts.seekSecs >= 5 ? Math.floor(opts.seekSecs) : 0,
+      audioIdx: opts.audioIdx ?? 0,
+      audioCodec: opts.audioCodec ?? null,
+      aspectMode: opts.aspectMode ?? 'fit',
+      forceH264: opts.forceH264 ?? false,
+      audioMode: opts.audioMode ?? getLegacyTvAudioMode(),
+      encoderMode: opts.encoderMode ?? getLegacyTvEncoderMode(),
+      isSamsung: opts.isSamsung ?? false,
+    });
   },
   async castUrlToTv(
     controlUrl: string,

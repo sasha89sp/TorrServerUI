@@ -1531,3 +1531,15 @@
   - В кнопке «Проверить IP» внедрены проверки и подсказки: сообщение об отсутствии профилей или выключенном режиме выдаётся сразу вместо сухого отказа подключения к порту.
   - По правилу п. 9 `AGENTS.md` версия синхронно повышена `1.5.11 → 1.5.12`.
 - **Причина:** Устраняет ложные ошибки недоступности портов, даёт пользователю полный контроль над туннелем и понятные объяснения статуса.
+
+## ADR-130: Миграция LAN-моста на `axum 0.7`, HLS remux и pure-Rust Chromecast (`tokio-rustls` + `ring`) (`2027-01-02`)
+- **Контекст:** На втором этапе развития ТВ/LAN-стека требовалось заменить ручной парсинг HTTP в `lan_bridge` на надёжный роутер с `Range 206`/`HEAD`, добавить HLS-доставку (`.m3u8` + `.ts`) для старых/капризных ТВ и плееров, а также поддержать Chromecast (`Google Cast`) на Windows, macOS, Linux и Android без привязки к OpenSSL, `aws-lc-rs` или CMake.
+- **Решение:**
+  - **Новые крейты в `src-tauri/Cargo.toml`:** добавлены `axum = "0.7"` (`http1`, `tokio`, `query`, `json`), `tokio-util = "0.7"` (`io`), `tokio-rustls = "0.26"` и `rustls = "0.23"` (`default-features = false`, `features = ["ring", "std", "tls12"]`). Бэкенд `ring` уже присутствовал транзитивно — внешняя сборка C/OpenSSL не требуется.
+  - **Модульный `axum`-роутер (`lan_bridge.rs`, `lan_axum_helpers.rs`, `lan_routes_media.rs`, `lan_routes_lampa.rs`, `lan_routes_tv.rs`):** маршруты вынесены в тематические роутеры; `HEAD` обслуживается автоматически через `get(...)`; из-за отсутствия `stream`-фичи у `reqwest` проксирование `MatriX` и `tv-remux` реализовано через `tokio::io::duplex` + `ReaderStream`. `lan_bridge_http.rs` сохранён для `libreget_bridge.rs`.
+  - **HLS remux (`tv_remux_hls.rs`):** сегменты `4s`, `event`-плейлист, `independent_segments+temp_file`, GOP-ключевые кадры на перекодировании, проверка путей против traversal, HW→CPU fallback, учёт `android_tools::tools_info().ffmpeg_path`, `process_guard::assign_pid`, фоновый GC и гарантированная остановка сессий в `lib.rs` при выходе (`tray quit` / `RunEvent::Exit`).
+  - **Pure-Rust Cast v2 (`cast_discovery.rs`, `cast_client.rs`, `commands_cast.rs`):** обнаружение по mDNS `_googlecast._tcp.local` + ручная проверка `probe_cast_device_by_ip` (только частные/loopback IPv4), бинарный Cast v2 TLS/Protobuf (`LanCastCertVerifier`, `CC1AD845`, `PING/PONG`) и 11 IPC-команд с трассой в «Реальный монитор».
+  - **Единый транспорт ТВ на фронтенде (`tvTransport.ts`, `parityBridge.ts`, `useDlnaRemote.ts`):** общая модель устройства (`protocol: 'dlna' | 'cast'`, `cast_port`), режим потока `auto | mpegts | hls`, объединённый поиск `discoverAllTvs()` и ручной ввод `Cast IP`.
+  - **Версия:** синхронно повышена `1.7.13 → 1.7.14`.
+- **Причина:** Повышает совместимость со старыми и современными телевизорами (DLNA MPEG-TS, HLS и Google Cast), упрощает поддержку HTTP-моста и сохраняет полную кроссплатформенность сборки без системных TLS-библиотек.
+
