@@ -39,7 +39,7 @@ export type LegacyTvRemuxMode = 'auto' | 'always' | 'off';
 export type LegacyTvVideoMode = 'auto' | 'always' | 'off';
 export type LegacyTvAudioMode = 'auto' | 'ac3' | 'aac' | 'copy';
 export type LegacyTvEncoderMode = 'auto' | 'cpu';
-export type TvStreamMode = 'auto' | 'mpegts' | 'hls';
+export type TvStreamMode = 'auto' | 'direct' | 'mpegts' | 'hls';
 
 const PREFERRED_TV_KEY = 'asrx.dlna.selected_tv.v1';
 const CACHED_TV_KEY = 'asrx.dlna.cached_tv.v1';
@@ -614,6 +614,57 @@ export function rememberDlnaWorkingMode(
   return next;
 }
 
+/**
+ * Applies a user-selected TV stream mode and clears stale fallback history when switching
+ * back to `direct` or `auto` so a previously saved `HLS` mode cannot override the choice.
+ */
+export function applyDlnaStreamMode(
+  controlUrl: string,
+  mode: TvStreamMode,
+  infohash?: string
+): DlnaTvProfile | null {
+  if (!controlUrl || controlUrl === 'auto') {
+    setLegacyTvRemuxMode(mode === 'mpegts' ? 'always' : 'auto');
+    return null;
+  }
+  const prev = getDlnaTvProfile(controlUrl) ?? {};
+  const next: DlnaTvProfile = { ...prev };
+  const hashLow = infohash?.trim().toLowerCase() || '';
+  if (mode === 'direct') {
+    next.streamMode = 'direct';
+    next.remuxMode = 'auto';
+    if (next.lastWorkingMode && next.lastWorkingMode !== 'direct') {
+      delete next.lastWorkingMode;
+      delete next.lastWorkingAt;
+    }
+    if (hashLow && next.hashModes?.[hashLow]) {
+      const copy = { ...next.hashModes };
+      delete copy[hashLow];
+      next.hashModes = copy;
+    }
+  } else if (mode === 'mpegts') {
+    next.streamMode = 'mpegts';
+    next.remuxMode = 'always';
+  } else if (mode === 'hls') {
+    next.streamMode = 'hls';
+    next.remuxMode = 'auto';
+  } else {
+    next.streamMode = 'auto';
+    next.remuxMode = 'auto';
+    if (next.lastWorkingMode === 'hls' || next.lastWorkingMode === 'mpegts') {
+      delete next.lastWorkingMode;
+      delete next.lastWorkingAt;
+    }
+    if (hashLow && next.hashModes?.[hashLow]) {
+      const copy = { ...next.hashModes };
+      delete copy[hashLow];
+      next.hashModes = copy;
+    }
+  }
+  setDlnaTvProfile(controlUrl, next);
+  return next;
+}
+
 export function getEffectiveDlnaCompat(
   controlUrl: string,
   dev?: {
@@ -655,12 +706,14 @@ export function getEffectiveDlnaCompat(
         : hashMode === 'mpegts'
           ? 'mpegts'
           : hashMode === 'direct'
-            ? 'auto'
+            ? 'direct'
             : prof?.lastWorkingMode === 'hls'
               ? 'hls'
-              : 'auto';
+              : prof?.lastWorkingMode === 'mpegts'
+                ? 'mpegts'
+                : 'auto';
   return {
-    remuxMode: prof?.remuxMode ?? getLegacyTvRemuxMode(),
+    remuxMode: explicitStream === 'mpegts' ? 'always' : (prof?.remuxMode ?? getLegacyTvRemuxMode()),
     videoMode: prof?.videoMode ?? getLegacyTvVideoMode(),
     audioMode: prof?.audioMode ?? getLegacyTvAudioMode(),
     encoderMode: prof?.encoderMode ?? getLegacyTvEncoderMode(),

@@ -1,6 +1,7 @@
 import type {
   ColumnRuntimeState,
   PerTabTableStore,
+  PlayCellStyle,
   RowViewMode,
   TableV2Config,
 } from '../types/tableV2';
@@ -97,7 +98,7 @@ interface PresetSpec {
 const PRESET_SPECS: Record<string, PresetSpec> = {
   basic_search_top: {
     cols: [
-      'poster', 'title', 'season_episodes', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
+      'poster', 'title', 'release', 'seeds', 'date', 'tracker', 'library', 'watched',
       'kp', 'imdb', 'quality', 'size', 'leechers',
       'act_play', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions', 'act_share', 'act_watched',
     ],
@@ -107,10 +108,10 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   releases: {
     cols: [
-      'poster', 'title', 'season_episodes', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
-      'library', 'watched', 'resume_pos', 'kp', 'imdb', 'quality',
+      'poster', 'title', 'release', 'seeds', 'added_at', 'tracker', 'playlist',
+      'library', 'watched', 'kp', 'imdb', 'quality',
       'speed_dl', 'speed_ul', 'size', 'ram', 'progress',
-      'act_play', 'act_resume', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
+      'act_play', 'act_add_playlist', 'act_tv', 'act_download', 'act_favorite', 'act_versions',
       'act_share', 'act_watched', 'act_export_m3u', 'act_refresh', 'act_delete_disk',
     ],
     sortCol: 'added_at',
@@ -131,8 +132,8 @@ const PRESET_SPECS: Record<string, PresetSpec> = {
   },
   history_favorites: {
     cols: [
-      'poster', 'title', 'season_episodes', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
-      'kp', 'imdb', 'resume_pos', 'launch_count', 'watched', 'date', 'size',
+      'poster', 'title', 'media_type', 'release', 'tracker', 'hdr_profile', 'quality',
+      'kp', 'imdb', 'launch_count', 'watched', 'date', 'size',
       'act_play', 'act_readd', 'act_tv', 'act_favorite', 'act_open_web', 'act_remove_list',
     ],
     sortCol: 'date',
@@ -282,6 +283,7 @@ export function buildTableV2Preset(presetId: string, rowViewMode?: RowViewMode):
     expandedPosterPx: 145,
     expandedHeaderScalePct: 100,
     expandedShowDesc: true,
+    playCellStyle: 'pill',
     dateFormat: 'dd.mm.yy',
     checkboxMode: 'hover',
     showSummary: true,
@@ -384,6 +386,10 @@ export function normalizeTableConfig(
   );
   const expandedShowDesc =
     typeof raw.expandedShowDesc === 'boolean' ? raw.expandedShowDesc : (base.expandedShowDesc ?? true);
+  const playCellStyle: PlayCellStyle =
+    raw.playCellStyle === 'pill' || raw.playCellStyle === 'stacked' || raw.playCellStyle === 'icon_only'
+      ? raw.playCellStyle
+      : (base.playCellStyle ?? 'pill');
 
   return {
     ...base,
@@ -411,6 +417,7 @@ export function normalizeTableConfig(
     expandedHeaderScalePct,
     expandedIconScalePct,
     expandedShowDesc,
+    playCellStyle,
   };
 }
 
@@ -424,6 +431,7 @@ export function normalizePerTabTableStore(
   const migrateAutoToFull = typeof src.schemaVersion !== 'number' || src.schemaVersion < 3;
   let migrateHideDupPeers = false;
   let migrateHideTableCb = false;
+  let migrateMergePlayCols = false;
   if (!skipOneTimeMigrations) {
     try {
       if (
@@ -447,7 +455,29 @@ export function normalizePerTabTableStore(
     } catch {
       migrateHideTableCb = false;
     }
+    try {
+      if (
+        typeof window !== 'undefined' &&
+        window.localStorage.getItem('asrx.merge_play_resume_v1') !== '1'
+      ) {
+        migrateMergePlayCols = true;
+        window.localStorage.setItem('asrx.merge_play_resume_v1', '1');
+      }
+    } catch {
+      migrateMergePlayCols = false;
+    }
   }
+  const applyMergePlayCols = (cfg: TableV2Config) => {
+    cfg.playCellStyle = cfg.playCellStyle || 'pill';
+    for (const col of cfg.columns) {
+      if (col.id === 'season_episodes' || col.id === 'resume_pos' || col.id === 'act_resume') {
+        col.visible = false;
+      } else if (col.id === 'act_play') {
+        col.visible = true;
+        if (col.widthPx <= 48) col.widthPx = 104;
+      }
+    }
+  };
   const perTab: Record<string, TableV2Config> = {};
   if (src.perTab && typeof src.perTab === 'object') {
     for (const [key, cfg] of Object.entries(src.perTab)) {
@@ -481,6 +511,9 @@ export function normalizePerTabTableStore(
           normalized.checkboxMode = 'hover';
         }
       }
+      if (migrateMergePlayCols) {
+        applyMergePlayCols(normalized);
+      }
       perTab[key] = normalized;
     }
   }
@@ -494,6 +527,9 @@ export function normalizePerTabTableStore(
     if (sharedNorm.checkboxMode === 'always') {
       sharedNorm.checkboxMode = 'hover';
     }
+  }
+  if (migrateMergePlayCols) {
+    applyMergePlayCols(sharedNorm);
   }
   return {
     schemaVersion: 3,
@@ -626,11 +662,13 @@ export function computeAutoVisibleColumns(
     result = result.map((c) => (c.id === 'title' ? { ...c, widthPx: Math.min(c.widthPx, maxTitleW) } : c));
     // If still slightly wider than budget, slim down status/action widths gently
     const finalTotal = result.reduce((sum, c) => sum + c.widthPx, 0);
+    const playStyle = cfg.playCellStyle ?? 'pill';
+    const mobilePlayW = playStyle === 'pill' ? 76 : playStyle === 'stacked' ? 60 : 32;
     if (finalTotal > budget) {
       result = result.map((c) =>
         c.id === 'status' ? { ...c, widthPx: Math.max(76, Math.min(c.widthPx, 86)) }
           : c.id === 'select_cb' ? { ...c, widthPx: 30 }
-            : c.id === 'act_play' ? { ...c, widthPx: 30 }
+            : c.id === 'act_play' ? { ...c, widthPx: Math.min(c.widthPx, mobilePlayW) }
               : c
       );
       const adjOther = result.reduce((sum, c) => (c.id === 'title' ? sum : sum + c.widthPx), 0);

@@ -4,10 +4,11 @@ import type {
   CheckboxShowMode,
   ColumnSpec,
   DateFormatKindV2,
+  PlayCellStyle,
 } from '../../types/tableV2';
 import { isNonMediaTorrentRow, resolveCoverClickAction } from '../../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../../utils/posterFallback';
-import { getEpisodeItems, isLikelySeriesRow } from '../../utils/mediaEpisodes';
+import { getEpisodeItems, getPlayCellSummary, isLikelySeriesRow } from '../../utils/mediaEpisodes';
 import { getCellRawValue } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
 
@@ -28,6 +29,13 @@ interface TableCellRendererProps {
   onRowAction: (actionId: string, row: MediaRow, e: React.MouseEvent) => void;
   rowPlayState?: 'playing' | 'paused' | 'idle';
   actionIconSize?: number;
+  playCellStyle?: PlayCellStyle;
+  savedState?: {
+    position_secs?: number;
+    duration_secs?: number;
+    episode_idx?: number;
+    episode_label?: string;
+  } | null;
   onOpenSeriesPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
 }
 
@@ -149,6 +157,8 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   onRowAction,
   rowPlayState = 'idle',
   actionIconSize = 13,
+  playCellStyle = 'pill',
+  savedState,
   onOpenSeriesPicker,
 }) => {
   if (spec.id === 'select_cb') {
@@ -228,10 +238,49 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
                   : spec.id === 'act_tv'
                     ? 'На ТВ: выбор и проверка'
                     : spec.label;
+    const isVideoPlayAct =
+      isPlayAct &&
+      !isPlayAsDownload &&
+      row.type !== 'Трек' &&
+      row.type !== 'Альбом' &&
+      row.type !== 'Плейлист';
+    const playSummary = isVideoPlayAct
+      ? getPlayCellSummary(row, savedState?.position_secs, savedState?.episode_idx)
+      : null;
+    const isActiveStyle =
+      isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow || isRowPaused;
+    const resolvedTitle =
+      isVideoPlayAct && playSummary?.fullLabel
+        ? `${title} · ${playSummary.fullLabel}`
+        : title;
+
+    if (isVideoPlayAct && playSummary?.compactLabel && playCellStyle !== 'icon_only') {
+      const isPill = playCellStyle === 'pill';
+      return (
+        <button
+          type="button"
+          className={`${isPill ? 'vt-play-pill' : 'vt-play-stacked'} has-meta${isActiveStyle ? ' active' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRowAction(spec.id, row, e);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+          title={resolvedTitle}
+          aria-label={`${resolvedTitle}: ${row.title}`}
+          aria-pressed={isPlayingNow}
+        >
+          <ArgusIcon name={glyph} size={Math.max(10, actionIconSize - 1)} />
+          <span className={`${isPill ? 'vt-play-pill-txt' : 'vt-play-stacked-sub'} mono tnum`}>
+            {playSummary.compactLabel}
+          </span>
+        </button>
+      );
+    }
+
     return (
       <button
         type="button"
-        className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isFav || isLiked || isWatched || isInPl || isPlayingNow || isPausedNow || isRowPaused ? ' active' : ''}`}
+        className={`vt-act-btn${isDanger ? ' danger' : isWarn ? ' warn' : ''}${isActiveStyle ? ' active' : ''}`}
         disabled={isUnaddedSearchPause}
         style={isUnaddedSearchPause ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
         onClick={(e) => {
@@ -239,8 +288,9 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
           if (isUnaddedSearchPause) return;
           onRowAction(isPlayAsDownload ? 'act_download' : spec.id, row, e);
         }}
-        title={title}
-        aria-label={isPlayAct || isPauseAct || isDanger || isWarn ? `${title}: ${row.title}` : undefined}
+        onDoubleClick={(e) => e.stopPropagation()}
+        title={resolvedTitle}
+        aria-label={isPlayAct || isPauseAct || isDanger || isWarn ? `${resolvedTitle}: ${row.title}` : undefined}
         aria-pressed={isPlayAct && !isNonMedia ? isPlayingNow : isPauseAct && !isUnaddedSearchPause ? isRowPaused : undefined}
       >
         <ArgusIcon name={glyph} size={actionIconSize} />
@@ -420,6 +470,23 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
   }
 
   const str = String(raw);
+  if (spec.id === 'resume_pos' && str && str !== '—' && onOpenSeriesPicker) {
+    return (
+      <button
+        type="button"
+        className="vt-ep-col-btn has-count"
+        onClick={(e) => {
+          e.stopPropagation();
+          const rect = e.currentTarget.getBoundingClientRect();
+          onOpenSeriesPicker(row, { x: rect.left, y: rect.bottom });
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        title={`Открыть выбор позиции / серии: ${str}`}
+      >
+        <span className="mono tnum">{str}</span>
+      </button>
+    );
+  }
   const peersUnchecked = spec.id === 'peers' && row.seeds === 0 && row.leechers === 0 && !row.seeds_updated_at;
   if (peersUnchecked) return <span style={{ color: 'var(--text-dim)' }}>—</span>;
   return <span className={spec.mono ? 'mono tnum' : ''}>{str || '—'}</span>;

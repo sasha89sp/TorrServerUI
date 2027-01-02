@@ -60,7 +60,7 @@ export const tvTransport = {
     if (proto === 'cast') {
       const res = await parityBridge.castUrlToChromecast(controlUrl, mediaUrl, title, {
         posterUrl: opts?.posterUrl,
-        streamMode,
+        streamMode: streamMode === 'direct' ? 'auto' : streamMode,
         startSecs: opts?.startSecs,
         audioMode: opts?.audioMode,
         encoderMode: opts?.encoderMode,
@@ -107,12 +107,14 @@ export const tvTransport = {
         hls_session_id: hls.session_id,
       };
     }
+    const isExplicitMpegts = streamMode === 'mpegts';
+    const isExplicitDirect = streamMode === 'direct';
     const res = await parityBridge.castUrlToTv(controlUrl, mediaUrl, title, {
       posterUrl: opts?.posterUrl,
-      remuxLegacy: opts?.remuxLegacy,
-      remuxMode: opts?.remuxMode ?? getLegacyTvRemuxMode(),
-      videoMode: opts?.videoMode ?? getLegacyTvVideoMode(),
-      audioMode: opts?.audioMode ?? getLegacyTvAudioMode(),
+      remuxLegacy: isExplicitMpegts ? true : isExplicitDirect ? false : opts?.remuxLegacy,
+      remuxMode: isExplicitMpegts ? 'always' : isExplicitDirect ? 'off' : (opts?.remuxMode ?? getLegacyTvRemuxMode()),
+      videoMode: isExplicitDirect ? 'off' : (opts?.videoMode ?? getLegacyTvVideoMode()),
+      audioMode: isExplicitDirect ? 'auto' : (opts?.audioMode ?? getLegacyTvAudioMode()),
       encoderMode: opts?.encoderMode ?? getLegacyTvEncoderMode(),
       isLegacyTv: opts?.isLegacyTv,
       isSamsung: opts?.isSamsung,
@@ -204,7 +206,7 @@ export const tvTransport = {
     if (proto === 'cast') {
       const res = await parityBridge.castUrlToChromecast(opts.controlUrl, opts.mediaUrl, opts.title, {
         posterUrl: opts.posterUrl,
-        streamMode: opts.streamMode === 'mpegts' ? 'auto' : (opts.streamMode ?? 'hls'),
+        streamMode: opts.streamMode === 'mpegts' || opts.streamMode === 'direct' ? 'auto' : (opts.streamMode ?? 'hls'),
         startSecs: opts.seekSecs,
         audioIdx: opts.audioIdx,
         audioCodec: opts.audioCodec,

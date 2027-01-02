@@ -1,8 +1,23 @@
 project: AsrX
-version: "1.7.24"
+version: "1.7.26"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.26 (Объединение Play + Серия + Позиция, настраиваемый вид кнопки и перенос серий/старта на ТВ):
+  1) `tableV2.ts`, `tableCatalog.ts`, `tablePresets.ts`, `argusCatalog.ts`, `mediaEpisodes.ts`: добавлен `PlayCellStyle` (`'pill' | 'stacked' | 'icon_only'`, по умолчанию `'pill'`), `season_episodes` / `resume_pos` / `act_resume` скрыты по умолчанию (`asrx.merge_play_resume_v1`), добавлены `formatMediaClock` и `getPlayCellSummary`.
+  2) `TableCellRenderer.tsx`, `UnifiedTableV2.tsx`, `argus-table.css`, `TablesConfigSubPanel.tsx`, `TableV2Modal.tsx`: умная ячейка `act_play` в 3 стилях и настройка «Вид кнопки «Смотреть»».
+  3) `EpisodePickerPopover.tsx`, `App.tsx`: новый 1-файловый фильм запускается в 1 клик; фильм с прогрессом открывает диалог «Продолжить с MM:SS / Начать сначала (00:00)»; сериал открывает единый поповер без кнопок ТВ; добавлен `startSecsOverride` в `handlePlayRow`.
+  4) `TvQuickPopover.tsx`, `App.tsx`: выбор серии (и подгрузка файлов) + выбор старта «С MM:SS / Сначала» перенесены в поповер на иконке ТВ (`startSecsOverride` в `handleCastToTv`).
+  5) Версия `1.7.25 → 1.7.26` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-141`).
+  Следующий шаг: запушить `v1.7.26` и проверить на Windows/Android сценарии запуска нового фильма (1 клик), фильма с прогрессом (продолжить/сначала), сериала и отправки выбранной серии на ТВ.
+  v1.7.25 (Автоматическая отправка на ТВ, защита от 701, фикс сброса HLS, «Стоп ТВ» и чистка логов):
+  1) `dlna_cast.rs`, `commands_cast.rs`: добавлена `stop_and_wait_ready` (ожидание выхода ТВ из `TRANSITIONING`) и 3-кратный повтор при `701: Transition not available`; `dlna_cast_hls` теперь останавливает старый поток перед `SetAVTransportURI`.
+  2) `parityBridge.ts`, `tvTransport.ts`, `DownloadsLampaPanel.tsx`: добавлен явный режим `'direct'` в `TvStreamMode` и `applyDlnaStreamMode` (очищает устаревшие `lastWorkingMode` / `hashModes[infohash]` при возврате на `Direct`/`Авто`).
+  3) `App.tsx`: автооткат при старте `Direct → MPEG-TS → HLS` (кроме HTTP-ошибок MatriX, HLS оставлен как резервный повтор), обновлена подпись `достаточно_7д=`.
+  4) `TvQuickPopover.tsx`: автопроверка ТВ при открытии, показ `tv_transport_state`, кнопка «Стоп ТВ», 4-позиционный переключатель `Авто | Direct | MPEG-TS | HLS` и исправление склейки `UHDHLS`.
+  5) `lan_bridge_playback.rs`, `TableCellRenderer.tsx`: фильтрация локального `ffmpeg` из `LAN stream hit (без плагина Lampa)` и защита от всплытия `onDoubleClick` на кнопках действий строки.
+  6) Версия `1.7.24 → 1.7.25` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-140`).
+  Следующий шаг: запушить `v1.7.25`, проверить сборку Rust CI на GitHub и прогнать на Samsung `75" Crystal UHD` (открытие поповера → автостатус → «Стоп ТВ» при зависании → отправка в `Авто`/`Direct` с откатом).
   v1.7.24 (Компактное меню ТВ с выбором устройства и встроенным тестом «Проверить ТВ»):
   1) `src/components/table/TvQuickPopover.tsx`: новый адаптивный поповер (clamping по экрану, `min(320px, calc(100vw - 16px))`) — отправка на текущий ТВ с бейджем режима (`Direct` / `MPEG-TS` / `HLS`), переключение между найденными DLNA/Cast ТВ с повторным поиском, запуск `dlna_self_check` с компактным результатом прямо внутри окна (LAN, `:8091`, `ffmpeg`, ТВ, чипы форматов, кнопка применения режима) и переход в «Настройки ТВ…».
   2) `UnifiedTableV2.tsx`, `TableContextMenu.tsx`, `TableCellRenderer.tsx`, `RightInspector.tsx`, `App.tsx`: ЛКМ по значку ТВ в таблице, пункт меню строки и кнопки «На ТВ» в инспекторе открывают единый `TvQuickPopover`.

@@ -9,7 +9,7 @@ use crate::backend::cast_client::{
     cast_control_media, cast_load_media, cast_seek_media, CastStatusInfo,
 };
 use crate::backend::cast_discovery::{discover_cast_devices, probe_cast_device_by_ip};
-use crate::backend::dlna_cast::{send_set_uri_and_play, DlnaTvDevice};
+use crate::backend::dlna_cast::{send_set_uri_and_play, stop_and_wait_ready, DlnaTvDevice};
 use crate::backend::lan_bridge_http::guess_mime_from_url;
 use crate::backend::net_lan::{detect_lan_ip_fast, rewrite_loopback_to_lan};
 use crate::backend::tv_remux_hls::{start_hls_session, stop_hls_session, HlsRemuxParams, HlsSessionInfo};
@@ -415,6 +415,7 @@ pub async fn dlna_cast_hls(
         owner_key: control_url.clone(),
     };
     let info = start_hls_session(&backend.userdata_dir, &lan_base, params).await?;
+    stop_and_wait_ready(&control_url).await;
     if let Err(err) = send_set_uri_and_play(
         &control_url,
         &info.playlist_url,

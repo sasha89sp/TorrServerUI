@@ -232,18 +232,19 @@ function buildMainPresetTableStore() {
   return createDefaultPerTabStore();
 }
 
-function enableSeasonEpisodesAfterTitle(
+function mergePlayAndResumeCols(
   cfg: ReturnType<typeof createDefaultPerTabStore>['shared']
 ) {
-  const cols = [...cfg.columns];
-  const epIdx = cols.findIndex((c) => c.id === 'season_episodes');
-  if (epIdx < 0) return cfg;
-  const [epCol] = cols.splice(epIdx, 1);
-  const patched = { ...epCol, visible: true, widthPx: 68, pin: 'none' as const };
-  const titleIdx = cols.findIndex((c) => c.id === 'title');
-  const insertAt = titleIdx >= 0 ? titleIdx + 1 : 0;
-  cols.splice(insertAt, 0, patched);
-  return { ...cfg, columns: cols };
+  const cols = cfg.columns.map((c) => {
+    if (c.id === 'season_episodes' || c.id === 'resume_pos' || c.id === 'act_resume') {
+      return { ...c, visible: false };
+    }
+    if (c.id === 'act_play') {
+      return { ...c, visible: true, widthPx: Math.max(c.widthPx || 0, 104) };
+    }
+    return c;
+  });
+  return { ...cfg, playCellStyle: 'pill' as const, columns: cols };
 }
 
 function buildBuiltinLitePreset(): WorkspacePreset {
@@ -257,11 +258,9 @@ function buildBuiltinLitePreset(): WorkspacePreset {
   const rawStore = parsed.table_store
     ? normalizePerTabTableStore(parsed.table_store, true)
     : createDefaultPerTabStore();
-  const nextPerTab = { ...rawStore.perTab };
-  for (const tabKey of ['releases', 'history', 'favorites'] as const) {
-    if (nextPerTab[tabKey]) {
-      nextPerTab[tabKey] = enableSeasonEpisodesAfterTitle(nextPerTab[tabKey]);
-    }
+  const nextPerTab: typeof rawStore.perTab = {};
+  for (const [tabKey, cfg] of Object.entries(rawStore.perTab)) {
+    nextPerTab[tabKey] = mergePlayAndResumeCols(cfg);
   }
   const hiddenInLite = new Set<TabId>(['my_wave', 'community']);
   const baseNav =
@@ -301,7 +300,7 @@ function buildBuiltinLitePreset(): WorkspacePreset {
         : ['online', 'awg', 'tor', 'webdav', 'lampa_tv', 'activity', 'cpu_ram', 'profile', 'version'],
     table_store: {
       ...rawStore,
-      shared: enableSeasonEpisodesAfterTitle(rawStore.shared),
+      shared: mergePlayAndResumeCols(rawStore.shared),
       perTab: nextPerTab,
     },
     header_config: parsed.header_config

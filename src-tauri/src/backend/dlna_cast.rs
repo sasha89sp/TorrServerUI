@@ -169,6 +169,26 @@ async fn soap_avt_retry(control_url: &str, action: &str, body_xml: String, timeo
     }
 }
 
+/// Sends UPnP Stop and polls briefly until TVs stuck in TRANSITIONING settle.
+pub async fn stop_and_wait_ready(control_url: &str) {
+    let urn = "urn:schemas-upnp-org:service:AVTransport:1";
+    let stop_body = "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>".to_string();
+    let state_body = "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>".to_string();
+    if soap_call(control_url, urn, "Stop", stop_body, 2000).await.is_ok() {
+        tokio::time::sleep(Duration::from_millis(260)).await;
+    }
+    for _ in 0..4 {
+        let Ok(xml) = soap_call(control_url, urn, "GetTransportInfo", state_body.clone(), 1200).await else {
+            break;
+        };
+        let st = extract_xml_tag_ci(&xml, "CurrentTransportState").unwrap_or_default();
+        if !st.trim().eq_ignore_ascii_case("TRANSITIONING") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(280)).await;
+    }
+}
+
 pub async fn send_set_uri_and_play(
     control_url: &str,
     stream_url: &str,
@@ -233,7 +253,22 @@ pub async fn send_set_uri_and_play_ext(
         xml_escape(stream_url),
         xml_escape(&didl),
     );
-    soap_avt_retry(control_url, "SetAVTransportURI", set_body, 6000).await?;
+    let set_delays = [400u64, 700, 1000];
+    let mut set_attempt = 0usize;
+    loop {
+        match soap_avt_retry(control_url, "SetAVTransportURI", set_body.clone(), 6000).await {
+            Ok(_) => break,
+            Err(err) if is_dlna_transition_701(&err) && set_attempt < set_delays.len() => {
+                if set_attempt == 0 {
+                    stop_and_wait_ready(control_url).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(set_delays[set_attempt])).await;
+                }
+                set_attempt += 1;
+            }
+            Err(err) => return Err(err),
+        }
+    }
 
     let play_body = "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>".to_string();
     let state_body = "<u:GetTransportInfo xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:GetTransportInfo>".to_string();
@@ -315,11 +350,7 @@ pub async fn cast_url_to_tv(
         }
     }
 
-    let stop_body = "<u:Stop xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\"><InstanceID>0</InstanceID></u:Stop>".to_string();
-    if soap_call(control_url, "urn:schemas-upnp-org:service:AVTransport:1", "Stop", stop_body, 2000).await.is_ok() {
-        // Older Philips & Samsung Orsay UPnP stacks often reset their TCP socket right after Stop.
-        tokio::time::sleep(Duration::from_millis(260)).await;
-    }
+    stop_and_wait_ready(control_url).await;
 
     let should_probe = !is_audio
         && has_ffmpeg

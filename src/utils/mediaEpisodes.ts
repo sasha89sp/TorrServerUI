@@ -157,3 +157,69 @@ export function parseSavedEpisodeRawIdx(
   }
   return null;
 }
+
+export function formatMediaClock(secsRaw: number): string {
+  const s = Math.max(0, Math.floor(secsRaw));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+export interface PlayCellSummary {
+  isSeries: boolean;
+  hasResume: boolean;
+  /** Compact inline label for Play button pill/subline, e.g. `42:15`, `С2 · 14:20`, `12 сер.`, or empty string. */
+  compactLabel: string;
+  /** Full resume text for tooltip, e.g. `С2 · 14:20 (3/12)`. */
+  fullLabel: string;
+  episodeCount: number;
+}
+
+export function getPlayCellSummary(
+  row: MediaRow,
+  savedPosSecs?: number | null,
+  savedEpisodeIdx?: number | null
+): PlayCellSummary {
+  const eps = getEpisodeItems(row);
+  const isSeries = isLikelySeriesRow(row) || eps.length > 1;
+  const rawResume = (row.resume || '').trim();
+  const cleanResume = rawResume && rawResume !== '—' && rawResume !== '00:00' ? rawResume : '';
+  const hasPosSecs = typeof savedPosSecs === 'number' && savedPosSecs >= 5;
+  const hasResume = hasPosSecs || Boolean(cleanResume);
+
+  let compactLabel = '';
+  let fullLabel = cleanResume;
+
+  if (cleanResume) {
+    // Strip trailing `(3/12)` progress suffix inside tight cell pill; keep full in tooltip.
+    compactLabel = cleanResume.replace(/\s*\(\d+\/\d+\)\s*$/, '').trim();
+  } else if (hasPosSecs && savedPosSecs) {
+    const clock = formatMediaClock(savedPosSecs);
+    if (isSeries) {
+      const matched =
+        savedEpisodeIdx && savedEpisodeIdx >= 1
+          ? eps.find((e) => e.rawIdx === savedEpisodeIdx)
+          : undefined;
+      const epTag = matched?.shortLabel || (savedEpisodeIdx && savedEpisodeIdx >= 1 ? `С${savedEpisodeIdx}` : '');
+      compactLabel = epTag ? `${epTag} · ${clock}` : clock;
+    } else {
+      compactLabel = clock;
+    }
+    fullLabel = compactLabel;
+  } else if (isSeries) {
+    compactLabel = eps.length > 1 ? `${eps.length} сер.` : 'Серии';
+    fullLabel = eps.length > 1 ? `Выбрать серию (${eps.length})` : 'Выбрать серию';
+  }
+
+  return {
+    isSeries,
+    hasResume,
+    compactLabel,
+    fullLabel,
+    episodeCount: eps.length,
+  };
+}
+

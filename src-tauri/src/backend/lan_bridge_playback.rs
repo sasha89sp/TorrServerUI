@@ -642,6 +642,23 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
         }
         return;
     }
+    let ua_low = ua.to_ascii_lowercase();
+    let is_local_ffmpeg = (ua_low.starts_with("lavf/") || ua_low.contains("ffmpeg"))
+        && (peer_ip == "127.0.0.1"
+            || peer_ip == "::1"
+            || peer_ip == crate::backend::net_lan::detect_lan_ip_fast());
+    if is_local_ffmpeg {
+        if throttle_check(format!("ffmpeg_log|{hash}|{ep_idx}"), 30) {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "info",
+                "LAN stream (local ffmpeg)",
+                &format!("ffmpeg ({peer_ip}) · {path} [{}] · raw_index={ep_idx}", short_hash(&hash)),
+                None,
+            );
+        }
+        return;
+    }
     touch_tv_client(userdata_dir, peer_ip, &client, false, &ua_short);
     let has_range = !range_hdr.is_empty();
     if throttle_check(format!("stream_log|{hash}|{peer_ip}|{ep_idx}"), 60) {

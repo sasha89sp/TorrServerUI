@@ -5,6 +5,7 @@ import type {
   CheckboxShowMode,
   ColumnGroup,
   DateFormatKindV2,
+  PlayCellStyle,
   TableV2Config,
 } from '../../types/tableV2';
 import { ArgusIcon } from '../ArgusIcon';
@@ -204,6 +205,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
           expandedHeaderScalePct: config.expandedHeaderScalePct,
           expandedIconScalePct: config.expandedIconScalePct,
           expandedShowDesc: config.expandedShowDesc,
+          playCellStyle: config.playCellStyle ?? 'pill',
         },
       },
     });
@@ -395,6 +397,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
                           expandedIconScalePct: custom.expandedIconScalePct ?? config.expandedIconScalePct,
                           expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
+                          playCellStyle: custom.playCellStyle ?? config.playCellStyle ?? 'pill',
                         });
                       } else {
                         const fresh = buildTableV2Preset(pid, config.rowViewMode);
@@ -407,6 +410,7 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                           expandedHeaderScalePct: config.expandedHeaderScalePct,
                           expandedIconScalePct: config.expandedIconScalePct,
                           expandedShowDesc: config.expandedShowDesc,
+                          playCellStyle: config.playCellStyle ?? fresh.playCellStyle ?? 'pill',
                           customPresets: config.customPresets,
                         });
                       }
@@ -514,6 +518,37 @@ export const TableV2Modal: React.FC<TableV2ModalProps> = ({
                     {groupableCols.map((c) => (
                       <option key={c.id} value={c.id}>{c.label}</option>
                     ))}
+                  </select>
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                  Вид кнопки «Смотреть»
+                  <select
+                    className="argus-select"
+                    value={config.playCellStyle ?? 'pill'}
+                    onChange={(e) => {
+                      const nextStyle = e.target.value as PlayCellStyle;
+                      const targetWidth = nextStyle === 'pill' ? 104 : nextStyle === 'stacked' ? 72 : 38;
+                      onUpdateConfig({
+                        ...config,
+                        playCellStyle: nextStyle,
+                        columns: config.columns.map((c) =>
+                          c.id === 'act_play'
+                            ? {
+                                ...c,
+                                widthPx:
+                                  nextStyle === 'pill'
+                                    ? Math.max(c.widthPx, targetWidth)
+                                    : targetWidth,
+                              }
+                            : c
+                        ),
+                      });
+                    }}
+                  >
+                    <option value="pill">Капсула: ▶ серия · время (по умолчанию)</option>
+                    <option value="stacked">Двухстрочная: ▶ над подписью</option>
+                    <option value="icon_only">Только значок ▶</option>
                   </select>
                 </label>
               </div>

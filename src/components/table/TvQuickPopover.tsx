@@ -1,37 +1,69 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MediaRow } from '../../types/argus';
 import {
+  applyDlnaStreamMode,
+  buildCanonicalMediaKey,
   getCachedDlnaTv,
   getDlnaTvProfile,
   getEffectiveDlnaCompat,
   getPreferredDlnaTv,
   parityBridge,
-  setDlnaTvProfile,
-  setLegacyTvRemuxMode,
   setPreferredDlnaTv,
   type DlnaSelfCheckReport,
   type DlnaTvDevice,
-  type DlnaTvProfile,
+  type TvStreamMode,
 } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
+import { tvTransport } from '../../api/tvTransport';
+import {
+  formatMediaClock,
+  getEpisodeItems,
+  isLikelySeriesRow,
+  parseSavedEpisodeRawIdx,
+} from '../../utils/mediaEpisodes';
 import { logUiAction } from '../../utils/activityLogger';
 import { ArgusIcon } from '../ArgusIcon';
 
 interface TvQuickPopoverProps {
   row: MediaRow;
   anchor: { x: number; y: number };
-  onCastToTv: (row: MediaRow, preferredControlUrl?: string) => void;
+  savedEpisodeIdx?: number | null;
+  savedPositionSecs?: number | null;
+  onLoadFiles?: (row: MediaRow) => Promise<void> | void;
+  onCastToTv: (
+    row: MediaRow,
+    preferredControlUrl?: string,
+    fileIdxOverride?: number,
+    labelOverride?: string,
+    startSecsOverride?: number
+  ) => void;
   onOpenTvSettings: () => void;
   onToast: (msg: string) => void;
   onClose: () => void;
 }
 
 const MODE_SHORT: Record<string, string> = {
+  auto: 'Авто',
   direct: 'Direct',
   mpegts: 'MPEG-TS',
   hls: 'HLS',
-  auto: 'Direct / авто',
 };
+
+const MODE_OPTIONS: Array<{ value: TvStreamMode; label: string; title: string }> = [
+  { value: 'auto', label: 'Авто', title: 'Автовыбор с откатом: Direct → MPEG-TS → HLS' },
+  { value: 'direct', label: 'Direct', title: 'Прямой поток без перекодирования (сброс старого HLS)' },
+  { value: 'mpegts', label: 'MPEG-TS', title: 'Совместимый поток MPEG-TS через ffmpeg' },
+  { value: 'hls', label: 'HLS', title: 'Резервный режим HLS (.m3u8) для сложных релизов' },
+];
+
+function formatTvTransportState(reachable: boolean, state?: string): { text: string; color: string } {
+  if (!reachable) return { text: 'молчит', color: 'var(--amber)' };
+  const s = (state || '').trim().toUpperCase();
+  if (s === 'TRANSITIONING') return { text: 'переключается…', color: 'var(--amber)' };
+  if (s === 'PAUSED_PLAYBACK' || s === 'PAUSED') return { text: 'пауза', color: 'var(--amber)' };
+  if (s === 'PLAYING') return { text: 'играет', color: 'var(--emerald)' };
+  return { text: 'на связи', color: 'var(--emerald)' };
+}
 
 function resolveInitialTv(): { url: string; name: string; dev: DlnaTvDevice | null } {
   const prefUrl = getPreferredDlnaTv();
@@ -68,6 +100,9 @@ function resolveInitialTv(): { url: string; name: string; dev: DlnaTvDevice | nu
 export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   row,
   anchor,
+  savedEpisodeIdx,
+  savedPositionSecs,
+  onLoadFiles,
   onCastToTv,
   onOpenTvSettings,
   onToast,
@@ -87,9 +122,71 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   const [scannedOnce, setScannedOnce] = useState(false);
 
   const [checking, setChecking] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [report, setReport] = useState<DlnaSelfCheckReport | null>(null);
   const [appliedMode, setAppliedMode] = useState<string | null>(null);
+  const autoCheckedUrlRef = useRef<string>('');
+
+  const episodes = useMemo(() => getEpisodeItems(row), [row]);
+  const isSeries = useMemo(
+    () => isLikelySeriesRow(row) || episodes.length > 1,
+    [row, episodes.length]
+  );
+  const savedRawIdx = useMemo(
+    () => parseSavedEpisodeRawIdx(row.resume, episodes, savedEpisodeIdx ?? null),
+    [row.resume, episodes, savedEpisodeIdx]
+  );
+  const [selectedEpRawIdx, setSelectedEpRawIdx] = useState<number | undefined>(() => {
+    if (savedRawIdx) return savedRawIdx;
+    return episodes[0]?.rawIdx;
+  });
+  useEffect(() => {
+    if (episodes.length === 0) {
+      setSelectedEpRawIdx(undefined);
+      return;
+    }
+    setSelectedEpRawIdx((prev) => {
+      if (prev && episodes.some((e) => e.rawIdx === prev)) return prev;
+      return savedRawIdx ?? episodes[0]?.rawIdx;
+    });
+  }, [episodes, savedRawIdx]);
+  const selectedEp = useMemo(
+    () => (selectedEpRawIdx ? episodes.find((e) => e.rawIdx === selectedEpRawIdx) : undefined) || episodes[0],
+    [episodes, selectedEpRawIdx]
+  );
+
+  const [epSavedPos, setEpSavedPos] = useState<number>(
+    typeof savedPositionSecs === 'number' && savedPositionSecs >= 5 ? Math.floor(savedPositionSecs) : 0
+  );
+  const [resumeChoice, setResumeChoice] = useState<'resume' | 'start'>('resume');
+  const [loadingEps, setLoadingEps] = useState(false);
+
+  useEffect(() => {
+    if (!tauriBridge.isTauri()) return;
+    let alive = true;
+    const hash = (row.infohash || '').trim().toLowerCase();
+    const epIdx = isSeries ? (selectedEp?.rawIdx ?? savedEpisodeIdx ?? 1) : 0;
+    const epFile = isSeries
+      ? selectedEp?.fileName || row.files?.[epIdx - 1] || row.files?.[0] || ''
+      : row.files?.[0] || '';
+    const canonKey = buildCanonicalMediaKey(row, !isSeries, epIdx, epFile);
+    if (!hash && !canonKey) {
+      setEpSavedPos(0);
+      return;
+    }
+    void parityBridge
+      .getMediaEpisodePosition(hash, epIdx, canonKey)
+      .then((res) => {
+        if (!alive) return;
+        const p = res && res.position_secs >= 5 ? Math.floor(res.position_secs) : 0;
+        setEpSavedPos(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [row, isSeries, selectedEp?.rawIdx, selectedEp?.fileName, savedEpisodeIdx]);
 
   const [pos, setPos] = useState<{ left: number; top: number }>(() => ({
     left: Math.max(8, Math.min(anchor.x, window.innerWidth - 324)),
@@ -113,7 +210,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
 
   useLayoutEffect(() => {
     clampPosition();
-  }, [clampPosition, tvListOpen, tvs.length, report, checkError, scanError, scanning, checking]);
+  }, [clampPosition, tvListOpen, tvs.length, report, checkError, scanError, scanning, checking, episodes.length, epSavedPos]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -144,7 +241,12 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
         : compat.effectiveStreamMode === 'mpegts' || compat.remuxMode === 'always'
           ? 'MPEG-TS'
           : 'Direct';
-    return { label, isReleaseOverride: Boolean(hashMode), compat };
+    return {
+      label,
+      selectedMode: compat.streamMode,
+      isReleaseOverride: Boolean(hashMode),
+      compat,
+    };
   }, [activeDev, activeUrl, infohashLow, profileTick]);
 
   const scanTvs = useCallback(async () => {
@@ -205,15 +307,20 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
     logUiAction('Smart TV', 'ok', 'Выбран ТВ в поповере', `${dev.name} (${dev.host_ip || dev.protocol || 'dlna'})`);
   };
 
-  const handleRunSelfCheck = async () => {
+  const handleRunSelfCheck = useCallback(async (silent = false) => {
     if (!tauriBridge.isTauri()) {
-      setCheckError('Самопроверка DLNA доступна в Tauri-сборке.');
+      if (!silent) setCheckError('Самопроверка DLNA доступна в Tauri-сборке.');
       return;
     }
     setChecking(true);
     setCheckError(null);
-    setAppliedMode(null);
-    logUiAction('Smart TV', 'ok', 'Запуск «Проверить ТВ» из поповера', activeName || 'авто');
+    if (!silent) setAppliedMode(null);
+    logUiAction(
+      'Smart TV',
+      'ok',
+      silent ? 'Автопроверка ТВ (поповер)' : 'Запуск «Проверить ТВ» из поповера',
+      activeName || 'авто'
+    );
     try {
       const targetUrl = activeUrl && !activeUrl.startsWith('cast://') ? activeUrl : undefined;
       const rep = await parityBridge.dlnaSelfCheck({
@@ -227,35 +334,60 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
       logUiAction(
         'Smart TV',
         rep.bridge_echo_ok && !rep.lan_is_virtual ? 'ok' : 'warn',
-        'Результат «Проверить ТВ» (поповер)',
-        `lan=${rep.lan_ip} bridge=${rep.bridge_echo_ok ? `${rep.bridge_echo_ms}ms` : 'err'} ffmpeg=${rep.ffmpeg_found} rec=${rep.recommended_mode}`
+        silent ? 'Итог автопроверки ТВ (поповер)' : 'Результат «Проверить ТВ» (поповер)',
+        `lan=${rep.lan_ip} bridge=${rep.bridge_echo_ok ? `${rep.bridge_echo_ms}ms` : 'err'} ffmpeg=${rep.ffmpeg_found} tv=${rep.tv_transport_state || '-'} rec=${rep.recommended_mode}`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setCheckError(msg);
+      if (!silent) setCheckError(msg);
       logUiAction('Smart TV', 'error', 'Ошибка «Проверить ТВ» (поповер)', msg);
     } finally {
       setChecking(false);
     }
+  }, [activeDev?.connection_manager_url, activeDev?.location, activeName, activeUrl, modeInfo.compat.isLegacyTv, modeInfo.compat.isSamsung]);
+
+  useEffect(() => {
+    if (!activeUrl || activeUrl.startsWith('cast://') || !tauriBridge.isTauri()) return;
+    if (autoCheckedUrlRef.current === activeUrl) return;
+    autoCheckedUrlRef.current = activeUrl;
+    void handleRunSelfCheck(true);
+  }, [activeUrl, handleRunSelfCheck]);
+
+  const handleStopTv = async () => {
+    if (!activeUrl) return;
+    if (!tauriBridge.isTauri()) {
+      onToast('Остановка ТВ доступна в приложении');
+      return;
+    }
+    setStopping(true);
+    try {
+      await tvTransport.control(activeUrl, 'stop', activeDev?.protocol);
+      onToast('ТВ остановлен');
+      logUiAction('Smart TV', 'ok', 'Команда «Стоп ТВ» из поповера', activeName || activeUrl);
+      if (!activeUrl.startsWith('cast://')) {
+        void handleRunSelfCheck(true);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onToast(`Не удалось остановить ТВ: ${msg}`);
+      logUiAction('Smart TV', 'warn', 'Ошибка «Стоп ТВ» из поповера', `${activeName || activeUrl}: ${msg}`);
+    } finally {
+      setStopping(false);
+    }
   };
 
-  const handleApplyRecommended = (mode: 'direct' | 'mpegts' | 'hls') => {
-    if (activeUrl) {
-      const prev = getDlnaTvProfile(activeUrl) ?? {};
-      const next: DlnaTvProfile = {
-        ...prev,
-        streamMode: mode === 'hls' ? 'hls' : mode === 'mpegts' ? 'mpegts' : 'auto',
-        remuxMode: mode === 'mpegts' ? 'always' : 'auto',
-      };
-      setDlnaTvProfile(activeUrl, next);
-    } else {
-      setLegacyTvRemuxMode(mode === 'mpegts' ? 'always' : 'auto');
-    }
+  const handleSelectMode = (mode: TvStreamMode, fromRec = false) => {
+    applyDlnaStreamMode(activeUrl, mode, infohashLow);
     setAppliedMode(mode);
     setProfileTick((v) => v + 1);
     const label = MODE_SHORT[mode] || mode;
-    onToast(`Режим ТВ применён: ${label}`);
-    logUiAction('Smart TV', 'ok', 'Применён рекомендованный режим ТВ', `${activeName || 'общий'} → ${label}`);
+    onToast(`Режим ТВ: ${label}`);
+    logUiAction(
+      'Smart TV',
+      'ok',
+      fromRec ? 'Применён рекомендованный режим ТВ' : 'Выбран режим ТВ в поповере',
+      `${activeName || 'общий'} → ${label}${infohashLow ? ` (${infohashLow.slice(0, 8)})` : ''}`
+    );
   };
 
   const caps = report?.protocol_caps;
@@ -320,13 +452,106 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
         </button>
       </div>
 
+      {(isSeries || epSavedPos >= 5) && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 5,
+            padding: '5px 7px',
+            borderRadius: 6,
+            border: '1px solid var(--border)',
+            background: 'var(--bg-input)',
+          }}
+        >
+          {isSeries && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              {episodes.length > 0 ? (
+                <select
+                  className="argus-select compact"
+                  style={{ flex: 1, minWidth: 0, height: 24, fontSize: 10.6 }}
+                  value={selectedEp?.rawIdx ?? episodes[0]?.rawIdx ?? 1}
+                  onChange={(e) => {
+                    const nextIdx = Number(e.target.value);
+                    setSelectedEpRawIdx(nextIdx);
+                    setResumeChoice('resume');
+                  }}
+                  aria-label="Выбор серии для отправки на ТВ"
+                >
+                  {episodes.map((ep) => {
+                    const baseName = ep.fileName.split(/[\\/]/).pop() || ep.fileName;
+                    return (
+                      <option key={ep.rawIdx} value={ep.rawIdx}>
+                        {ep.shortLabel} · {baseName}
+                      </option>
+                    );
+                  })}
+                </select>
+              ) : (
+                <span style={{ flex: 1, fontSize: 10.4, color: 'var(--text-dim)' }}>
+                  {loadingEps ? 'Загружаю серии…' : 'Список серий не загружен'}
+                </span>
+              )}
+              {onLoadFiles && episodes.length === 0 && (
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  disabled={loadingEps}
+                  style={{ height: 23, padding: '0 6px', fontSize: 10 }}
+                  onClick={() => {
+                    setLoadingEps(true);
+                    void Promise.resolve(onLoadFiles(row)).finally(() => setLoadingEps(false));
+                  }}
+                  title="Загрузить список серий для выбора"
+                >
+                  <ArgusIcon name="refresh" size={10} />
+                  Серии
+                </button>
+              )}
+            </div>
+          )}
+          {epSavedPos >= 5 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: 10.2, color: 'var(--text-muted)', marginRight: 'auto' }}>
+                Старт на ТВ:
+              </span>
+              <button
+                type="button"
+                className={`btn btn-xs${resumeChoice === 'resume' ? ' accent' : ''}`}
+                style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+                onClick={() => setResumeChoice('resume')}
+              >
+                С {formatMediaClock(epSavedPos)}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-xs${resumeChoice === 'start' ? ' accent' : ''}`}
+                style={{ height: 22, padding: '0 7px', fontSize: 10 }}
+                onClick={() => setResumeChoice('start')}
+              >
+                Сначала
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <button
         type="button"
         className="btn primary"
+        aria-label={activeName ? `Отправить на ${activeName} (${modeInfo.label})` : `Найти и отправить на ТВ (${modeInfo.label})`}
         style={{ width: '100%', justifyContent: 'space-between', height: 32, padding: '0 10px' }}
         onClick={() => {
-          logUiAction('Smart TV', 'ok', 'Отправка на ТВ из поповера', `${row.title} → ${activeName || 'авто'} (${modeInfo.label})`);
-          onCastToTv(row, activeUrl || undefined);
+          const epIdx = isSeries ? selectedEp?.rawIdx : undefined;
+          const epLabel = isSeries ? selectedEp?.shortLabel : undefined;
+          const startOverride = epSavedPos >= 5 ? (resumeChoice === 'start' ? 0 : epSavedPos) : undefined;
+          logUiAction(
+            'Smart TV',
+            'ok',
+            'Отправка на ТВ из поповера',
+            `${row.title}${epLabel ? ` (${epLabel})` : ''} → ${activeName || 'авто'} (${modeInfo.label}${startOverride === 0 ? ', сначала' : startOverride ? `, с ${formatMediaClock(startOverride)}` : ''})`
+          );
+          onCastToTv(row, activeUrl || undefined, epIdx, epLabel, startOverride);
           onClose();
         }}
       >
@@ -336,6 +561,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
             {activeName ? `Отправить на ${activeName}` : 'Найти и отправить на ТВ'}
           </span>
         </span>
+        {' '}
         <span
           className="mono"
           style={{
@@ -344,6 +570,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
             borderRadius: 4,
             background: 'rgba(255,255,255,0.12)',
             flexShrink: 0,
+            marginLeft: 6,
           }}
           title={modeInfo.isReleaseOverride ? 'Запомнен режим для этого релиза' : 'Текущий режим отправки на ТВ'}
         >
@@ -351,12 +578,13 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
         </span>
       </button>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }}>
         <button
           type="button"
           className={`btn btn-xs${tvListOpen ? ' active' : ''}`}
-          style={{ height: 27, justifyContent: 'center' }}
+          style={{ height: 27, justifyContent: 'center', padding: '0 5px', fontSize: 10.4 }}
           onClick={handleToggleTvList}
+          title="Выбрать другой телевизор"
         >
           <ArgusIcon name="layers" size={11} />
           Другой ТВ
@@ -364,13 +592,62 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
         <button
           type="button"
           className={`btn btn-xs${report ? ' active' : ''}`}
-          style={{ height: 27, justifyContent: 'center' }}
+          style={{ height: 27, justifyContent: 'center', padding: '0 5px', fontSize: 10.4 }}
           disabled={checking}
-          onClick={() => void handleRunSelfCheck()}
+          onClick={() => void handleRunSelfCheck(false)}
+          title="Проверить связь, LAN и поддерживаемые форматы ТВ"
         >
           <ArgusIcon name="check" size={11} />
-          {checking ? 'Проверка…' : 'Проверить ТВ'}
+          {checking ? 'Тест…' : 'Тест ТВ'}
         </button>
+        <button
+          type="button"
+          className="btn btn-xs"
+          style={{ height: 27, justifyContent: 'center', padding: '0 5px', fontSize: 10.4, color: activeUrl ? 'var(--rose)' : undefined }}
+          disabled={!activeUrl || stopping}
+          onClick={() => void handleStopTv()}
+          title="Остановить текущее воспроизведение на ТВ (снимает зависание TRANSITIONING)"
+        >
+          <ArgusIcon name="stop" size={10} />
+          {stopping ? 'Стоп…' : 'Стоп ТВ'}
+        </button>
+      </div>
+
+      <div
+        role="group"
+        aria-label="Режим отправки на ТВ"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gap: 3,
+          padding: 2,
+          borderRadius: 6,
+          background: 'var(--bg-input)',
+          border: '1px solid var(--border)',
+        }}
+      >
+        {MODE_OPTIONS.map((opt) => {
+          const active = modeInfo.selectedMode === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              className={`btn btn-xs${active ? ' accent' : ''}`}
+              title={opt.title}
+              style={{
+                height: 23,
+                padding: '0 3px',
+                fontSize: 10,
+                justifyContent: 'center',
+                borderColor: active ? undefined : 'transparent',
+                background: active ? undefined : 'transparent',
+              }}
+              onClick={() => handleSelectMode(opt.value)}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
 
       {tvListOpen && (
@@ -495,9 +772,13 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 4 }}>
               <span style={{ color: 'var(--text-dim)' }}>ТВ:</span>
-              <span style={{ color: !activeUrl ? 'var(--text-dim)' : report.tv_reachable ? 'var(--emerald)' : 'var(--amber)' }}>
-                {!activeUrl ? 'не выбран' : report.tv_reachable ? 'на связи' : 'молчит'}
-              </span>
+              {(() => {
+                if (!activeUrl) {
+                  return <span style={{ color: 'var(--text-dim)' }}>не выбран</span>;
+                }
+                const st = formatTvTransportState(report.tv_reachable, report.tv_transport_state);
+                return <span style={{ color: st.color }}>{st.text}</span>;
+              })()}
             </div>
           </div>
 
@@ -532,7 +813,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
             type="button"
             className="btn btn-xs accent"
             style={{ width: '100%', justifyContent: 'center', height: 26 }}
-            onClick={() => handleApplyRecommended(recMode)}
+            onClick={() => handleSelectMode(recMode, true)}
           >
             {appliedMode === recMode
               ? `Применено: ${MODE_SHORT[recMode]}`

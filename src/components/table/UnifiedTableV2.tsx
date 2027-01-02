@@ -8,11 +8,13 @@ import {
   clampExpandedIconScalePct,
   clampExpandedPosterPx,
 } from '../../utils/mediaText';
+import { isNonMediaTorrentRow } from '../../utils/mediaText';
 import { logUiAction } from '../../utils/activityLogger';
 import { getCellRawValue, getHeatmapClass, sortMediaRows } from '../../utils/tableCellValue';
 import { ArgusIcon } from '../ArgusIcon';
 import {
   getEpisodeItems,
+  getPlayCellSummary,
 } from '../../utils/mediaEpisodes';
 import { UiSurface } from '../primitives/UiSurface';
 import { ExpandedDescPanel, ExpandedPosterCell } from './ExpandedMediaCard';
@@ -44,12 +46,17 @@ interface UnifiedTableV2Props {
   onToggleCheckAll: () => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onInspectRow?: (row: MediaRow) => void;
-  onPlayFile?: (row: MediaRow, fileIndex: number) => void;
-  onCastFile?: (row: MediaRow, fileIndex: number, label?: string) => void;
+  onPlayFile?: (row: MediaRow, fileIndex: number, startSecsOverride?: number) => void;
   onLoadFiles?: (row: MediaRow) => Promise<void> | void;
   loadingFilesId?: string | null;
   loadingFilesStatus?: string;
   getSavedEpisodeIdx?: (row: MediaRow) => number | null;
+  getSavedRowState?: (row: MediaRow) => {
+    position_secs?: number;
+    duration_secs?: number;
+    episode_idx?: number;
+    episode_label?: string;
+  } | null;
   onUpdateConfig: (next: TableV2Config, undoLabel?: string) => void;
   onOpenTableConfig: (initialTab?: 'columns' | 'view' | 'summary') => void;
   lanBaseUrl?: string;
@@ -111,11 +118,11 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   onRowAction,
   onInspectRow,
   onPlayFile,
-  onCastFile,
   onLoadFiles,
   loadingFilesId = null,
   loadingFilesStatus,
   getSavedEpisodeIdx,
+  getSavedRowState,
   onUpdateConfig,
   onOpenTableConfig,
   lanBaseUrl,
@@ -313,6 +320,11 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
             : c.widthPx;
         return minPosterColW > c.widthPx ? { ...c, widthPx: minPosterColW } : c;
       }
+      if (c.id === 'act_play' && viewportW >= 600) {
+        const playStyle = config.playCellStyle ?? 'pill';
+        const minPlayW = playStyle === 'pill' ? 96 : playStyle === 'stacked' ? 66 : 36;
+        return minPlayW > c.widthPx ? { ...c, widthPx: minPlayW } : c;
+      }
       if (isExpandedView && expandedIconScale > 1 && findColumnSpec(c.id)?.dataType === 'action_btn') {
         const minActColW = Math.ceil(26 * expandedIconScale + 12);
         return minActColW > c.widthPx ? { ...c, widthPx: minActColW } : c;
@@ -491,11 +503,34 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       } else if (aid === 'act_tv' && onOpenTvPicker) {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         onOpenTvPicker(r, { x: rect.left, y: rect.bottom });
+      } else if (aid === 'act_play') {
+        const isHexHash = /^[0-9a-f]{32,40}$/i.test(r.infohash || '');
+        const isTrackOrAlbum =
+          !r.id.startsWith('rq-') &&
+          (r.type === 'Трек' || r.type === 'Плейлист' || (r.type === 'Альбом' && !isHexHash));
+        const isNonMedia = isNonMediaTorrentRow(r);
+        const playSt = getRowPlayState ? getRowPlayState(r) : 'idle';
+        if (!isTrackOrAlbum && !isNonMedia && playSt === 'idle') {
+          const saved = getSavedRowState ? getSavedRowState(r) : null;
+          const summary = getPlayCellSummary(r, saved?.position_secs, saved?.episode_idx);
+          if (summary.isSeries || summary.hasResume) {
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setPickerState({ rowId: r.id, anchor: { x: rect.left, y: rect.bottom } });
+            logUiAction(
+              'Таблицы',
+              'ok',
+              summary.isSeries ? 'Открыто меню серий и позиции' : 'Открыто меню продолжения просмотра',
+              `${r.title}${summary.fullLabel ? ` (${summary.fullLabel})` : ''}`
+            );
+            return;
+          }
+        }
+        onRowAction(aid, r);
       } else {
         onRowAction(aid, r);
       }
     },
-    [onOpenPlaylistPicker, onOpenTvPicker, onRowAction]
+    [getRowPlayState, getSavedRowState, onOpenPlaylistPicker, onOpenTvPicker, onRowAction]
   );
 
 
@@ -1272,6 +1307,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                   onToggleCheck={onToggleCheck}
                                   onRowAction={handleCellRowAction}
                                   rowPlayState={rowPlayState}
+                                  playCellStyle={config.playCellStyle ?? 'pill'}
+                                  savedState={getSavedRowState ? getSavedRowState(row) : null}
                                   onOpenSeriesPicker={handleOpenSeriesPicker}
                                 />
                               )}
@@ -1317,6 +1354,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                                 onRowAction={handleCellRowAction}
                                 rowPlayState={rowPlayState}
                                 actionIconSize={expandedActionIconPx}
+                                playCellStyle={config.playCellStyle ?? 'pill'}
+                                savedState={getSavedRowState ? getSavedRowState(row) : null}
                                 onOpenSeriesPicker={handleOpenSeriesPicker}
                               />
                               {showProg && !expandedShowDesc && spec.id === 'title' && (
@@ -1516,6 +1555,8 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
                               onToggleCheck={onToggleCheck}
                               onRowAction={handleCellRowAction}
                               rowPlayState={getRowPlayState ? getRowPlayState(row) : 'idle'}
+                              playCellStyle={config.playCellStyle ?? 'pill'}
+                              savedState={getSavedRowState ? getSavedRowState(row) : null}
                               onOpenSeriesPicker={handleOpenSeriesPicker}
                             />
                             {showProg && spec.id === 'title' && (
@@ -1560,18 +1601,20 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       {pickerState && (() => {
         const targetRow = rows.find((x) => x.id === pickerState.rowId);
         if (!targetRow) return null;
+        const saved = getSavedRowState ? getSavedRowState(targetRow) : null;
         return (
           <EpisodePickerPopover
             row={targetRow}
             anchor={pickerState.anchor}
-            savedEpisodeIdx={getSavedEpisodeIdx ? getSavedEpisodeIdx(targetRow) : null}
+            savedEpisodeIdx={saved?.episode_idx ?? (getSavedEpisodeIdx ? getSavedEpisodeIdx(targetRow) : null)}
+            savedPositionSecs={saved?.position_secs ?? null}
+            savedDurationSecs={saved?.duration_secs ?? null}
             loading={loadingFilesId === targetRow.id}
             loadingStatus={loadingFilesId === targetRow.id ? loadingFilesStatus : undefined}
             onClose={() => setPickerState(null)}
-            onPlayFile={(r, rawIdx) =>
-              onPlayFile ? onPlayFile(r, rawIdx) : onRowAction('act_play', r)
+            onPlayFile={(r, rawIdx, startSecsOverride) =>
+              onPlayFile ? onPlayFile(r, rawIdx, startSecsOverride) : onRowAction('act_play', r)
             }
-            onCastFile={onCastFile}
             onLoadFiles={onLoadFiles}
           />
         );

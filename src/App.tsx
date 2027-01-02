@@ -208,10 +208,12 @@ import {
   getEffectiveDlnaCompat,
   getPreferredDlnaTv,
   parityBridge,
+  rememberDlnaWorkingMode,
   type DlnaRemoteSession,
   type LampaTvPrefs,
   type ModuleVpnKey,
   type ModuleVpnMode,
+  type TvStreamMode,
 } from './api/parityBridge';
 import { libregetBridge } from './api/libregetBridge';
 import { humBridge } from './api/humBridge';
@@ -844,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.24');
+  const [appVersion, setAppVersion] = useState<string>('1.7.26');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1251,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.24',
+            version: '1.7.26',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2664,7 +2666,7 @@ export default function App() {
         'Рейтинги',
         'ok',
         'Очередь метаданных',
-        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · профиль=${devProf} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount} · достаточно_30д=${skippedSufficientCount}`
+        `источник=${isRelFeed ? `Топ/Поиск(${inlineTabFeed.releases?.mode})` : 'библиотека'} · сорт=${sortTag} · профиль=${devProf} · всего=${list.length} · в_очереди=${pending.length} · без_описания=${missingDescOnScreen} · пропущено_кэшем=${skippedCacheCount} · достаточно_7д=${skippedSufficientCount}`
       );
     }
     if (pending.length === 0) return;
@@ -5706,7 +5708,12 @@ export default function App() {
     [activeVideoPlayback, deck.currentTrack, deck.isPlaying]
   );
 
-  const handlePlayRow = (row: MediaRow, explicitFileIndex?: number, bypassTopAuto = false) => {
+  const handlePlayRow = (
+    row: MediaRow,
+    explicitFileIndex?: number,
+    bypassTopAuto = false,
+    startSecsOverride?: number
+  ) => {
     if (isNonMediaTorrentRow(row)) {
       logUiAction('Загрузки', 'skip', 'Пропуск запуска плеера для не-медиа торрента', `${row.title} (${row.type})`);
       pushToast(`«${row.title}» — это ${row.type.toLowerCase()}, а не видео. Нажмите «Скачать» (rqbit).`);
@@ -5793,7 +5800,13 @@ export default function App() {
             rowEpisodes[0]?.rawIdx ??
             1
           : 1;
-    if (explicitFileIndex === undefined && rowHashLow && activeVideoPlayback && activeVideoPlayback.infohash === rowHashLow) {
+    if (
+      explicitFileIndex === undefined &&
+      startSecsOverride === undefined &&
+      rowHashLow &&
+      activeVideoPlayback &&
+      activeVideoPlayback.infohash === rowHashLow
+    ) {
       if (isTauri && (activeVideoPlayback.source === 'mpv' || activeVideoPlayback.source === 'vlc')) {
         void parityBridge
           .toggleTrackedPlayerPause()
@@ -5876,7 +5889,12 @@ export default function App() {
           const prevState = hash ? dbStatesRef.current[hash] : undefined;
           let sameEp = !multiEp || !prevState?.episode_idx || (epIdx <= 1 && prevState.episode_idx === 0) || prevState.episode_idx === epIdx;
           let savedPos = sameEp ? (prevState?.position_secs ?? 0) : 0;
-          if ((hash || playCanonKey) && rememberPos && (multiEp || savedPos < 5)) {
+          if (
+            startSecsOverride === undefined &&
+            (hash || playCanonKey) &&
+            rememberPos &&
+            (multiEp || savedPos < 5)
+          ) {
             const epSaved = await parityBridge.getMediaEpisodePosition(hash || '', epIdx, playCanonKey);
             if (epSaved && epSaved.position_secs >= 5) {
               savedPos = epSaved.position_secs;
@@ -5890,9 +5908,23 @@ export default function App() {
             }
           }
           const startSecs =
-            autoResumeEnabled && rememberPos && sameEp && savedPos >= 5
-              ? Math.floor(savedPos)
-              : undefined;
+            startSecsOverride === 0
+              ? undefined
+              : typeof startSecsOverride === 'number' && startSecsOverride >= 5
+                ? Math.floor(startSecsOverride)
+                : autoResumeEnabled && rememberPos && sameEp && savedPos >= 5
+                  ? Math.floor(savedPos)
+                  : undefined;
+          if (startSecsOverride === 0) {
+            logUiAction('Плеер', 'ok', 'Запуск сначала (00:00)', `${row.title}${multiEp ? ` · С${epIdx}` : ''}`);
+          } else if (typeof startSecsOverride === 'number' && startSecsOverride >= 5) {
+            logUiAction(
+              'Плеер',
+              'ok',
+              'Продолжить с позиции',
+              `${row.title}${multiEp ? ` · С${epIdx}` : ''} · ${Math.floor(startSecsOverride)}с`
+            );
+          }
 
           const startTrackedPolling = (trackHash: string, sourceLabel: 'mpv' | 'vlc', startPosHint = 0) => {
             if (mpvPollTimerRef.current !== null) {
@@ -6282,7 +6314,13 @@ export default function App() {
   );
 
   const handleCastToTv = useCallback(
-    (r: MediaRow, preferredControlUrl?: string, fileIdxOverride?: number, labelOverride?: string) => {
+    (
+      r: MediaRow,
+      preferredControlUrl?: string,
+      fileIdxOverride?: number,
+      labelOverride?: string,
+      startSecsOverride?: number
+    ) => {
       if (dlnaCastInFlightRef.current) {
         logUiAction('Smart TV', 'skip', 'DLNA отправка уже выполняется', r.title);
         pushToast('Отправка на ТВ уже выполняется — подождите завершения');
@@ -6336,11 +6374,6 @@ export default function App() {
           const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
           const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
           const cachedCompat = getEffectiveDlnaCompat(savedCtrl, freshCachedTv, dlnaHash);
-          const remuxMode = cachedCompat.remuxMode;
-          const remuxLegacy = remuxMode === 'always';
-          const videoMode = cachedCompat.videoMode;
-          const audioMode = cachedCompat.audioMode;
-          const encoderMode = cachedCompat.encoderMode;
           const [playerCfg, dlnaAutoResumeRaw] = isTauri
             ? await Promise.all([
                 modulesBridge.loadPlayer().catch(() => ({ remember_position: true })),
@@ -6357,7 +6390,7 @@ export default function App() {
             fileName || ''
           );
           let dlnaSavedPos = 0;
-          if (dlnaRememberPos && (dlnaHash || dlnaCanonKey)) {
+          if (startSecsOverride === undefined && dlnaRememberPos && (dlnaHash || dlnaCanonKey)) {
             if (dlnaMultiEp || (dbStatesRef.current[dlnaHash]?.position_secs ?? 0) < 5) {
               const epSaved = await parityBridge.getMediaEpisodePosition(
                 dlnaHash || '',
@@ -6379,9 +6412,17 @@ export default function App() {
             } else {
               dlnaSavedPos = dbStatesRef.current[dlnaHash]?.position_secs ?? 0;
             }
+          } else if (typeof startSecsOverride === 'number' && startSecsOverride >= 5) {
+            dlnaSavedPos = Math.floor(startSecsOverride);
           }
           const dlnaStartSecs =
-            dlnaAutoResume && dlnaSavedPos >= 5 ? Math.floor(dlnaSavedPos) : undefined;
+            startSecsOverride === 0
+              ? undefined
+              : typeof startSecsOverride === 'number' && startSecsOverride >= 5
+                ? Math.floor(startSecsOverride)
+                : dlnaAutoResume && dlnaSavedPos >= 5
+                  ? Math.floor(dlnaSavedPos)
+                  : undefined;
           const chosenLabel =
             labelOverride || chosenEp?.shortLabel || (dlnaMultiEp ? `С${inferredRawIdx}` : '');
           const castTitle =
@@ -6411,22 +6452,77 @@ export default function App() {
             window.clearInterval(mpvPollTimerRef.current);
             mpvPollTimerRef.current = null;
           }
+          const castWithAutoFallback = async (
+            ctrl: string,
+            protoHint: 'dlna' | 'cast' | undefined,
+            compat: ReturnType<typeof getEffectiveDlnaCompat>
+          ) => {
+            const proto = protoHint || (ctrl.startsWith('cast://') ? 'cast' : 'dlna');
+            const initialMode: TvStreamMode =
+              compat.effectiveStreamMode === 'hls'
+                ? 'hls'
+                : compat.effectiveStreamMode === 'mpegts' || compat.remuxMode === 'always'
+                  ? 'mpegts'
+                  : 'direct';
+            const stages: TvStreamMode[] =
+              proto === 'cast' || compat.remuxMode === 'off'
+                ? [initialMode]
+                : initialMode === 'hls'
+                  ? ['hls', 'mpegts', 'direct']
+                  : initialMode === 'mpegts'
+                    ? ['mpegts', 'hls', 'direct']
+                    : ['direct', 'mpegts', 'hls'];
+            const modeLabel = (m: TvStreamMode) =>
+              m === 'hls' ? 'HLS' : m === 'mpegts' ? 'MPEG-TS' : 'Direct';
+            let lastErr: unknown = null;
+            for (let i = 0; i < stages.length; i++) {
+              const stage = stages[i];
+              try {
+                const res = await tvTransport.castMedia(ctrl, url, castTitle, {
+                  posterUrl: effectiveRow.poster_url,
+                  remuxLegacy: stage === 'mpegts' ? true : stage === 'direct' ? false : compat.remuxMode === 'always',
+                  remuxMode: stage === 'mpegts' ? 'always' : stage === 'direct' ? 'off' : compat.remuxMode,
+                  videoMode: stage === 'direct' ? 'off' : compat.videoMode,
+                  audioMode: stage === 'direct' ? 'auto' : compat.audioMode,
+                  encoderMode: compat.encoderMode,
+                  streamMode: stage,
+                  isLegacyTv: compat.isLegacyTv,
+                  isSamsung: compat.isSamsung,
+                  startSecs: dlnaStartSecs,
+                  protocol: protoHint,
+                });
+                if (i > 0 && proto === 'dlna') {
+                  const won: 'direct' | 'mpegts' | 'hls' =
+                    stage === 'hls' ? 'hls' : stage === 'mpegts' ? 'mpegts' : 'direct';
+                  rememberDlnaWorkingMode(ctrl, won, {
+                    infohash: dlnaHash,
+                    isLegacyTv: compat.isLegacyTv,
+                  });
+                  logUiAction('Smart TV', 'ok', 'DLNA автопереключение при старте сработало', `${castTitle} → ${modeLabel(stage)}`);
+                }
+                return { castRes: res, usedMode: stage };
+              } catch (err) {
+                lastErr = err;
+                const msg = err instanceof Error ? err.message : String(err);
+                if (/MatriX вернул HTTP/i.test(msg) || i + 1 >= stages.length) {
+                  throw err;
+                }
+                const nextStage = stages[i + 1];
+                pushToast(`${modeLabel(stage)} не подошёл — пробую ${modeLabel(nextStage)}…`);
+                logUiAction(
+                  'Smart TV',
+                  'retry',
+                  `DLNA автооткат при старте: ${modeLabel(stage)} → ${modeLabel(nextStage)}`,
+                  `${castTitle}: ${msg}`
+                );
+              }
+            }
+            throw lastErr ?? new Error('Не удалось отправить на ТВ');
+          };
           if (isTauri) {
             if (savedCtrl) {
               try {
-                const castRes = await tvTransport.castMedia(savedCtrl, url, castTitle, {
-                  posterUrl: effectiveRow.poster_url,
-                  remuxLegacy,
-                  remuxMode,
-                  videoMode,
-                  audioMode,
-                  encoderMode,
-                  streamMode: cachedCompat.effectiveStreamMode,
-                  isLegacyTv: cachedCompat.isLegacyTv,
-                  isSamsung: cachedCompat.isSamsung,
-                  startSecs: dlnaStartSecs,
-                  protocol: freshCachedTv?.protocol,
-                });
+                const { castRes, usedMode } = await castWithAutoFallback(savedCtrl, freshCachedTv?.protocol, cachedCompat);
                 if (effectiveRow.infohash) {
                   const h = effectiveRow.infohash.toLowerCase();
                   const nowEntry: MediaRow = {
@@ -6452,7 +6548,7 @@ export default function App() {
                     initialOffsetSecs: castRes?.start_secs ?? 0,
                     initialDurationSecs: castRes?.duration_secs ?? 0,
                     protocol: castRes?.protocol,
-                    streamMode: cachedCompat.effectiveStreamMode,
+                    streamMode: usedMode,
                     hlsSessionId: castRes?.hls_session_id,
                     ...dlnaEpCtx,
                     startedAt: Date.now(),
@@ -6495,19 +6591,7 @@ export default function App() {
             const tvs = await parityBridge.discoverAllTvs(2400).catch(() => []);
             if (tvs.length > 0) {
               const tvCompat = getEffectiveDlnaCompat(tvs[0].control_url, tvs[0], dlnaHash);
-              const castRes = await tvTransport.castMedia(tvs[0].control_url, url, castTitle, {
-                posterUrl: effectiveRow.poster_url,
-                remuxLegacy: tvCompat.remuxMode === 'always',
-                remuxMode: tvCompat.remuxMode,
-                videoMode: tvCompat.videoMode,
-                audioMode: tvCompat.audioMode,
-                encoderMode: tvCompat.encoderMode,
-                streamMode: tvCompat.effectiveStreamMode,
-                isLegacyTv: tvCompat.isLegacyTv,
-                isSamsung: tvCompat.isSamsung,
-                startSecs: dlnaStartSecs,
-                protocol: tvs[0].protocol,
-              });
+              const { castRes, usedMode } = await castWithAutoFallback(tvs[0].control_url, tvs[0].protocol, tvCompat);
               if (effectiveRow.infohash) {
                 const h = effectiveRow.infohash.toLowerCase();
                 const nowEntry: MediaRow = {
@@ -6533,7 +6617,7 @@ export default function App() {
                   initialOffsetSecs: castRes?.start_secs ?? 0,
                   initialDurationSecs: castRes?.duration_secs ?? 0,
                   protocol: castRes?.protocol,
-                  streamMode: tvCompat.effectiveStreamMode,
+                  streamMode: usedMode,
                   hlsSessionId: castRes?.hls_session_id,
                   ...dlnaEpCtx,
                   startedAt: Date.now(),
@@ -11474,14 +11558,17 @@ export default function App() {
                         onToggleCheck={handleToggleCheck}
                         onToggleCheckAll={handleToggleCheckAll}
                         onRowAction={handleRowAction}
-                        onPlayFile={(r, idx) => handlePlayRow(r, idx)}
-                        onCastFile={(r, idx, label) => handleCastToTv(r, undefined, idx, label)}
+                        onPlayFile={(r, idx, startOverride) => handlePlayRow(r, idx, false, startOverride)}
                         onLoadFiles={handleLoadRowFiles}
                         loadingFilesId={loadingFilesId}
                         loadingFilesStatus={loadingFilesStatus}
                         getSavedEpisodeIdx={(r) => {
                           const h = (r.infohash || '').toLowerCase();
                           return h ? dbStatesRef.current[h]?.episode_idx ?? null : null;
+                        }}
+                        getSavedRowState={(r) => {
+                          const h = (r.infohash || '').trim().toLowerCase();
+                          return h ? dbStatesRef.current[h] ?? null : null;
                         }}
                         getRowPlayState={getRowPlayState}
                         onUpdateConfig={handleUpdateTableConfig}
@@ -11666,16 +11753,28 @@ export default function App() {
         );
       })()}
 
-      {tvPicker && (
-        <TvQuickPopover
-          row={tvPicker.row}
-          anchor={tvPicker.anchor}
-          onCastToTv={handleCastToTv}
-          onOpenTvSettings={() => openSettingsAt('downloads')}
-          onToast={pushToast}
-          onClose={() => setTvPicker(null)}
-        />
-      )}
+      {tvPicker && (() => {
+        const tvHash = (tvPicker.row.infohash || '').trim().toLowerCase();
+        const liveTvRow =
+          mediaRows.find((r) => r.id === tvPicker.row.id || (tvHash && r.infohash?.toLowerCase() === tvHash)) ??
+          searchRows.find((r) => r.id === tvPicker.row.id || (tvHash && r.infohash?.toLowerCase() === tvHash)) ??
+          historyRows.find((r) => r.id === tvPicker.row.id || (tvHash && r.infohash?.toLowerCase() === tvHash)) ??
+          tvPicker.row;
+        const tvSaved = tvHash ? dbStatesRef.current[tvHash] : undefined;
+        return (
+          <TvQuickPopover
+            row={liveTvRow}
+            anchor={tvPicker.anchor}
+            savedEpisodeIdx={tvSaved?.episode_idx ?? null}
+            savedPositionSecs={tvSaved?.position_secs ?? null}
+            onLoadFiles={handleLoadRowFiles}
+            onCastToTv={handleCastToTv}
+            onOpenTvSettings={() => openSettingsAt('downloads')}
+            onToast={pushToast}
+            onClose={() => setTvPicker(null)}
+          />
+        );
+      })()}
 
       {tracePopOpen && (
         <ActivityTracePopover

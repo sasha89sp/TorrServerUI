@@ -27,6 +27,7 @@ import {
   type LegacyTvEncoderMode,
   type LegacyTvRemuxMode,
   type LegacyTvVideoMode,
+  applyDlnaStreamMode,
   type TvStreamMode,
 } from '../../api/parityBridge';
 import { tauriBridge } from '../../api/tauriBridge';
@@ -953,17 +954,15 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                   value={tvProfile.streamMode || 'auto'}
                   options={[
                     { value: 'auto', label: 'Поток: авто' },
+                    { value: 'direct', label: 'Поток: Direct' },
                     { value: 'mpegts', label: 'Поток: MPEG-TS' },
                     { value: 'hls', label: 'Поток: HLS (.m3u8)' },
                   ]}
                   onChange={(v) => {
-                    const next: DlnaTvProfile = {
-                      ...tvProfile,
-                      streamMode: (v === 'mpegts' || v === 'hls' ? v : 'auto') as TvStreamMode,
-                    };
+                    const m = (v === 'direct' || v === 'mpegts' || v === 'hls' ? v : 'auto') as TvStreamMode;
+                    const next = applyDlnaStreamMode(selectedTvUrl, m) ?? {};
                     setTvProfileState(next);
-                    setDlnaTvProfile(selectedTvUrl, next);
-                    onToast(`Режим потока ТВ: ${v === 'hls' ? 'HLS (.m3u8)' : v === 'mpegts' ? 'MPEG-TS' : 'авто'}`);
+                    onToast(`Режим потока ТВ: ${m === 'hls' ? 'HLS (.m3u8)' : m === 'mpegts' ? 'MPEG-TS' : m === 'direct' ? 'Direct' : 'авто'}`);
                   }}
                 />
                 <UiButton
@@ -993,19 +992,14 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             onRecheck={() => void runDlnaSelfCheck()}
             onApplyMode={(mode) => {
               if (selectedTvUrl !== 'auto') {
-                const next: DlnaTvProfile = {
-                  ...tvProfile,
-                  streamMode: mode === 'hls' ? 'hls' : mode === 'mpegts' ? 'mpegts' : 'auto',
-                  remuxMode: mode === 'mpegts' ? 'always' : 'auto',
-                };
+                const next = applyDlnaStreamMode(selectedTvUrl, mode) ?? {};
                 setTvProfileState(next);
-                setDlnaTvProfile(selectedTvUrl, next);
               } else {
                 const nextRemux: LegacyTvRemuxMode = mode === 'mpegts' ? 'always' : 'auto';
                 setLegacyMode(nextRemux);
                 setLegacyTvRemuxMode(nextRemux);
               }
-              onToast(`Применён режим ТВ: ${mode === 'hls' ? 'HLS (.m3u8)' : mode === 'mpegts' ? 'MPEG-TS' : 'Direct / авто'}`);
+              onToast(`Применён режим ТВ: ${mode === 'hls' ? 'HLS (.m3u8)' : mode === 'mpegts' ? 'MPEG-TS' : 'Direct'}`);
             }}
             onClose={() => setSelfCheckReport(null)}
           />

@@ -179,7 +179,7 @@ export const TORRENT_P2P_COLUMNS: ColumnSpec[] = [
 
 /** Group E: Отдельные столбцы действий (37: #103..#139, 34–40 px) */
 export const ACTION_COLUMNS: ColumnSpec[] = [
-  act(103, 'act_play', 'Смотреть / Слушать / Открыть', 'play', 38),
+  act(103, 'act_play', 'Смотреть / Серии / Поз.', 'play', 104),
   act(104, 'act_pause', 'Пауза / Продолжить', 'pause', 36),
   act(105, 'act_seed', 'Раздавать / Стоп (P2P)', 'arrow-up-down', 36),
   act(106, 'act_tv', 'На ТВ (DLNA)', 'tv', 38),

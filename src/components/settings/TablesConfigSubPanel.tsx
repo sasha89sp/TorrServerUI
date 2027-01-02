@@ -11,6 +11,7 @@ import type {
   ColumnGroup,
   DateFormatKindV2,
   PerTabTableStore,
+  PlayCellStyle,
   TableV2Config,
 } from '../../types/tableV2';
 import { logUiAction } from '../../utils/activityLogger';
@@ -216,6 +217,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
           expandedHeaderScalePct: config.expandedHeaderScalePct,
           expandedIconScalePct: config.expandedIconScalePct,
           expandedShowDesc: config.expandedShowDesc,
+          playCellStyle: config.playCellStyle ?? 'pill',
         },
       },
     });
@@ -329,6 +331,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         expandedHeaderScalePct: custom.expandedHeaderScalePct ?? config.expandedHeaderScalePct,
                         expandedIconScalePct: custom.expandedIconScalePct ?? config.expandedIconScalePct,
                         expandedShowDesc: custom.expandedShowDesc ?? config.expandedShowDesc,
+                        playCellStyle: custom.playCellStyle ?? config.playCellStyle ?? 'pill',
                       });
                     } else {
                       const fresh = buildTableV2Preset(pid, config.rowViewMode);
@@ -341,6 +344,7 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                         expandedHeaderScalePct: config.expandedHeaderScalePct,
                         expandedIconScalePct: config.expandedIconScalePct,
                         expandedShowDesc: config.expandedShowDesc,
+                        playCellStyle: config.playCellStyle ?? fresh.playCellStyle ?? 'pill',
                         customPresets: config.customPresets,
                       });
                     }
@@ -463,6 +467,38 @@ export const TablesConfigSubPanel: React.FC<TablesConfigSubPanelProps> = ({
                   {groupableCols.map((c) => (
                     <option key={c.id} value={c.id}>{c.label}</option>
                   ))}
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11.4, color: 'var(--text-muted)' }}>
+                Вид кнопки «Смотреть»
+                <select
+                  className="argus-select"
+                  value={config.playCellStyle ?? 'pill'}
+                  onChange={(e) => {
+                    const nextStyle = e.target.value as PlayCellStyle;
+                    const targetWidth = nextStyle === 'pill' ? 104 : nextStyle === 'stacked' ? 72 : 38;
+                    updateCfg({
+                      ...config,
+                      playCellStyle: nextStyle,
+                      columns: config.columns.map((c) =>
+                        c.id === 'act_play'
+                          ? {
+                              ...c,
+                              widthPx:
+                                nextStyle === 'pill'
+                                  ? Math.max(c.widthPx, targetWidth)
+                                  : targetWidth,
+                            }
+                          : c
+                      ),
+                    });
+                    logUiAction('Таблицы', 'ok', 'Вид кнопки «Смотреть»', `${tabMeta.label}: ${nextStyle}`);
+                  }}
+                >
+                  <option value="pill">Капсула: ▶ серия · время (по умолчанию)</option>
+                  <option value="stacked">Двухстрочная: ▶ над подписью</option>
+                  <option value="icon_only">Только значок ▶</option>
                 </select>
               </label>
             </div>
