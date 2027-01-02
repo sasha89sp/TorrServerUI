@@ -19,11 +19,23 @@ export function clampExpandedIconScalePct(v?: number): number {
   return Math.max(80, Math.min(200, Math.round(v)));
 }
 
+export function isRawOrPlaceholderDesc(d?: string | null): boolean {
+  const raw = (d || '').trim();
+  if (!raw) return true;
+  return (
+    /^источник:/i.test(raw) ||
+    /^загружено напрямую из/i.test(raw) ||
+    /описание пока не загружено/i.test(raw) ||
+    /ещё не добавлена в MatriX/i.test(raw) ||
+    /^rutracker \(https?:\/\//i.test(raw)
+  );
+}
+
 export function cleanMediaDescription(
   row: Pick<MediaRow, 'description' | 'tracker' | 'year' | 'studio'>
 ): { text: string; isPlaceholder: boolean } {
   const raw = (row.description || '').trim();
-  if (!raw || /^источник:/i.test(raw) || /^загружено напрямую из/i.test(raw)) {
+  if (isRawOrPlaceholderDesc(raw)) {
     const parts: string[] = [];
     if (row.tracker && row.tracker !== '—') parts.push(row.tracker);
     if (row.year > 1900) parts.push(String(row.year));

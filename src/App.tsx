@@ -15,7 +15,6 @@ import {
   isMetaCheckedRecently,
   markMetaCheckedResult,
   META_DESC_ONLY_TTL_MS,
-  META_RECHECK_TTL_MS,
 } from './utils/metaCheckedStore';
 import {
   readLastActiveTab,
@@ -69,10 +68,7 @@ function metaNormTitleKey(title: string): string {
     .trim();
   return cleaned.split(' ').slice(0, 5).join(' ');
 }
-function isRawMetaDesc(d?: string | null): boolean {
-  const s = (d || '').trim();
-  return !s || /^источник:/i.test(s) || /^загружено напрямую из/i.test(s);
-}
+const isRawMetaDesc = isRawOrPlaceholderDesc;
 function metaAttemptKey(r: Pick<MediaRow, 'title' | 'year' | 'topic_url' | 'poster_url' | 'description'>): string {
   const norm = metaNormTitleKey(r.title);
   if (norm.length < 2) return `${r.title.toLowerCase()}|${r.year > 1900 ? r.year : 0}|${r.topic_url || ''}`;
@@ -199,7 +195,7 @@ import { MusicDeckBar } from './components/workspace/MusicDeckBar';
 import { MusicWaveFilterBar } from './components/workspace/MusicWaveFilterBar';
 import { ReleasesControlBar, type ReleaseFilterKey } from './components/workspace/ReleasesControlBar';
 import { notifyModuleVpnRoutesChanged } from './components/workspace/ModuleVpnToggle';
-import { isNonMediaTorrentRow } from './utils/mediaText';
+import { isNonMediaTorrentRow, isRawOrPlaceholderDesc } from './utils/mediaText';
 import { metadataBridge } from './api/metadataBridge';
 import { DEFAULT_METADATA_SETTINGS, type MetadataSettingsConfig } from './types/metadata';
 import { modulesBridge } from './api/modulesBridge';
@@ -318,6 +314,7 @@ import {
   buildUnifiedReleasesPool,
   loadPlaylistMetaCache,
   mergePlaylistRowsWithMissing,
+  mergeSqliteMetaRecord,
   updatePlaylistMetaCache,
   type CachedPlaylistMeta,
 } from './utils/releaseHelpers';
@@ -842,7 +839,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.22');
+  const [appVersion, setAppVersion] = useState<string>('1.7.23');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -889,11 +886,12 @@ export default function App() {
     const rec = buildPlaylistMetaRecord(r, source);
     if (!rec) return;
     if (!rec.poster_url && !rec.description && rec.kp == null && rec.imdb == null) return;
-    searchMetaCacheRef.current[rec.infohash] = rec;
-    const tKey = buildSearchMetaTitleKey(rec.title, rec.year);
-    if (tKey) searchMetaTitleMapRef.current.set(tKey, rec);
+    const merged = mergeSqliteMetaRecord(searchMetaCacheRef.current[rec.infohash], rec);
+    searchMetaCacheRef.current[merged.infohash] = merged;
+    const tKey = buildSearchMetaTitleKey(merged.title, merged.year);
+    if (tKey) searchMetaTitleMapRef.current.set(tKey, merged);
     if (isTauri) {
-      void metadataBridge.saveSearchMetaEntry(rec);
+      void metadataBridge.saveSearchMetaEntry(merged);
     }
   }, [isTauri]);
 
@@ -958,7 +956,11 @@ export default function App() {
             imdb_id: normalized.imdb_id || meta.imdb_id || undefined,
             kp: normalized.kp && normalized.kp > 0 ? normalized.kp : (meta.kp ?? normalized.kp),
             imdb: normalized.imdb && normalized.imdb > 0 ? normalized.imdb : (meta.imdb ?? normalized.imdb),
-            description: normalized.description && normalized.description.trim() ? normalized.description : (meta.description || normalized.description),
+            description: !isRawMetaDesc(normalized.description)
+              ? normalized.description
+              : !isRawMetaDesc(meta.description)
+                ? (meta.description || normalized.description)
+                : normalized.description,
             year: normalized.year > 0 ? normalized.year : cleanMetaYear || normalized.year,
             quality: normalized.quality && normalized.quality !== '—' ? normalized.quality : (meta.quality || normalized.quality),
             hdr: normalized.hdr && normalized.hdr !== '—' ? normalized.hdr : (meta.hdr || normalized.hdr),
@@ -1244,7 +1246,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.22',
+            version: '1.7.23',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -1575,7 +1577,28 @@ export default function App() {
             }
             setSqliteMetaVersion((x) => x + 1);
             setPlaylistMetaCache((prev) => {
-              const merged = { ...prev, ...cachedMeta };
+              const merged: typeof prev = { ...prev };
+              for (const [k, v] of Object.entries(cachedMeta)) {
+                const old = prev[k];
+                if (!old) {
+                  merged[k] = v;
+                  continue;
+                }
+                const newDesc = !isRawMetaDesc(v.description) ? (v.description || '').trim() : '';
+                const oldDesc = !isRawMetaDesc(old.description) ? (old.description || '').trim() : '';
+                merged[k] = {
+                  ...old,
+                  ...v,
+                  poster_url: v.poster_url || old.poster_url,
+                  kp: v.kp ?? old.kp ?? null,
+                  imdb: v.imdb ?? old.imdb ?? null,
+                  description: newDesc || oldDesc || undefined,
+                  topic_url: v.topic_url || old.topic_url,
+                  kp_id: v.kp_id || old.kp_id,
+                  imdb_id: v.imdb_id || old.imdb_id,
+                  files: (v.files?.length ?? 0) >= (old.files?.length ?? 0) ? v.files : old.files,
+                };
+              }
               try {
                 window.localStorage.setItem('asrx_playlist_meta_cache_v1', JSON.stringify(merged));
               } catch {
@@ -2249,18 +2272,19 @@ export default function App() {
           Boolean(r.poster_url) ||
           (r.kp ?? 0) > 0 ||
           (r.imdb ?? 0) > 0 ||
-          Boolean(r.description && r.description.trim()) ||
+          !isRawMetaDesc(r.description) ||
           Boolean(r.topic_url && r.topic_url.trim()) ||
           Boolean(r.kp_id && r.kp_id > 0) ||
           Boolean(r.imdb_id && r.imdb_id.trim());
         if (!hasRich) continue;
-        const sig = `${r.poster_url || ''}|${r.kp ?? ''}|${r.imdb ?? ''}|${r.topic_url || ''}|${r.kp_id ?? ''}|${r.imdb_id || ''}|${(r.description || '').slice(0, 60)}`;
-        if (playlistMetaSavedSigRef.current.get(h) === sig) continue;
-        playlistMetaSavedSigRef.current.set(h, sig);
         const rec = buildPlaylistMetaRecord(r, 'matrix_cache');
         if (!rec) continue;
-        sqliteMetaCacheRef.current[h] = rec;
-        toSave.push(rec);
+        const merged = mergeSqliteMetaRecord(sqliteMetaCacheRef.current[h], rec);
+        const sig = `${merged.poster_url || ''}|${merged.kp ?? ''}|${merged.imdb ?? ''}|${merged.topic_url || ''}|${merged.kp_id ?? ''}|${merged.imdb_id || ''}|${(merged.description || '').slice(0, 60)}`;
+        if (playlistMetaSavedSigRef.current.get(h) === sig) continue;
+        playlistMetaSavedSigRef.current.set(h, sig);
+        sqliteMetaCacheRef.current[h] = merged;
+        toSave.push(merged);
       }
       if (toSave.length > 0) {
         void parityBridge.savePlaylistMetaCache(toSave).catch(() => undefined);
@@ -2560,7 +2584,7 @@ export default function App() {
       const isSufficient = Boolean(r.poster_url) && (r.kp != null || r.imdb != null);
       if (isSufficient) {
         if (!missingDesc) return 'ok';
-        return isMetaCheckedRecently(k, META_RECHECK_TTL_MS) ? 'sufficient_skip' : 'need';
+        return isMetaCheckedRecently(k, META_DESC_ONLY_TTL_MS) ? 'sufficient_skip' : 'need';
       }
       const neitherPosterNorDesc = !r.poster_url && missingDesc;
       const ttl = neitherPosterNorDesc
@@ -2742,12 +2766,13 @@ export default function App() {
         const updated = buildMergedForCache();
         const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_force_refresh' : 'meta_backfill');
         if (metaRec) {
-          sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+          const mergedMeta = mergeSqliteMetaRecord(sqliteMetaCacheRef.current[metaRec.infohash], metaRec);
+          sqliteMetaCacheRef.current[mergedMeta.infohash] = mergedMeta;
           playlistMetaSavedSigRef.current.set(
-            metaRec.infohash,
-            `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+            mergedMeta.infohash,
+            `${mergedMeta.poster_url || ''}|${mergedMeta.kp ?? ''}|${mergedMeta.imdb ?? ''}|${mergedMeta.topic_url || ''}|${mergedMeta.kp_id ?? ''}|${mergedMeta.imdb_id || ''}|${(mergedMeta.description || '').slice(0, 60)}`
           );
-          void tauriBridge.savePlaylistMetaEntry(metaRec);
+          void tauriBridge.savePlaylistMetaEntry(mergedMeta);
         }
         setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
       } else if (isSrch) {
@@ -3236,14 +3261,15 @@ export default function App() {
       setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [effectiveRow]));
       const rec = buildPlaylistMetaRecord(effectiveRow, source);
       if (!rec) return;
-      sqliteMetaCacheRef.current[rec.infohash] = rec;
+      const merged = mergeSqliteMetaRecord(sqliteMetaCacheRef.current[rec.infohash], rec);
+      sqliteMetaCacheRef.current[merged.infohash] = merged;
       playlistMetaSavedSigRef.current.set(
-        rec.infohash,
-        `${rec.poster_url || ''}|${rec.kp ?? ''}|${rec.imdb ?? ''}|${rec.topic_url || ''}|${rec.kp_id ?? ''}|${rec.imdb_id || ''}|${(rec.description || '').slice(0, 60)}`
+        merged.infohash,
+        `${merged.poster_url || ''}|${merged.kp ?? ''}|${merged.imdb ?? ''}|${merged.topic_url || ''}|${merged.kp_id ?? ''}|${merged.imdb_id || ''}|${(merged.description || '').slice(0, 60)}`
       );
       setSqliteMetaVersion((v) => v + 1);
       if (isTauri) {
-        void tauriBridge.savePlaylistMetaEntry(rec);
+        void tauriBridge.savePlaylistMetaEntry(merged);
       }
     },
     [isTauri]
@@ -5034,9 +5060,7 @@ export default function App() {
                 : row.year > 1900 && !(row.year === 2025 && res.year && res.year !== 2025 && !/(?:^|[^\d])2025(?:[^\d]|$)/.test(`${row.raw_name || ''} ${row.title || ''}`))
                   ? row.year
                   : res.year || row.year;
-            const rowDesc = (row.description || '').trim();
-            const rawRowDesc =
-              !rowDesc || /^источник:/i.test(rowDesc) || /^загружено напрямую из/i.test(rowDesc);
+            const rawRowDesc = isRawMetaDesc(row.description);
             const nextDesc = resDesc && (forceOverwrite || rawRowDesc) ? resDesc : row.description;
             return {
               ...row,
@@ -5073,12 +5097,13 @@ export default function App() {
           setPlaylistMetaCache((prev) => updatePlaylistMetaCache(prev, [updated]));
           const metaRec = buildPlaylistMetaRecord(updated, forceOverwrite ? 'meta_select_force' : 'meta_select');
           if (metaRec) {
-            sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+            const mergedMeta = mergeSqliteMetaRecord(sqliteMetaCacheRef.current[metaRec.infohash], metaRec);
+            sqliteMetaCacheRef.current[mergedMeta.infohash] = mergedMeta;
             playlistMetaSavedSigRef.current.set(
-              metaRec.infohash,
-              `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+              mergedMeta.infohash,
+              `${mergedMeta.poster_url || ''}|${mergedMeta.kp ?? ''}|${mergedMeta.imdb ?? ''}|${mergedMeta.topic_url || ''}|${mergedMeta.kp_id ?? ''}|${mergedMeta.imdb_id || ''}|${(mergedMeta.description || '').slice(0, 60)}`
             );
-            void tauriBridge.savePlaylistMetaEntry(metaRec);
+            void tauriBridge.savePlaylistMetaEntry(mergedMeta);
           }
         }
       })
@@ -7373,12 +7398,13 @@ export default function App() {
             forceOverwrite ? 'meta_manual_refresh' : 'meta_inspector'
           );
           if (metaRec) {
-            sqliteMetaCacheRef.current[metaRec.infohash] = metaRec;
+            const mergedMeta = mergeSqliteMetaRecord(sqliteMetaCacheRef.current[metaRec.infohash], metaRec);
+            sqliteMetaCacheRef.current[mergedMeta.infohash] = mergedMeta;
             playlistMetaSavedSigRef.current.set(
-              metaRec.infohash,
-              `${metaRec.poster_url || ''}|${metaRec.kp ?? ''}|${metaRec.imdb ?? ''}|${metaRec.topic_url || ''}|${metaRec.kp_id ?? ''}|${metaRec.imdb_id ?? ''}|${(metaRec.description || '').slice(0, 60)}`
+              mergedMeta.infohash,
+              `${mergedMeta.poster_url || ''}|${mergedMeta.kp ?? ''}|${mergedMeta.imdb ?? ''}|${mergedMeta.topic_url || ''}|${mergedMeta.kp_id ?? ''}|${mergedMeta.imdb_id || ''}|${(mergedMeta.description || '').slice(0, 60)}`
             );
-            void tauriBridge.savePlaylistMetaEntry(metaRec);
+            void tauriBridge.savePlaylistMetaEntry(mergedMeta);
           }
         }
       }

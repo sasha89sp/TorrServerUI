@@ -11,6 +11,19 @@ use serde_json::{json, Value};
 
 use crate::backend::db::AppDb;
 
+pub(crate) fn is_placeholder_desc(raw: &str) -> bool {
+    let t = raw.trim();
+    if t.is_empty() {
+        return true;
+    }
+    let low = t.to_lowercase();
+    low.starts_with("источник:")
+        || low.starts_with("загружено напрямую из")
+        || low.contains("описание пока не загружено")
+        || low.contains("ещё не добавлена в matrix")
+        || low.starts_with("rutracker (http")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaylistMetaRecord {
     pub infohash: String,
@@ -116,7 +129,7 @@ impl AppDb {
                     poster_url: if poster_raw.trim().is_empty() { None } else { Some(poster_raw) },
                     kp: r.get(11)?,
                     imdb: r.get(12)?,
-                    description: if desc_raw.trim().is_empty() { None } else { Some(desc_raw) },
+                    description: if is_placeholder_desc(&desc_raw) { None } else { Some(desc_raw) },
                     source: r.get(14)?,
                     topic_url: if topic_raw.trim().is_empty() { None } else { Some(topic_raw) },
                     kp_id: kp_id_raw.filter(|&v| v > 0).map(|v| v as u64),
@@ -146,7 +159,8 @@ impl AppDb {
             }
             let files_json = serde_json::to_string(&item.files).unwrap_or_else(|_| "[]".to_string());
             let poster = item.poster_url.as_deref().unwrap_or("").trim();
-            let desc = item.description.as_deref().unwrap_or("").trim();
+            let desc_raw = item.description.as_deref().unwrap_or("").trim();
+            let desc = if is_placeholder_desc(desc_raw) { "" } else { desc_raw };
             let topic = item.topic_url.as_deref().unwrap_or("").trim();
             let kp_id_i64: Option<i64> = item.kp_id.filter(|&v| v > 0).map(|v| v as i64);
             let imdb_id = item.imdb_id.as_deref().unwrap_or("").trim();

@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.22"
+version: "1.7.23"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.23 (Исправление пропадающих описаний в памяти, SQLite, очереди метаданных и инспекторе):
+  1) `mediaText.ts`, `releaseHelpers.ts`, `db_playlist_meta.rs`, `db_search_meta.rs`: единые проверки заглушек `isRawOrPlaceholderDesc` / `is_placeholder_desc` (`Источник: …`, `Загружено напрямую из…`, `описание пока не загружено`, `ещё не добавлена в MatriX`, `RuTracker (http…`); самоочистка при чтении и запрет перезаписи реальных описаний в SQLite.
+  2) `App.tsx`: добавлен `mergeSqliteMetaRecord` во все 6 точек обновления `sqliteMetaCacheRef` / `searchMetaCacheRef` и построчное слияние `playlistMetaCache`; в `mergeDbStates` заглушка не перекрывает реальное описание; в `metaCheckState` 30-дневный `META_RECHECK_TTL_MS` заменён на 7-дневный `META_DESC_ONLY_TTL_MS` при отсутствующем описании.
+  3) `RightInspector.tsx`: вывод описания через `cleanMediaDescription` и `isRawOrPlaceholderDesc`.
+  4) Версия `1.7.22 → 1.7.23` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-138`).
+  Следующий шаг: запушить `v1.7.23`, проверить сборку Rust CI на GitHub и убедиться на Windows, что описания не пропадают после переключения/обновления списка и подгружаются у старых карточек с постером и рейтингом.
   v1.7.22 (Фиксы по живому логу v1.7.21: память режимов по infohash, smart_omnibox выкл по умолчанию, SetVolume, URI, ffmpeg, preflight):
   1) `modules234.ts`, `settings_modules.rs`, `App.tsx`: `smart_omnibox_enabled` по умолчанию `false` (опция сохранена); `SmartInputActionBar.onSendToTv` переведён на `handleCastToTv(added)` (`:8091`).
   2) `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`: режимы `mpegts`/`hls` на современных (non-legacy) ТВ запоминаются в `hashModes[infohash]` (до 80 записей) и не ломают глобальный `DIRECT`.

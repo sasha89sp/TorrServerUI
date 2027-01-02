@@ -1606,5 +1606,15 @@
   - **Версия:** синхронно повышена `1.7.21 → 1.7.22`.
 - **Причина:** Точечно устраняет все подтверждённые проблемы без переписывания рабочих модулей и без лишних IPC-команд (`lib.rs` и замороженные `crates/` не затронуты).
 
+## ADR-138: Устранение 4 причин пропадающих описаний (`mergeSqliteMetaRecord`, единый фильтр заглушек, снятие 30-дневной блокировки) (`2027-01-02`)
+- **Контекст:** По жалобе пользователя и логу `v1.7.19` (`#13: без_описания=5 · достаточно_30д=97`) выявлены 4 подтверждённые причины пропадания описаний: перезапись целого объекта в `sqliteMetaCacheRef`/`searchMetaCacheRef`/`playlistMetaCache` объектом с `description: null`; несогласованные проверки строк-заглушек (`Источник: …`, `Загружено напрямую из…`) между TS/SQLite; 30-дневный пропуск `META_RECHECK_TTL_MS` при наличии постера+рейтинга и отсутствии описания; вывод сырого `row.description` в `RightInspector.tsx`.
+- **Решение:**
+  - **`mediaText.ts`, `releaseHelpers.ts`, `db_playlist_meta.rs`, `db_search_meta.rs`:** единые функции `isRawOrPlaceholderDesc` и `is_placeholder_desc` — заглушки не сохраняются в `asrx_playlist_meta`/`asrx_search_meta` и возвращаются как `None`/`undefined` при чтении.
+  - **`App.tsx`:** `mergeSqliteMetaRecord` применён во всех точках записи `sqliteMetaCacheRef` и `searchMetaCacheRef`; `playlistMetaCache` сливается построчно; `mergeDbStates` заменяет заглушку кэшированным описанием; `metaCheckState` переведён с `META_RECHECK_TTL_MS` на `META_DESC_ONLY_TTL_MS` (7 дней) для записей без описания.
+  - **`RightInspector.tsx`:** отображение описания переведено на `cleanMediaDescription` и `isRawOrPlaceholderDesc`.
+  - **Версия:** синхронно повышена `1.7.22 → 1.7.23`.
+- **Причина:** Полностью исключает потерю уже загруженных описаний в памяти/SQLite и даёт фоновой очереди догружать отсутствующие описания без ожидания 30 дней.
+
+
 
 

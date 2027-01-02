@@ -1,5 +1,6 @@
 import type { MediaRow } from '../types/argus';
 import type { PlaylistsStatePayload } from '../types/stage3';
+import { isRawOrPlaceholderDesc } from './mediaText';
 import type { SqlitePlaylistMetaEntry } from './sqliteMediaRows';
 
 export interface CachedPlaylistMeta {
@@ -62,13 +63,11 @@ export function updatePlaylistMetaCache(
     const old = (next ?? prev)[key];
     const nextDesc = (r.description || '').trim();
     const oldDesc = (old?.description || '').trim();
-    const isPlaceholderDesc = (s: string) =>
-      !s || /описание пока не загружено/i.test(s);
     const hasBetterDesc =
       Boolean(nextDesc) &&
-      !isPlaceholderDesc(nextDesc) &&
+      !isRawOrPlaceholderDesc(nextDesc) &&
       nextDesc !== oldDesc &&
-      (isPlaceholderDesc(oldDesc) || nextDesc.length > oldDesc.length + 12);
+      (isRawOrPlaceholderDesc(oldDesc) || nextDesc.length > oldDesc.length + 12);
     const hasBetter =
       !old ||
       old.title !== t ||
@@ -99,7 +98,7 @@ export function updatePlaylistMetaCache(
       kp: r.kp ?? old?.kp ?? null,
       imdb: r.imdb ?? old?.imdb ?? null,
       tracker: r.tracker && r.tracker !== 'SQLite' ? r.tracker : old?.tracker,
-      description: !isPlaceholderDesc(nextDesc) ? nextDesc : old?.description,
+      description: !isRawOrPlaceholderDesc(nextDesc) ? nextDesc : (!isRawOrPlaceholderDesc(oldDesc) ? oldDesc : undefined),
       topic_url: r.topic_url || old?.topic_url,
       kp_id: r.kp_id || old?.kp_id,
       imdb_id: r.imdb_id || old?.imdb_id,
@@ -221,10 +220,7 @@ export function mergePlaylistRowsWithMissing(
 
 const SYSTEM_FAVORITES_ID_HELPER = 'pl-system-favorites';
 
-const isPlaceholderDescText = (s?: string | null): boolean => {
-  const t = (s || '').trim();
-  return !t || /описание пока не загружено/i.test(t) || /ещё не добавлена в MatriX/i.test(t);
-};
+const isPlaceholderDescText = isRawOrPlaceholderDesc;
 
 const cleanTrackerLabel = (tracker?: string | null, fallback = 'Плейлист'): string => {
   const t = (tracker || '').trim();
@@ -262,6 +258,42 @@ export function buildPlaylistMetaRecord(
     kp_id: r.kp_id && r.kp_id > 0 ? r.kp_id : null,
     imdb_id: r.imdb_id || null,
     source,
+  };
+}
+
+/**
+ * Merges a new SQLite metadata snapshot into an existing in-memory entry without
+ * erasing previously fetched description, poster, ratings, IDs, or file lists.
+ */
+export function mergeSqliteMetaRecord(
+  prev: SqlitePlaylistMetaEntry | undefined,
+  next: SqlitePlaylistMetaEntry
+): SqlitePlaylistMetaEntry {
+  const nextDesc = !isPlaceholderDescText(next.description) ? (next.description || '').trim() : '';
+  const prevDesc = !isPlaceholderDescText(prev?.description) ? (prev?.description || '').trim() : '';
+  if (!prev) {
+    return nextDesc ? { ...next, description: nextDesc } : { ...next, description: null };
+  }
+  return {
+    ...prev,
+    ...next,
+    title: next.title?.trim() || prev.title,
+    year: next.year > 0 ? next.year : prev.year,
+    type: next.type || prev.type,
+    studio: next.studio && next.studio !== 'Плейлист' ? next.studio : prev.studio || next.studio,
+    tracker: next.tracker && next.tracker !== 'Плейлист' ? next.tracker : prev.tracker || next.tracker,
+    quality: next.quality && next.quality !== '—' ? next.quality : prev.quality || next.quality,
+    hdr: next.hdr && next.hdr !== '—' ? next.hdr : prev.hdr || next.hdr,
+    size_gb: next.size_gb > 0 ? next.size_gb : prev.size_gb,
+    files: (next.files?.length ?? 0) >= (prev.files?.length ?? 0) ? (next.files || []) : (prev.files || []),
+    poster_url: next.poster_url || prev.poster_url || null,
+    kp: next.kp != null && next.kp > 0 ? next.kp : prev.kp ?? null,
+    imdb: next.imdb != null && next.imdb > 0 ? next.imdb : prev.imdb ?? null,
+    description: nextDesc || prevDesc || null,
+    topic_url: next.topic_url || prev.topic_url || null,
+    kp_id: next.kp_id != null && next.kp_id > 0 ? next.kp_id : prev.kp_id ?? null,
+    imdb_id: next.imdb_id || prev.imdb_id || null,
+    source: next.source || prev.source,
   };
 }
 

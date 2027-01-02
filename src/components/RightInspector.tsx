@@ -6,6 +6,7 @@ import type { PlaylistRecord } from '../types/stage3';
 import type { DownloadSettingsConfig } from '../types/modules234';
 import { ArgusIcon } from './ArgusIcon';
 import { isLikelySeriesRow } from '../utils/mediaEpisodes';
+import { cleanMediaDescription, isRawOrPlaceholderDesc } from '../utils/mediaText';
 import { buildPosterCandidates, logPosterLoadFailure } from '../utils/posterFallback';
 import { UiBadge } from './primitives/UiBadge';
 import { UiButton } from './primitives/UiControl';
@@ -192,11 +193,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     setSelectedFiles(new Set(initialFiles.slice(0, 1)));
     const isMusic = row.type === 'Трек' || row.type === 'Альбом' || row.type === 'Плейлист';
     if (isMusic || row.not_in_matrix || !metaCfg.auto_fetch || !enginesBooted) return;
-    const descTrim = (row.description || '').trim();
-    const hasRealDesc =
-      Boolean(descTrim) &&
-      !/^источник:/i.test(descTrim) &&
-      !/^загружено напрямую из/i.test(descTrim);
+    const hasRealDesc = !isRawOrPlaceholderDesc(row.description);
     const hasCompleteMeta =
       Boolean(row.poster_url) && row.kp != null && row.imdb != null && hasRealDesc;
     const hasPosterAndDesc = Boolean(row.poster_url) && hasRealDesc;
@@ -626,17 +623,36 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </div>
 
                   <div className="z6-block">
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 5 }}>
-                      Описание
-                      {resolvedMeta?.description?.trim()
-                        ? ` (${resolvedMeta.source})`
-                        : row.tracker
-                          ? ` (${row.tracker})`
-                          : ''}
-                    </div>
-                    <div style={{ fontSize: 11.6, color: 'var(--text-muted)', lineHeight: 1.45, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                      {resolvedMeta?.description?.trim() || row.description}
-                    </div>
+                    {(() => {
+                      const resolvedDesc = resolvedMeta?.description?.trim() || '';
+                      const hasResolvedReal = !isRawOrPlaceholderDesc(resolvedDesc);
+                      const cleanedRow = cleanMediaDescription(row);
+                      const showPlaceholder = !hasResolvedReal && cleanedRow.isPlaceholder;
+                      return (
+                        <>
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 5 }}>
+                            Описание
+                            {hasResolvedReal
+                              ? ` (${resolvedMeta?.source})`
+                              : !cleanedRow.isPlaceholder && row.tracker
+                                ? ` (${row.tracker})`
+                                : ''}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11.6,
+                              color: showPlaceholder ? 'var(--text-dim)' : 'var(--text-muted)',
+                              fontStyle: showPlaceholder ? 'italic' : 'normal',
+                              lineHeight: 1.45,
+                              overflowWrap: 'anywhere',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {hasResolvedReal ? resolvedDesc : cleanedRow.text}
+                          </div>
+                        </>
+                      );
+                    })()}
                     <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 10, marginBottom: 4 }}>
                       Личная заметка (SQLite)
                     </div>

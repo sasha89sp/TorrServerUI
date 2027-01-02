@@ -96,7 +96,7 @@ impl AppDb {
                     poster_url: if poster_raw.trim().is_empty() { None } else { Some(poster_raw) },
                     kp: r.get(5)?,
                     imdb: r.get(6)?,
-                    description: if desc_raw.trim().is_empty() { None } else { Some(desc_raw) },
+                    description: if crate::backend::db_playlist_meta::is_placeholder_desc(&desc_raw) { None } else { Some(desc_raw) },
                     source: r.get(8)?,
                     topic_url: if topic_raw.trim().is_empty() { None } else { Some(topic_raw) },
                     kp_id: kp_id_raw.filter(|&v| v > 0).map(|v| v as u64),
@@ -130,7 +130,8 @@ impl AppDb {
                 continue;
             }
             let poster = item.poster_url.as_deref().unwrap_or("").trim();
-            let desc = item.description.as_deref().unwrap_or("").trim();
+            let desc_raw = item.description.as_deref().unwrap_or("").trim();
+            let desc = if crate::backend::db_playlist_meta::is_placeholder_desc(desc_raw) { "" } else { desc_raw };
             if poster.is_empty() && desc.is_empty() && item.kp.is_none() && item.imdb.is_none() {
                 continue;
             }
