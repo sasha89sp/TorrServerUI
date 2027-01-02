@@ -7,7 +7,7 @@ import {
 } from '../../api/parityBridge';
 import { logUiAction } from '../../utils/activityLogger';
 
-const MODULE_LABELS: Record<ModuleVpnKey, string> = {
+export const MODULE_LABELS: Record<ModuleVpnKey, string> = {
   hum: 'Hum',
   libreget: 'LibreGet',
   music: 'Музыка',
@@ -37,7 +37,7 @@ const NEXT_MODE: Record<ModuleVpnMode, ModuleVpnMode> = {
   direct: 'auto',
 };
 
-const MODE_LABEL: Record<ModuleVpnMode, string> = {
+export const MODE_LABEL: Record<ModuleVpnMode, string> = {
   auto: 'Авто',
   vpn: 'VPN',
   direct: 'Прямое',
@@ -97,12 +97,7 @@ export function notifyModuleVpnRoutesChanged(updated?: ModuleVpnStatus): void {
   listeners.forEach((fn) => fn());
 }
 
-export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
-  module,
-  variant = 'chip',
-  compact = false,
-  onToast,
-}) => {
+export function useModuleVpnRoute(module: ModuleVpnKey, onToast?: (msg: string) => void) {
   const [status, setStatus] = useState<ModuleVpnStatus | null>(() => sharedRoutes[module] || null);
   const [busy, setBusy] = useState(false);
 
@@ -138,19 +133,9 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
 
   const mode: ModuleVpnMode =
     status?.mode === 'vpn' || status?.mode === 'direct' ? status.mode : 'auto';
-  const eff = status?.effective_route || (mode === 'direct' ? 'direct' : 'direct');
+  const eff = status?.effective_route || 'direct';
   const hasWarn = Boolean(status?.warning);
-
-  const dotTone = hasWarn
-    ? 'amber'
-    : eff === 'vpn'
-      ? 'accent'
-      : eff === 'tor'
-        ? 'accent'
-        : mode === 'direct'
-          ? 'muted'
-          : 'emerald';
-
+  const effText = eff === 'vpn' ? 'AWG' : eff === 'tor' ? 'Tor' : 'Прямое';
   const colorVar = hasWarn
     ? 'var(--amber)'
     : eff === 'vpn'
@@ -160,10 +145,7 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
         : mode === 'direct'
           ? 'var(--text-muted)'
           : 'var(--emerald)';
-
-  const effText = eff === 'vpn' ? 'AWG' : eff === 'tor' ? 'Tor' : 'Прямое';
   const label = mode === 'direct' && eff === 'direct' ? 'Прямое' : `${MODE_LABEL[mode]} · ${effText}`;
-
   const tooltip = [
     `${MODULE_LABELS[module]} — маршрут VPN: ${MODE_LABEL[mode]} (активно: ${effText})`,
     status?.scope_note || SCOPE_NOTES[module],
@@ -173,8 +155,8 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
     .filter(Boolean)
     .join('\n');
 
-  const handleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const cycleMode = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (busy) return;
     const next = NEXT_MODE[mode];
     setBusy(true);
@@ -198,6 +180,27 @@ export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
       })
       .finally(() => setBusy(false));
   };
+
+  return { status, mode, eff, effText, hasWarn, colorVar, label, tooltip, busy, cycleMode };
+}
+
+export const ModuleVpnToggle: React.FC<ModuleVpnToggleProps> = ({
+  module,
+  variant = 'chip',
+  compact = false,
+  onToast,
+}) => {
+  const { mode, eff, hasWarn, colorVar, label, tooltip, busy, cycleMode } = useModuleVpnRoute(module, onToast);
+
+  const dotTone = hasWarn
+    ? 'amber'
+    : eff === 'vpn' || eff === 'tor'
+      ? 'accent'
+      : mode === 'direct'
+        ? 'muted'
+        : 'emerald';
+
+  const handleClick = (e: React.MouseEvent) => cycleMode(e);
 
   if (variant === 'card') {
     return (

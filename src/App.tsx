@@ -846,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.45');
+  const [appVersion, setAppVersion] = useState<string>('1.7.46');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1253,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.45',
+            version: '1.7.46',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -9034,6 +9034,24 @@ export default function App() {
                 pushToast(`Ошибка переключения Win Прокси: ${msg}`);
               });
           };
+          const handleToggleAwg = () => {
+            if (isTauri) {
+              const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
+              void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
+                .then(() => {
+                  void refreshRunningSidecars();
+                  pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
+                })
+                .catch((err) =>
+                  pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
+                );
+              return;
+            }
+            setTelemetry((prev) => ({
+              ...prev,
+              awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
+            }));
+          };
           const handleSharedTogglePower = (idx: number, lbl: string) => {
             if (idx === 4) {
               if (!isTauri) {
@@ -9868,24 +9886,7 @@ export default function App() {
                 onOpenVpnSettings={() => openSettingsAt('vpn')}
                 onOpenEngineSettings={() => openSettingsAt('matrix')}
                 onOpenDiagnostics={() => openSettingsAt('diagnostics')}
-                onToggleAwg={() => {
-                  if (isTauri) {
-                    const isOn = telemetry.awg_mode === 'on' || runningSidecars.includes('amnezia_box');
-                    void (isOn ? tauriBridge.stopSidecar('amnezia_box') : tauriBridge.startSidecar('amnezia_box'))
-                      .then(() => {
-                        void refreshRunningSidecars();
-                        pushToast(isOn ? 'amnezia-box остановлен' : 'amnezia-box запущен');
-                      })
-                      .catch((err) =>
-                        pushToast(`amnezia-box: ${err instanceof Error ? err.message : String(err)}`)
-                      );
-                    return;
-                  }
-                  setTelemetry((prev) => ({
-                    ...prev,
-                    awg_mode: prev.awg_mode === 'auto' ? 'on' : prev.awg_mode === 'on' ? 'off' : 'auto',
-                  }));
-                }}
+                onToggleAwg={handleToggleAwg}
                 onOpenSettings={() =>
                   openSettingsAt('tables_panels', { tablesPanelsFocus: { sub: 'bottom_status' } })
                 }
@@ -9971,6 +9972,7 @@ export default function App() {
                   lampaSortStatus={lampaSortStatus}
                   onOpenLampaSettings={() => openSettingsAt('downloads')}
                   onOpenVpnSettings={() => openSettingsAt('vpn')}
+                  onToggleAwg={handleToggleAwg}
                   onOpenEngineSettings={() => openSettingsAt('matrix')}
                   onOpenDiagnostics={() => openSettingsAt('diagnostics')}
                   activePlaylistControl={activePlaylistControl}

@@ -70,6 +70,7 @@ interface HeaderStatusBarProps {
   lampaSortStatus?: LampaSortStatusBadge;
   onOpenLampaSettings?: () => void;
   onOpenVpnSettings?: () => void;
+  onToggleAwg?: () => void;
   onOpenEngineSettings?: () => void;
   onOpenDiagnostics?: () => void;
   activePlaylistControl?: ActivePlaylistControl;
@@ -116,6 +117,7 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
   lampaSortStatus,
   onOpenLampaSettings,
   onOpenVpnSettings,
+  onToggleAwg,
   onOpenEngineSettings,
   onOpenDiagnostics,
   activePlaylistControl,
@@ -418,6 +420,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
           <VpnSpeedTopTile
             telemetry={telemetry}
             vpnSpeedHistory={vpnSpeedHistory}
+            vpnModule={vpnModule}
+            onToggleVpn={onToggleAwg}
             onOpenVpnSettings={onOpenVpnSettings}
             onToast={onToast}
           />
@@ -482,6 +486,8 @@ export const HeaderStatusBar: React.FC<HeaderStatusBarProps> = ({
         <VpnSpeedTopTile
           telemetry={telemetry}
           vpnSpeedHistory={vpnSpeedHistory}
+          vpnModule={vpnModule}
+          onToggleVpn={onToggleAwg}
           onOpenVpnSettings={onOpenVpnSettings}
           onToast={onToast}
           slim

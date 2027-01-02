@@ -1113,3 +1113,41 @@ table.argus-table tbody td { padding: 0 8px; white-space: nowrap; overflow: hidd
     height: 70px;
   }
 }
+
+/* 3-zone clickable overlay on the VPN speed graph widget */
+.vpn-tri-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  z-index: 2;
+}
+.vpn-tri-zone {
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.vpn-tri-zone + .vpn-tri-zone {
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+}
+.vpn-tri-zone:hover {
+  background: rgba(var(--accent-rgb), 0.13);
+}
+.vpn-tri-zone:active {
+  background: rgba(var(--accent-rgb), 0.22);
+}
+.vpn-tri-zone:disabled {
+  cursor: wait;
+}
+.vpn-tri-zone.is-slim {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 7px;
+  font-size: 11px;
+  color: inherit;
+}
