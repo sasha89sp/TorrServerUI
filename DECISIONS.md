@@ -1596,4 +1596,15 @@
   - **Версия:** синхронно повышена `1.7.20 → 1.7.21`.
 - **Причина:** Сохраняет обход VPN через физический сокет, возвращает совместимость с pre-`v1.7.15` поведением Windows/multi-NIC, включает unicast-ответы для Chromecast/Android TV и полностью убирает слепую зону по IP отправителей UDP-ответов.
 
+## ADR-137: Фиксы по живому логу Windows `v1.7.21` — per-release память режимов ТВ, отключение умной строки по умолчанию, SetVolume, URI, ffmpeg и preflight (`2027-01-02`)
+- **Контекст:** По логу `v1.7.21` (`#1–#239`) подтверждена работа поиска Samsung `75" Crystal UHD` (`192.168.1.37`) и 3-ступенчатого автоотката `direct → MPEG-TS → HLS`, но выявились конкретные регрессы и шум: один проблемный релиз («Сталин») перезаписывал глобальный `lastWorkingMode` ТВ на `HLS` (+323 МБ RAM для всех следующих фильмов), `smart_omnibox_enabled` вносил путаницу и слал `:8090` мимо `handleCastToTv`, ползунок громкости слал двойной `SetVolume`, `track_uri` не распознавал `/stream?link=...`, кнопка «Проверить ffmpeg» пробовала `/echo` как видео, а preflight `Range: bytes=0-1` писался как `без плагина Lampa`.
+- **Решение:**
+  - **`smart_omnibox_enabled` (`modules234.ts`, `settings_modules.rs`, `App.tsx`):** оставлен как опция, но выключен по умолчанию (`false`); в `SmartInputActionBar.onSendToTv` подключён `handleCastToTv(added)` через `:8091`.
+  - **Per-hash память ТВ (`parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`):** добавлена карта `hashModes` (до 80 последних `infohash`) в `DlnaTvProfile`; на современных (non-legacy) ТВ откат в `MPEG-TS`/`HLS` запоминается только для этого релиза, не затирая глобальный `DIRECT`.
+  - **Пульт DLNA (`useDlnaRemote.ts`, `DlnaRemoteBar.tsx`):** сравнение `track_uri` нормализует `&amp;`, поддерживает `/stream?` и сравнивает `pathname+search` независимо от хоста; оставлен один `onPointerUp` + 250мс дедуп `handleCommitVolume`.
+  - **Диагностика (`DownloadsLampaPanel.tsx`, `tv_remux_video.rs`, `commands_rest.rs`, `lan_bridge_playback.rs`):** `probe_ffmpeg_version` (вынесено в `tv_remux_video.rs`, чтобы не превысить лимит `tv_remux.rs`) проверяет `ffmpeg -version`; `bytes=0-1`/loopback в `record_stream_hit_from_query` логируется как `LAN stream preflight` без `touch_tv_client` и записи в БД.
+  - **Версия:** синхронно повышена `1.7.21 → 1.7.22`.
+- **Причина:** Точечно устраняет все подтверждённые проблемы без переписывания рабочих модулей и без лишних IPC-команд (`lib.rs` и замороженные `crates/` не затронуты).
+
+
 

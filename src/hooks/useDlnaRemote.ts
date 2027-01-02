@@ -92,6 +92,7 @@ export function useDlnaRemote(
   const lastEffectivePosRef = useRef(0);
   const lastConfirmedVolRef = useRef(50);
   const lastConfirmedMuteRef = useRef(false);
+  const lastSetVolRef = useRef<{ val: number; at: number } | null>(null);
   const volWarnShownRef = useRef(false);
   const videoInfoRef = useRef<DlnaVideoStreamInfo | null>(null);
   const remoteEndedSentRef = useRef(false);
@@ -400,12 +401,19 @@ export function useDlnaRemote(
           ) {
             const winMode = fallbackStageRef.current;
             rememberedModeRef.current = winMode;
-            rememberDlnaWorkingMode(session.controlUrl, winMode);
+            rememberDlnaWorkingMode(session.controlUrl, winMode, {
+              infohash: session.infohash,
+              isLegacyTv: session.isLegacyTv,
+            });
+            const scopeLbl =
+              winMode !== 'direct' && !session.isLegacyTv && session.infohash
+                ? `релиз ${session.infohash.slice(0, 8)}`
+                : 'профиль ТВ';
             logUiAction(
               'Smart TV',
               'ok',
               'DLNA рабочий режим запомнен',
-              `${session.tvName}: mode=${winMode.toUpperCase()} (${session.title})`
+              `${session.tvName}: mode=${winMode.toUpperCase()} · ${scopeLbl} (${session.title})`
             );
           }
         }
@@ -480,22 +488,33 @@ export function useDlnaRemote(
         }
 
         // Detect when the user exits media playback on the TV remote or switches to another input/app.
-        const decodedUri = (() => {
+        const normalizeUri = (raw: string): string => {
           try {
-            return decodeURIComponent(p.track_uri || '').replace(/&amp;/g, '&').toLowerCase();
+            return decodeURIComponent(raw || '').replace(/&amp;/gi, '&').toLowerCase();
           } catch {
-            return (p.track_uri || '').replace(/&amp;/g, '&').toLowerCase();
+            return (raw || '').replace(/&amp;/gi, '&').toLowerCase();
           }
-        })();
-        const ownMediaLow = (session.mediaUrl || '').toLowerCase();
+        };
+        const extractPathQuery = (uri: string): string => {
+          try {
+            const u = new URL(uri);
+            return `${u.pathname}${u.search}`;
+          } catch {
+            return uri;
+          }
+        };
+        const decodedUri = normalizeUri(p.track_uri || '');
+        const ownMediaNorm = normalizeUri(session.mediaUrl || '');
         const ownHash = session.infohash ? session.infohash.toLowerCase() : '';
-        const isOurBridge = /\/(tv-remux|offline|stream|play|api\/hls)\//.test(decodedUri);
+        const isOurBridge = /\/(tv-remux|offline|stream|play|api\/hls)(\/|\?|$)/.test(decodedUri);
+        const samePathQuery = Boolean(decodedUri) && extractPathQuery(decodedUri) === extractPathQuery(ownMediaNorm);
         const uriChangedOutside =
           wasPlayingRef.current &&
           Boolean(decodedUri) &&
           !isOurBridge &&
           (!ownHash || !decodedUri.includes(ownHash)) &&
-          decodedUri !== ownMediaLow;
+          decodedUri !== ownMediaNorm &&
+          !samePathQuery;
         if (
           !remoteEndedSentRef.current &&
           ((wasPlayingRef.current && stUpper === 'NO_MEDIA_PRESENT') || uriChangedOutside)
@@ -894,6 +913,11 @@ export function useDlnaRemote(
   const handleCommitVolume = async (nextVol: number) => {
     const prev = lastConfirmedVolRef.current;
     const clamped = Math.max(0, Math.min(100, Math.round(nextVol)));
+    const now = Date.now();
+    if (lastSetVolRef.current && lastSetVolRef.current.val === clamped && now - lastSetVolRef.current.at < 250) {
+      return;
+    }
+    lastSetVolRef.current = { val: clamped, at: now };
     setVolume(clamped);
     try {
       await tvTransport.setVolume(session.controlUrl, session.renderingControlUrl, clamped, tvProto);

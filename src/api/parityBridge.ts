@@ -60,6 +60,7 @@ export interface DlnaTvProfile {
   streamMode?: TvStreamMode;
   lastWorkingMode?: 'direct' | 'mpegts' | 'hls';
   lastWorkingAt?: number;
+  hashModes?: Record<string, { mode: 'direct' | 'mpegts' | 'hls'; at: number }>;
 }
 
 export interface DlnaCachedTv {
@@ -570,18 +571,45 @@ export function setDlnaTvProfile(controlUrl: string, profile: DlnaTvProfile | nu
 
 export function rememberDlnaWorkingMode(
   controlUrl: string,
-  mode: 'direct' | 'mpegts' | 'hls'
+  mode: 'direct' | 'mpegts' | 'hls',
+  opts?: { infohash?: string; isLegacyTv?: boolean }
 ): DlnaTvProfile | null {
   if (!controlUrl || controlUrl === 'auto') return null;
   const prev = getDlnaTvProfile(controlUrl) ?? {};
-  if (prev.lastWorkingMode === mode && prev.lastWorkingAt && Date.now() - prev.lastWorkingAt < 60_000) {
-    return prev;
+  const hashLow = opts?.infohash?.trim().toLowerCase() || '';
+  const now = Date.now();
+  const next: DlnaTvProfile = { ...prev };
+  let changed = false;
+
+  if (hashLow) {
+    const prevHash = prev.hashModes?.[hashLow];
+    if (!prevHash || prevHash.mode !== mode || now - prevHash.at >= 60_000) {
+      const merged: Record<string, { mode: 'direct' | 'mpegts' | 'hls'; at: number }> = {
+        ...(prev.hashModes ?? {}),
+        [hashLow]: { mode, at: now },
+      };
+      const entries = Object.entries(merged);
+      if (entries.length > 80) {
+        entries.sort((a, b) => b[1].at - a[1].at);
+        next.hashModes = Object.fromEntries(entries.slice(0, 80));
+      } else {
+        next.hashModes = merged;
+      }
+      changed = true;
+    }
   }
-  const next: DlnaTvProfile = {
-    ...prev,
-    lastWorkingMode: mode,
-    lastWorkingAt: Date.now(),
-  };
+
+  // On modern (non-legacy) TVs, a single problematic release falling back to MPEG-TS/HLS
+  // must NOT overwrite the TV's global DIRECT default for all other films.
+  const updateGlobal =
+    mode === 'direct' || Boolean(opts?.isLegacyTv) || (!hashLow && !prev.lastWorkingMode);
+  if (updateGlobal && (prev.lastWorkingMode !== mode || !prev.lastWorkingAt || now - prev.lastWorkingAt >= 60_000)) {
+    next.lastWorkingMode = mode;
+    next.lastWorkingAt = now;
+    changed = true;
+  }
+
+  if (!changed) return prev;
   setDlnaTvProfile(controlUrl, next);
   return next;
 }
@@ -594,7 +622,8 @@ export function getEffectiveDlnaCompat(
     manufacturer?: string;
     is_legacy_tv?: boolean;
     is_samsung?: boolean;
-  } | null
+  } | null,
+  infohash?: string
 ): {
   remuxMode: LegacyTvRemuxMode;
   videoMode: LegacyTvVideoMode;
@@ -615,11 +644,21 @@ export function getEffectiveDlnaCompat(
       : prof?.legacyOverride === 'no'
         ? false
         : baseFlags.isLegacyTv;
+  const hashLow = infohash?.trim().toLowerCase() || '';
+  const hashMode = hashLow ? prof?.hashModes?.[hashLow]?.mode : undefined;
   const explicitStream = prof?.streamMode ?? 'auto';
   const effectiveStreamMode: TvStreamMode =
-    explicitStream === 'auto' && prof?.lastWorkingMode === 'hls'
-      ? 'hls'
-      : explicitStream;
+    explicitStream !== 'auto'
+      ? explicitStream
+      : hashMode === 'hls'
+        ? 'hls'
+        : hashMode === 'mpegts'
+          ? 'mpegts'
+          : hashMode === 'direct'
+            ? 'auto'
+            : prof?.lastWorkingMode === 'hls'
+              ? 'hls'
+              : 'auto';
   return {
     remuxMode: prof?.remuxMode ?? getLegacyTvRemuxMode(),
     videoMode: prof?.videoMode ?? getLegacyTvVideoMode(),
@@ -627,7 +666,7 @@ export function getEffectiveDlnaCompat(
     encoderMode: prof?.encoderMode ?? getLegacyTvEncoderMode(),
     streamMode: explicitStream,
     effectiveStreamMode,
-    lastWorkingMode: prof?.lastWorkingMode,
+    lastWorkingMode: hashMode ?? prof?.lastWorkingMode,
     isLegacyTv,
     isSamsung: baseFlags.isSamsung,
     hasCustomProfile: Boolean(

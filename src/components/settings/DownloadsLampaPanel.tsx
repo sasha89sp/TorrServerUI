@@ -809,15 +809,19 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 size="xs"
                 onClick={async () => {
                   if (!tauriBridge.isTauri()) {
-                    onToast('Анализ дорожек ffmpeg доступен в Tauri v2');
+                    onToast('Проверка ffmpeg доступна в Tauri v2');
                     return;
                   }
-                  const res = await parityBridge.tvProbeAudioTracks(`${lanStatus?.base_url || 'http://127.0.0.1:8091'}/echo`);
-                  onToast(
-                    res.ffmpeg_found
-                      ? `ffmpeg найден: ${res.ffmpeg_path} (дорожек: ${res.tracks.length})`
-                      : res.raw_summary
-                  );
+                  try {
+                    const res = await parityBridge.tvProbeAudioTracks('__ffmpeg_check__');
+                    onToast(
+                      res.ffmpeg_found
+                        ? `ffmpeg найден: ${res.raw_summary || res.ffmpeg_path}`
+                        : res.raw_summary
+                    );
+                  } catch (err) {
+                    onToast(`Проверка ffmpeg: ${err instanceof Error ? err.message : String(err)}`);
+                  }
                 }}
               >
                 Проверить ffmpeg

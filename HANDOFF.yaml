@@ -1,8 +1,16 @@
 project: AsrX
-version: "1.7.21"
+version: "1.7.22"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.22 (Фиксы по живому логу v1.7.21: память режимов по infohash, smart_omnibox выкл по умолчанию, SetVolume, URI, ffmpeg, preflight):
+  1) `modules234.ts`, `settings_modules.rs`, `App.tsx`: `smart_omnibox_enabled` по умолчанию `false` (опция сохранена); `SmartInputActionBar.onSendToTv` переведён на `handleCastToTv(added)` (`:8091`).
+  2) `parityBridge.ts`, `useDlnaRemote.ts`, `App.tsx`: режимы `mpegts`/`hls` на современных (non-legacy) ТВ запоминаются в `hashModes[infohash]` (до 80 записей) и не ломают глобальный `DIRECT`.
+  3) `useDlnaRemote.ts`, `DlnaRemoteBar.tsx`: сравнение `track_uri` исправлено для `/stream?link=...`, `&amp;` и смены хоста; убраны дублирующие `onMouseUp`/`onTouchEnd` и добавлен 250мс дедуп `handleCommitVolume`.
+  4) `DownloadsLampaPanel.tsx`, `tv_remux_video.rs`, `commands_rest.rs`: кнопка «Проверить ffmpeg» проверяет реальный `ffmpeg -version` через `probe_ffmpeg_version` без ложного `WARN аудио=0`.
+  5) `lan_bridge_playback.rs`: `Range: bytes=0-1`/loopback помечается как `LAN stream preflight` без `touch_tv_client` и записи в БД.
+  6) Версия `1.7.21 → 1.7.22` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-137`).
+  Следующий шаг: запушить `v1.7.22`, проверить сборку Rust CI на GitHub и перепроверить на Windows: обычный фильм в `DIRECT` после «Сталина» в `HLS`, одиночный `SetVolume`, кнопку «Проверить ffmpeg» и отсутствие `без плагина Lampa` для `bytes=0-1`.
   v1.7.21 (Резервный SSDP 0.0.0.0:0, mDNS Cast QU и лог peers):
   1) `dlna_ssdp.rs`, `commands_tv.rs`: возвращён резервный сокет `0.0.0.0:0` рядом с физическим LAN-сокетом (сохраняя обход VPN и поведение до `v1.7.15`), регистронезависимая проверка `http://`/`https://`, счётчик `noloc`, `peers=[ip:n]` и вывод всех найденных интерфейсов `(virt)`/`(pin)`.
   2) `cast_discovery.rs`, `commands_cast.rs`: добавлен резервный сокет `0.0.0.0:0` (с `if !iface_ip.is_unspecified()` для `set_multicast_if_v4`), отправка `QU` (`0x8001`) + `QM` (`0x0001`) и лог `peers=[ip:n]`.

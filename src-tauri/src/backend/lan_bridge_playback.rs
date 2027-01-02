@@ -626,8 +626,24 @@ pub fn record_stream_hit_from_query(userdata_dir: &Path, peer_ip: &str, req: &Pa
     let ua = header_ua(req);
     let ua_short: String = ua.chars().take(120).collect();
     let client = detect_client_label(peer_ip, ua);
+    let range_hdr = req.headers.get("range").map(|s| s.trim()).unwrap_or("");
+    let is_self_preflight = range_hdr.eq_ignore_ascii_case("bytes=0-1")
+        || peer_ip == "127.0.0.1"
+        || peer_ip == "::1";
+    if is_self_preflight {
+        if throttle_check(format!("preflight_log|{hash}|{peer_ip}|{ep_idx}"), 30) {
+            crate::backend::hum_audio_proxy::log_module_event(
+                "Smart TV",
+                "info",
+                "LAN stream preflight (проверка перед отправкой на ТВ)",
+                &format!("{client} · {path} [{}] · raw_index={ep_idx} · range={range_hdr}", short_hash(&hash)),
+                None,
+            );
+        }
+        return;
+    }
     touch_tv_client(userdata_dir, peer_ip, &client, false, &ua_short);
-    let has_range = req.headers.contains_key("range");
+    let has_range = !range_hdr.is_empty();
     if throttle_check(format!("stream_log|{hash}|{peer_ip}|{ep_idx}"), 60) {
         crate::backend::hum_audio_proxy::log_module_event(
             "Smart TV",

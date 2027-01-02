@@ -30,7 +30,7 @@ fn default_builtin_player_engine() -> String {
 pub struct SearchSettingsExt {
     #[serde(flatten)]
     pub base: SearchSettings,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub smart_omnibox_enabled: bool,
     #[serde(default = "default_top_play_mode")]
     pub top_play_mode: String,
@@ -42,7 +42,7 @@ impl Default for SearchSettingsExt {
     fn default() -> Self {
         Self {
             base: SearchSettings::default(),
-            smart_omnibox_enabled: true,
+            smart_omnibox_enabled: false,
             top_play_mode: default_top_play_mode(),
             top_release_profile: default_top_release_profile(),
         }

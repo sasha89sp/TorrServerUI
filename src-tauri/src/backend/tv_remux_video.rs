@@ -380,3 +380,57 @@ pub fn video_encoder_args(encoder: &str) -> Vec<String> {
     };
     raw.iter().map(|s| (*s).to_string()).collect()
 }
+
+pub fn probe_ffmpeg_version(userdata_dir: &Path) -> crate::backend::tv_remux::TvProbeResult {
+    let Some(bin_path) = resolve_ffmpeg_binary(userdata_dir) else {
+        return crate::backend::tv_remux::TvProbeResult {
+            ffmpeg_found: false,
+            ffmpeg_path: String::new(),
+            duration_secs: 0,
+            video: None,
+            tracks: Vec::new(),
+            subtitles: Vec::new(),
+            raw_summary: "ffmpeg не найден рядом с AsrX.exe или в UserData/Bin/".to_string(),
+        };
+    };
+    let mut cmd = std::process::Command::new(&bin_path);
+    cmd.args(["-hide_banner", "-version"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    match cmd.output() {
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let first = stdout.lines().next().unwrap_or("").trim();
+            let summary = if out.status.success() && !first.is_empty() {
+                first.to_string()
+            } else {
+                format!("ffmpeg завершился с кодом {:?}", out.status.code())
+            };
+            crate::backend::tv_remux::TvProbeResult {
+                ffmpeg_found: true,
+                ffmpeg_path: bin_path.to_string_lossy().to_string(),
+                duration_secs: 0,
+                video: None,
+                tracks: Vec::new(),
+                subtitles: Vec::new(),
+                raw_summary: summary,
+            }
+        }
+        Err(e) => crate::backend::tv_remux::TvProbeResult {
+            ffmpeg_found: true,
+            ffmpeg_path: bin_path.to_string_lossy().to_string(),
+            duration_secs: 0,
+            video: None,
+            tracks: Vec::new(),
+            subtitles: Vec::new(),
+            raw_summary: format!("Ошибка запуска ffmpeg: {e}"),
+        },
+    }
+}
+

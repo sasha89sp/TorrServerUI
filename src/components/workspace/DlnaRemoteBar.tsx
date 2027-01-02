@@ -277,8 +277,6 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
                   value={remote.muted ? 0 : remote.volume}
                   onChange={(e) => remote.setVolume(Number(e.target.value))}
                   onPointerUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                  onMouseUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                  onTouchEnd={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                   aria-label="Громкость ТВ"
                 />
                 <button type="button" className="lite-btn lite-btn-dl lite-btn-sm" onClick={() => void remote.handleCommitVolume(remote.volume + 10)} aria-label="Сделать громче">+</button>
@@ -553,8 +551,6 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
                 value={remote.muted ? 0 : remote.volume}
                 onChange={(e) => remote.setVolume(Number(e.target.value))}
                 onPointerUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                onMouseUp={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
-                onTouchEnd={(e) => void remote.handleCommitVolume(Number((e.target as HTMLInputElement).value))}
                 style={{ width: 52, accentColor: remote.volWarning ? 'var(--amber)' : 'var(--accent)' }}
                 aria-label="Громкость ТВ"
               />

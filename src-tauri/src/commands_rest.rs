@@ -21,10 +21,32 @@ pub async fn tv_remux_probe_tracks(
     let t0 = std::time::Instant::now();
     let dir = backend.userdata_dir.clone();
     let url_clone = media_url.clone();
-    let res = tokio::task::spawn_blocking(move || probe_tv_audio_tracks(&dir, &url_clone))
-        .await
-        .map_err(|e| e.to_string())?;
+    let is_version_check = url_clone.trim().is_empty() || url_clone.trim() == "__ffmpeg_check__";
+    let res = tokio::task::spawn_blocking(move || {
+        if is_version_check {
+            crate::backend::tv_remux_video::probe_ffmpeg_version(&dir)
+        } else {
+            probe_tv_audio_tracks(&dir, &url_clone)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     let ms = t0.elapsed().as_millis() as u64;
+    if is_version_check {
+        let ok = res.ffmpeg_found && !res.raw_summary.starts_with("Ошибка") && !res.raw_summary.contains("завершился с кодом");
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            if ok { "ok" } else { "warn" },
+            "Проверка ffmpeg",
+            &format!("{} ({})", res.raw_summary, res.ffmpeg_path),
+            "TV Remux",
+            ms,
+            None,
+        );
+        return Ok(res);
+    }
     let summary = crate::backend::tv_remux::format_probe_summary(&res);
     emit_activity(
         &app,

@@ -842,7 +842,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.21');
+  const [appVersion, setAppVersion] = useState<string>('1.7.22');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1244,7 +1244,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.21',
+            version: '1.7.22',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -6297,7 +6297,7 @@ export default function App() {
           const cachedPreferred = preferredControlUrl || getPreferredDlnaTv();
           const freshCachedTv = cachedPreferred ? getCachedDlnaTv(cachedPreferred, 0) : getCachedDlnaTv(undefined, 10 * 60 * 1000);
           const savedCtrl = cachedPreferred || freshCachedTv?.control_url || '';
-          const cachedCompat = getEffectiveDlnaCompat(savedCtrl, freshCachedTv);
+          const cachedCompat = getEffectiveDlnaCompat(savedCtrl, freshCachedTv, dlnaHash);
           const remuxMode = cachedCompat.remuxMode;
           const remuxLegacy = remuxMode === 'always';
           const videoMode = cachedCompat.videoMode;
@@ -6456,7 +6456,7 @@ export default function App() {
             }
             const tvs = await parityBridge.discoverAllTvs(2400).catch(() => []);
             if (tvs.length > 0) {
-              const tvCompat = getEffectiveDlnaCompat(tvs[0].control_url, tvs[0]);
+              const tvCompat = getEffectiveDlnaCompat(tvs[0].control_url, tvs[0], dlnaHash);
               const castRes = await tvTransport.castMedia(tvs[0].control_url, url, castTitle, {
                 posterUrl: effectiveRow.poster_url,
                 remuxLegacy: tvCompat.remuxMode === 'always',
@@ -6552,11 +6552,15 @@ export default function App() {
       try {
         const epOpt = dlnaSession.episodes?.find((e) => e.rawIdx === rawIdx);
         const url = await tauriBridge.getLanStreamUrl(targetKey, rawIdx, epOpt?.fileName);
-        const epCompat = getEffectiveDlnaCompat(dlnaSession.controlUrl, {
-          name: dlnaSession.tvName,
-          is_legacy_tv: dlnaSession.isLegacyTv,
-          is_samsung: dlnaSession.isSamsung,
-        });
+        const epCompat = getEffectiveDlnaCompat(
+          dlnaSession.controlUrl,
+          {
+            name: dlnaSession.tvName,
+            is_legacy_tv: dlnaSession.isLegacyTv,
+            is_samsung: dlnaSession.isSamsung,
+          },
+          dlnaSession.infohash
+        );
         const remuxMode = epCompat.remuxMode;
         const remuxLegacy = remuxMode === 'always';
         const rememberEp = dlnaSession.rememberPosition !== false;
@@ -10266,8 +10270,12 @@ export default function App() {
                                             link: m.normalized,
                                             category: 'Поиск',
                                           });
-                                          const url = await tauriBridge.getMatrixStreamUrl(added.infohash, 1);
-                                          await handleCastUrlToTv(url, added.title, added.poster_url);
+                                          setMediaRows((prev) => [
+                                            added,
+                                            ...prev.filter((r) => r.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+                                          ]);
+                                          setSmartInputPrompt(null);
+                                          await handleCastToTv(added);
                                         }
                                         setSmartInputPrompt(null);
                                       } catch (err) {

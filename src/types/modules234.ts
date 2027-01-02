@@ -24,7 +24,7 @@ export const DEFAULT_SEARCH_SETTINGS: SearchSettingsConfig = {
   enable_rutracker: true,
   enable_jacred: true,
   show_search_inspector: true,
-  smart_omnibox_enabled: true,
+  smart_omnibox_enabled: false,
   top_play_mode: 'auto',
   top_release_profile: 'auto',
 };
