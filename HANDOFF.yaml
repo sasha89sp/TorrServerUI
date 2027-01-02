@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.26"
+version: "1.7.27"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.27 (Фикс подсветки поповера ТВ, значок формата в пульте, mDNS multicast + IP-зонд и сохранение позиции HLS):
+  1) `TvQuickPopover.tsx`: `.btn` → `.argus-btn` с яркой подсветкой активного режима/старта, статус ТВ в шапке, 25с-кэш `dlna_self_check`, ручное подключение **«По IP»**.
+  2) `cast_discovery.rs`, `dlna_ssdp.rs`, `commands_cast.rs`, `lib.rs`: multicast `:5353` (`224.0.0.251`) в mDNS + `tv_probe_ip` (Cast `:8009` + unicast SSDP `:1900` + DIAL `:8008` диагностика).
+  3) `DlnaRemoteBar.tsx`, `useDlnaRemote.ts`, `tvTransport.ts`, `App.tsx`: бейдж формата потока в пульте и сохранение позиции при автооткате `Direct → MPEG-TS → HLS`.
+  4) `tv_remux_hls.rs`: таймаут первого сегмента HLS при `seek_secs > 0` увеличен до `17s`.
+  5) Версия `1.7.26 → 1.7.27` синхронизирована, обновлены `CHANGELOG.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.27` и проверить поповер ТВ, бейдж формата в пульте, откат на HLS с позиции и зонд по IP.
   v1.7.26 (Объединение Play + Серия + Позиция, настраиваемый вид кнопки и перенос серий/старта на ТВ):
   1) `tableV2.ts`, `tableCatalog.ts`, `tablePresets.ts`, `argusCatalog.ts`, `mediaEpisodes.ts`: добавлен `PlayCellStyle` (`'pill' | 'stacked' | 'icon_only'`, по умолчанию `'pill'`), `season_episodes` / `resume_pos` / `act_resume` скрыты по умолчанию (`asrx.merge_play_resume_v1`), добавлены `formatMediaClock` и `getPlayCellSummary`.
   2) `TableCellRenderer.tsx`, `UnifiedTableV2.tsx`, `argus-table.css`, `TablesConfigSubPanel.tsx`, `TableV2Modal.tsx`: умная ячейка `act_play` в 3 стилях и настройка «Вид кнопки «Смотреть»».

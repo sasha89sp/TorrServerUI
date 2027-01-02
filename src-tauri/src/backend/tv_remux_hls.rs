@@ -23,6 +23,7 @@ pub use crate::backend::tv_remux_video::resolve_ffmpeg_binary;
 
 const HLS_IDLE_TIMEOUT_SECS: u64 = 180;
 const HLS_READY_TIMEOUT_MS: u64 = 8500;
+const HLS_READY_SEEK_TIMEOUT_MS: u64 = 17_000;
 const HLS_MAX_SESSIONS: usize = 3;
 
 static HLS_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -408,9 +409,14 @@ pub async fn start_hls_session(
 
         let playlist_path = dir.join("index.m3u8");
         let t0 = Instant::now();
+        let ready_timeout_ms = if params.seek_secs > 0 {
+            HLS_READY_SEEK_TIMEOUT_MS
+        } else {
+            HLS_READY_TIMEOUT_MS
+        };
         let mut ready = false;
         let mut exited_early = false;
-        while t0.elapsed() < Duration::from_millis(HLS_READY_TIMEOUT_MS) {
+        while t0.elapsed() < Duration::from_millis(ready_timeout_ms) {
             if let Ok(Some(_)) = child.try_wait() {
                 exited_early = true;
                 break;
@@ -437,7 +443,7 @@ pub async fn start_hls_session(
                 "Smart TV",
                 "warn",
                 "HLS ffmpeg не успел создать первый сегмент",
-                &format!("enc={enc} · tm={use_tm} · early={exited_early} · {}ms", t0.elapsed().as_millis()),
+                &format!("ss={}s · enc={enc} · tm={use_tm} · early={exited_early} · {}ms", params.seek_secs, t0.elapsed().as_millis()),
                 if tail.is_empty() { None } else { Some(tail) },
             );
             if attempt + 1 < plan.len() {

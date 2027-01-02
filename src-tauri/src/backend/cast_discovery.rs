@@ -238,6 +238,27 @@ fn bind_mdns_probe_socket(iface_ip: Ipv4Addr) -> Option<tokio::net::UdpSocket> {
     tokio::net::UdpSocket::from_std(std_sock).ok()
 }
 
+fn bind_mdns_multicast_listener(ifaces: &[Ipv4Addr]) -> Option<tokio::net::UdpSocket> {
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
+    let _ = sock.set_reuse_address(true);
+    #[cfg(unix)]
+    let _ = sock.set_reuse_port(true);
+    let _ = sock.set_nonblocking(true);
+    let bind_addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, MDNS_PORT);
+    sock.bind(&SockAddr::from(bind_addr)).ok()?;
+    let mut joined = false;
+    for ip in ifaces {
+        if !ip.is_unspecified() && sock.join_multicast_v4(&MDNS_MCAST, ip).is_ok() {
+            joined = true;
+        }
+    }
+    if !joined {
+        let _ = sock.join_multicast_v4(&MDNS_MCAST, &Ipv4Addr::UNSPECIFIED);
+    }
+    let std_sock: std::net::UdpSocket = sock.into();
+    tokio::net::UdpSocket::from_std(std_sock).ok()
+}
+
 pub fn make_cast_device(host_ip: &str, port: u16, name: &str, model: &str, id: &str) -> DlnaTvDevice {
     let eff_port = if port > 0 { port } else { CAST_DEFAULT_PORT };
     let clean_name = if name.trim().is_empty() {
@@ -278,6 +299,9 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
 
     let mut stats = CastDiscoverStats::default();
     let mut sockets = Vec::new();
+    if let Some(mcast_rx) = bind_mdns_multicast_listener(&targets) {
+        sockets.push(mcast_rx);
+    }
     for ip in targets {
         if let Some(s) = bind_mdns_probe_socket(ip) {
             sockets.push(s);

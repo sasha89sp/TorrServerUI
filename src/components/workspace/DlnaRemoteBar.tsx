@@ -141,6 +141,37 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
     </select>
   );
 
+  const badgePalette =
+    remote.streamMode === 'hls'
+      ? { bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.38)', color: 'var(--amber)' }
+      : remote.streamMode === 'mpegts'
+        ? { bg: 'rgba(var(--accent-rgb), 0.14)', border: 'rgba(var(--accent-rgb), 0.42)', color: 'var(--accent)' }
+        : { bg: 'rgba(52, 211, 153, 0.12)', border: 'rgba(52, 211, 153, 0.35)', color: 'var(--emerald)' };
+
+  const formatBadgeEl = (
+    <span
+      className="mono"
+      title={remote.formatBadgeTitle}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        height: 19,
+        padding: '0 6px',
+        borderRadius: 999,
+        fontSize: 9.8,
+        fontWeight: 600,
+        letterSpacing: '0.01em',
+        background: badgePalette.bg,
+        border: `1px solid ${badgePalette.border}`,
+        color: badgePalette.color,
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
+      }}
+    >
+      {remote.formatBadgeText}
+    </span>
+  );
+
   if (variant === 'lite') {
     return (
       <section className="lite-dlna-remote" role="region" aria-label="Пульт телевизора">
@@ -150,6 +181,7 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
               <ArgusIcon name="cast" size={16} />
               <span>ТВ: {session.tvName}</span>
             </span>
+            {formatBadgeEl}
             <strong className="lite-dlna-title" title={session.title}>{session.title}</strong>
             {remote.resumePromptSec !== null && remote.posSecs < 10 && (
               <button type="button" className="lite-chip active" onClick={remote.handleAcceptResume} title="Продолжить с сохранённого места">
@@ -317,6 +349,8 @@ export const DlnaRemoteBar: React.FC<DlnaRemoteBarProps> = ({
           <ArgusIcon name="cast" size={13} />
           ТВ: {session.tvName}
         </span>
+
+        {formatBadgeEl}
 
         <span
           style={{

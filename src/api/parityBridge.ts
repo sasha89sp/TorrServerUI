@@ -199,6 +199,7 @@ export interface DlnaRemoteSession {
   protocol?: 'dlna' | 'cast';
   streamMode?: TvStreamMode;
   hlsSessionId?: string;
+  initialCastDetail?: string;
   canonicalKey?: string;
   startedAt: number;
 }
@@ -813,6 +814,15 @@ export const parityBridge = {
   async castProbeIp(ip: string, port?: number): Promise<DlnaTvDevice> {
     const dev = await invokeTauri<DlnaTvDevice>('cast_probe_ip', { ip, port: port ?? null });
     return { ...dev, protocol: 'cast' };
+  },
+  async probeTvByIp(ip: string, port?: number): Promise<DlnaTvDevice> {
+    const dev = await invokeTauri<DlnaTvDevice>('tv_probe_ip', { ip, port: port ?? null });
+    const normalized: DlnaTvDevice = {
+      ...dev,
+      protocol: dev.protocol === 'cast' || dev.control_url.startsWith('cast://') ? 'cast' : 'dlna',
+    };
+    saveCachedDlnaTv(normalized);
+    return normalized;
   },
   async castUrlToChromecast(
     controlUrl: string,

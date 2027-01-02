@@ -156,6 +156,58 @@ pub async fn cast_probe_ip(
     res
 }
 
+#[tauri::command]
+pub async fn tv_probe_ip(
+    app: AppHandle,
+    backend: State<'_, Arc<BackendState>>,
+    ip: String,
+    port: Option<u16>,
+) -> Result<DlnaTvDevice, String> {
+    let t0 = std::time::Instant::now();
+    if let Ok(dev) = probe_cast_device_by_ip(&ip, port).await {
+        let ms = t0.elapsed().as_millis() as u64;
+        emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "ok",
+            "ТВ добавлен по IP (Cast)",
+            &format!("{} ({}:{}) · {}", dev.name, dev.host_ip, dev.cast_port, dev.model),
+            "TV Probe",
+            ms,
+            None,
+        );
+        return Ok(dev);
+    }
+    let res = crate::backend::dlna_ssdp::probe_dlna_device_by_ip(&backend.direct_http, &ip).await;
+    let ms = t0.elapsed().as_millis() as u64;
+    match &res {
+        Ok(dev) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "ok",
+            "ТВ добавлен по IP (DLNA)",
+            &format!("{} ({}) · {}", dev.name, dev.host_ip, dev.model),
+            "TV Probe",
+            ms,
+            None,
+        ),
+        Err(err) => emit_activity(
+            &app,
+            &backend.userdata_dir,
+            "Smart TV",
+            "warn",
+            "ТВ по IP не найден",
+            &format!("{ip}: {err}"),
+            "TV Probe",
+            ms,
+            None,
+        ),
+    };
+    res
+}
+
 fn should_use_hls_for_cast(media_url: &str, stream_mode: &str) -> bool {
     match stream_mode.trim().to_ascii_lowercase().as_str() {
         "hls" => true,

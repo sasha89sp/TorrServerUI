@@ -201,7 +201,7 @@ export const tvTransport = {
     isHdr?: boolean;
     protocol?: TvProtocol;
     streamMode?: TvStreamMode;
-  }): Promise<{ hlsSessionId?: string }> {
+  }): Promise<{ hlsSessionId?: string; detail?: string; mode?: 'mpegts' | 'hls' }> {
     const proto = detectTvProtocol(opts.controlUrl, opts.protocol);
     if (proto === 'cast') {
       const res = await parityBridge.castUrlToChromecast(opts.controlUrl, opts.mediaUrl, opts.title, {
@@ -214,7 +214,11 @@ export const tvTransport = {
         encoderMode: opts.encoderMode,
         forceH264: opts.videoH264,
       });
-      return { hlsSessionId: res.hls_session_id || undefined };
+      return {
+        hlsSessionId: res.hls_session_id || undefined,
+        detail: res.detail,
+        mode: res.mode === 'hls' ? 'hls' : 'mpegts',
+      };
     }
     if (opts.streamMode === 'hls') {
       const hls = await parityBridge.dlnaCastHls({
@@ -231,9 +235,13 @@ export const tvTransport = {
         encoderMode: opts.encoderMode,
         isSamsung: opts.isSamsung,
       });
-      return { hlsSessionId: hls.session_id };
+      return {
+        hlsSessionId: hls.session_id,
+        detail: `DLNA HLS · video=${hls.encoder} · audio=${hls.audio_plan}`,
+        mode: 'hls',
+      };
     }
-    await parityBridge.dlnaRecastRemux({
+    const remuxRes = await parityBridge.dlnaRecastRemux({
       controlUrl: opts.controlUrl,
       mediaUrl: opts.mediaUrl,
       title: opts.title,
@@ -250,7 +258,10 @@ export const tvTransport = {
       isSamsung: opts.isSamsung,
       isHdr: opts.isHdr,
     });
-    return {};
+    return {
+      detail: remuxRes || `DLNA MPEG-TS · video=${opts.videoH264 ? 'h264' : 'copy'}`,
+      mode: 'mpegts',
+    };
   },
 
   async stopHls(hlsSessionId?: string): Promise<void> {

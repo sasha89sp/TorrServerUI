@@ -413,6 +413,100 @@ pub async fn discover_tvs_with_stats(
     Ok((devices, stats))
 }
 
+/// Probes a specific LAN IPv4 address for a UPnP/DLNA MediaRenderer (via unicast SSDP M-SEARCH
+/// and common renderer XML endpoints) or DIAL presence (for Yandex/Android TV diagnostics).
+pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<DlnaTvDevice, String> {
+    let ip_str = ip_raw.trim();
+    let ipv4: Ipv4Addr = ip_str
+        .parse()
+        .map_err(|_| format!("Некорректный IPv4-адрес: {ip_str}"))?;
+    if !ipv4.is_private() && !ipv4.is_loopback() {
+        return Err("Допускаются только локальные IP-адреса (192.168/10/172.16)".to_string());
+    }
+
+    let mut candidate_locs: Vec<String> = tokio::task::spawn_blocking(move || {
+        let mut locs: Vec<String> = Vec::new();
+        let Ok(sock) = std::net::UdpSocket::bind(std::net::SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0)) else {
+            return locs;
+        };
+        let _ = sock.set_nonblocking(true);
+        let dst = std::net::SocketAddrV4::new(ipv4, 1900);
+        for st in [
+            "urn:schemas-upnp-org:device:MediaRenderer:1",
+            "urn:schemas-upnp-org:service:AVTransport:1",
+            "upnp:rootdevice",
+        ] {
+            let msg = format!(
+                "M-SEARCH * HTTP/1.1\r\nHOST: {ipv4}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
+            );
+            let _ = sock.send_to(msg.as_bytes(), dst);
+        }
+        let deadline = Instant::now() + Duration::from_millis(850);
+        let mut buf = [0u8; 2048];
+        while Instant::now() < deadline {
+            match sock.recv_from(&mut buf) {
+                Ok((n, _)) => {
+                    let text = String::from_utf8_lossy(&buf[..n]);
+                    if let Some(loc) = text.lines().find_map(|l| {
+                        l.split_once(':')
+                            .filter(|(k, _)| k.trim().eq_ignore_ascii_case("location"))
+                            .map(|(_, v)| v.trim().to_string())
+                    }) {
+                        let low = loc.to_ascii_lowercase();
+                        if (low.starts_with("http://") || low.starts_with("https://")) && !locs.contains(&loc) {
+                            locs.push(loc);
+                        }
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                Err(_) => break,
+            }
+        }
+        locs
+    })
+    .await
+    .unwrap_or_default();
+
+    for fallback in [
+        format!("http://{ip_str}:9197/dmr"),
+        format!("http://{ip_str}:1528/dmr"),
+        format!("http://{ip_str}:49152/description.xml"),
+        format!("http://{ip_str}:8008/ssdp/device-desc.xml"),
+    ] {
+        if !candidate_locs.contains(&fallback) {
+            candidate_locs.push(fallback);
+        }
+    }
+
+    let mut dial_detected = false;
+    for loc in candidate_locs {
+        let Ok(resp) = client.get(&loc).timeout(Duration::from_millis(1400)).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(xml) = resp.text().await else {
+            continue;
+        };
+        if let Some((_, dev)) = parse_renderer_xml(&loc, ip_str, &xml) {
+            return Ok(dev);
+        }
+        if loc.contains(":8008/") || xml.to_ascii_lowercase().contains("dial") {
+            dial_detected = true;
+        }
+    }
+
+    if dial_detected {
+        return Err(format!(
+            "ТВ {ip_str} отвечает по DIAL (:8008), но без DLNA-приёмника и Google Cast (:8009). На YaOS/Яндекс ТВ нужен DLNA-приёмник (BubbleUPnP, Kodi, VLC) или Lampa."
+        ));
+    }
+    Err(format!(
+        "На {ip_str} не найдено ни Chromecast (:8009), ни DLNA-приёмника (AVTransport). Проверьте IP и сеть Wi-Fi."
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::detect_legacy_tv_model;

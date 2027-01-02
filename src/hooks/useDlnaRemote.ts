@@ -104,6 +104,9 @@ export function useDlnaRemote(
     : session.initialRemuxActive
       ? 'mpegts'
       : 'direct';
+  const [streamMode, setStreamMode] = useState<'direct' | 'mpegts' | 'hls'>(initialStage);
+  const [videoInfo, setVideoInfo] = useState<DlnaVideoStreamInfo | null>(null);
+  const [castDetail, setCastDetail] = useState<string>(session.initialCastDetail || '');
   const fallbackStageRef = useRef<'direct' | 'mpegts' | 'hls'>(initialStage);
   const stageStartedAtRef = useRef(session.startedAt || Date.now());
   const stageSawTransRef = useRef(false);
@@ -194,6 +197,8 @@ export function useDlnaRemote(
         ? 'mpegts'
         : 'direct';
     fallbackStageRef.current = initStage;
+    setStreamMode(initStage);
+    setCastDetail(session.initialCastDetail || '');
     stageStartedAtRef.current = session.startedAt || Date.now();
     stageSawTransRef.current = false;
     stageWasPlayingRef.current = false;
@@ -232,12 +237,14 @@ export function useDlnaRemote(
     }
 
     videoInfoRef.current = null;
+    setVideoInfo(null);
     let cancelled = false;
     void parityBridge
       .tvProbeAudioTracks(session.mediaUrl)
       .then((res) => {
         if (cancelled || !res.ffmpeg_found) return;
         videoInfoRef.current = res.video || null;
+        setVideoInfo(res.video || null);
         if (res.duration_secs && res.duration_secs > 0 && durSecsRef.current === 0) {
           durSecsRef.current = res.duration_secs;
           setDurSecs(res.duration_secs);
@@ -426,6 +433,19 @@ export function useDlnaRemote(
           (stUpper.includes('STOP') || stUpper === 'NO_MEDIA_PRESENT') &&
           p.rel_time_secs === 0;
 
+        const fallbackSeekSecs = Math.max(
+          0,
+          Math.floor(
+            lastEffectivePosRef.current >= 5
+              ? lastEffectivePosRef.current
+              : remuxOffsetSecsRef.current >= 5
+                ? remuxOffsetSecsRef.current
+                : session.autoResume && resumeTarget >= 5
+                  ? resumeTarget
+                  : 0
+          )
+        );
+
         if (isSilentStopAtZero && fallbackStageRef.current === 'direct' && !silentFallbackDoneRef.current) {
           if (stageSawTransRef.current || elapsedSinceStage >= 3500) {
             silentFallbackDoneRef.current = true;
@@ -447,9 +467,9 @@ export function useDlnaRemote(
                 'Smart TV',
                 'retry',
                 'DLNA автооткат direct → MPEG-TS',
-                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote}) · seek=${fallbackSeekSecs}s`
               );
-              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'mpegts' });
+              void applyRemuxRef.current({ seekSecs: fallbackSeekSecs, forceVideoH264: true, forceStreamMode: 'mpegts' });
               return;
             }
             if (tvCompat.streamMode !== 'mpegts' && !hlsFallbackDoneRef.current) {
@@ -459,9 +479,9 @@ export function useDlnaRemote(
                 'Smart TV',
                 'retry',
                 'DLNA автооткат direct → HLS',
-                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote})`
+                `${session.tvName}: state=${stUpper} при 00:00 (${codecNote}) · seek=${fallbackSeekSecs}s`
               );
-              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'hls' });
+              void applyRemuxRef.current({ seekSecs: fallbackSeekSecs, forceVideoH264: true, forceStreamMode: 'hls' });
               return;
             }
           }
@@ -479,9 +499,9 @@ export function useDlnaRemote(
                 'Smart TV',
                 'retry',
                 'DLNA автооткат MPEG-TS → HLS',
-                `${session.tvName}: ${session.title} · state=${stUpper} при 00:00`
+                `${session.tvName}: ${session.title} · state=${stUpper} при 00:00 · seek=${fallbackSeekSecs}s`
               );
-              void applyRemuxRef.current({ seekSecs: 0, forceVideoH264: true, forceStreamMode: 'hls' });
+              void applyRemuxRef.current({ seekSecs: fallbackSeekSecs, forceVideoH264: true, forceStreamMode: 'hls' });
               return;
             }
           }
@@ -771,6 +791,10 @@ export function useDlnaRemote(
       const nextStage: 'mpegts' | 'hls' =
         recastRes.hlsSessionId || effectiveReqStreamMode === 'hls' ? 'hls' : 'mpegts';
       fallbackStageRef.current = nextStage;
+      setStreamMode(nextStage);
+      if (recastRes.detail) {
+        setCastDetail(recastRes.detail);
+      }
       stageStartedAtRef.current = Date.now();
       stageSawTransRef.current = false;
       stageWasPlayingRef.current = false;
@@ -969,6 +993,41 @@ export function useDlnaRemote(
   const prevEp = currentEpPos > 0 ? episodes[currentEpPos - 1] : null;
   const nextEp = currentEpPos >= 0 && currentEpPos + 1 < episodes.length ? episodes[currentEpPos + 1] : null;
 
+  const modeBadgeLabel = streamMode === 'hls' ? 'HLS' : streamMode === 'mpegts' ? 'MPEG-TS' : 'Direct';
+  const srcPath = (session.fileName || session.mediaUrl || '').split('?')[0];
+  const extMatch = srcPath.match(/\.([a-z0-9]{2,5})$/i);
+  const extUpper = extMatch ? extMatch[1].toUpperCase() : '';
+  const encMatch = castDetail.match(/video=([a-z0-9_+-]+)/i);
+  const rawEnc = encMatch?.[1]?.toLowerCase() || '';
+  const encShort =
+    rawEnc.includes('nvenc')
+      ? 'NVENC'
+      : rawEnc.includes('qsv')
+        ? 'QSV'
+        : rawEnc.includes('amf')
+          ? 'AMF'
+          : rawEnc.includes('libx264')
+            ? 'x264'
+            : rawEnc === 'copy'
+              ? 'copy'
+              : '';
+  const videoCodecShort = videoInfo?.codec ? videoInfo.codec.toUpperCase() : '';
+  const resShort = videoInfo?.height ? `${videoInfo.height}p` : '';
+  const formatSubParts =
+    streamMode === 'direct'
+      ? [extUpper, videoCodecShort, resShort].filter(Boolean)
+      : [encShort || 'ffmpeg', resShort].filter(Boolean);
+  const formatBadgeText =
+    formatSubParts.length > 0 ? `${modeBadgeLabel} · ${formatSubParts.join(' ')}` : modeBadgeLabel;
+  const formatBadgeTitle = [
+    `Режим потока: ${modeBadgeLabel}`,
+    extUpper ? `Контейнер: ${extUpper}` : '',
+    videoInfo?.summary ? `Видео: ${videoInfo.summary}` : '',
+    castDetail ? `Детали: ${castDetail}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   return {
     posSecs,
     durSecs,
@@ -990,6 +1049,9 @@ export function useDlnaRemote(
     aspectMode,
     busyRemux,
     remuxActive,
+    streamMode,
+    formatBadgeText,
+    formatBadgeTitle,
     resumePromptSec,
     nextEpPrompt,
     episodes,

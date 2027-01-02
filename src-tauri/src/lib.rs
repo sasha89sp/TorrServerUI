@@ -462,6 +462,7 @@ pub fn run() {
             commands_dlna_diag::dlna_self_check,
             commands_cast::cast_discover_tvs,
             commands_cast::cast_probe_ip,
+            commands_cast::tv_probe_ip,
             commands_cast::cast_url,
             commands_cast::cast_control,
             commands_cast::cast_seek,
