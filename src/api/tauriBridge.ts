@@ -160,7 +160,7 @@ const IPC_QUIET_POLL_CMDS = new Set([
 ]);
 
 function slowThresholdForCmd(cmd: string): number {
-  if (cmd === 'dlna_discover_tvs') {
+  if (cmd === 'dlna_discover_tvs' || cmd === 'cast_discover_tvs') {
     return 3600;
   }
   if (
@@ -518,7 +518,7 @@ export const tauriBridge = {
       is_tauri: false,
       os: 'browser-preview',
       arch: 'web',
-      version: '1.7.17-tauri-preview',
+      version: '1.7.19-tauri-preview',
       userdata_path: 'localStorage (Preview)',
       portable_mode: true,
     };

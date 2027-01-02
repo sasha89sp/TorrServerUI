@@ -1,8 +1,20 @@
 project: AsrX
-version: "1.7.17"
+version: "1.7.19"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.19 (Фикс регресса DLNA-поиска `locs=2 xml=0` + диагностика `loc=[...]`):
+  1) `dlna_cast.rs`, `commands_tv.rs`: `tv_http_client()` открыт как `pub(crate)` и возвращён в `dlna_discover_tvs` вместо `&backend.http` без `.no_proxy()`.
+  2) `dlna_ssdp.rs`, `commands_tv.rs`: убрано `.ok()?` при загрузке/парсинге SSDP XML; добавлен `SsdpScanStats.loc_diag` с выводом `loc=[...]` в «Реальный монитор».
+  3) `tauriBridge.ts`: добавлен `cast_discover_tvs` к порогу `SLOW = 3600ms`.
+  4) Версия `1.7.18 → 1.7.19` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-134`).
+  Следующий шаг: запушить `v1.7.19`, проверить нажатие «На ТВ (DLNA)» на Windows (и при необходимости изучить новые поля `loc=[...]` в логе и работу `axum`-моста после успешного поиска).
+  v1.7.18 (Шаги 1–2 UX через существующие опции: умная строка, автоподбор «Топа», встроенный HLS-резерв и статус запуска):
+  1) `settings_modules.rs`, `commands_modules.rs`, `modules234.ts`, `modulesBridge.ts`: расширения `SearchSettingsExt` (`smart_omnibox_enabled`, `top_play_mode`, `top_release_profile`) и `PlayerSettingsExt` (`player_fallback_mode`, `builtin_player_engine`, `auto_pick_single_file`, `startup_status_hints`) через `#[serde(flatten)]` без правок замороженного `crates/`.
+  2) `smartInputRouter.ts`, `releaseAutoPicker.ts`, `SmartInputActionBar.tsx`, `TopPlayPickBar.tsx`, `UnifiedHeader.tsx`, `SearchSettingsPanel.tsx`, `App.tsx`: распознавание magnet/infohash/.torrent/веб-видео/прямых ссылок в поиске и автоподбор лучшей раздачи при Play на карточке «Топа».
+  3) `BuiltinHlsPlayerModal.tsx`, `PlayerFallbackAskModal.tsx`, `PlaybackLaunchStatusBar.tsx`, `MatrixPlayersPanel.tsx`, `App.tsx`: резервный встроенный HLS-плеер (`hls.js` + native) при отказе `mpv`/`VLC`, пропуск лишнего выбора для 1 файла и 1-строчный статус запуска с «Отмена».
+  4) Версия `1.7.17 → 1.7.18` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-133`).
+  Следующий шаг: проверить сборку Rust CI на GitHub после push и перейти к Шагам 3–4 (кнопка «Открыть Lampa» + QR, быстрое меню «На ТВ», автофикс Windows Firewall `:8091`, правки пресета «Лайт»).
   v1.7.17 (Фикс сборки Rust CI):
   1) `poster_proxy.rs`: добавлен `use tokio::net::TcpStream;` (`E0433`).
   2) `commands_cast.rs`: добавлены `;` после 3 `match &res` с `emit_activity` (`E0308`).

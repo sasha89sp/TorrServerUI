@@ -7,6 +7,8 @@ import {
   type JacRedProbeResult,
   type SearchSecretsStatus,
   type SearchSettingsConfig,
+  type TopPlayMode,
+  type TopReleaseProfile,
 } from '../../types/modules234';
 import { ArgusIcon } from '../ArgusIcon';
 import { UiBadge } from '../primitives/UiBadge';
@@ -156,6 +158,65 @@ export const SearchSettingsPanel: React.FC<SearchSettingsPanelProps> = ({ onToas
           subtitle="Предпросмотр описания, рейтинга и файлов"
           statusNode={<UiBadge tone={cfg.show_search_inspector ? 'accent' : 'default'}>{cfg.show_search_inspector ? 'Вкл' : 'Выкл'}</UiBadge>}
           controlNode={<UiSwitch checked={cfg.show_search_inspector} onChange={(v) => patch('show_search_inspector', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="link"
+          title="Распознавать ссылки в строке поиска"
+          subtitle="magnet, infohash, .torrent, YouTube/RuTube/VK и прямые .mp4/.m3u8"
+          statusNode={<UiBadge tone={cfg.smart_omnibox_enabled ? 'emerald' : 'default'}>{cfg.smart_omnibox_enabled ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={cfg.smart_omnibox_enabled} onChange={(v) => patch('smart_omnibox_enabled', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="play"
+          title="Клик Play на «Топе»"
+          subtitle="Запуск лучшей живой раздачи в 1 клик или переход к списку вариантов"
+          statusNode={
+            <UiBadge tone={cfg.top_play_mode === 'auto' ? 'emerald' : cfg.top_play_mode === 'ask' ? 'accent' : 'default'}>
+              {cfg.top_play_mode === 'auto' ? 'Авто' : cfg.top_play_mode === 'ask' ? 'Спросить' : 'Список'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={cfg.top_play_mode}
+              options={[
+                { value: 'auto', label: 'Сразу играть лучшую раздачу (Авто)' },
+                { value: 'ask', label: 'Показать лучшую и спросить' },
+                { value: 'list', label: 'Открыть список раздач (как раньше)' },
+              ]}
+              onChange={(v) => patch('top_play_mode', v as TopPlayMode)}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="sliders"
+          title="Приоритет автовыбора раздачи"
+          subtitle="Критерии подбора качества, размера и совместимости при Play с «Топа»"
+          statusNode={
+            <UiBadge tone="accent">
+              {cfg.top_release_profile === 'light_6gb'
+                ? '≤6 ГБ'
+                : cfg.top_release_profile === 'hd_1080p'
+                  ? '1080p'
+                  : cfg.top_release_profile === 'max_4k'
+                    ? '4K'
+                    : cfg.top_release_profile === 'tv_compat'
+                      ? 'ТВ'
+                      : 'Авто'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={cfg.top_release_profile}
+              options={[
+                { value: 'auto', label: 'Авто (баланс качества и скорости)' },
+                { value: 'light_6gb', label: 'Лёгкий (до 6 ГБ, быстрый старт)' },
+                { value: 'hd_1080p', label: 'Full HD (1080p)' },
+                { value: 'max_4k', label: 'Максимум (4K / HDR)' },
+                { value: 'tv_compat', label: 'Совместимый с ТВ (H.264 + AC3/AAC)' },
+              ]}
+              onChange={(v) => patch('top_release_profile', v as TopReleaseProfile)}
+            />
+          }
         />
         <UiSettingsRow
           icon="clock"

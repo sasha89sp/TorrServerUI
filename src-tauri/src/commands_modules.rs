@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use torrserver_core::downloads::{DownloadBackendKind, DownloadSettings};
-use torrserver_core::settings::{EngineMode, EngineSettings, PlayerSettings, SearchSettings};
+use torrserver_core::settings::{EngineMode, EngineSettings};
 
 use crate::backend::activity::emit_activity;
 use crate::backend::matrix_sync::{
@@ -13,12 +13,12 @@ use crate::backend::matrix_sync::{
 use crate::backend::settings_modules::{
     drop_matrix_cache, get_search_secrets_status, load_section, probe_jacred_mirrors,
     push_matrix_settings, save_search_secrets, save_section, JacRedProbeResult,
-    SearchSecretsStatus,
+    PlayerSettingsExt, SearchSecretsStatus, SearchSettingsExt,
 };
 use crate::backend::BackendState;
 
 #[tauri::command]
-pub fn load_search_config(backend: State<'_, Arc<BackendState>>) -> SearchSettings {
+pub fn load_search_config(backend: State<'_, Arc<BackendState>>) -> SearchSettingsExt {
     load_section(&backend.userdata_dir, "search_settings.json", "search")
 }
 
@@ -26,7 +26,7 @@ pub fn load_search_config(backend: State<'_, Arc<BackendState>>) -> SearchSettin
 pub fn save_search_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: SearchSettings,
+    config: SearchSettingsExt,
 ) -> Result<(), String> {
     save_section(&backend.userdata_dir, "search_settings.json", "search", &config)?;
     emit_activity(
@@ -35,7 +35,14 @@ pub fn save_search_config(
         "Поиск",
         "ok",
         "Сохранены настройки поиска",
-        &format!("JacRed: {} · RuTor: {}", config.jacred_url, config.enable_rutor),
+        &format!(
+            "JacRed: {} · RuTor: {} · SmartInput: {} · TopPlay: {}/{}",
+            config.base.jacred_url,
+            config.base.enable_rutor,
+            config.smart_omnibox_enabled,
+            config.top_play_mode,
+            config.top_release_profile
+        ),
         "search_settings.json",
         6,
         None,
@@ -131,7 +138,7 @@ pub async fn save_engine_config(
 }
 
 #[tauri::command]
-pub fn load_player_config(backend: State<'_, Arc<BackendState>>) -> PlayerSettings {
+pub fn load_player_config(backend: State<'_, Arc<BackendState>>) -> PlayerSettingsExt {
     load_section(&backend.userdata_dir, "player_settings.json", "player")
 }
 
@@ -139,7 +146,7 @@ pub fn load_player_config(backend: State<'_, Arc<BackendState>>) -> PlayerSettin
 pub fn save_player_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: PlayerSettings,
+    config: PlayerSettingsExt,
 ) -> Result<(), String> {
     save_section(&backend.userdata_dir, "player_settings.json", "player", &config)?;
     emit_activity(
@@ -149,9 +156,13 @@ pub fn save_player_config(
         "ok",
         "Сохранены настройки плеера",
         &format!(
-            "{} · рендер: {}",
-            if config.use_embedded_player { "MPV встроенный" } else { "Внешний" },
-            config.render_mode
+            "{} · рендер: {} · fallback: {}/{} · single={} · hints={}",
+            if config.base.use_embedded_player { "MPV встроенный" } else { "Внешний" },
+            config.base.render_mode,
+            config.player_fallback_mode,
+            config.builtin_player_engine,
+            config.auto_pick_single_file,
+            config.startup_status_hints
         ),
         "player_settings.json",
         5,

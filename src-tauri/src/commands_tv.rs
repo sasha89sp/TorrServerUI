@@ -85,9 +85,19 @@ pub async fn dlna_discover_tvs(
             base
         }
     };
-    match crate::backend::dlna_ssdp::discover_tvs_with_stats(&backend.http, eff_timeout).await {
+    match crate::backend::dlna_ssdp::discover_tvs_with_stats(
+        crate::backend::dlna_cast::tv_http_client(),
+        eff_timeout,
+    )
+    .await
+    {
         Ok((devs, st)) => {
             let ms = t0.elapsed().as_millis() as u64;
+            let locs_str = if st.loc_diag.is_empty() {
+                String::new()
+            } else {
+                format!(" | loc=[{}]", st.loc_diag.join("; "))
+            };
             if devs.is_empty() {
                 let mac_hint = if cfg!(target_os = "macos") {
                     " | Проверьте macOS: Системные настройки → Конфиденциальность и безопасность → Локальная сеть → AsrX"
@@ -101,7 +111,7 @@ pub async fn dlna_discover_tvs(
                     "warn",
                     "DLNA-поиск: ТВ не найдены",
                     &format!(
-                        "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} probes={} udp={} locs={} xml={}{mac_hint}",
+                        "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} probes={} udp={} locs={} xml={}{locs_str}{mac_hint}",
                         st.sockets, st.probes_sent, st.udp_replies, st.locations_found, st.xml_ok
                     ),
                     "SSDP",
@@ -121,7 +131,7 @@ pub async fn dlna_discover_tvs(
                     "DLNA",
                     "ok",
                     &format!("DLNA-поиск: найдено {}", devs.len()),
-                    &format!("LAN={ifaces_str} | {names}"),
+                    &format!("LAN={ifaces_str} | {names}{locs_str}"),
                     "SSDP",
                     ms,
                     None,

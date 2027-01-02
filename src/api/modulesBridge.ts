@@ -50,7 +50,8 @@ export const modulesBridge = {
   async loadSearch(): Promise<SearchSettingsConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<SearchSettingsConfig>('load_search_config');
+        const raw = await invokeTauri<Partial<SearchSettingsConfig>>('load_search_config');
+        return { ...DEFAULT_SEARCH_SETTINGS, ...(raw || {}) };
       } catch {
         return readLocal(K.search, DEFAULT_SEARCH_SETTINGS);
       }
@@ -191,7 +192,8 @@ export const modulesBridge = {
   async loadPlayer(): Promise<PlayerSettingsConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<PlayerSettingsConfig>('load_player_config');
+        const raw = await invokeTauri<Partial<PlayerSettingsConfig>>('load_player_config');
+        return { ...DEFAULT_PLAYER_SETTINGS, ...(raw || {}) };
       } catch {
         return readLocal(K.player, DEFAULT_PLAYER_SETTINGS);
       }

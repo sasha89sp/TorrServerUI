@@ -8,7 +8,72 @@ use reqwest::Client;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use torrserver_core::settings::EngineSettings;
+use torrserver_core::settings::{EngineSettings, PlayerSettings, SearchSettings};
+
+fn default_true() -> bool {
+    true
+}
+fn default_top_play_mode() -> String {
+    "auto".to_string()
+}
+fn default_top_release_profile() -> String {
+    "auto".to_string()
+}
+fn default_player_fallback_mode() -> String {
+    "builtin_hls".to_string()
+}
+fn default_builtin_player_engine() -> String {
+    "auto".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchSettingsExt {
+    #[serde(flatten)]
+    pub base: SearchSettings,
+    #[serde(default = "default_true")]
+    pub smart_omnibox_enabled: bool,
+    #[serde(default = "default_top_play_mode")]
+    pub top_play_mode: String,
+    #[serde(default = "default_top_release_profile")]
+    pub top_release_profile: String,
+}
+
+impl Default for SearchSettingsExt {
+    fn default() -> Self {
+        Self {
+            base: SearchSettings::default(),
+            smart_omnibox_enabled: true,
+            top_play_mode: default_top_play_mode(),
+            top_release_profile: default_top_release_profile(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlayerSettingsExt {
+    #[serde(flatten)]
+    pub base: PlayerSettings,
+    #[serde(default = "default_player_fallback_mode")]
+    pub player_fallback_mode: String,
+    #[serde(default = "default_builtin_player_engine")]
+    pub builtin_player_engine: String,
+    #[serde(default = "default_true")]
+    pub auto_pick_single_file: bool,
+    #[serde(default = "default_true")]
+    pub startup_status_hints: bool,
+}
+
+impl Default for PlayerSettingsExt {
+    fn default() -> Self {
+        Self {
+            base: PlayerSettings::default(),
+            player_fallback_mode: default_player_fallback_mode(),
+            builtin_player_engine: default_builtin_player_engine(),
+            auto_pick_single_file: true,
+            startup_status_hints: true,
+        }
+    }
+}
 
 const AUTO_JACRED_CHECK_LIST: &[(&str, &str)] = &[
     ("https://jac.red", ""),

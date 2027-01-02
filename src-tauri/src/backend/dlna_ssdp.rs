@@ -220,6 +220,18 @@ pub struct SsdpScanStats {
     pub udp_replies: usize,
     pub locations_found: usize,
     pub xml_ok: usize,
+    pub loc_diag: Vec<String>,
+}
+
+fn short_loc_label(loc: &str) -> String {
+    if let Ok(u) = url::Url::parse(loc) {
+        let host = u.host_str().unwrap_or("?");
+        let port = u.port().map(|p| format!(":{p}")).unwrap_or_default();
+        let path = u.path();
+        let short_path: String = path.chars().take(28).collect();
+        return format!("{host}{port}{short_path}");
+    }
+    loc.chars().take(48).collect()
 }
 
 /// Discovers UPnP MediaRenderer devices across all LAN NICs using non-blocking UDP reads
@@ -324,25 +336,61 @@ pub async fn discover_tvs_with_stats(
     for (loc, peer_ip) in locations {
         let cli = client.clone();
         join_set.spawn(async move {
-            let resp = cli.get(&loc).timeout(Duration::from_millis(2400)).send().await.ok()?;
-            if !resp.status().is_success() {
-                return None;
+            let lbl = short_loc_label(&loc);
+            let resp = match cli.get(&loc).timeout(Duration::from_millis(2400)).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    let msg: String = e.to_string().chars().take(80).collect();
+                    return (format!("{lbl}->err({msg})"), None);
+                }
+            };
+            let status = resp.status();
+            if !status.is_success() {
+                return (format!("{lbl}->http({})", status.as_u16()), None);
             }
-            let xml = resp.text().await.ok()?;
-            parse_renderer_xml(&loc, &peer_ip, &xml)
+            let xml = match resp.text().await {
+                Ok(t) => t,
+                Err(e) => {
+                    let msg: String = e.to_string().chars().take(60).collect();
+                    return (format!("{lbl}->body_err({msg})"), None);
+                }
+            };
+            match parse_renderer_xml(&loc, &peer_ip, &xml) {
+                Some(parsed) => {
+                    let name = parsed.1.name.chars().take(24).collect::<String>();
+                    (format!("{lbl}->ok({name})"), Some(parsed))
+                }
+                None => {
+                    let kind = if xml.to_ascii_lowercase().contains("mediaserver") {
+                        "mediaserver"
+                    } else if xml.to_ascii_lowercase().contains("internetgateway") {
+                        "router_igd"
+                    } else {
+                        "no_avt"
+                    };
+                    (format!("{lbl}->{kind}"), None)
+                }
+            }
         });
     }
 
     let mut devices = Vec::new();
     let mut seen_keys = HashSet::new();
+    let mut loc_diag = Vec::new();
     while let Some(res) = join_set.join_next().await {
-        if let Ok(Some((dedup_key, dev))) = res {
-            if seen_keys.insert(dedup_key) {
-                devices.push(dev);
+        if let Ok((diag, parsed_opt)) = res {
+            if loc_diag.len() < 8 {
+                loc_diag.push(diag);
+            }
+            if let Some((dedup_key, dev)) = parsed_opt {
+                if seen_keys.insert(dedup_key) {
+                    devices.push(dev);
+                }
             }
         }
     }
     stats.xml_ok = devices.len();
+    stats.loc_diag = loc_diag;
 
     devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     Ok((devices, stats))

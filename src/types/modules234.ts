@@ -1,3 +1,6 @@
+export type TopPlayMode = 'auto' | 'ask' | 'list';
+export type TopReleaseProfile = 'auto' | 'light_6gb' | 'hd_1080p' | 'max_4k' | 'tv_compat';
+
 export interface SearchSettingsConfig {
   rutor_url: string;
   rutracker_url: string;
@@ -7,6 +10,9 @@ export interface SearchSettingsConfig {
   enable_rutracker: boolean;
   enable_jacred: boolean;
   show_search_inspector: boolean;
+  smart_omnibox_enabled: boolean;
+  top_play_mode: TopPlayMode;
+  top_release_profile: TopReleaseProfile;
 }
 
 export const DEFAULT_SEARCH_SETTINGS: SearchSettingsConfig = {
@@ -18,6 +24,9 @@ export const DEFAULT_SEARCH_SETTINGS: SearchSettingsConfig = {
   enable_rutracker: true,
   enable_jacred: true,
   show_search_inspector: true,
+  smart_omnibox_enabled: true,
+  top_play_mode: 'auto',
+  top_release_profile: 'auto',
 };
 
 export interface SearchSecretsStatus {
@@ -92,6 +101,9 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettingsConfig = {
   seeds_refresh_interval_secs: 60,
 };
 
+export type PlayerFallbackMode = 'builtin_hls' | 'ask' | 'off';
+export type BuiltinPlayerEngine = 'auto' | 'hlsjs' | 'native';
+
 export interface PlayerSettingsConfig {
   use_embedded_player: boolean;
   render_mode: 'auto' | 'gpu' | 'sw';
@@ -101,6 +113,10 @@ export interface PlayerSettingsConfig {
   selected_player: string;
   custom_exe_path: string;
   custom_args: string;
+  player_fallback_mode: PlayerFallbackMode;
+  builtin_player_engine: BuiltinPlayerEngine;
+  auto_pick_single_file: boolean;
+  startup_status_hints: boolean;
 }
 
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsConfig = {
@@ -112,6 +128,10 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettingsConfig = {
   selected_player: '',
   custom_exe_path: '',
   custom_args: '',
+  player_fallback_mode: 'builtin_hls',
+  builtin_player_engine: 'auto',
+  auto_pick_single_file: true,
+  startup_status_hints: true,
 };
 
 export type DownloadBackendKind = 'rqbit' | 'matrix';

@@ -2,6 +2,24 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.19] - 2027-01-02
+- **Исправление регресса поиска DLNA (`locs=2 xml=0`) после рефакторинга вокруг `axum` (`dlna_cast.rs`, `commands_tv.rs`, `dlna_ssdp.rs`):**
+  - В `dlna_discover_tvs` возвращён выделенный `dlna_cast::tv_http_client()` (`.no_proxy()`, `pool_max_idle_per_host(0)`, `connect_timeout(3s)`, `UPnP/1.0 DLNADOC/1.50`) вместо общего `&backend.http` без `.no_proxy()`.
+  - В `dlna_ssdp.rs` убрано молчаливое проглатывание ошибок XML через `.ok()?`: добавлен `SsdpScanStats.loc_diag` (с безопасной UTF-8 обрезкой пути) с компактным выводом исхода каждого найденного `LOCATION` (`ok(...)`, `http(...)`, `err(...)`, `body_err(...)`, `mediaserver`, `router_igd`, `no_avt`) в «Реальный монитор».
+- **Чистота логов (`tauriBridge.ts`):** добавлен порог `SLOW` `3600 мс` для `cast_discover_tvs` (по аналогии с `dlna_discover_tvs`), чтобы убрать ложные предупреждения `WARN dur=2416ms`.
+- **Версия (`1.7.18 → 1.7.19`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-134`.
+
+## [1.7.18] - 2027-01-02
+- **Шаг 1 — Умная строка поиска и автовыбор раздачи из «Топа» (`SearchSettingsExt`, `search_cfg`, `SearchSettingsPanel.tsx`, `smartInputRouter.ts`, `releaseAutoPicker.ts`, `SmartInputActionBar.tsx`, `TopPlayPickBar.tsx`, `UnifiedHeader.tsx`, `App.tsx`):**
+  - В существующую секцию «Настройки → Поиск» добавлены 3 опции без параллельного `simple_mode` и без правки замороженного `crates/` (`#[serde(flatten)]` в `SearchSettingsExt`): `smart_omnibox_enabled` (`true`), `top_play_mode` (`auto | ask | list`), `top_release_profile` (`auto | light_6gb | hd_1080p | max_4k | tv_compat`).
+  - Строка поиска распознаёт `magnet:`, `infohash`, `.torrent`, YouTube/RuTube/VK/SoundCloud и прямые `.mp4`/`.m3u8` ссылки с бейджем и контекстной строкой действий (`Смотреть` / `На ТВ` / `Скачать` или `В LibreGet` / `×`).
+  - Клик `Play` на карточке «Топа»/каталога без infohash автоматически ищет, выбирает лучшую живую раздачу по профилю (`pickBestRelease`) и сразу запускает (`auto`) либо предлагает вариант с кнопками `Другой вариант` / `Все варианты` (`ask`).
+- **Шаг 2 — Резервный встроенный HLS-плеер и прозрачный статус запуска (`PlayerSettingsExt`, `matrix`, `MatrixPlayersPanel.tsx`, `BuiltinHlsPlayerModal.tsx`, `PlayerFallbackAskModal.tsx`, `PlaybackLaunchStatusBar.tsx`, `App.tsx`):**
+  - В существующую секцию «Настройки → MatriX / Плеер» добавлены 4 опции (`#[serde(flatten)]` в `PlayerSettingsExt`): `player_fallback_mode` (`builtin_hls | ask | off`), `builtin_player_engine` (`auto | hlsjs | native`), `auto_pick_single_file` (`true`), `startup_status_hints` (`true`).
+  - При отказе запуска внешнего/встроенного `mpv`/`VLC` автоматически (или через компактный диалог в режиме `ask`) открывается адаптивный встроенный `16:9` HLS-плеер (`hls.js` + нативный `<video>` поверх `hlsStartRemux` с сохранением позиции и очисткой сессии при закрытии).
+  - Над нижней панелью добавлена 1-строчная полоса статуса запуска видео (`Поиск раздачи → Подключение MatriX → Запуск плеера → Воспроизведение`) с кнопкой `Отмена` и автоскрытием.
+- **Версия (`1.7.17 → 1.7.18`):** синхронно повышена во всех файлах проекта и документации; добавлено решение `ADR-133`.
+
 ## [1.7.17] - 2027-01-02
 - **Исправление сборки Rust/Tauri CI (`poster_proxy.rs`, `commands_cast.rs`, `cast_client.rs`):**
   - В `poster_proxy.rs` добавлен импорт `tokio::net::TcpStream` для асинхронного `TcpStream::connect` (`E0433`).

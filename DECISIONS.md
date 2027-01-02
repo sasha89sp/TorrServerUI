@@ -1560,3 +1560,21 @@
   - **Самопроверка в 1 клик (`commands_dlna_diag.rs`, `DlnaSelfCheckCard.tsx`, `DownloadsLampaPanel.tsx`):** вынесен компактный модуль IPC-команд (`dlna_get_protocol_info`, `dlna_self_check`) с трассой в «Реальный монитор», русскими подсказками (VPN, Брандмауэр Windows `:8091`, macOS Local Network, отсутствие `ffmpeg`), бейджами кодеков и кнопкой «Применить режим».
   - **Версия:** синхронно повышена `1.7.15 → 1.7.16`.
 - **Причина:** Устраняет платформенные расхождения (особенно Android), убирает лишние неудачные старты на капризных ТВ (Philips/Sony/Panasonic/LG/Samsung) и позволяет мгновенно диагностировать сетевые блокировки.
+
+## ADR-133: Умная строка, автоподбор «Топа» и резервный встроенный HLS-плеер через существующие опции (`2027-01-02`)
+- **Контекст:** Для упрощения сценариев новичка («вбил название / вставил ссылку → нажал Play») было решено не плодить параллельную ветку `simple_mode` и отдельный файл конфигурации, а регулировать всё существующими опциями и раскладками (`Лайт`), сохраняя обратную совместимость и заморозку `crates/` (`ADR-104`).
+- **Решение:**
+  - **Расширения настроек через `#[serde(flatten)]` (`settings_modules.rs`, `commands_modules.rs`):** `SearchSettingsExt` (`smart_omnibox_enabled`, `top_play_mode`, `top_release_profile`) в `search_cfg` и `PlayerSettingsExt` (`player_fallback_mode`, `builtin_player_engine`, `auto_pick_single_file`, `startup_status_hints`) в `matrix` без изменений в `crates/core`.
+  - **Шаг 1 (`smartInputRouter.ts`, `releaseAutoPicker.ts`, `SmartInputActionBar.tsx`, `TopPlayPickBar.tsx`, `UnifiedHeader.tsx`, `SearchSettingsPanel.tsx`):** контекстная панель распознанных ссылок (`magnet`, `infohash`, `.torrent`, веб-видео, прямые медиа-URL) под строкой поиска и автовыбор лучшей живой раздачи при `Play` на карточке «Топа».
+  - **Шаг 2 (`BuiltinHlsPlayerModal.tsx`, `PlayerFallbackAskModal.tsx`, `PlaybackLaunchStatusBar.tsx`, `MatrixPlayersPanel.tsx`):** встроенный `16:9` HLS-плеер (`hls.js` + нативный `<video>` поверх существующего `hlsStartRemux`) как откат при ошибке `mpv`/`VLC`, пропуск лишнего выбора для 1 файла и 1-строчный статус запуска с кнопкой `Отмена`.
+  - **Версия:** синхронно повышена `1.7.17 → 1.7.18`.
+- **Причина:** Любую из новых функций можно мгновенно переключить или отключить в существующих разделах настроек без переписывания логики и без ветвления кода между «простым» и «продвинутым» режимами.
+
+## ADR-134: Возврат `tv_http_client` (`.no_proxy()`) в `dlna_discover_tvs` и диагностика SSDP `LOCATION` (`2027-01-02`)
+- **Контекст:** По логу Windows `v1.7.17` кнопка «На ТВ (DLNA)» стабильно возвращала `LAN=192.168.1.82 | sockets=1 probes=8 udp=36 locs=2 xml=0` за `2406–2433 мс`. Причина регресса после работ вокруг `axum` (`v1.7.14–1.7.16`): `commands_tv::dlna_discover_tvs` переключился на прямой вызов `discover_tvs_with_stats(&backend.http, eff_timeout)` (без `.no_proxy()` и `UPnP/1.0` UA) в обход `dlna_cast::tv_http_client()`, а `.ok()?` в `dlna_ssdp.rs` скрывал сами URL и причину их отсева.
+- **Решение:**
+  - `dlna_cast::tv_http_client()` сделан `pub(crate)` и возвращён в `commands_tv::dlna_discover_tvs`.
+  - В `dlna_ssdp.rs` добавлен `SsdpScanStats.loc_diag` (не более 8 записей с безопасной UTF-8 обрезкой пути) с явным вердиктом по каждому `LOCATION` (`ok`, `http`, `err`, `body_err`, `mediaserver`, `router_igd`, `no_avt`) в «Реальном мониторе».
+  - В `tauriBridge.ts` порог `SLOW` `3600 мс` распространён на `cast_discover_tvs`.
+  - **Версия:** синхронно повышена `1.7.18 → 1.7.19`.
+- **Причина:** Возвращает прямое (мимо прокси) чтение XML телевизора в локальной сети, как до рефакторинга, и полностью убирает слепую зону при разборе любых будущих проблем SSDP-поиска.

@@ -81,7 +81,7 @@ pub struct CastTvOutcome {
     pub detail: String,
 }
 
-fn tv_http_client() -> &'static Client {
+pub(crate) fn tv_http_client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder()

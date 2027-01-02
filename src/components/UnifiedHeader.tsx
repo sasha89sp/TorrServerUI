@@ -97,6 +97,7 @@ interface UnifiedHeaderProps {
   showQuick2Slot?: boolean;
   onHideCenterSlot?: (slot: 'search' | 'quick_1' | 'quick_2') => void;
   belowSearchSlot?: React.ReactNode;
+  smartInputBadge?: { label: string; tone: 'accent' | 'emerald' | 'amber' | 'default' } | null;
   searchQueryOptions?: SearchQueryOptions;
   onSearchQueryOptionsChange?: (next: SearchQueryOptions) => void;
   onApplySearchOptions?: (next: SearchQueryOptions) => void;
@@ -182,6 +183,7 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
   showQuick2Slot = true,
   onHideCenterSlot,
   belowSearchSlot,
+  smartInputBadge,
   searchQueryOptions,
   onSearchQueryOptionsChange,
   onApplySearchOptions,
@@ -656,7 +658,11 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
             }
             submitBusy={searchBusy}
             searchInnerRight={
-              searchQueryOptions && onSearchQueryOptionsChange ? (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {smartInputBadge && (
+                  <UiBadge tone={smartInputBadge.tone}>{smartInputBadge.label}</UiBadge>
+                )}
+                {searchQueryOptions && onSearchQueryOptionsChange ? (
                 <SearchOptionsPopover
                   query={searchQuery}
                   options={searchQueryOptions}
@@ -710,7 +716,8 @@ export const UnifiedHeader: React.FC<UnifiedHeaderProps> = ({
                     ) : undefined
                   }
                 />
-              ) : undefined
+              ) : undefined}
+              </div>
             }
             submitLabel={
               isMagnet

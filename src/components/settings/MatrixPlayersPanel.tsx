@@ -5,7 +5,9 @@ import { tauriBridge } from '../../api/tauriBridge';
 import {
   DEFAULT_ENGINE_SETTINGS,
   DEFAULT_PLAYER_SETTINGS,
+  type BuiltinPlayerEngine,
   type EngineSettingsConfig,
+  type PlayerFallbackMode,
   type PlayerSettingsConfig,
 } from '../../types/modules234';
 import type { MatrixProbeResult } from '../../types/stage3';
@@ -453,6 +455,60 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
           subtitle="Встроенный MPV (IPC) и внешний VLC (локальный HTTP) автоматически отслеживают позицию и серию"
           statusNode={<UiBadge tone={player.use_embedded_player ? 'emerald' : 'default'}>{player.use_embedded_player ? 'MPV' : 'Внешний'}</UiBadge>}
           controlNode={<UiSwitch checked={player.use_embedded_player} onChange={(v) => patchPlayer('use_embedded_player', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="tv"
+          title="Резервный встроенный плеер (HLS)"
+          subtitle="Открывается поверх HLS remux, если mpv или VLC не найдены / не запустились"
+          statusNode={
+            <UiBadge tone={player.player_fallback_mode === 'builtin_hls' ? 'emerald' : player.player_fallback_mode === 'ask' ? 'accent' : 'default'}>
+              {player.player_fallback_mode === 'builtin_hls' ? 'Авто HLS' : player.player_fallback_mode === 'ask' ? 'Спросить' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={player.player_fallback_mode}
+              options={[
+                { value: 'builtin_hls', label: 'Открывать при отсутствии mpv / VLC' },
+                { value: 'ask', label: 'Спрашивать перед открытием' },
+                { value: 'off', label: 'Выкл (только внешний плеер)' },
+              ]}
+              onChange={(v) => patchPlayer('player_fallback_mode', v as PlayerFallbackMode)}
+            />
+          }
+        />
+        {player.player_fallback_mode !== 'off' && (
+          <UiSettingsRow
+            icon="sliders"
+            title="Движок встроенного плеера"
+            subtitle="Авто выбирает hls.js в WebView2/Android и нативный <video> в Safari/macOS"
+            statusNode={<UiBadge tone="accent">{player.builtin_player_engine.toUpperCase()}</UiBadge>}
+            controlNode={
+              <UiSelect
+                value={player.builtin_player_engine}
+                options={[
+                  { value: 'auto', label: 'Авто (рекомендуется)' },
+                  { value: 'hlsjs', label: 'hls.js (Windows / Linux / Android)' },
+                  { value: 'native', label: 'Нативный <video> (macOS / Safari)' },
+                ]}
+                onChange={(v) => patchPlayer('builtin_player_engine', v as BuiltinPlayerEngine)}
+              />
+            }
+          />
+        )}
+        <UiSettingsRow
+          icon="check"
+          title="Сразу запускать единственный файл"
+          subtitle="Если в торренте 1 видеофайл или есть сохранённая серия — без лишнего окна выбора"
+          statusNode={<UiBadge tone={player.auto_pick_single_file ? 'emerald' : 'default'}>{player.auto_pick_single_file ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={player.auto_pick_single_file} onChange={(v) => patchPlayer('auto_pick_single_file', v)} label="Вкл" />}
+        />
+        <UiSettingsRow
+          icon="activity"
+          title="Статус запуска видео в 1 строку"
+          subtitle="Тонкая полоска прогресса над нижней панелью (Поиск пиров → Буфер → Старт)"
+          statusNode={<UiBadge tone={player.startup_status_hints ? 'emerald' : 'default'}>{player.startup_status_hints ? 'Вкл' : 'Выкл'}</UiBadge>}
+          controlNode={<UiSwitch checked={player.startup_status_hints} onChange={(v) => patchPlayer('startup_status_hints', v)} label="Вкл" />}
         />
         <UiSettingsRow
           icon="folder"

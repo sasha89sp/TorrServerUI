@@ -219,9 +219,20 @@ import { libregetBridge } from './api/libregetBridge';
 import { humBridge } from './api/humBridge';
 import {
   DEFAULT_DOWNLOAD_SETTINGS,
+  DEFAULT_PLAYER_SETTINGS,
+  DEFAULT_SEARCH_SETTINGS,
   type DownloadBackendKind,
   type DownloadSettingsConfig,
+  type PlayerSettingsConfig,
+  type SearchSettingsConfig,
 } from './types/modules234';
+import { classifySmartInput, type SmartInputMatch } from './utils/smartInputRouter';
+import { pickBestRelease } from './utils/releaseAutoPicker';
+import { BuiltinHlsPlayerModal, type BuiltinHlsPlayerRequest } from './components/player/BuiltinHlsPlayerModal';
+import { PlaybackLaunchStatusBar, type PlaybackLaunchStatus } from './components/player/PlaybackLaunchStatusBar';
+import { PlayerFallbackAskModal } from './components/player/PlayerFallbackAskModal';
+import { SmartInputActionBar } from './components/workspace/SmartInputActionBar';
+import { TopPlayPickBar, type TopPlayPickPrompt } from './components/workspace/TopPlayPickBar';
 import { useMusicDeck } from './hooks/useMusicDeck';
 import { formatHumTime, useHumPlayer } from './hooks/useHumPlayer';
 import { useHumWorkspace } from './hooks/useHumWorkspace';
@@ -615,6 +626,57 @@ export default function App() {
     path: '',
   });
   const [rqbitRows, setRqbitRows] = useState<MediaRow[]>([]);
+  const [searchUxCfg, setSearchUxCfg] = useState<SearchSettingsConfig>(DEFAULT_SEARCH_SETTINGS);
+  const [playerUxCfg, setPlayerUxCfg] = useState<PlayerSettingsConfig>(DEFAULT_PLAYER_SETTINGS);
+  const [smartInputPrompt, setSmartInputPrompt] = useState<SmartInputMatch | null>(null);
+  const [smartInputBusy, setSmartInputBusy] = useState(false);
+  const [topPlayPrompt, setTopPlayPrompt] = useState<TopPlayPickPrompt | null>(null);
+  const [builtinHlsRequest, setBuiltinHlsRequest] = useState<BuiltinHlsPlayerRequest | null>(null);
+  const [fallbackAskState, setFallbackAskState] = useState<{ request: BuiltinHlsPlayerRequest; errorText: string } | null>(null);
+  const [launchStatus, setLaunchStatus] = useState<PlaybackLaunchStatus | null>(null);
+  const launchStatusTimerRef = useRef<number | null>(null);
+  const launchGenRef = useRef<number>(0);
+  const showLaunchStatus = useCallback(
+    (next: PlaybackLaunchStatus | null, autoHideMs?: number) => {
+      if (launchStatusTimerRef.current !== null) {
+        window.clearTimeout(launchStatusTimerRef.current);
+        launchStatusTimerRef.current = null;
+      }
+      if (next !== null && !playerUxCfg.startup_status_hints) {
+        setLaunchStatus(null);
+        return;
+      }
+      setLaunchStatus(next);
+      if (next !== null && autoHideMs && autoHideMs > 0) {
+        launchStatusTimerRef.current = window.setTimeout(() => {
+          launchStatusTimerRef.current = null;
+          setLaunchStatus(null);
+        }, autoHideMs);
+      }
+    },
+    [playerUxCfg.startup_status_hints]
+  );
+  useEffect(() => {
+    let alive = true;
+    void modulesBridge.loadPlayer().then((pc) => {
+      if (alive) setPlayerUxCfg(pc);
+    });
+    const onPlayerCfg = (e: Event) => {
+      const detail = (e as CustomEvent<{ cfg?: PlayerSettingsConfig }>).detail;
+      if (detail?.cfg) {
+        setPlayerUxCfg({ ...DEFAULT_PLAYER_SETTINGS, ...detail.cfg });
+      }
+    };
+    window.addEventListener('asrx:player-settings-changed', onPlayerCfg);
+    return () => {
+      alive = false;
+      window.removeEventListener('asrx:player-settings-changed', onPlayerCfg);
+      if (launchStatusTimerRef.current !== null) {
+        window.clearTimeout(launchStatusTimerRef.current);
+        launchStatusTimerRef.current = null;
+      }
+    };
+  }, []);
   const [tracePopOpen, setTracePopOpen] = useState(false);
   const [overlayInspOpen, setOverlayInspOpen] = useState(false);
   const [leftClosePreview, setLeftClosePreview] = useState(false);
@@ -779,7 +841,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.17');
+  const [appVersion, setAppVersion] = useState<string>('1.7.19');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1181,7 +1243,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.17',
+            version: '1.7.19',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -2375,13 +2437,17 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     void modulesBridge.loadSearch().then((sc) => {
-      if (alive) setShowSearchInspector(sc.show_search_inspector ?? true);
+      if (!alive) return;
+      setShowSearchInspector(sc.show_search_inspector ?? true);
+      setSearchUxCfg({ ...DEFAULT_SEARCH_SETTINGS, ...sc });
     });
     const onSearchCfg = (e: Event) => {
-      const detail = (e as CustomEvent<{ show_search_inspector?: boolean }>).detail;
-      if (detail && typeof detail.show_search_inspector === 'boolean') {
+      const detail = (e as CustomEvent<Partial<SearchSettingsConfig>>).detail;
+      if (!detail || typeof detail !== 'object') return;
+      if (typeof detail.show_search_inspector === 'boolean') {
         setShowSearchInspector(detail.show_search_inspector);
       }
+      setSearchUxCfg((prev) => ({ ...prev, ...detail }));
     };
     window.addEventListener('asrx:search-settings-changed', onSearchCfg);
     return () => {
@@ -5601,13 +5667,65 @@ export default function App() {
     [activeVideoPlayback, deck.currentTrack, deck.isPlaying]
   );
 
-  const handlePlayRow = (row: MediaRow, explicitFileIndex?: number) => {
+  const handlePlayRow = (row: MediaRow, explicitFileIndex?: number, bypassTopAuto = false) => {
     if (isNonMediaTorrentRow(row)) {
       logUiAction('Загрузки', 'skip', 'Пропуск запуска плеера для не-медиа торрента', `${row.title} (${row.type})`);
       pushToast(`«${row.title}» — это ${row.type.toLowerCase()}, а не видео. Нажмите «Скачать» (rqbit).`);
       return;
     }
     const isHexHash = /^[0-9a-f]{32,40}$/i.test(row.infohash || '');
+    const isCatalogTopCard =
+      !bypassTopAuto &&
+      !isHexHash &&
+      !row.id.startsWith('rq-') &&
+      !isMusic &&
+      (row.id.startsWith('top-') || activeTab === 'search_and_top' || activeTab === 'top' || (activeTab === 'search' && searchFeedMode === 'top24'));
+    if (isCatalogTopCard && searchUxCfg.top_play_mode !== 'list') {
+      const q = `${row.title}${row.year > 1900 ? ` ${row.year}` : ''}`.trim();
+      const myGen = ++launchGenRef.current;
+      showLaunchStatus({ phase: 'searching', text: `Подбираю раздачу: ${row.title}…`, detail: searchUxCfg.top_release_profile });
+      logUiAction('Поиск', 'ok', 'Автоподбор раздачи из Топа', `${q} | mode=${searchUxCfg.top_play_mode} | profile=${searchUxCfg.top_release_profile}`);
+      void (async () => {
+        try {
+          const mirror = searchUxCfg.jacred_url && searchUxCfg.jacred_url !== 'auto' ? searchUxCfg.jacred_url : undefined;
+          const found = mergeDbStates(await tauriBridge.searchTorrents(q, mirror, 'movies'));
+          if (launchGenRef.current !== myGen) return;
+          const pick = pickBestRelease(found, searchUxCfg.top_release_profile);
+          if (!pick.picked) {
+            showLaunchStatus({ phase: 'error', text: `Не нашёл живую раздачу для «${row.title}»` }, 4000);
+            runSearchQuery(q, 'movies', 'releases');
+            return;
+          }
+          setSearchRows(found);
+          logUiAction('Поиск', 'ok', 'Выбрана лучшая раздача (Топ)', `${pick.picked.title} | ${pick.reason}`);
+          if (searchUxCfg.top_play_mode === 'ask') {
+            showLaunchStatus(null);
+            setTopPlayPrompt({
+              mode: 'ask',
+              query: q,
+              picked: pick.picked,
+              reason: pick.reason,
+              candidatesCount: pick.candidatesCount,
+            });
+            return;
+          }
+          setTopPlayPrompt({
+            mode: 'played',
+            query: q,
+            picked: pick.picked,
+            reason: pick.reason,
+            candidatesCount: pick.candidatesCount,
+          });
+          handlePlayRow(pick.picked, undefined, true);
+        } catch (err) {
+          if (launchGenRef.current !== myGen) return;
+          const msg = err instanceof Error ? err.message : String(err);
+          showLaunchStatus({ phase: 'error', text: `Ошибка поиска раздачи: ${msg}` }, 4000);
+          pushToast(`Ошибка подбора раздачи: ${msg}`);
+        }
+      })();
+      return;
+    }
     if (!row.id.startsWith('rq-') && (isMusic || row.type === 'Трек' || (row.type === 'Альбом' && !isHexHash))) {
       const cur = deck.currentTrack;
       const sameTrack =
@@ -5877,54 +5995,98 @@ export default function App() {
             return;
           }
 
+          const myLaunchGen = ++launchGenRef.current;
           const isSearchResult =
             row.id.startsWith('srch-') ||
             activeTab === 'search_and_top' ||
             activeTab === 'search' ||
             activeTab === 'top';
           if (isSearchResult && /^[0-9a-f]{32,40}$/i.test(row.infohash)) {
+            showLaunchStatus({ phase: 'matrix', text: `Подключаю MatriX: ${row.title}…` });
             const added = await tauriBridge.addMatrixTorrent({
               link: `magnet:?xt=urn:btih:${row.infohash}`,
               title: row.title,
               category: 'Поиск',
             });
+            if (launchGenRef.current !== myLaunchGen) return;
             setMediaRows((prev) => [
               added,
               ...prev.filter((r) => r.infohash.toLowerCase() !== added.infohash.toLowerCase()),
             ]);
           }
+          if (playerUxCfg.auto_pick_single_file && rowEpisodes.length === 1) {
+            logUiAction('Плеер', 'ok', 'Автовыбор единственного файла', `${row.title} (file=${fileIndex})`);
+          }
+          showLaunchStatus({ phase: 'hls', text: `Запускаю плеер: ${row.title}…` });
           const streamUrl = await tauriBridge.getMatrixStreamUrl(row.infohash, fileIndex);
-          const launched = await parityBridge.launchTrackedPlayer(
-            streamUrl,
-            row.title,
+          if (launchGenRef.current !== myLaunchGen) return;
+          const fallbackReq: BuiltinHlsPlayerRequest = {
+            mediaUrl: streamUrl,
+            title: row.title,
+            infohash: hash,
+            episodeIdx: epIdx,
+            episodeLabel: epLabel,
+            isMovie: !multiEp,
+            fileName: playFileName,
+            totalEpisodes: totalEps,
             startSecs,
-            customPath,
-            effectivePlayerMode
-          );
-          pushToast(launched.message);
+            rememberPosition: rememberPos,
+            engine: playerUxCfg.builtin_player_engine,
+            audioMode: 'aac',
+          };
+          try {
+            const launched = await parityBridge.launchTrackedPlayer(
+              streamUrl,
+              row.title,
+              startSecs,
+              customPath,
+              effectivePlayerMode
+            );
+            if (launchGenRef.current !== myLaunchGen) return;
+            showLaunchStatus({ phase: 'playing', text: `Воспроизведение: ${row.title}` }, 2200);
+            pushToast(launched.message);
 
-          if (hash) {
-            const initialSrc = launched.mode === 'vlc_http' ? 'vlc' : launched.mode === 'mpv_ipc' ? 'mpv' : 'external';
-            if (rememberPos) {
-              void parityBridge
-                .saveMediaPosition({
-                  infohash: hash,
-                  title: row.title,
-                  episode_idx: epIdx,
-                  episode_label: epLabel,
-                  is_movie: !multiEp,
-                  file_name: playFileName,
-                  total_episodes: totalEps,
-                  source: initialSrc,
-                })
-                .catch(() => undefined);
+            if (hash) {
+              const initialSrc = launched.mode === 'vlc_http' ? 'vlc' : launched.mode === 'mpv_ipc' ? 'mpv' : 'external';
+              if (rememberPos) {
+                void parityBridge
+                  .saveMediaPosition({
+                    infohash: hash,
+                    title: row.title,
+                    episode_idx: epIdx,
+                    episode_label: epLabel,
+                    is_movie: !multiEp,
+                    file_name: playFileName,
+                    total_episodes: totalEps,
+                    source: initialSrc,
+                  })
+                  .catch(() => undefined);
+              }
+              if (launched.tracked) {
+                startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv', startSecs);
+              }
             }
-            if (launched.tracked) {
-              startTrackedPolling(hash, launched.mode === 'vlc_http' ? 'vlc' : 'mpv', startSecs);
+          } catch (playerErr) {
+            const errMsg = playerErr instanceof Error ? playerErr.message : String(playerErr);
+            if (playerUxCfg.player_fallback_mode === 'builtin_hls') {
+              logUiAction('Плеер', 'warn', 'Откат на встроенный HLS-плеер', `${row.title} | ${errMsg}`);
+              showLaunchStatus({ phase: 'hls', text: 'Открываю встроенный HLS-плеер…' }, 2000);
+              setBuiltinHlsRequest(fallbackReq);
+              pushToast('Внешний плеер не найден — открыт встроенный HLS-плеер');
+              return;
             }
+            if (playerUxCfg.player_fallback_mode === 'ask') {
+              logUiAction('Плеер', 'warn', 'Запрос резервного HLS-плеера', `${row.title} | ${errMsg}`);
+              showLaunchStatus(null);
+              setFallbackAskState({ request: fallbackReq, errorText: errMsg });
+              return;
+            }
+            throw playerErr;
           }
         } catch (err) {
-          pushToast(`Ошибка запуска: ${err instanceof Error ? err.message : String(err)}`);
+          const msg = err instanceof Error ? err.message : String(err);
+          showLaunchStatus({ phase: 'error', text: `Ошибка запуска: ${msg}` }, 4500);
+          pushToast(`Ошибка запуска: ${msg}`);
         }
       })();
       return;
@@ -9433,6 +9595,13 @@ export default function App() {
                 }
                 return null;
               })()}
+              <PlaybackLaunchStatusBar
+                status={launchStatus}
+                onCancel={() => {
+                  launchGenRef.current += 1;
+                  showLaunchStatus(null);
+                }}
+              />
               <BottomStatusBar
                 isTauri={isTauri}
                 appVersion={appVersion}
@@ -9992,13 +10161,138 @@ export default function App() {
                       }
                       onOpenZoneModal={(z) => openSettingsAt('layout', { focusZone: z })}
                       onToggleInspector={handleToggleInspector}
+                      smartInputBadge={
+                        searchUxCfg.smart_omnibox_enabled
+                          ? (() => {
+                              const m = classifySmartInput(activeSearchQuery);
+                              return m.kind !== 'text' ? { label: m.badgeLabel, tone: m.badgeTone } : null;
+                            })()
+                          : null
+                      }
+                      belowSearchSlot={
+                        smartInputPrompt ? (
+                          <SmartInputActionBar
+                            match={smartInputPrompt}
+                            busy={smartInputBusy}
+                            onPlay={
+                              smartInputPrompt.canPlayDirect
+                                ? () => {
+                                    const m = smartInputPrompt;
+                                    setSmartInputBusy(true);
+                                    void (async () => {
+                                      try {
+                                        if (m.kind === 'direct_media') {
+                                          setSmartInputPrompt(null);
+                                          setBuiltinHlsRequest({
+                                            mediaUrl: m.normalized,
+                                            title: m.raw.split('/').pop() || 'Видео URL',
+                                            directPlay: true,
+                                            engine: playerUxCfg.builtin_player_engine,
+                                          });
+                                        } else {
+                                          const added = await tauriBridge.addMatrixTorrent({
+                                            link: m.normalized,
+                                            category: 'Поиск',
+                                          });
+                                          setMediaRows((prev) => [
+                                            added,
+                                            ...prev.filter((r) => r.infohash.toLowerCase() !== added.infohash.toLowerCase()),
+                                          ]);
+                                          setSmartInputPrompt(null);
+                                          handlePlayRow(added, undefined, true);
+                                        }
+                                      } catch (err) {
+                                        pushToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`);
+                                      } finally {
+                                        setSmartInputBusy(false);
+                                      }
+                                    })();
+                                  }
+                                : undefined
+                            }
+                            onSendToTv={
+                              smartInputPrompt.canSendToTv
+                                ? () => {
+                                    const m = smartInputPrompt;
+                                    setSmartInputBusy(true);
+                                    void (async () => {
+                                      try {
+                                        if (m.kind === 'direct_media') {
+                                          await handleCastUrlToTv(m.normalized, m.raw.split('/').pop() || 'Видео URL');
+                                        } else {
+                                          const added = await tauriBridge.addMatrixTorrent({
+                                            link: m.normalized,
+                                            category: 'Поиск',
+                                          });
+                                          const url = await tauriBridge.getMatrixStreamUrl(added.infohash, 1);
+                                          await handleCastUrlToTv(url, added.title, added.poster_url);
+                                        }
+                                        setSmartInputPrompt(null);
+                                      } catch (err) {
+                                        pushToast(`Ошибка отправки на ТВ: ${err instanceof Error ? err.message : String(err)}`);
+                                      } finally {
+                                        setSmartInputBusy(false);
+                                      }
+                                    })();
+                                  }
+                                : undefined
+                            }
+                            onDownload={() => {
+                              const m = smartInputPrompt;
+                              setSmartInputPrompt(null);
+                              if (m.kind === 'web_video' || m.kind === 'direct_media') {
+                                setActiveTab('libreget');
+                                libreWs.setInputMode('url');
+                                libreWs.setUrlInput(m.normalized);
+                                pushToast(`Ссылка передана в LibreGet (${m.badgeLabel})`);
+                              } else {
+                                void tauriBridge
+                                  .rqbitAddTorrent(m.normalized)
+                                  .then(() => {
+                                    pushToast('Торрент добавлен в загрузки (rqbit)');
+                                    setActiveTab('offline_downloads');
+                                  })
+                                  .catch((err) =>
+                                    pushToast(`Ошибка добавления: ${err instanceof Error ? err.message : String(err)}`)
+                                  );
+                              }
+                            }}
+                            onDismiss={() => setSmartInputPrompt(null)}
+                          />
+                        ) : topPlayPrompt ? (
+                          <TopPlayPickBar
+                            prompt={topPlayPrompt}
+                            onPlayPicked={() => {
+                              const picked = topPlayPrompt.picked;
+                              setTopPlayPrompt(null);
+                              handlePlayRow(picked, undefined, true);
+                            }}
+                            onShowAll={() => {
+                              const q = topPlayPrompt.query;
+                              setTopPlayPrompt(null);
+                              runSearchQuery(q, 'movies', 'releases');
+                            }}
+                            onDismiss={() => setTopPlayPrompt(null)}
+                          />
+                        ) : null
+                      }
                       onPrimaryAction={(overrideQuery) => {
                         const q = (overrideQuery ?? activeSearchQuery).trim();
-                        const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
-                        if (isMagnet) {
-                          if (overrideQuery) setActiveSearchQuery(overrideQuery);
-                          setAddTorrentOpen(true);
-                          return;
+                        if (searchUxCfg.smart_omnibox_enabled && q) {
+                          const match = classifySmartInput(q);
+                          if (match.kind !== 'text') {
+                            if (overrideQuery) setActiveSearchQuery(overrideQuery);
+                            setSmartInputPrompt(match);
+                            logUiAction('Поиск', 'ok', `SmartInput: ${match.badgeLabel}`, match.raw);
+                            return;
+                          }
+                        } else {
+                          const isMagnet = /^magnet:\?|^[0-9a-f]{32,40}$/i.test(q);
+                          if (isMagnet) {
+                            if (overrideQuery) setActiveSearchQuery(overrideQuery);
+                            setAddTorrentOpen(true);
+                            return;
+                          }
                         }
                         if (isMusic) {
                           if (q) {
@@ -11293,6 +11587,31 @@ export default function App() {
             setActiveTab('settings');
             setSettingsSubTab('diagnostics');
           }}
+        />
+      )}
+
+      {builtinHlsRequest && (
+        <BuiltinHlsPlayerModal
+          request={builtinHlsRequest}
+          onClose={() => setBuiltinHlsRequest(null)}
+          onToast={pushToast}
+        />
+      )}
+
+      {fallbackAskState && (
+        <PlayerFallbackAskModal
+          title={fallbackAskState.request.title}
+          errorText={fallbackAskState.errorText}
+          onUseBuiltinHls={() => {
+            const req = fallbackAskState.request;
+            setFallbackAskState(null);
+            setBuiltinHlsRequest(req);
+          }}
+          onPickExternal={() => {
+            setFallbackAskState(null);
+            openSettingsAt('matrix');
+          }}
+          onClose={() => setFallbackAskState(null)}
         />
       )}
 
