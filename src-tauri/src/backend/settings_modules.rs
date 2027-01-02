@@ -75,6 +75,39 @@ impl Default for PlayerSettingsExt {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineSettingsExt {
+    #[serde(flatten)]
+    pub base: EngineSettings,
+    #[serde(default)]
+    pub idle_autostop_mins: u32,
+    #[serde(default)]
+    pub wake_on_lan_request: bool,
+    #[serde(default)]
+    pub auto_drop_cache_after_stream: bool,
+}
+
+impl Default for EngineSettingsExt {
+    fn default() -> Self {
+        Self {
+            base: EngineSettings::default(),
+            idle_autostop_mins: 0,
+            wake_on_lan_request: false,
+            auto_drop_cache_after_stream: false,
+        }
+    }
+}
+
+impl EngineSettingsExt {
+    pub fn normalized(mut self) -> Self {
+        self.base = self.base.normalized();
+        if self.idle_autostop_mins > 0 {
+            self.idle_autostop_mins = self.idle_autostop_mins.clamp(5, 1440);
+        }
+        self
+    }
+}
+
 const AUTO_JACRED_CHECK_LIST: &[(&str, &str)] = &[
     ("https://jac.red", ""),
     ("https://ru.jac.black", ""),

@@ -267,6 +267,7 @@ pub fn spawn_telemetry_loop(app: AppHandle, backend: Arc<BackendState>) {
             tauri::async_runtime::spawn(async move {
                 crate::backend::vpn_failover::run_watchdog_tick(&wd_app, &wd_backend).await;
             });
+            crate::backend::matrix_lifecycle::tick_matrix_lifecycle(&app, &backend).await;
             #[cfg(desktop)]
             {
                 crate::backend::webview_suspend::tick_webview_sleep(&app, &backend);

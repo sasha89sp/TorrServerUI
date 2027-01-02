@@ -246,6 +246,14 @@ pub fn stop_hls_sessions_for_owner(owner_key: &str) {
     }
 }
 
+pub fn active_hls_count() -> usize {
+    hls_registry()
+        .lock()
+        .ok()
+        .map(|g| g.values().filter(|e| !e.exited).count())
+        .unwrap_or(0)
+}
+
 pub fn stop_all_hls_sessions(userdata_dir: &Path) {
     let entries: Vec<HlsSessionEntry> = hls_registry()
         .lock()

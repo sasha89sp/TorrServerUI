@@ -423,6 +423,16 @@ async fn handle_cds_soap(
     let req_cnt: usize = extract_xml_tag_ci(&body, "RequestedCount").and_then(|s| s.parse().ok()).unwrap_or(200);
     let req_cnt = if req_cnt == 0 { 500 } else { req_cnt.min(500) };
 
+    if !browse_flag.eq_ignore_ascii_case("BrowseMetadata")
+        && (obj_id == "0" || obj_id == "matrix" || obj_id.starts_with("torrent:"))
+    {
+        let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(
+            userdata_dir,
+            &format!("dlna_browse:{obj_id}"),
+        )
+        .await;
+    }
+
     let mut nodes: Vec<String> = Vec::new();
     let mut current_update_id = SYSTEM_UPDATE_ID.load(Ordering::Relaxed);
     if browse_flag.eq_ignore_ascii_case("BrowseMetadata") {

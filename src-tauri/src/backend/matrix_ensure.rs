@@ -2,13 +2,21 @@
 //! Prevents `connection refused` errors in `add_matrix_torrent` and immediate `mpv` exit code 2
 //! / dead VLC playback when `restore_last` left `MatriX` stopped at startup.
 
+use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use reqwest::Client;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::backend::activity::emit_activity;
 use crate::backend::BackendState;
+
+static WAKE_MUTEX: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+
+fn wake_mutex() -> &'static tokio::sync::Mutex<()> {
+    WAKE_MUTEX.get_or_init(|| tokio::sync::Mutex::new(()))
+}
 
 fn extract_host_port(url: &str) -> Option<(String, u16)> {
     let parsed = url::Url::parse(url.trim()).ok()?;
@@ -42,6 +50,7 @@ async fn is_matrix_echo_ready(http: &Client, base_url: &str) -> bool {
 }
 
 /// Ensures a local loopback `MatriX` instance is running and answering `/echo`.
+/// Serialized with a single-flight mutex so parallel requests don't spawn duplicate processes.
 /// Returns `Ok(true)` if it had to start `MatriX` on demand, `Ok(false)` if already online
 /// or if `matrix_url` is a remote server.
 pub async fn ensure_matrix_running(
@@ -59,9 +68,16 @@ pub async fn ensure_matrix_running(
     if is_matrix_echo_ready(&backend.http, &matrix_url).await {
         return Ok(false);
     }
+    let _guard = wake_mutex().lock().await;
+    // Re-check inside lock in case another task just completed startup.
+    let matrix_url = backend.matrix_url.read().await.clone();
+    if is_matrix_echo_ready(&backend.http, &matrix_url).await {
+        return Ok(false);
+    }
     let t0 = Instant::now();
     let started = backend.process_mgr.start(&backend.userdata_dir, "matrix")?;
     backend.matrix_skipped_at_boot.store(false, std::sync::atomic::Ordering::Release);
+    crate::backend::matrix_lifecycle::touch_lan_activity();
     emit_activity(
         app,
         &backend.userdata_dir,
@@ -105,3 +121,36 @@ pub async fn ensure_matrix_running(
     );
     Err(format!("MatriX запущен (PID {}), но не ответил на {matrix_url}/echo за 6с", started.pid))
 }
+
+/// Wakes local `MatriX` on incoming LAN Bridge / Lampa / DLNA HTTP requests when `wake_on_lan_request` is enabled.
+/// Always records LAN activity for the Eco idle-autostop grace window.
+pub async fn ensure_matrix_for_lan_request(userdata_dir: &Path, reason: &str) -> bool {
+    crate::backend::matrix_lifecycle::touch_lan_activity();
+    if !crate::backend::matrix_lifecycle::is_wake_on_lan_enabled(userdata_dir) {
+        return false;
+    }
+    let Some(app) = crate::backend::hum_audio_proxy::get_relay_app_handle() else {
+        return false;
+    };
+    let Some(backend) = app.try_state::<std::sync::Arc<BackendState>>() else {
+        return false;
+    };
+    match ensure_matrix_running(&app, &backend, reason).await {
+        Ok(woke) => woke,
+        Err(err) => {
+            emit_activity(
+                &app,
+                &backend.userdata_dir,
+                "MatriX",
+                "warn",
+                "Ошибка пробуждения MatriX из LAN-моста",
+                &format!("reason={reason} | {err}"),
+                "Lifecycle",
+                0,
+                None,
+            );
+            false
+        }
+    }
+}
+

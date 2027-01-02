@@ -93,6 +93,9 @@ pub async fn all_m3u_handler(State(state): State<LanBridgeShared>, method: Metho
             build_offline_url(&base, &off)
         ));
     }
+    if !head_only {
+        let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(&state.userdata_dir, "all_m3u").await;
+    }
     let mtx = state.matrix_url.read().await.clone();
     let list_url = format!("{}/torrents", mtx.trim_end_matches('/'));
     if let Ok(resp) = state
@@ -165,6 +168,11 @@ pub async fn proxy_matrix_handler(
             &req,
         )
     };
+    if !head_only {
+        let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(&state.userdata_dir, "lan_stream").await;
+    } else {
+        crate::backend::matrix_lifecycle::touch_lan_activity();
+    }
     let mtx = state.matrix_url.read().await.clone();
     let resp = proxy_matrix_stream_response(&mtx, &req, head_only, progress_ctx).await;
     if !head_only && resp.status() == StatusCode::PARTIAL_CONTENT {

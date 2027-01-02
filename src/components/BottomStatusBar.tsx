@@ -89,7 +89,7 @@ interface BottomStatusBarProps {
 
 export const BottomStatusBar: React.FC<BottomStatusBarProps> = ({
   isTauri,
-  appVersion = '1.7.33',
+  appVersion = '1.7.34',
   telemetry,
   speedHistory,
   ulSpeedHistory = [],

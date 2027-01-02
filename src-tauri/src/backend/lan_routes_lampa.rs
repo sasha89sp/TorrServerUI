@@ -138,6 +138,11 @@ pub async fn torrents_post_handler(
             false,
         );
     }
+    let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(
+        &state.userdata_dir,
+        &format!("lampa_torrents:{action}"),
+    )
+    .await;
     match state.http.post(&list_url).json(&parsed_body).send().await {
         Ok(resp) => {
             let code = resp.status();

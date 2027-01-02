@@ -142,12 +142,13 @@ export const modulesBridge = {
   async loadEngine(): Promise<EngineSettingsConfig> {
     if (isTauriRuntime()) {
       try {
-        return await invokeTauri<EngineSettingsConfig>('load_engine_config');
+        const raw = await invokeTauri<Partial<EngineSettingsConfig>>('load_engine_config');
+        return { ...DEFAULT_ENGINE_SETTINGS, ...(raw || {}) };
       } catch {
-        return readLocal(K.engine, DEFAULT_ENGINE_SETTINGS);
+        return { ...DEFAULT_ENGINE_SETTINGS, ...readLocal(K.engine, DEFAULT_ENGINE_SETTINGS) };
       }
     }
-    return readLocal(K.engine, DEFAULT_ENGINE_SETTINGS);
+    return { ...DEFAULT_ENGINE_SETTINGS, ...readLocal(K.engine, DEFAULT_ENGINE_SETTINGS) };
   },
 
   async saveEngine(config: EngineSettingsConfig): Promise<void> {
@@ -182,7 +183,8 @@ export const modulesBridge = {
   },
 
   async pullEngineFromMatrix(): Promise<EngineSettingsConfig> {
-    return invokeTauri<EngineSettingsConfig>('pull_engine_settings_from_matrix');
+    const raw = await invokeTauri<Partial<EngineSettingsConfig>>('pull_engine_settings_from_matrix');
+    return { ...DEFAULT_ENGINE_SETTINGS, ...(raw || {}) };
   },
 
   async checkMatrixLatestRelease(): Promise<{ tag_name: string; html_url: string; published_at: string; error: string | null }> {

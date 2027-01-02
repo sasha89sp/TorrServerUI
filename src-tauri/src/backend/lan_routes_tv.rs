@@ -172,6 +172,10 @@ pub async fn tv_remux_handler(
             head_only,
         );
     }
+    let is_matrix_media = media_url.contains("/stream") || media_url.contains("/play/");
+    if !head_only && is_matrix_media {
+        let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(&state.userdata_dir, "tv_remux").await;
+    }
     let Some(bin_path) = resolve_ffmpeg_binary(&state.userdata_dir) else {
         return simple_response(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -349,8 +353,10 @@ pub async fn tv_remux_handler(
         let sc_log = sub_codec.clone();
         let am_log = audio_mode.clone();
         let asp_log = aspect_mode.clone();
+        let stream_guard = crate::backend::matrix_lifecycle::LanStreamActiveGuard::enter();
         let (mut writer, reader) = tokio::io::duplex(64 * 1024);
         tokio::spawn(async move {
+            let _stream_guard = stream_guard;
             let _permit = remux_permit;
             let mut bytes_sent = first_n as u64;
             let mut client_closed = writer.write_all(&first_buf[..first_n]).await.is_err();
@@ -411,6 +417,9 @@ pub async fn hls_start_handler(
     Json(params): Json<HlsRemuxParams>,
 ) -> Response {
     let base = state.base_url();
+    if params.media_url.contains("/stream") || params.media_url.contains("/play/") {
+        let _ = crate::backend::matrix_ensure::ensure_matrix_for_lan_request(&state.userdata_dir, "tv_hls").await;
+    }
     match start_hls_session(&state.userdata_dir, &base, params).await {
         Ok(info) => {
             let body = serde_json::to_vec(&info).unwrap_or_else(|_| b"{}".to_vec());

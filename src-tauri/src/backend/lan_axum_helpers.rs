@@ -374,8 +374,10 @@ pub async fn proxy_matrix_stream_response(
         (0, 0)
     };
 
+    let stream_guard = crate::backend::matrix_lifecycle::LanStreamActiveGuard::enter();
     let (mut writer, reader) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
+        let _stream_guard = stream_guard;
         let mut bytes_sent: u64 = 0;
         let started = Instant::now();
         let mut last_saved_at = started;

@@ -17,6 +17,7 @@ use crate::backend::BackendState;
 pub fn spawn_boot_engines(boot_handle: AppHandle, boot_backend: Arc<BackendState>) {
     tauri::async_runtime::spawn(async move {
         let boot_t0 = std::time::Instant::now();
+        crate::backend::matrix_lifecycle::init_from_userdata(&boot_backend.userdata_dir);
         let mut phases: Vec<(&'static str, u64)> = Vec::new();
         let mtx_url = boot_backend.resolve_matrix_url_now();
         if let Ok(rebased) = boot_backend.db.rebase_libreget_portable_paths(&boot_backend.userdata_dir) {

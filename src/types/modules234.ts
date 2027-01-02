@@ -79,6 +79,9 @@ export interface EngineSettingsConfig {
   keep_alive_on_exit: boolean;
   low_memory_mode: boolean;
   seeds_refresh_interval_secs: number;
+  idle_autostop_mins: number;
+  wake_on_lan_request: boolean;
+  auto_drop_cache_after_stream: boolean;
 }
 
 export const DEFAULT_ENGINE_SETTINGS: EngineSettingsConfig = {
@@ -99,6 +102,9 @@ export const DEFAULT_ENGINE_SETTINGS: EngineSettingsConfig = {
   keep_alive_on_exit: false,
   low_memory_mode: true,
   seeds_refresh_interval_secs: 60,
+  idle_autostop_mins: 0,
+  wake_on_lan_request: false,
+  auto_drop_cache_after_stream: false,
 };
 
 export type PlayerFallbackMode = 'builtin_hls' | 'ask' | 'off';

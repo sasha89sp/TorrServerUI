@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use torrserver_core::downloads::{DownloadBackendKind, DownloadSettings};
-use torrserver_core::settings::{EngineMode, EngineSettings};
+use torrserver_core::settings::EngineMode;
 
 use crate::backend::activity::emit_activity;
 use crate::backend::matrix_sync::{
@@ -12,8 +12,8 @@ use crate::backend::matrix_sync::{
 };
 use crate::backend::settings_modules::{
     drop_matrix_cache, get_search_secrets_status, load_section, probe_jacred_mirrors,
-    push_matrix_settings, save_search_secrets, save_section, JacRedProbeResult,
-    PlayerSettingsExt, SearchSecretsStatus, SearchSettingsExt,
+    push_matrix_settings, save_search_secrets, save_section, EngineSettingsExt,
+    JacRedProbeResult, PlayerSettingsExt, SearchSecretsStatus, SearchSettingsExt,
 };
 use crate::backend::BackendState;
 
@@ -104,7 +104,7 @@ pub async fn test_jacred_mirror(
 }
 
 #[tauri::command]
-pub fn load_engine_config(backend: State<'_, Arc<BackendState>>) -> EngineSettings {
+pub fn load_engine_config(backend: State<'_, Arc<BackendState>>) -> EngineSettingsExt {
     load_section(&backend.userdata_dir, "engine_settings.json", "engine")
 }
 
@@ -112,13 +112,14 @@ pub fn load_engine_config(backend: State<'_, Arc<BackendState>>) -> EngineSettin
 pub async fn save_engine_config(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: EngineSettings,
+    config: EngineSettingsExt,
 ) -> Result<(), String> {
     let normalized = config.normalized();
     save_section(&backend.userdata_dir, "engine_settings.json", "engine", &normalized)?;
-    let next_url = match normalized.mode {
-        EngineMode::Local => format!("http://127.0.0.1:{}", normalized.port),
-        EngineMode::Remote => normalized.remote_url.trim().trim_end_matches('/').to_string(),
+    crate::backend::matrix_lifecycle::apply_engine_lifecycle_prefs(&normalized);
+    let next_url = match normalized.base.mode {
+        EngineMode::Local => format!("http://127.0.0.1:{}", normalized.base.port),
+        EngineMode::Remote => normalized.base.remote_url.trim().trim_end_matches('/').to_string(),
     };
     if next_url.starts_with("http://") || next_url.starts_with("https://") {
         *backend.matrix_url.write().await = next_url;
@@ -129,7 +130,15 @@ pub async fn save_engine_config(
         "MatriX",
         "ok",
         "Сохранены настройки движка",
-        &format!("Кеш {} МБ · Preload {}% · Соед. {}", normalized.cache_size_mb, normalized.preload_pct, normalized.connections_limit),
+        &format!(
+            "Кеш {} МБ · Preload {}% · Соед. {} · idle_stop={}m · wake_lan={} · drop_cache={}",
+            normalized.base.cache_size_mb,
+            normalized.base.preload_pct,
+            normalized.base.connections_limit,
+            normalized.idle_autostop_mins,
+            normalized.wake_on_lan_request,
+            normalized.auto_drop_cache_after_stream
+        ),
         "engine_settings.json",
         6,
         None,
@@ -175,10 +184,10 @@ pub fn save_player_config(
 pub async fn push_engine_settings_to_matrix(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-    config: EngineSettings,
+    config: EngineSettingsExt,
 ) -> Result<String, String> {
     let url = backend.matrix_url.read().await.clone();
-    let msg = push_matrix_settings(&backend.http, &url, &config.normalized()).await?;
+    let msg = push_matrix_settings(&backend.http, &url, &config.normalized().base).await?;
     emit_activity(&app, &backend.userdata_dir, "MatriX", "ok", "Применение настроек MatriX", &msg, &url, 40, None);
     Ok(msg)
 }
@@ -198,23 +207,25 @@ pub async fn drop_matrix_ram_cache(
 pub async fn pull_engine_settings_from_matrix(
     app: AppHandle,
     backend: State<'_, Arc<BackendState>>,
-) -> Result<EngineSettings, String> {
+) -> Result<EngineSettingsExt, String> {
     let url = backend.matrix_url.read().await.clone();
-    let current: EngineSettings = load_section(&backend.userdata_dir, "engine_settings.json", "engine");
-    let fetched = fetch_matrix_settings(&backend.http, &url, current).await?;
-    save_section(&backend.userdata_dir, "engine_settings.json", "engine", &fetched)?;
+    let mut current: EngineSettingsExt = load_section(&backend.userdata_dir, "engine_settings.json", "engine");
+    current.base = fetch_matrix_settings(&backend.http, &url, current.base).await?;
+    let normalized = current.normalized();
+    save_section(&backend.userdata_dir, "engine_settings.json", "engine", &normalized)?;
+    crate::backend::matrix_lifecycle::apply_engine_lifecycle_prefs(&normalized);
     emit_activity(
         &app,
         &backend.userdata_dir,
         "MatriX",
         "ok",
         "Настройки считаны с сервера",
-        &format!("Кеш {} МБ · Preload {}% · Соед. {}", fetched.cache_size_mb, fetched.preload_pct, fetched.connections_limit),
+        &format!("Кеш {} МБ · Preload {}% · Соед. {}", normalized.base.cache_size_mb, normalized.base.preload_pct, normalized.base.connections_limit),
         &url,
         30,
         None,
     );
-    Ok(fetched)
+    Ok(normalized)
 }
 
 #[tauri::command]

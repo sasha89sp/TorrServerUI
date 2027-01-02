@@ -1,8 +1,14 @@
 project: AsrX
-version: "1.7.33"
+version: "1.7.34"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.34 (Опциональные автоостановка MatriX в простое, пробуждение с Lampa/ТВ и автосброс RAM-кэша):
+  1) `settings_modules.rs`, `commands_modules.rs`, `modules234.ts`, `modulesBridge.ts`: добавлен `EngineSettingsExt` (`idle_autostop_mins: 0`, `wake_on_lan_request: false`, `auto_drop_cache_after_stream: false`) — всё по умолчанию выключено.
+  2) `matrix_lifecycle.rs`, `telemetry.rs`, `boot.rs`: фоновый цикл жизненного цикла MatriX (работает и в трее, до `hidden continue`), RAII-счётчик активных LAN-стримов (`LanStreamActiveGuard` в `lan_axum_helpers.rs` и `lan_routes_tv.rs`) + HLS (`active_hls_count` в `tv_remux_hls.rs`) + `player_tracker`; автосброс `/cache drop` через 60 с после просмотра и автоостановка процесса `matrix` после N мин простоя с событиями в «Реальном мониторе».
+  3) `matrix_ensure.rs`, `lan_routes_lampa.rs`, `lan_routes_media.rs`, `lan_routes_tv.rs`, `dlna_server.rs`: single-flight `WAKE_MUTEX` и `ensure_matrix_for_lan_request` для опционального пробуждения MatriX на `/torrents`, `/stream*`, `/play/*`, `/all.m3u`, `/tv-remux/*`, `/api/hls/start` и `DLNA Browse` (без пробуждения на фоновых `device.xml`/SSDP).
+  4) `MatrixPlayersPanel.tsx`, `AboutUpdatesPanel.tsx`, `ATLAS.md`, `CHANGELOG.md`, `HANDOFF.yaml`: UI-опции в «Настройки → Движок MatriX и Плееры» (с авто-подключением `wake_on_lan_request` при выборе таймера простоя), инструкция, QA-сценарий и версия `1.7.34`.
+  Следующий шаг: запушить `v1.7.34` в GitHub для проверки сборки Rust CI и при желании включить новые опции в «Настройки → Движок MatriX и Плееры» (проверить «Автосброс RAM-кэша MatriX», «Автоостановка MatriX (простой)» в трее и «Автозапуск MatriX по требованию» при открытии Lampa).
   v1.7.33 (Samsung Tizen AVPlay Lampa Sync v1.8.2, сессионный статус /s APK и умный прогресс VLC):
   1) `lampa_sync_js.rs`, `lan_bridge_playback.rs`: `lampa-sync.js v1.8.2` с поддержкой `webapis.avplay` (`READY`/`PLAYING`/`PAUSED`, `getCurrentTime`/`getDuration`, `seekTo` fallback) и `Lampa.PlayerVideo.listener`, проверкой фактического смещения времени перед тостом `продолжено с MM:SS` (`seek_ok`/`seek_fail`), 8-секундным поллингом и извлечением `fileName` из `d.playlist`.
   2) `lan_bridge_playback.rs`, `lan_axum_helpers.rs`: отслеживание `/s` в текущей сессии (`session_plugin_ips`) вместо stale SQLite флага для честного WARN при незакрытом Android Lampa APK; порог VLC-прогресса снижен до `≥15с и ≥6МБ` (тик 20с), логирование короткого закрытия (`≥3с/512КБ`) и удержанного `approx_blocked`.

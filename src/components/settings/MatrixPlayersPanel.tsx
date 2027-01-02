@@ -438,6 +438,95 @@ export const MatrixPlayersPanel: React.FC<MatrixPlayersPanelProps> = ({ onUrlCha
             />
           }
         />
+        <UiSettingsRow
+          icon="clock"
+          title="Автоостановка MatriX в простое"
+          subtitle="Останавливает локальный MatriX (в т.ч. в трее), если нет активных стримов, ТВ и плеера; LAN-мост :8091 продолжает работать"
+          statusNode={
+            <UiBadge tone={eng.idle_autostop_mins > 0 ? 'emerald' : 'default'}>
+              {eng.idle_autostop_mins > 0 ? `${eng.idle_autostop_mins} мин` : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSelect
+              value={String(eng.idle_autostop_mins || 0)}
+              options={[
+                { value: '0', label: 'Выкл (всегда включён)' },
+                { value: '15', label: 'Через 15 минут простоя' },
+                { value: '30', label: 'Через 30 минут простоя' },
+                { value: '60', label: 'Через 60 минут простоя' },
+              ]}
+              onChange={(v) => {
+                const mins = Math.max(0, Number(v) || 0);
+                if (mins > 0 && !eng.wake_on_lan_request) {
+                  const next: EngineSettingsConfig = {
+                    ...eng,
+                    idle_autostop_mins: mins,
+                    wake_on_lan_request: true,
+                  };
+                  setEng(next);
+                  void modulesBridge.saveEngine(next);
+                  onToast(`Автоостановка MatriX: ${mins} мин · пробуждение по запросу Lampa/ТВ включено`);
+                } else {
+                  patchEng('idle_autostop_mins', mins);
+                  onToast(
+                    mins > 0
+                      ? `Автоостановка MatriX в простое: ${mins} мин`
+                      : 'Автоостановка MatriX в простое отключена'
+                  );
+                }
+              }}
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="zap"
+          title="Пробуждать MatriX по запросу Lampa / ТВ"
+          subtitle="Если локальный MatriX остановлен, LAN-мост (:8091) автоматически запустит его при открытии Lampa, M3U или DLNA"
+          statusNode={
+            <UiBadge tone={eng.wake_on_lan_request ? 'emerald' : 'default'}>
+              {eng.wake_on_lan_request ? 'Вкл' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={eng.wake_on_lan_request}
+              onChange={(v) => {
+                patchEng('wake_on_lan_request', v);
+                onToast(
+                  v
+                    ? 'Пробуждение MatriX по запросу Lampa/ТВ включено'
+                    : 'Пробуждение MatriX по запросу Lampa/ТВ отключено'
+                );
+              }}
+              label="Вкл"
+            />
+          }
+        />
+        <UiSettingsRow
+          icon="database"
+          title="Автосброс RAM-кэша MatriX после просмотра"
+          subtitle="Не останавливает MatriX, но через 1 мин после конца потока очищает кольцевой буфер ОЗУ (/cache drop)"
+          statusNode={
+            <UiBadge tone={eng.auto_drop_cache_after_stream ? 'emerald' : 'default'}>
+              {eng.auto_drop_cache_after_stream ? 'Вкл' : 'Выкл'}
+            </UiBadge>
+          }
+          controlNode={
+            <UiSwitch
+              checked={eng.auto_drop_cache_after_stream}
+              onChange={(v) => {
+                patchEng('auto_drop_cache_after_stream', v);
+                onToast(
+                  v
+                    ? 'Автосброс RAM-кэша MatriX после просмотра включён'
+                    : 'Автосброс RAM-кэша MatriX отключён'
+                );
+              }}
+              label="Вкл"
+            />
+          }
+        />
       </section>
 
       <section className="set-group">

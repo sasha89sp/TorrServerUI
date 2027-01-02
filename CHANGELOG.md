@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.34] - 2027-01-02
+- **Опциональное энергосбережение, пробуждение и автосброс RAM-кэша MatriX (`matrix_lifecycle.rs`, `matrix_ensure.rs`, `settings_modules.rs`, `MatrixPlayersPanel.tsx`):**
+  - Все 3 функции добавлены как **необязательные опции** в `Настройки → Движок MatriX и Плееры` (по умолчанию выключены, поведение как раньше):
+    - **Автоостановка MatriX в простое (`idle_autostop_mins`: Выкл / 15 / 30 / 60 мин):** останавливает локальный процесс MatriX при полном отсутствии активных стримов (`LanStreamActiveGuard` + HLS), подключённого mpv/VLC, пиров/скорости MatriX и недавних обращений Lampa — в том числе когда окно свёрнуто в трей; LAN-мост `:8091` остаётся в работе. При выборе интервала автоматически включается опция пробуждения с ТВ/Lampa (с возможностью переключить её отдельно).
+    - **Пробуждать MatriX по запросу Lampa / ТВ (`wake_on_lan_request`):** single-flight автозапуск локального MatriX с ожиданием `/echo` при обращении Lampa / LAN-моста (`POST /torrents`, `/stream*`, `/play/*`, `/all.m3u`, `/tv-remux/*`, `/api/hls/start` и `DLNA Browse`), не затрагивая фоновые опросы `device.xml`/SSDP.
+    - **Автосброс RAM-кэша MatriX после просмотра (`auto_drop_cache_after_stream`):** через ~60 с после завершения стрима или плеера вызывает `/cache drop`, освобождая кольцевой буфер ОЗУ без остановки MatriX.
+- **Документация, QA и версия (`AboutUpdatesPanel.tsx`, `ATLAS.md`, `1.7.33 → 1.7.34`):**
+  - Обновлены «Инструкция», QA-сценарий (`matrix_eco_wake_cache_v1734`), `ATLAS.md`, `HANDOFF.yaml` и версия сборки `1.7.34`.
+
 ## [1.7.33] - 2027-01-02
 - **Samsung Player Tizen (`avplay`) автопродолжение и двусторонний синк в Lampa Sync v1.8.2 (`lampa_sync_js.rs`, `lan_bridge_playback.rs`):**
   - В `lampa-sync.js v1.8.2` исправлен «ложный seek» на **Samsung Player Tizen**: вместо слепого вызова `Lampa.PlayerVideo.to()` при отсутствии HTML5 `<video>`, плагин дожидается готовности плеера (`Lampa.PlayerVideo.listener` `canplay`/`loadeddata`/`play`/`playing` или `webapis.avplay.getState() === 'READY'|'PLAYING'|'PAUSED'` или `duration > 0`), использует `webapis.avplay.seekTo` как резерв и показывает уведомление `AsrX: продолжено с MM:SS` **только после фактической проверки смещения часов плеера** (с событиями `seek_ok` / `seek_fail` в «Реальном мониторе»).
