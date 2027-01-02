@@ -22,6 +22,7 @@ pub mod commands_system;
 pub mod commands_system_ops;
 pub mod commands_trash;
 pub mod commands_tv;
+pub mod commands_tv_adb;
 pub mod commands_tv_probe;
 pub mod commands_vpn_routes;
 pub mod platform {
@@ -465,6 +466,9 @@ pub fn run() {
             commands_tv_probe::cast_discover_tvs,
             commands_tv_probe::cast_probe_ip,
             commands_tv_probe::tv_probe_ip,
+            commands_tv_adb::tv_adb_status,
+            commands_tv_adb::tv_adb_install_tools,
+            commands_tv_adb::tv_adb_run_action,
             commands_cast::cast_url,
             commands_cast::cast_control,
             commands_cast::cast_seek,

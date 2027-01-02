@@ -187,6 +187,33 @@ pub async fn playback_position_handler(
     .await
 }
 
+pub async fn lampa_timelines_handler(
+    State(state): State<LanBridgeShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    let head_only = parts.method == Method::HEAD;
+    let body_bytes = to_bytes(body, MAX_API_BODY).await.unwrap_or_default().to_vec();
+    let parsed = parsed_req_from_axum(&parts.method, &parts.uri, &parts.headers, body_bytes);
+    let peer_ip = addr.ip().to_string();
+    crate::backend::lan_bridge_playback::handle_lampa_timelines_route(
+        &state.userdata_dir,
+        &peer_ip,
+        &parsed,
+        head_only,
+    )
+    .await
+}
+
+pub async fn lampa_setup_page_handler(
+    State(state): State<LanBridgeShared>,
+    method: Method,
+) -> Response {
+    let head_only = method == Method::HEAD;
+    crate::backend::lampa_setup_page::build_lampa_setup_page_response(&state.base_url(), head_only)
+}
+
 pub async fn viewed_handler(
     State(state): State<LanBridgeShared>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -302,17 +329,36 @@ pub async fn msx_handler(
                 Err(_) => Vec::new(),
             };
             crate::backend::lan_bridge_sort::filter_and_sort_matrix_items(&mut items, &sort_ctx);
+            let mut resume_map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+            if let Ok(conn) = rusqlite::Connection::open(state.userdata_dir.join("app_data.db")) {
+                if let Ok(mut stmt) = conn.prepare(
+                    "SELECT infohash, resume_text FROM asrx_media_state WHERE resume_text != ''",
+                ) {
+                    if let Ok(rows) = stmt.query_map([], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    }) {
+                        for (h, txt) in rows.flatten() {
+                            resume_map.insert(h.to_ascii_lowercase(), txt);
+                        }
+                    }
+                }
+            }
             let msx_items: Vec<_> = items
                 .into_iter()
                 .filter_map(|t| {
                     let hash = t.get("hash")?.as_str()?.trim().to_string();
                     let title = t.get("title").or_else(|| t.get("name")).and_then(|v| v.as_str()).unwrap_or(&hash);
                     let poster = t.get("poster").and_then(|v| v.as_str()).unwrap_or("");
-                    Some(serde_json::json!({
+                    let resume = resume_map.get(&hash.to_ascii_lowercase()).cloned().unwrap_or_default();
+                    let mut obj = serde_json::json!({
                         "title": title,
                         "image": poster,
                         "action": format!("video:{base}/stream/{}?link={hash}&index=1&play", percent_encode_basic("video.mkv"))
-                    }))
+                    });
+                    if !resume.is_empty() {
+                        obj["titleFooter"] = serde_json::Value::String(format!("Прогресс: {resume}"));
+                    }
+                    Some(obj)
                 })
                 .collect();
             let body = serde_json::json!({ "type": "list", "headline": "Библиотека MatriX", "items": msx_items }).to_string();

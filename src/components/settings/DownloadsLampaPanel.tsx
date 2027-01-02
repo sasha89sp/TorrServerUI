@@ -624,7 +624,9 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
               {[
                 ['Lampa URL', lanStatus?.base_url || 'http://127.0.0.1:8091'],
-                ['Плагин', lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'],
+                ['Плагин (/s)', lanStatus?.short_plugin_url || `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/s`],
+                ['Мастер (/go)', lanStatus?.setup_page_url || `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/go`],
+                ['Плагин (.js)', lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'],
                 ['Все M3U', lanStatus?.m3u_url || 'http://127.0.0.1:8091/all.m3u'],
                 ['Офлайн M3U', `${lanStatus?.base_url || 'http://127.0.0.1:8091'}/offline.m3u`],
                 ['MSX URL', lanStatus?.msx_url || 'http://127.0.0.1:8091/msx/start.json'],
@@ -1009,9 +1011,46 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
             onClose={() => setSelfCheckReport(null)}
           />
         )}
+        <div
+          style={{
+            margin: '8px 14px',
+            padding: '9px 12px',
+            borderRadius: 8,
+            border: '1px solid rgba(245, 158, 11, 0.4)',
+            background: 'rgba(245, 158, 11, 0.08)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            fontSize: 11.2,
+            lineHeight: 1.45,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--amber)' }}>
+              <ArgusIcon name="info" size={13} />
+              Памятка для Яндекс ТВ / Android TV (на будущее)
+            </span>
+            <UiBadge tone="amber">BubbleUPnP · Overlay</UiBadge>
+          </div>
+          <div style={{ color: 'var(--text)' }}>
+            Чтобы кнопка «На ТВ» запускала видео через <strong>BubbleUPnP</strong> на Яндекс ТВ (<span className="mono">monet</span>) без ошибки 501, нужно один раз разрешить ему запуск поверх окон:{' '}
+            <span style={{ color: 'var(--amber)', fontWeight: 600 }}>
+              Настройки &gt; Приложения &gt; Доступ приложений &gt; Показывать поверх других приложений → BubbleUPnP
+            </span>
+            {' '}(или нажать «Разрешить BubbleUPnP» по ADB ниже). Альтернатива без настройки прав: <strong>Kodi</strong> (<span className="mono">:8080</span> без пароля) или <strong>AirScreen</strong> (<span className="mono">:8009</span>).
+          </div>
+        </div>
         <LampaSyncGuideCard
           baseUrl={lanStatus?.base_url || 'http://127.0.0.1:8091'}
           pluginUrl={lanStatus?.lampa_plugin_url || 'http://127.0.0.1:8091/lampa-sync.js'}
+          shortPluginUrl={lanStatus?.short_plugin_url}
+          setupPageUrl={lanStatus?.setup_page_url}
+          msxUrl={lanStatus?.msx_url}
+          defaultTvIp={
+            (selectedTvUrl !== 'auto'
+              ? tvs.find((t) => t.control_url === selectedTvUrl)?.host_ip || getCachedDlnaTv(selectedTvUrl, 0)?.host_ip
+              : tvs[0]?.host_ip || getCachedDlnaTv(undefined, 0)?.host_ip) || ''
+          }
           onToast={onToast}
         />
       </section>

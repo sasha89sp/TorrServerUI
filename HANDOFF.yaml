@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.29"
+version: "1.7.30"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.30 (Двусторонний Lampa Sync v1.8, QR + /go + Wi-Fi ADB онбординг и памятка BubbleUPnP):
+  1) `db_lampa_sync.rs`, `lan_bridge_playback.rs`, `lan_routes_lampa.rs`, `lampa_sync_js.rs`: batch `/api/lampa-timelines` с обратной гидратацией `Lampa.Timeline` + `file_view`, перехват `Lampa.Timeline.update` (`lampa_ext` для Vimu/MX/VLC/Nova), офлайн-очередь `asrx_sync_queue_v1`, меню `AsrX Sync` в `Lampa.SettingsApi`, обогащение `asrx_tv_clients` (`last_title`, `last_resume`, `last_hash`) и `titleFooter` в `/msx/library.json`.
+  2) `lan_bridge.rs`, `lampa_setup_page.rs`, `QrCodeSvg.tsx`, `LampaSyncGuideCard.tsx`, `DownloadsLampaPanel.tsx`: короткий URL `/s` (`/l.js`), страница 1-тап настройки `/go` (`/setup`), QR-коды `/go` / `/s` / `MSX` на базе пакета `qrcode`.
+  3) `tv_adb.rs`, `commands_tv_adb.rs`, `lib.rs`, `parityBridge.ts`: Wi-Fi ADB помощник (`tv_adb_status`, `tv_adb_install_tools`, `tv_adb_run_action` с загрузкой `platform-tools` в `UserData/Bin`, отправкой текста `/s`, открытием `/go` и выдачей `SYSTEM_ALERT_WINDOW` для BubbleUPnP).
+  4) Постоянная памятка для Яндекс ТВ (`monet` + BubbleUPnP: `Настройки > Приложения > Доступ приложений > Показывать поверх других приложений`) добавлена в `DownloadsLampaPanel.tsx`, `TvQuickPopover.tsx`, `/go` и `AboutUpdatesPanel.tsx`.
+  5) Версия `1.7.29 → 1.7.30` синхронизирована во всех файлах, `CHANGELOG.md`, `ATLAS.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.30` в GitHub для проверки сборки Rust CI и протестировать Lampa Sync v1.8, QR `/go` и Wi-Fi ADB с телевизорами.
   v1.7.29 (Полная реализация пункта №2: Kodi JSON-RPC + усиленный IP-зонд BubbleUPnP/DLNA + улучшения Cast/HLS/Self-Check + фронтенд ТВ):
   1) `kodi_client.rs`, `commands_kodi.rs`, `lib.rs`: нативная поддержка Kodi HTTP JSON-RPC (`:8080`, `kodi://ip:port`) — probe, load (direct/HLS), play/pause/stop, seek, get_status, volume/mute.
   2) `net_lan.rs`, `dlna_ssdp.rs`, `commands_tv_probe.rs`, `cast_discovery.rs`: `parse_lan_ip_and_port` (`IP[:port]`), 2-проходный unicast SSDP + параллельный JoinSet HTTP-опрос BubbleUPnP/DLNA (`:58645`, `:49152`, `:49153`, `:9197`, `:1528`, DIAL `:8008`), маршрутизация `tv_probe_ip` по Kodi/Cast/DLNA.

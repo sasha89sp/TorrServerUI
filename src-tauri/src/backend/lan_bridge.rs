@@ -17,8 +17,9 @@ use tokio::sync::{Mutex, RwLock};
 use crate::backend::dlna_server::spawn_ssdp_responder;
 use crate::backend::lan_axum_helpers::cors_and_log_middleware;
 use crate::backend::lan_routes_lampa::{
-    browser_api_handler, dlna_handler, lampa_sync_js_handler, msx_handler,
-    playback_position_handler, poster_proxy_handler, torrents_post_handler, viewed_handler,
+    browser_api_handler, dlna_handler, lampa_setup_page_handler, lampa_sync_js_handler,
+    lampa_timelines_handler, msx_handler, playback_position_handler, poster_proxy_handler,
+    torrents_post_handler, viewed_handler,
 };
 use crate::backend::lan_routes_media::{
     all_m3u_handler, echo_handler, offline_by_id_file_handler, offline_by_id_handler,
@@ -40,6 +41,8 @@ pub struct LanBridgeStatus {
     pub m3u_url: String,
     pub msx_url: String,
     pub lampa_plugin_url: String,
+    pub short_plugin_url: String,
+    pub setup_page_url: String,
     pub dlna_enabled: bool,
     pub dlna_xml_url: String,
 }
@@ -100,10 +103,15 @@ fn build_router(shared: LanBridgeShared) -> Router {
         .route("/offline.m3u", get(offline_m3u_handler))
         .route("/msx/*rest", get(msx_handler))
         .route("/api/playback-position", any(playback_position_handler))
+        .route("/api/lampa-timelines", any(lampa_timelines_handler))
         .route("/viewed", any(viewed_handler))
         .route("/api/browser/*rest", any(browser_api_handler))
         .route("/api/poster-proxy", get(poster_proxy_handler))
         .route("/lampa-sync.js", get(lampa_sync_js_handler))
+        .route("/s", get(lampa_sync_js_handler))
+        .route("/l.js", get(lampa_sync_js_handler))
+        .route("/go", get(lampa_setup_page_handler))
+        .route("/setup", get(lampa_setup_page_handler))
         .route("/torrents", post(torrents_post_handler))
         .route("/tv-sub/*rest", get(tv_sub_handler))
         .route("/tv-remux/stream.ts", get(tv_remux_handler))
@@ -143,6 +151,8 @@ impl LanBridgeState {
             m3u_url: format!("{base}/all.m3u"),
             msx_url: format!("{base}/msx/start.json"),
             lampa_plugin_url: format!("{base}/lampa-sync.js"),
+            short_plugin_url: format!("{base}/s"),
+            setup_page_url: format!("{base}/go"),
             dlna_enabled: self.dlna_enabled.load(Ordering::Relaxed),
             dlna_xml_url: format!("{base}/dlna/device.xml"),
             base_url: base,

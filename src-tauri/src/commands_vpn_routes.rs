@@ -76,7 +76,7 @@ pub fn toggle_tracked_player_pause_cmd(
 #[tauri::command]
 pub fn get_lampa_tv_clients(
     backend: State<'_, Arc<BackendState>>,
-) -> Vec<crate::backend::db_episodes::TvClientRecord> {
-    crate::backend::db_episodes::list_tv_clients(&backend.userdata_dir)
+) -> Vec<crate::backend::db_lampa_sync::TvClientActivityItem> {
+    crate::backend::db_lampa_sync::list_tv_clients_enriched(&backend.userdata_dir)
 }
 

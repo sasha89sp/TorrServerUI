@@ -1,98 +1,385 @@
-//! Upgraded `lampa-sync.js` generator with two-way sync (`GET` + `POST /api/playback-position`),
-//! automatic resume seek (including cross-release canonical fallback), `sendBeacon`/`keepalive`
-//! flush on `ended`/`seeked`/`visibilitychange`/`pagehide`, and LWW timestamping (`pos_updated_at`).
+//! Upgraded `lampa-sync.js` v1.8.0 generator:
+//! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
+//! - Automatic `Lampa.Timeline` & `file_view` hydration from AsrX (including cross-release canonical fallback)
+//! - External Android player capture (Vimu / MX / VLC / Nova) via `Lampa.Timeline.update` interception
+//! - Offline `localStorage` queue (`asrx_sync_queue_v1`) with LWW timestamping for PC-asleep scenarios
+//! - Built-in "AsrX Sync" menu inside Lampa Settings (`Lampa.SettingsApi`)
 
-pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
-    format!(
-        r#"(function(){{
-  var cfg = {meta_json};
+const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
+  var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.7.20';
+  var PLUGIN_VER = '1.8.0';
+  var QUEUE_KEY = 'asrx_sync_queue_v1';
+  var MAX_QUEUE = 80;
   console.log('AsrX LAN Bridge ready v' + PLUGIN_VER + ':', cfg);
-  function extractHash(u) {{
+
+  function extractHash(u) {
     if (!u || typeof u !== 'string') return '';
-    var m = u.match(/[?&]link=([a-fA-F0-9]{{40}})/i) || u.match(/\/play\/([a-fA-F0-9]{{40}})/i) || u.match(/\b([a-fA-F0-9]{{40}})\b/);
+    var m = u.match(/[?&]link=([a-fA-F0-9]{40})/i) || u.match(/\/play\/([a-fA-F0-9]{40})/i) || u.match(/\b([a-fA-F0-9]{40})\b/);
     return m ? m[1].toLowerCase() : '';
-  }}
-  function extractIdx(u) {{
+  }
+  function extractIdx(u) {
     if (!u || typeof u !== 'string') return 0;
     var m = u.match(/[?&]index=(\d+)/i);
     return m ? parseInt(m[1], 10) || 0 : 0;
-  }}
-  function looksLikeSeries(d, rawEp, plLen, fileName) {{
+  }
+  function looksLikeSeries(d, rawEp, plLen, fileName) {
     if (plLen > 1 || rawEp > 1) return true;
     var fn = (fileName || '') + ' ' + ((d && d.title) || '');
-    if (/\bs\d{{1,2}}[\s._-]*e\d{{1,3}}\b/i.test(fn)) return true;
-    if (/\b\d{{1,2}}x\d{{1,3}}\b/i.test(fn)) return true;
+    if (/\bs\d{1,2}[\s._-]*e\d{1,3}\b/i.test(fn)) return true;
+    if (/\b\d{1,2}x\d{1,3}\b/i.test(fn)) return true;
     if (/(серия|выпуск|\bep\.?\s*\d+|\bepisode\s*\d+)/i.test(fn)) return true;
     if (d && d.card && (d.card.first_air_date || d.card.number_of_seasons > 0 || d.card.original_name)) return true;
     return false;
-  }}
-  function pad2(n) {{
+  }
+  function pad2(n) {
     n = Math.max(0, Math.floor(n || 0));
     return (n < 10 ? '0' : '') + n;
-  }}
-  function buildCanonicalKey(d, isMovie, epIdx, fileName) {{
-    var card = (d && d.card) || {{}};
+  }
+  function canonicalPrefixFromCard(card) {
+    if (!card) return '';
     var kp = card.kinopoisk_id || card.kp_id || 0;
     var imdb = card.imdb_id || '';
-    var prefix = '';
-    if (kp && parseInt(kp, 10) > 0) prefix = 'kp:' + parseInt(kp, 10);
-    else if (typeof imdb === 'string' && /^tt\d+$/i.test(imdb.trim())) prefix = 'tt:' + imdb.trim().toLowerCase();
+    if (kp && parseInt(kp, 10) > 0) return 'kp:' + parseInt(kp, 10);
+    if (typeof imdb === 'string' && /^tt\d+$/i.test(imdb.trim())) return 'tt:' + imdb.trim().toLowerCase();
+    return '';
+  }
+  function parseSeasonEpCode(text) {
+    var fn = String(text || '');
+    var se = fn.match(/\bs(\d{1,2})[\s._-]*e(\d{1,3})\b/i) || fn.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+    if (se) return 's' + pad2(parseInt(se[1], 10)) + 'e' + pad2(parseInt(se[2], 10));
+    return '';
+  }
+  function buildCanonicalKey(d, isMovie, epIdx, fileName) {
+    var prefix = canonicalPrefixFromCard(d && d.card);
     if (!prefix) return '';
     if (isMovie) return prefix + ':0';
-    var fn = (fileName || '') + ' ' + ((d && d.title) || '');
-    var se = fn.match(/\bs(\d{{1,2}})[\s._-]*e(\d{{1,3}})\b/i) || fn.match(/\b(\d{{1,2}})x(\d{{1,3}})\b/i);
-    if (se) return prefix + ':s' + pad2(parseInt(se[1], 10)) + 'e' + pad2(parseInt(se[2], 10));
+    var se = parseSeasonEpCode((fileName || '') + ' ' + ((d && d.title) || ''));
+    if (se) return prefix + ':' + se;
     return prefix + ':e' + pad2(epIdx > 0 ? epIdx : 1);
-  }}
-  function fmtSec(s) {{
+  }
+  function fmtSec(s) {
     s = Math.max(0, Math.floor(s || 0));
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
     var mm = (m < 10 ? '0' : '') + m, rr = (r < 10 ? '0' : '') + r;
     return h > 0 ? (h + ':' + mm + ':' + rr) : (mm + ':' + rr);
-  }}
-  function notify(txt) {{
-    try {{
+  }
+  function notify(txt) {
+    try {
       if (window.Lampa && Lampa.Noty && Lampa.Noty.show) Lampa.Noty.show(txt);
-    }} catch (e) {{}}
-  }}
-  function trySeek(sec, triesLeft, fromDev, fromCanon) {{
+    } catch (e) {}
+  }
+
+  function loadQueue() {
+    try {
+      var raw = localStorage.getItem(QUEUE_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveQueue(map) {
+    try {
+      var keys = Object.keys(map || {});
+      if (keys.length === 0) {
+        localStorage.removeItem(QUEUE_KEY);
+        return;
+      }
+      if (keys.length > MAX_QUEUE) {
+        keys.sort(function(a, b) {
+          return ((map[b] && map[b].pos_updated_at) || 0) - ((map[a] && map[a].pos_updated_at) || 0);
+        });
+        var trimmed = {};
+        for (var i = 0; i < MAX_QUEUE; i++) trimmed[keys[i]] = map[keys[i]];
+        map = trimmed;
+      }
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+  function queuePayload(obj) {
+    if (!obj || !obj.infohash) return;
+    var q = loadQueue();
+    var k = obj.infohash + ':' + (obj.is_movie ? 0 : (obj.episode_idx || 0));
+    var prev = q[k];
+    if (!prev || (obj.pos_updated_at || 0) >= (prev.pos_updated_at || 0)) {
+      q[k] = obj;
+      saveQueue(q);
+    }
+  }
+  var flushing = false;
+  function flushQueue(silent) {
+    if (flushing) return;
+    var q = loadQueue();
+    var keys = Object.keys(q);
+    if (keys.length === 0) return;
+    flushing = true;
+    var url = cfg.base + '/api/playback-position';
+    var idx = 0;
+    var sentCount = 0;
+    function step() {
+      if (idx >= keys.length) {
+        saveQueue(q);
+        flushing = false;
+        if (!silent && sentCount > 0) notify('AsrX: синхронизировано ' + sentCount + ' из очереди');
+        return;
+      }
+      var k = keys[idx++];
+      var item = q[k];
+      if (!item) { step(); return; }
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item)
+      }).then(function(r) {
+        if (r && r.ok) {
+          delete q[k];
+          sentCount++;
+        }
+        step();
+      }).catch(function() {
+        saveQueue(q);
+        flushing = false;
+      });
+    }
+    step();
+  }
+
+  function computeLampaTimelineHash(str) {
+    try {
+      if (window.Lampa && Lampa.Utils && typeof Lampa.Utils.hash === 'function') {
+        return String(Lampa.Utils.hash(String(str || '')));
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  var origTimelineUpdate = null;
+  var internalTimelineInject = false;
+  var knownTimelineMap = {};
+  var lastStartedMeta = null;
+
+  function registerTimelineCandidate(tlHash, meta) {
+    if (!tlHash || !meta || !meta.infohash) return;
+    knownTimelineMap[String(tlHash)] = meta;
+    var keys = Object.keys(knownTimelineMap);
+    if (keys.length > 400) {
+      delete knownTimelineMap[keys[0]];
+    }
+  }
+
+  function applyTimelineToLampa(tlHash, posSecs, durSecs, watched) {
+    if (!tlHash || !window.Lampa || !Lampa.Timeline) return;
+    var pos = Math.max(0, Math.floor(posSecs || 0));
+    var dur = Math.max(0, Math.floor(durSecs || 0));
+    if (!watched && pos < 15) return;
+    var pct = watched ? 100 : (dur > 0 ? Math.min(99, Math.max(1, Math.round((pos * 100) / dur))) : 0);
+    try {
+      var cur = typeof Lampa.Timeline.read === 'function' ? Lampa.Timeline.read(tlHash) : null;
+      var curTime = (cur && typeof cur.time === 'number') ? cur.time : 0;
+      var curPct = (cur && typeof cur.percent === 'number') ? cur.percent : 0;
+      if (!watched && Math.abs(curTime - pos) < 6 && Math.abs(curPct - pct) < 2) return;
+      if (watched && curPct >= 95) return;
+      var payload = {
+        hash: tlHash,
+        time: watched && dur > 0 ? dur : pos,
+        duration: dur,
+        percent: pct
+      };
+      internalTimelineInject = true;
+      try {
+        if (origTimelineUpdate) {
+          origTimelineUpdate.call(Lampa.Timeline, payload);
+        } else if (typeof Lampa.Timeline.update === 'function') {
+          Lampa.Timeline.update(payload);
+        }
+        if (watched && Lampa.Storage && typeof Lampa.Storage.cache === 'function') {
+          try {
+            var fv = Lampa.Storage.cache('file_view', 10000, {});
+            if (fv && typeof fv === 'object') {
+              fv[tlHash] = Date.now();
+              Lampa.Storage.set('file_view', fv);
+            }
+          } catch (e2) {}
+        }
+      } finally {
+        internalTimelineInject = false;
+      }
+    } catch (e) {}
+  }
+
+  function hydratePlaylistItems(infohash, playlist, card) {
+    if (!infohash && !card) return;
+    var canonPref = canonicalPrefixFromCard(card);
+    var body = {
+      infohashes: infohash ? [infohash] : [],
+      canonical_keys: canonPref ? [canonPref] : [],
+      recent: false
+    };
+    fetch(cfg.base + '/api/lampa-timelines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function(r) { return r.ok ? r.json() : null; }).then(function(data) {
+      if (!data || !data.ok) return;
+      var hEntry = infohash && data.by_hash ? data.by_hash[infohash.toLowerCase()] : null;
+      var cItems = canonPref && data.by_canonical ? (data.by_canonical[canonPref] || []) : [];
+      var epByIdx = {};
+      if (hEntry && Array.isArray(hEntry.episodes)) {
+        for (var i = 0; i < hEntry.episodes.length; i++) {
+          epByIdx[hEntry.episodes[i].file_index] = hEntry.episodes[i];
+        }
+      }
+      var canonByCode = {};
+      for (var j = 0; j < cItems.length; j++) {
+        var ck = String(cItems[j].canonical_key || '');
+        var tail = ck.split(':').pop();
+        if (tail && !canonByCode[tail]) canonByCode[tail] = cItems[j];
+      }
+
+      var list = Array.isArray(playlist) ? playlist : [];
+      for (var idx = 0; idx < list.length; idx++) {
+        var item = list[idx] || {};
+        var itemUrl = item.url || '';
+        var itemHash = extractHash(itemUrl) || infohash;
+        var rawEp = extractIdx(itemUrl) || (typeof item.id === 'number' ? item.id : (idx + 1));
+        var itemTitle = item.title || item.name || item.path || '';
+        var tlHash = (item.timeline && item.timeline.hash)
+          || computeLampaTimelineHash(itemTitle)
+          || computeLampaTimelineHash(item.path || '');
+        var seCode = parseSeasonEpCode(itemTitle);
+        var isMov = list.length <= 1 && !seCode && rawEp <= 1;
+        var fullCanon = canonPref ? (isMov ? (canonPref + ':0') : (seCode ? (canonPref + ':' + seCode) : (canonPref + ':e' + pad2(rawEp)))) : '';
+        if (tlHash && itemHash) {
+          registerTimelineCandidate(tlHash, {
+            infohash: itemHash,
+            epIdx: isMov ? 0 : rawEp,
+            fileName: itemTitle,
+            title: (card && card.title) || itemTitle,
+            isMovie: isMov,
+            canonKey: fullCanon,
+            totalEps: list.length > 1 ? list.length : 0
+          });
+        }
+        var match = epByIdx[isMov ? 0 : rawEp] || epByIdx[rawEp] || null;
+        if (!match && isMov && hEntry && hEntry.latest) match = hEntry.latest;
+        if (!match && seCode && canonByCode[seCode]) match = canonByCode[seCode];
+        if (!match && isMov && canonByCode['0']) match = canonByCode['0'];
+        if (match && tlHash) {
+          applyTimelineToLampa(tlHash, match.position_secs, match.duration_secs, !!match.watched);
+        }
+      }
+    }).catch(function(){});
+  }
+
+  function installTimelineHook() {
+    if (!window.Lampa || !Lampa.Timeline || typeof Lampa.Timeline.update !== 'function') return false;
+    if (Lampa.Timeline.__asrxWrapped) return true;
+    origTimelineUpdate = Lampa.Timeline.update;
+    Lampa.Timeline.update = function(data) {
+      var res = origTimelineUpdate.apply(this, arguments);
+      if (internalTimelineInject || !data || !data.hash) return res;
+      try {
+        var pos = Math.floor(data.time || 0);
+        var dur = Math.floor(data.duration || 0);
+        var pct = Math.floor(data.percent || 0);
+        var hKey = String(data.hash);
+        var meta = knownTimelineMap[hKey] || null;
+        if (!meta && lastStartedMeta && (Date.now() - lastStartedMeta.startedAt) < 6 * 3600 * 1000) {
+          meta = lastStartedMeta;
+        }
+        if (meta && meta.infohash && (pos >= 10 || pct >= 90)) {
+          if (pct >= 90 && dur > 0 && pos < dur * 0.9) pos = Math.floor(dur * 0.95);
+          postPositionObj({
+            infohash: meta.infohash,
+            title: meta.title || '',
+            position_secs: pos,
+            duration_secs: dur,
+            episode_idx: meta.isMovie ? 0 : (meta.epIdx || 0),
+            episode_label: meta.isMovie ? '' : (meta.fileName || ''),
+            file_name: meta.fileName || '',
+            total_episodes: meta.totalEps || 0,
+            is_movie: !!meta.isMovie,
+            source: 'lampa_ext',
+            is_exact: true,
+            pos_updated_at: Date.now(),
+            canonical_key: meta.canonKey || '',
+            plugin_ver: PLUGIN_VER,
+            diag_event: 'timeline_update',
+            diag_raw_ep: meta.epIdx || 0,
+            diag_pl_len: meta.totalEps || 0
+          }, false);
+        }
+      } catch (e) {}
+      return res;
+    };
+    Lampa.Timeline.__asrxWrapped = true;
+    return true;
+  }
+
+  function trySeek(sec, triesLeft, fromDev, fromCanon) {
     if (triesLeft <= 0) return;
     var suffix = fromDev ? ' (' + fromDev + ')' : (fromCanon ? ' (другой релиз)' : '');
-    try {{
-      if (window.Lampa && Lampa.PlayerVideo && typeof Lampa.PlayerVideo.to === 'function') {{
+    try {
+      if (window.Lampa && Lampa.PlayerVideo && typeof Lampa.PlayerVideo.to === 'function') {
         var vid = document.querySelector('video');
-        if (!vid || (vid.readyState || 0) >= 1) {{
+        if (!vid || (vid.readyState || 0) >= 1) {
           Lampa.PlayerVideo.to(sec);
           notify('AsrX: продолжено с ' + fmtSec(sec) + suffix);
           return;
-        }}
-      }}
+        }
+      }
       var el = document.querySelector('video');
-      if (el && (el.readyState || 0) >= 1 && isFinite(el.duration) && el.duration > sec + 5) {{
+      if (el && (el.readyState || 0) >= 1 && isFinite(el.duration) && el.duration > sec + 5) {
         el.currentTime = sec;
         notify('AsrX: продолжено с ' + fmtSec(sec) + suffix);
         return;
-      }}
-    }} catch (e) {{}}
-    setTimeout(function(){{ trySeek(sec, triesLeft - 1, fromDev, fromCanon); }}, 800);
-  }}
+      }
+    } catch (e) {}
+    setTimeout(function(){ trySeek(sec, triesLeft - 1, fromDev, fromCanon); }, 800);
+  }
+
   var lastSent = 0;
   var resumeDone = false;
-  var active = {{ hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' }};
-  function syncDomVideoTime() {{
-    try {{
+  var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
+
+  function syncDomVideoTime() {
+    try {
       var el = document.querySelector('video');
-      if (el && typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime > 0) {{
+      if (el && typeof el.currentTime === 'number' && isFinite(el.currentTime) && el.currentTime > 0) {
         active.pos = el.currentTime;
-      }}
-      if (el && typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) {{
+      }
+      if (el && typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0) {
         active.dur = el.duration;
-      }}
-    }} catch (e) {{}}
-  }}
-  function send(force, evName, useBeacon) {{
+      }
+    } catch (e) {}
+  }
+
+  function postPositionObj(obj, useBeacon) {
+    var payload = JSON.stringify(obj);
+    var url = cfg.base + '/api/playback-position';
+    try {
+      if (useBeacon && navigator && typeof navigator.sendBeacon === 'function') {
+        var blob = new Blob([payload], { type: 'application/json' });
+        if (navigator.sendBeacon(url, blob)) return;
+      }
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: !!useBeacon,
+        body: payload
+      }).then(function(r) {
+        if (!r || !r.ok) queuePayload(obj);
+      }).catch(function() {
+        queuePayload(obj);
+      });
+    } catch (e) {
+      queuePayload(obj);
+    }
+  }
+
+  function send(force, evName, useBeacon) {
     if (!active.hash) return;
     if (evName !== 'start') syncDomVideoTime();
     var posInt = Math.floor(active.pos || 0);
@@ -102,7 +389,7 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
     var now = Date.now();
     if (!force && now - lastSent < 10000) return;
     lastSent = now;
-    var payload = JSON.stringify({{
+    postPositionObj({
       infohash: active.hash,
       title: active.title,
       position_secs: posInt,
@@ -120,71 +407,126 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
       diag_event: evName || 'timeupdate',
       diag_raw_ep: active.rawEp || 0,
       diag_pl_len: active.plLen || 0
-    }});
-    var url = cfg.base + '/api/playback-position';
-    try {{
-      if (useBeacon && navigator && typeof navigator.sendBeacon === 'function') {{
-        var blob = new Blob([payload], {{ type: 'application/json' }});
-        if (navigator.sendBeacon(url, blob)) return;
-      }}
-      fetch(url, {{
-        method: 'POST',
-        headers: {{ 'Content-Type': 'application/json' }},
-        keepalive: !!useBeacon,
-        body: payload
-      }}).catch(function(){{}});
-    }} catch (e) {{}}
-  }}
-  function pullAndResume(hash, fileIdx, isMovie, canonKey) {{
+    }, useBeacon);
+  }
+
+  function pullAndResume(hash, fileIdx, isMovie, canonKey) {
     if (!hash) return;
-    try {{
+    try {
       var q = cfg.base + '/api/playback-position?infohash=' + encodeURIComponent(hash)
         + '&file_index=' + encodeURIComponent(isMovie ? 0 : (fileIdx || 0));
       if (canonKey) q += '&canonical_key=' + encodeURIComponent(canonKey);
-      fetch(q, {{ method: 'GET' }}).then(function(r){{ return r.ok ? r.json() : null; }}).then(function(data){{
+      fetch(q, { method: 'GET' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
         if (!data || !data.ok || !data.auto_resume || resumeDone) return;
         if (active.hash !== hash) return;
         var pos = 0, dur = 0, dev = '', fromCanon = false;
-        if (data.matched_episode && data.matched_episode.position_secs >= 15) {{
+        if (data.matched_episode && data.matched_episode.position_secs >= 15) {
           pos = data.matched_episode.position_secs;
           dur = data.matched_episode.duration_secs || 0;
           dev = data.matched_episode.last_device || '';
-        }} else if (data.latest && data.latest.position_secs >= 15) {{
+        } else if (data.latest && data.latest.position_secs >= 15) {
           var sameScope = isMovie || (data.latest.episode_idx === (fileIdx || 0));
-          if (sameScope) {{
+          if (sameScope) {
             pos = data.latest.position_secs;
             dur = data.latest.duration_secs || 0;
             dev = data.latest.last_device || '';
-          }}
-        }}
-        if (pos < 15 && data.canonical_fallback && data.canonical_fallback.position_secs >= 15) {{
+          }
+        }
+        if (pos < 15 && data.canonical_fallback && data.canonical_fallback.position_secs >= 15) {
           pos = data.canonical_fallback.position_secs;
           dur = data.canonical_fallback.duration_secs || 0;
           dev = data.canonical_fallback.last_device || '';
           fromCanon = true;
-        }}
-        if (pos >= 15 && (dur === 0 || pos < dur * 0.95) && (active.pos || 0) < 10) {{
+        }
+        if (pos >= 15 && (dur === 0 || pos < dur * 0.95) && (active.pos || 0) < 10) {
           resumeDone = true;
           trySeek(pos, 10, dev, fromCanon);
-        }}
-      }}).catch(function(){{}});
-    }} catch (e) {{}}
-  }}
-  function bindPageLifecycle() {{
-    try {{
-      document.addEventListener('visibilitychange', function() {{
-        if (document.visibilityState === 'hidden' && active.hash) {{
+        }
+      }).catch(function(){});
+    } catch (e) {}
+  }
+
+  function registerSettingsPanel() {
+    try {
+      if (!window.Lampa || !Lampa.SettingsApi || Lampa.SettingsApi.__asrxAdded) return;
+      Lampa.SettingsApi.__asrxAdded = true;
+      Lampa.SettingsApi.addComponent({
+        component: 'asrx_sync',
+        name: 'AsrX Sync',
+        icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/></svg>'
+      });
+      Lampa.SettingsApi.addParam({
+        component: 'asrx_sync',
+        param: { name: 'asrx_info', type: 'title' },
+        field: { name: 'Плагин v' + PLUGIN_VER + ' · Сервер: ' + cfg.base }
+      });
+      Lampa.SettingsApi.addParam({
+        component: 'asrx_sync',
+        param: { name: 'asrx_set_torr', type: 'button' },
+        field: {
+          name: 'Установить TorrServer = AsrX (:8091)',
+          description: 'Автоматически пропишет ' + cfg.base + ' для синхронизации /viewed и фильтров'
+        },
+        onChange: function() {
+          if (Lampa.Storage) {
+            Lampa.Storage.set('torrserver_url', cfg.base);
+            Lampa.Storage.set('torrserver_use_link', 'one');
+            notify('TorrServer обновлён: ' + cfg.base);
+          }
+        }
+      });
+      Lampa.SettingsApi.addParam({
+        component: 'asrx_sync',
+        param: { name: 'asrx_flush_now', type: 'button' },
+        field: {
+          name: 'Отправить локальную очередь сейчас',
+          description: 'Ожидает отправки: ' + Object.keys(loadQueue()).length
+        },
+        onChange: function() {
+          flushQueue(false);
+        }
+      });
+    } catch (e) {}
+  }
+
+  function bindPageLifecycle() {
+    try {
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden' && active.hash) {
           send(true, 'visibilitychange', true);
-        }}
-      }});
-      window.addEventListener('pagehide', function() {{
+        } else if (document.visibilityState === 'visible') {
+          flushQueue(true);
+        }
+      });
+      window.addEventListener('pagehide', function() {
         if (active.hash) send(true, 'pagehide', true);
-      }});
-    }} catch (e) {{}}
-  }}
-  function hook() {{
+      });
+      window.addEventListener('online', function() { flushQueue(true); });
+      window.addEventListener('focus', function() { flushQueue(true); });
+    } catch (e) {}
+  }
+
+  function hook() {
     if (!window.Lampa || !Lampa.Player || !Lampa.Player.listener) return false;
-    Lampa.Player.listener.follow('start', function(d) {{
+    installTimelineHook();
+    registerSettingsPanel();
+
+    if (Lampa.Listener && typeof Lampa.Listener.follow === 'function' && !Lampa.Listener.__asrxHooked) {
+      Lampa.Listener.__asrxHooked = true;
+      try {
+        Lampa.Listener.follow('torrent', function(ev) {
+          if (!ev || !ev.data) return;
+          var h = ev.data.hash || extractHash(ev.data.url || '');
+          var items = ev.data.results || ev.data.files || ev.data.playlist || [];
+          if (h || (ev.data.movie)) {
+            hydratePlaylistItems(h, items, ev.data.movie || ev.data.card || null);
+          }
+        });
+      } catch (e) {}
+    }
+
+    Lampa.Player.listener.follow('start', function(d) {
+      installTimelineHook();
       var url = (d && d.url) || '';
       active.hash = extractHash(url);
       var rawEp = extractIdx(url);
@@ -202,37 +544,55 @@ pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
       active.pos = 0;
       active.dur = 0;
       resumeDone = false;
+
+      var tlHash = (d && d.timeline && d.timeline.hash)
+        || computeLampaTimelineHash(fileName || active.title);
+      lastStartedMeta = {
+        infohash: active.hash,
+        epIdx: active.ep,
+        fileName: fileName,
+        title: active.title,
+        isMovie: active.isMovie,
+        canonKey: active.canon,
+        totalEps: plLen > 1 ? plLen : 0,
+        startedAt: Date.now()
+      };
+      if (tlHash && active.hash) registerTimelineCandidate(tlHash, lastStartedMeta);
+
+      flushQueue(true);
+      if (d && d.playlist && d.playlist.length > 0) {
+        hydratePlaylistItems(active.hash, d.playlist, d.card || null);
+      }
       pullAndResume(active.hash, active.ep, active.isMovie, active.canon);
       send(true, 'start', false);
-    }});
-    Lampa.Player.listener.follow('timeupdate', function(d) {{
+    });
+    Lampa.Player.listener.follow('timeupdate', function(d) {
       if (d && typeof d.current === 'number') active.pos = d.current;
       if (d && typeof d.duration === 'number') active.dur = d.duration;
       send(false, 'timeupdate', false);
-    }});
-    Lampa.Player.listener.follow('pause', function() {{
-      send(true, 'pause', false);
-    }});
-    Lampa.Player.listener.follow('seeked', function() {{
-      send(true, 'seeked', false);
-    }});
-    Lampa.Player.listener.follow('ended', function() {{
-      send(true, 'ended', false);
-    }});
-    Lampa.Player.listener.follow('destroy', function() {{
+    });
+    Lampa.Player.listener.follow('pause', function() { send(true, 'pause', false); });
+    Lampa.Player.listener.follow('seeked', function() { send(true, 'seeked', false); });
+    Lampa.Player.listener.follow('ended', function() { send(true, 'ended', false); });
+    Lampa.Player.listener.follow('destroy', function() {
       send(true, 'destroy', true);
       active.hash = '';
       active.canon = '';
       resumeDone = false;
-    }});
+    });
     return true;
-  }}
+  }
+
   bindPageLifecycle();
-  if (!hook()) {{
+  setTimeout(function() { flushQueue(true); }, 1500);
+  setInterval(function() { flushQueue(true); }, 45000);
+  if (!hook()) {
     var tries = 0;
-    var t = setInterval(function(){{ tries++; if (hook() || tries > 40) clearInterval(t); }}, 500);
-  }}
-}})();
-"#
-    )
+    var t = setInterval(function(){ tries++; if (hook() || tries > 40) clearInterval(t); }, 500);
+  }
+})();
+"#;
+
+pub fn build_lampa_sync_js(meta_json: &serde_json::Value) -> String {
+    LAMPA_SYNC_JS_TEMPLATE.replace("__ASRX_CFG__", &meta_json.to_string())
 }

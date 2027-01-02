@@ -8,6 +8,8 @@ export interface LanBridgeStatus {
   m3u_url: string;
   msx_url: string;
   lampa_plugin_url: string;
+  short_plugin_url?: string;
+  setup_page_url?: string;
   dlna_enabled?: boolean;
   dlna_xml_url?: string;
 }
@@ -1445,7 +1447,57 @@ export const parityBridge = {
     if (!isTauriRuntime()) return [];
     return invokeTauri<TvClientRecord[]>('get_lampa_tv_clients');
   },
+  async tvAdbStatus(ip: string): Promise<TvAdbStatus> {
+    if (!isTauriRuntime()) {
+      return {
+        adb_found: false,
+        adb_path: '',
+        adb_source: 'Браузерный режим',
+        tv_ip: ip,
+        port_5555_open: false,
+        device_state: '',
+        hint: 'Wi-Fi ADB доступен в приложении AsrX (Tauri v2).',
+      };
+    }
+    return invokeTauri<TvAdbStatus>('tv_adb_status', { ip });
+  },
+  async tvAdbInstallTools(): Promise<TvAdbActionResult> {
+    if (!isTauriRuntime()) {
+      return { ok: false, message: 'Доступно только в Tauri v2', detail: '' };
+    }
+    return invokeTauri<TvAdbActionResult>('tv_adb_install_tools');
+  },
+  async tvAdbRunAction(
+    ip: string,
+    action: 'connect' | 'send_text' | 'open_url' | 'grant_bubbleupnp',
+    payload?: string
+  ): Promise<TvAdbActionResult> {
+    if (!isTauriRuntime()) {
+      return { ok: false, message: 'Доступно только в Tauri v2', detail: '' };
+    }
+    return invokeTauri<TvAdbActionResult>('tv_adb_run_action', {
+      ip,
+      action,
+      payload: payload ?? null,
+    });
+  },
 };
+
+export interface TvAdbStatus {
+  adb_found: boolean;
+  adb_path: string;
+  adb_source: string;
+  tv_ip: string;
+  port_5555_open: boolean;
+  device_state: string;
+  hint: string;
+}
+
+export interface TvAdbActionResult {
+  ok: boolean;
+  message: string;
+  detail: string;
+}
 
 export interface TvClientRecord {
   client_key: string;
@@ -1454,5 +1506,8 @@ export interface TvClientRecord {
   has_plugin: boolean;
   ua_short: string;
   last_seen: number;
+  last_title?: string;
+  last_resume?: string;
+  last_hash?: string;
 }
 

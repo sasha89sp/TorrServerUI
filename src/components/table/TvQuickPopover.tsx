@@ -881,7 +881,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
             {showIpGuide && (
               <div style={{ fontSize: 9.8, color: 'var(--text-muted)', lineHeight: 1.4, padding: '4px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.03)', marginTop: 2 }}>
                 <div><strong>Kodi</strong>: Службы → Управление → «Разрешить управление по HTTP» (порт <span className="mono">8080</span>, без пароля) или UPnP.</div>
-                <div><strong>BubbleUPnP</strong>: просто открыть на ТВ — появится Local Renderer (DLNA).</div>
+                <div><strong>BubbleUPnP</strong>: открыть на ТВ — появится Local Renderer (DLNA). Важно: разрешить <em>Настройки &gt; Приложения &gt; Доступ приложений &gt; Показывать поверх других приложений</em>.</div>
                 <div><strong>AirScreen / CastReceiver</strong>: запустить на ТВ — примет Cast (<span className="mono">:8009</span>).</div>
               </div>
             )}
@@ -983,6 +983,24 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
               ? `Применено: ${MODE_SHORT[recMode]}`
               : `Применить режим: ${MODE_SHORT[recMode]}`}
           </button>
+        </div>
+      )}
+
+      {/bubbleupnp/i.test(activeName) && (
+        <div
+          style={{
+            fontSize: 9.8,
+            color: 'var(--amber)',
+            background: 'rgba(245,158,11,0.09)',
+            border: '1px solid rgba(245,158,11,0.3)',
+            borderRadius: 5,
+            padding: '5px 7px',
+            lineHeight: 1.38,
+          }}
+        >
+          <strong>Памятка BubbleUPnP:</strong> на ТВ должно быть включено{' '}
+          <em>Настройки &gt; Приложения &gt; Доступ приложений &gt; Показывать поверх других приложений</em>{' '}
+          (иначе ТВ вернёт 501; можно выдать в 1 клик по ADB в «Настройки → Lampa ТВ»).
         </div>
       )}
 

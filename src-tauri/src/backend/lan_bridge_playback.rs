@@ -10,6 +10,7 @@ use crate::backend::db_episodes::{
     format_series_resume_text, get_episode_summary, list_viewed_indices_from_userdata,
     set_episode_viewed_from_userdata, touch_tv_client,
 };
+use crate::backend::db_lampa_sync::{build_lampa_timelines_payload, touch_tv_client_media};
 use crate::backend::db_media_pos::{
     emit_media_position_updated, save_position_and_history_from_userdata, SaveMediaPositionInput,
     SaveMediaPositionResult,
@@ -332,6 +333,21 @@ pub async fn handle_playback_position_route(
     let prev = read_prev_pos_snapshot(userdata_dir, &input.infohash);
     match save_position_and_history_from_userdata(userdata_dir, &input, true) {
         Ok(res) => {
+            let show_title = if !input.title.trim().is_empty() {
+                input.title.trim().to_string()
+            } else {
+                input.file_name.trim().to_string()
+            };
+            touch_tv_client_media(
+                userdata_dir,
+                peer_ip,
+                &client,
+                true,
+                &ua_short,
+                &show_title,
+                &res.resume_text,
+                &res.infohash,
+            );
             let app_opt = crate::backend::hum_audio_proxy::get_relay_app_handle();
             emit_media_position_updated(app_opt.as_ref(), "lampa", &res);
             log_lampa_sync_detailed(&client, &input, &prev, &res, diag_ev, diag_raw_ep, diag_pl_len);
@@ -446,6 +462,103 @@ pub async fn handle_viewed_route(
         .collect();
     let out = serde_json::to_vec(&arr).unwrap_or_else(|_| b"[]".to_vec());
     cors_json_response(StatusCode::OK, out, head_only)
+}
+
+/// Batch timeline & watched hydration endpoint (`GET`/`POST /api/lampa-timelines`)
+/// so Lampa TVs receive progress bars & watched states into `Lampa.Timeline` UI.
+pub async fn handle_lampa_timelines_route(
+    userdata_dir: &Path,
+    peer_ip: &str,
+    req: &ParsedHttpRequest,
+    head_only: bool,
+) -> Response {
+    if req.method == "OPTIONS" {
+        return cors_json_response(StatusCode::NO_CONTENT, Vec::new(), true);
+    }
+    let smart = crate::backend::smart_prefs::load_smart_prefs(userdata_dir);
+    if !smart.publish_tv_sync {
+        return cors_json_response(
+            StatusCode::FORBIDDEN,
+            br#"{"ok":false,"error":"tv_sync_disabled"}"#.to_vec(),
+            head_only,
+        );
+    }
+    let ua = header_ua(req);
+    let ua_short: String = ua.chars().take(120).collect();
+    let client = detect_client_label(peer_ip, ua);
+    touch_tv_client(userdata_dir, peer_ip, &client, true, &ua_short);
+
+    let body_json: serde_json::Value = if req.method == "POST" && !req.body.is_empty() {
+        serde_json::from_slice(&req.body).unwrap_or_else(|_| serde_json::json!({}))
+    } else {
+        serde_json::json!({})
+    };
+
+    let mut infohashes: Vec<String> = body_json
+        .get("infohashes")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(ToString::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(q_hashes) = query_param(&req.query, "infohashes") {
+        for h in q_hashes.split(',') {
+            if !h.trim().is_empty() {
+                infohashes.push(h.trim().to_string());
+            }
+        }
+    }
+
+    let mut canonical_keys: Vec<String> = body_json
+        .get("canonical_keys")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|x| x.as_str().map(ToString::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(q_can) = query_param(&req.query, "canonical_keys") {
+        for c in q_can.split(',') {
+            if !c.trim().is_empty() {
+                canonical_keys.push(c.trim().to_string());
+            }
+        }
+    }
+
+    let include_recent = body_json
+        .get("recent")
+        .and_then(|v| v.as_bool())
+        .unwrap_or_else(|| query_param(&req.query, "recent").as_deref() == Some("1"));
+
+    let payload = build_lampa_timelines_payload(userdata_dir, &infohashes, &canonical_keys, include_recent);
+    if throttle_check(format!("tl_batch|{peer_ip}"), 30) {
+        let h_cnt = payload
+            .get("by_hash")
+            .and_then(|v| v.as_object())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        let c_cnt = payload
+            .get("by_canonical")
+            .and_then(|v| v.as_object())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        crate::backend::hum_audio_proxy::log_module_event(
+            "Smart TV",
+            "info",
+            "Lampa: гидратация таймлайнов UI (/api/lampa-timelines)",
+            &format!(
+                "{client} · запрошено hash={}, canon={} → отдано hash={h_cnt}, canon={c_cnt}",
+                infohashes.len(),
+                canonical_keys.len()
+            ),
+            None,
+        );
+    }
+    let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| br#"{"ok":true}"#.to_vec());
+    cors_json_response(StatusCode::OK, bytes, head_only)
 }
 
 fn log_lampa_sync_detailed(
