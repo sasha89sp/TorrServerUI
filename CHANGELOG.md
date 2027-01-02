@@ -2,6 +2,12 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.39] - 2027-01-02
+- **Метки прогресса и просмотренного в UPnP/DLNA Browse (`dlna_labels.rs`, `dlna_server.rs`, `mod.rs`):**
+  - Новый модуль `dlna_labels.rs` (read-only SQLite с проверкой `PRAGMA table_info`) добавляет в `AsrX LAN → Библиотека MatriX` визуальные метки из `asrx_media_state` и `asrx_episode_progress`: `✓` для просмотренных, `[MM:SS]` или `[~NN%]` для начатых фильмов и серий, `[<позиция> · ✓X/Y]` / `[✓ X/Y]` для папок сериалов.
+  - В «Реальный монитор» добавлено троттлированное событие `DLNA Browse: метки прогресса` (`отмечено X/Y`).
+- **Версия и документация (`1.7.38 → 1.7.39`):** обновлены все файлы Rule 9, `ATLAS.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (+ QA-сценарий `dlna_browse_labels_v1739`), `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.38] - 2027-01-02
 - **Защита от ложных `~95%` и шторма `close`-записей Nova Video Player (`lan_bridge_playback.rs`, `lan_axum_helpers.rs`):**
   - В `coalesce_stream_session` игнорируются хвостовые Range-пробы (`start_byte >= 90%` при `bytes_sent < 16 МБ`), а в `lan_axum_helpers.rs` запрещён скачок в `>=85%`/`~95%` без реально переданных `>=75%` байт (при сессии `<180 с`); добавлен троттлинг `should_save_coalesced_close` (`20 с` между записями), убирающий шторм из 10 одинаковых `~95%` событий.

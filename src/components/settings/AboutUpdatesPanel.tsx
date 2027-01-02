@@ -606,6 +606,13 @@ const QA_SCENARIOS: QaScenario[] = [
     steps: '1) Перезапустите Lampa APK на Android (в Мониторе пинг v1.8.4 с player/pa/pi/pin/pnw/pt); 2) Откройте серию в Nova Video Player с параллельными Range-запросами, посмотрите 1–2 мин и закройте; 3) Проверьте, что нет 10 одинаковых записей ~95%, нет повторов 400 invalid_json каждые 45 с и нет 12× WARN HTTP 400 на .srt/.ass/.vtt.',
     expected: 'Хвостовые Range-пробы не прыгают к ~95%, close-сохранения троттлятся (≥20 с), запросы на отсутствующие субтитры тихо получают 404 без WARN, битая запись 400/422 удаляется из очереди flushQueue.',
   },
+  {
+    id: 'dlna_browse_labels_v1739',
+    module: 'DLNA / Smart TV',
+    title: 'Метки прогресса и просмотренного (✓ / [MM:SS] / [~%]) в UPnP/DLNA AsrX LAN',
+    steps: '1) Посмотрите фильм/серию частично на ПК (mpv) или Samsung, а другую серию отметьте просмотренной; 2) Откройте в Nova Video Player раздел UPnP/DLNA → AsrX LAN → Библиотека MatriX и папку сериала.',
+    expected: 'На просмотренных фильмах и сериях отображается «✓», на начатых — «[MM:SS]» или «[~NN%]», на папках сериалов — «[С4Е7 · 02:06 · ✓N/M]» (или «[✓ N/M]»); в «Реальном мониторе» фиксируется «DLNA Browse: метки прогресса».',
+  },
 ];
 
 function loadQaStatuses(): Record<string, QaStatus> {
@@ -640,7 +647,7 @@ export const AboutUpdatesPanel: React.FC<AboutUpdatesPanelProps> = ({ design, on
   const [aboutReplay, setAboutReplay] = useState(0);
 
   const [bundle, setBundle] = useState<AboutBundlePayload>({
-    version: '1.7.38',
+    version: '1.7.39',
     build_number: null,
     changelog: '',
     credits: [],

@@ -471,8 +471,20 @@ async fn handle_cds_soap(
             nodes.push(didl_item(&format!("off:{}", item.id), "offline", &item.title, &url, item.mime, item.size_bytes, ""));
         }
     } else if obj_id == "matrix" {
-        let matrix_items = fetch_matrix_torrents(http, matrix_url, userdata_dir).await;
+        let dir_clone = userdata_dir.to_path_buf();
+        let (matrix_items, label_map) = tokio::join!(
+            fetch_matrix_torrents(http, matrix_url, userdata_dir),
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    crate::backend::dlna_labels::load_media_label_map(&dir_clone)
+                })
+                .await
+                .unwrap_or_default()
+            }
+        );
         current_update_id = sync_part_fp(&LAST_MATRIX_FP, matrix_fingerprint(&matrix_items));
+        let mut marked = 0usize;
+        let total_items = matrix_items.len();
         for t in matrix_items {
             let hash = t.get("hash").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
             if hash.is_empty() {
@@ -483,32 +495,63 @@ async fn handle_cds_soap(
             let files = parse_files_from_torrent(&t);
             let media_files: Vec<_> = files.iter().filter(|(_, p, _)| is_media_filename(p)).collect();
             let picked = if media_files.is_empty() { files.iter().collect::<Vec<_>>() } else { media_files };
+            let st = label_map.get(&hash);
             if picked.len() <= 1 {
                 let (fid, path, sz) = picked.first().map(|(i, p, l)| (*i, p.as_str(), *l)).unwrap_or((1, "video.mkv", 0));
                 let short = Path::new(path).file_name().and_then(|s| s.to_str()).unwrap_or("video.mkv");
                 let url = format!("{base}/stream/{}?link={hash}&index={fid}&play", percent_encode_basic(short));
                 let mime = guess_mime_type(Path::new(short));
-                nodes.push(didl_item(&format!("file:{hash}:{fid}"), "matrix", title, &url, mime, sz, poster));
+                let (display_title, is_marked) = crate::backend::dlna_labels::format_media_item_title(title, st);
+                if is_marked {
+                    marked += 1;
+                }
+                nodes.push(didl_item(&format!("file:{hash}:{fid}"), "matrix", &display_title, &url, mime, sz, poster));
             } else {
-                nodes.push(didl_container(&format!("torrent:{hash}"), "matrix", title, picked.len(), poster));
+                let (display_title, is_marked) = crate::backend::dlna_labels::format_series_folder_title(title, picked.len(), st);
+                if is_marked {
+                    marked += 1;
+                }
+                nodes.push(didl_container(&format!("torrent:{hash}"), "matrix", &display_title, picked.len(), poster));
             }
         }
+        crate::backend::dlna_labels::log_browse_labels_throttled("matrix", total_items, marked);
     } else if let Some(hash) = obj_id.strip_prefix("torrent:") {
-        if let Some(t) = fetch_matrix_torrents(http, matrix_url, userdata_dir).await.into_iter().find(|it| {
+        let dir_clone = userdata_dir.to_path_buf();
+        let hash_clone = hash.to_ascii_lowercase();
+        let (matrix_items, ep_map) = tokio::join!(
+            fetch_matrix_torrents(http, matrix_url, userdata_dir),
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    crate::backend::dlna_labels::load_episode_label_map(&dir_clone, &hash_clone)
+                })
+                .await
+                .unwrap_or_default()
+            }
+        );
+        if let Some(t) = matrix_items.into_iter().find(|it| {
             it.get("hash").and_then(|v| v.as_str()).map(|h| h.eq_ignore_ascii_case(hash)).unwrap_or(false)
         }) {
             let poster = t.get("poster").and_then(|v| v.as_str()).unwrap_or("");
             let files = parse_files_from_torrent(&t);
             let has_media = files.iter().any(|(_, p, _)| is_media_filename(p));
+            let mut total_eps = 0usize;
+            let mut marked = 0usize;
             for (fid, path, sz) in files {
                 if has_media && !is_media_filename(&path) {
                     continue;
                 }
+                total_eps += 1;
                 let short = Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or(&path);
                 let url = format!("{base}/stream/{}?link={}&index={fid}&play", percent_encode_basic(short), hash.to_ascii_lowercase());
                 let mime = guess_mime_type(Path::new(short));
-                nodes.push(didl_item(&format!("file:{hash}:{fid}"), &obj_id, short, &url, mime, sz, poster));
+                let (display_title, is_marked) = crate::backend::dlna_labels::format_episode_title(short, ep_map.get(&(fid as i64)));
+                if is_marked {
+                    marked += 1;
+                }
+                nodes.push(didl_item(&format!("file:{hash}:{fid}"), &obj_id, &display_title, &url, mime, sz, poster));
             }
+            let scope = format!("torrent:{}", hash.chars().take(8).collect::<String>());
+            crate::backend::dlna_labels::log_browse_labels_throttled(&scope, total_eps, marked);
         }
     }
 

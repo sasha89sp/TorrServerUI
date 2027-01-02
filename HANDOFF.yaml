@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.7.38"
+version: "1.7.39"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.39 (Метки прогресса и просмотренного в UPnP/DLNA AsrX LAN):
+  1) `dlna_labels.rs`, `mod.rs`, `dlna_server.rs`: read-only SQLite загрузка `asrx_media_state` и `asrx_episode_progress` (с проверкой `PRAGMA table_info`) и добавление меток `✓`, `[MM:SS]`, `[~NN%]`, `[<resume> · ✓X/Y]` в `dc:title` для `matrix` и `torrent:{hash}`; троттлированный лог `DLNA Browse: метки прогресса`.
+  2) Версия `1.7.38 → 1.7.39`, `ATLAS.md`, `SPEC.md`, `AboutUpdatesPanel.tsx` (QA `dlna_browse_labels_v1739`), `CHANGELOG.md`.
+  Следующий шаг: запушить `v1.7.39` в GitHub, дождаться зелёной сборки CI и открыть в Nova `UPnP/DLNA → AsrX LAN → Библиотека MatriX`.
   v1.7.38 (Защита от ложных ~95% Nova, очистка битой 400-очереди, тихие субтитры и расширенный пинг v1.8.4):
   1) `lan_bridge_playback.rs`, `lan_axum_helpers.rs`: игнор хвостовых Range-проб (`>=90%` и `<16 МБ`), запрет прыжка `>=85%`/`95%` без реальных `>=75%` байт, троттлинг `should_save_coalesced_close` (20с), тихий `404` для `.srt/.smi/.ass/.vtt/...`.
   2) `lan_bridge_playback.rs`, `lampa_sync_js.rs` (`v1.8.4`): терпимая нормализация чисел/`null` и лог ошибки `serde_json` + тело до 400 символов; `flushQueue` удаляет `400`/`422`; `/api/lampa-ping` расширен ключами `pi`/`pin`/`pnw`/`pt`.

@@ -28,6 +28,7 @@ pub mod diagnostics;
 pub mod diagnostics_procs;
 pub mod diagnostics_watch;
 pub mod dlna_cast;
+pub mod dlna_labels;
 pub mod dlna_protocol;
 pub mod dlna_remote;
 pub mod dlna_server;
@@ -184,7 +185,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.38 (Tauri v2)")
+            .user_agent("AsrX/1.7.39 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 
