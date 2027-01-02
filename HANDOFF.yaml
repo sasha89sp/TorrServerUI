@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.7.34"
+version: "1.7.35"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.35 (Фикс сборки Rust `matrix_lifecycle.rs`):
+  1) `matrix_lifecycle.rs`: в `tick_matrix_lifecycle` исправлен `match` результата `process_mgr.stop(...)` с `Ok(())` на `Ok(stopped)` (`Result<bool, String>`).
+  2) Версия `1.7.34 → 1.7.35` синхронизирована во всех файлах проекта и `CHANGELOG.md`.
+  Следующий шаг: запушить `v1.7.35` в GitHub для проверки сборки Rust CI.
   v1.7.34 (Опциональные автоостановка MatriX в простое, пробуждение с Lampa/ТВ и автосброс RAM-кэша):
   1) `settings_modules.rs`, `commands_modules.rs`, `modules234.ts`, `modulesBridge.ts`: добавлен `EngineSettingsExt` (`idle_autostop_mins: 0`, `wake_on_lan_request: false`, `auto_drop_cache_after_stream: false`) — всё по умолчанию выключено.
   2) `matrix_lifecycle.rs`, `telemetry.rs`, `boot.rs`: фоновый цикл жизненного цикла MatriX (работает и в трее, до `hidden continue`), RAII-счётчик активных LAN-стримов (`LanStreamActiveGuard` в `lan_axum_helpers.rs` и `lan_routes_tv.rs`) + HLS (`active_hls_count` в `tv_remux_hls.rs`) + `player_tracker`; автосброс `/cache drop` через 60 с после просмотра и автоостановка процесса `matrix` после N мин простоя с событиями в «Реальном мониторе».

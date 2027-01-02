@@ -250,8 +250,8 @@ pub async fn tick_matrix_lifecycle(app: &AppHandle, backend: &BackendState) {
                 if res.is_ok() { "ok" } else { "warn" },
                 "Автоостановка MatriX (простой)",
                 &match res {
-                    Ok(()) => format!(
-                        "MatriX остановлен после {idle_mins} мин простоя · LAN-мост активен · wake_on_lan={wake_on}"
+                    Ok(stopped) => format!(
+                        "MatriX остановлен после {idle_mins} мин простоя (stopped={stopped}) · LAN-мост активен · wake_on_lan={wake_on}"
                     ),
                     Err(e) => format!("Ошибка автоостановки MatriX после {idle_mins} мин простоя: {e}"),
                 },
