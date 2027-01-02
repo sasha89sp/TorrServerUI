@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.23"
+version: "1.7.24"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.24 (Компактное меню ТВ с выбором устройства и встроенным тестом «Проверить ТВ»):
+  1) `src/components/table/TvQuickPopover.tsx`: новый адаптивный поповер (clamping по экрану, `min(320px, calc(100vw - 16px))`) — отправка на текущий ТВ с бейджем режима (`Direct` / `MPEG-TS` / `HLS`), переключение между найденными DLNA/Cast ТВ с повторным поиском, запуск `dlna_self_check` с компактным результатом прямо внутри окна (LAN, `:8091`, `ffmpeg`, ТВ, чипы форматов, кнопка применения режима) и переход в «Настройки ТВ…».
+  2) `UnifiedTableV2.tsx`, `TableContextMenu.tsx`, `TableCellRenderer.tsx`, `RightInspector.tsx`, `App.tsx`: ЛКМ по значку ТВ в таблице, пункт меню строки и кнопки «На ТВ» в инспекторе открывают единый `TvQuickPopover`.
+  3) Версия `1.7.23 → 1.7.24` синхронизирована, обновлены `CHANGELOG.md`, `HANDOFF.yaml` и `DECISIONS.md` (`ADR-139`).
+  Следующий шаг: запушить `v1.7.24`, проверить UI на Windows/Android (ЛКМ по значку ТВ → переключение ТВ → «Проверить ТВ» → отправка).
   v1.7.23 (Исправление пропадающих описаний в памяти, SQLite, очереди метаданных и инспекторе):
   1) `mediaText.ts`, `releaseHelpers.ts`, `db_playlist_meta.rs`, `db_search_meta.rs`: единые проверки заглушек `isRawOrPlaceholderDesc` / `is_placeholder_desc` (`Источник: …`, `Загружено напрямую из…`, `описание пока не загружено`, `ещё не добавлена в MatriX`, `RuTracker (http…`); самоочистка при чтении и запрет перезаписи реальных описаний в SQLite.
   2) `App.tsx`: добавлен `mergeSqliteMetaRecord` во все 6 точек обновления `sqliteMetaCacheRef` / `searchMetaCacheRef` и построчное слияние `playlistMetaCache`; в `mergeDbStates` заглушка не перекрывает реальное описание; в `metaCheckState` 30-дневный `META_RECHECK_TTL_MS` заменён на 7-дневный `META_DESC_ONLY_TTL_MS` при отсутствующем описании.

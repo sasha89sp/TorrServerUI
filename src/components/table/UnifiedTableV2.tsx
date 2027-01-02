@@ -37,6 +37,7 @@ interface UnifiedTableV2Props {
   onExitManualSort?: () => void;
   playlistMemberHashes?: Set<string>;
   onOpenPlaylistPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
+  onOpenTvPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
   onReorderRows?: (orderedHashes: string[]) => void;
   onSelect: (row: MediaRow) => void;
   onToggleCheck: (id: string) => void;
@@ -102,6 +103,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
   onExitManualSort,
   playlistMemberHashes,
   onOpenPlaylistPicker,
+  onOpenTvPicker,
   onReorderRows,
   onSelect,
   onToggleCheck,
@@ -486,11 +488,14 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
       } else if (aid === 'act_add_playlist' && onOpenPlaylistPicker) {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
         onOpenPlaylistPicker(r, { x: rect.left, y: rect.bottom });
+      } else if (aid === 'act_tv' && onOpenTvPicker) {
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        onOpenTvPicker(r, { x: rect.left, y: rect.bottom });
       } else {
         onRowAction(aid, r);
       }
     },
-    [onOpenPlaylistPicker, onRowAction]
+    [onOpenPlaylistPicker, onOpenTvPicker, onRowAction]
   );
 
 
@@ -1543,6 +1548,7 @@ export const UnifiedTableV2: React.FC<UnifiedTableV2Props> = React.memo(({
         onClose={() => setCtxMenu(null)}
         onRowAction={onRowAction}
         onOpenPlaylistPicker={onOpenPlaylistPicker}
+        onOpenTvPicker={onOpenTvPicker}
         onSortCol={(colId, desc) => handleSortClick(colId, false, desc)}
         onPinCol={handlePinCol}
         onHideCol={handleHideCol}

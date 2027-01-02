@@ -13,6 +13,7 @@ interface TableContextMenuProps {
   onClose: () => void;
   onRowAction: (actionId: string, row: MediaRow) => void;
   onOpenPlaylistPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
+  onOpenTvPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
   onSortCol: (colId: string, desc: boolean) => void;
   onPinCol: (colId: string, pin: ColumnPin) => void;
   onHideCol: (colId: string) => void;
@@ -27,6 +28,7 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
   onClose,
   onRowAction,
   onOpenPlaylistPicker,
+  onOpenTvPicker,
   onSortCol,
   onPinCol,
   onHideCol,
@@ -123,8 +125,16 @@ export const TableContextMenu: React.FC<TableContextMenuProps> = ({
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_play', menu.row); onClose(); }}>
             <ArgusIcon name="play" size={13} /> Воспроизвести / Открыть
           </button>
-          <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_tv', menu.row); onClose(); }}>
-            <ArgusIcon name="tv" size={13} /> Отправить на ТВ (DLNA)
+          <button
+            type="button"
+            className="vt-ctx-item"
+            onClick={() => {
+              if (onOpenTvPicker) onOpenTvPicker(menu.row, { x: menu.x, y: menu.y });
+              else onRowAction('act_tv', menu.row);
+              onClose();
+            }}
+          >
+            <ArgusIcon name="tv" size={13} /> На ТВ (выбор / тест)…
           </button>
           <button type="button" className="vt-ctx-item" onClick={() => { onRowAction('act_download', menu.row); onClose(); }}>
             <ArgusIcon name="download" size={13} /> Скачать / Кэшировать

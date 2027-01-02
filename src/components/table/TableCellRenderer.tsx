@@ -225,7 +225,9 @@ export const TableCellRenderer: React.FC<TableCellRendererProps> = React.memo(({
                 ? `${spec.label} (в плейлисте · не «Библ.»)`
                 : spec.id === 'act_add_playlist'
                   ? 'Добавить в плейлист'
-                  : spec.label;
+                  : spec.id === 'act_tv'
+                    ? 'На ТВ: выбор и проверка'
+                    : spec.label;
     return (
       <button
         type="button"

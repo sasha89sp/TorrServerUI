@@ -42,6 +42,7 @@ interface RightInspectorProps {
   onOpenPlaylistsManager?: () => void;
   onRefreshInfo?: (row: MediaRow) => void;
   onCastToTv?: (row: MediaRow, controlUrl?: string) => void;
+  onOpenTvPicker?: (row: MediaRow, anchor: { x: number; y: number }) => void;
   onExportM3u?: (row: MediaRow) => void;
   forceHidden?: boolean;
   downloadCfg?: DownloadSettingsConfig;
@@ -91,6 +92,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   onOpenPlaylistsManager,
   onRefreshInfo,
   onCastToTv,
+  onOpenTvPicker,
   onExportM3u,
   forceHidden = false,
   downloadCfg,
@@ -808,11 +810,17 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     <UiButton
                       size="xs"
                       style={{ flex: 1 }}
-                      onClick={() =>
-                        onCastToTv
-                          ? onCastToTv(row)
-                          : onToast(`Отправлено на Smart TV / LAN-мост: ${row.title}`)
-                      }
+                      title="Выбрать ТВ, проверить или отправить"
+                      onClick={(e) => {
+                        if (onOpenTvPicker) {
+                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                          onOpenTvPicker(row, { x: rect.left, y: rect.bottom });
+                        } else if (onCastToTv) {
+                          onCastToTv(row);
+                        } else {
+                          onToast(`Отправлено на Smart TV / LAN-мост: ${row.title}`);
+                        }
+                      }}
                     >
                       <ArgusIcon name="tv" size={11} /> На ТВ
                     </UiButton>
@@ -915,12 +923,17 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <ArgusIcon name={isMusicRow ? 'heart' : 'star'} size={13} />
               </UiButton>
               <UiButton
-                title="Отправить на Smart TV"
-                onClick={() =>
-                  onCastToTv
-                    ? onCastToTv(row)
-                    : onToast(`Отправка на Smart TV: ${row.title}`)
-                }
+                title="На ТВ: выбор и проверка"
+                onClick={(e) => {
+                  if (onOpenTvPicker) {
+                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    onOpenTvPicker(row, { x: rect.left, y: rect.bottom });
+                  } else if (onCastToTv) {
+                    onCastToTv(row);
+                  } else {
+                    onToast(`Отправка на Smart TV: ${row.title}`);
+                  }
+                }}
               >
                 <ArgusIcon name="tv" size={13} />
               </UiButton>

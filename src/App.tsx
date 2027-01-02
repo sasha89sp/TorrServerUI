@@ -154,6 +154,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { TelemetryStripBar } from './components/TelemetryStripBar';
 import { UnifiedHeader } from './components/UnifiedHeader';
 import { PlaylistPickerPopover } from './components/table/PlaylistPickerPopover';
+import { TvQuickPopover } from './components/table/TvQuickPopover';
 import { UnifiedTableV2 } from './components/table/UnifiedTableV2';
 
 const SettingsView = lazy(() =>
@@ -522,6 +523,10 @@ export default function App() {
     row: MediaRow;
     anchor: { x: number; y: number };
   } | null>(null);
+  const [tvPicker, setTvPicker] = useState<{
+    row: MediaRow;
+    anchor: { x: number; y: number };
+  } | null>(null);
   const [seedsBusy, setSeedsBusy] = useState(false);
   const seedsAttemptedRef = useRef<Set<string>>(new Set());
   const seedsInflightRef = useRef<Set<string>>(new Set());
@@ -839,7 +844,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.23');
+  const [appVersion, setAppVersion] = useState<string>('1.7.24');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1246,7 +1251,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.23',
+            version: '1.7.24',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -3965,6 +3970,14 @@ export default function App() {
 
   const handleOpenPlaylistPicker = useCallback(
     (r: MediaRow, anchor: { x: number; y: number }) => setPlaylistPicker({ row: r, anchor }),
+    []
+  );
+
+  const handleOpenTvPicker = useCallback(
+    (r: MediaRow, anchor: { x: number; y: number }) => {
+      setTvPicker({ row: r, anchor });
+      logUiAction('Smart TV', 'ok', 'Открыто меню ТВ', r.title);
+    },
     []
   );
 
@@ -9329,6 +9342,7 @@ export default function App() {
                         );
                     }}
                     onCastToTv={handleCastToTv}
+                    onOpenTvPicker={handleOpenTvPicker}
                     onExportM3u={(r) => {
                       void tauriBridge
                         .exportPlaylistsM3u(r.title, [[r.title, r.infohash]])
@@ -11443,6 +11457,7 @@ export default function App() {
                         manualSortActive={activeTab === 'releases' && !isRelFeedActive && releaseSort === 'manual' && Boolean(activeReleasePlaylist)}
                         playlistMemberHashes={playlistMemberHashes}
                         onOpenPlaylistPicker={handleOpenPlaylistPicker}
+                        onOpenTvPicker={handleOpenTvPicker}
                         onReorderRows={activeTab === 'releases' && !isRelFeedActive && activeReleasePlaylist ? handleReorderPlaylistRows : undefined}
                         onExitManualSort={handleExitManualSort}
                         onSelect={handleSelectRow}
@@ -11650,6 +11665,17 @@ export default function App() {
           />
         );
       })()}
+
+      {tvPicker && (
+        <TvQuickPopover
+          row={tvPicker.row}
+          anchor={tvPicker.anchor}
+          onCastToTv={handleCastToTv}
+          onOpenTvSettings={() => openSettingsAt('downloads')}
+          onToast={pushToast}
+          onClose={() => setTvPicker(null)}
+        />
+      )}
 
       {tracePopOpen && (
         <ActivityTracePopover
