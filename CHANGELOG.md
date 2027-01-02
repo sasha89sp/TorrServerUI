@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.47] - 2027-01-02
+- **Предзагрузка `recent: true` и синхронный хук `Lampa.Player.play` для Android (`lampa_sync_js.rs` v1.8.7, `lan_bridge_playback.rs`):**
+  - На старте, при подключении и при возврате в окно (`visibilitychange`/`focus`) плагин подгружает `POST /api/lampa-timelines { recent: true }` в память (`recentCache`).
+  - Добавлена обёртка `installPlayerPlayHook()` вокруг `Lampa.Player.play`: прямо перед запуском внешнего Android-плеера (`Vimu`/`MX`/`Nova`) синхронно регистрирует `lastStartedMeta` и подставляет сохранённую позицию в `d.timeline` и `Lampa.Timeline`, чтобы плеер стартовал с нужной секунды вместо `00:00` (и не затирал прогресс).
+  - В «Реальный монитор» добавлено ключевое событие `ev=play_hook` с `seek(inj=...s,has_tl=0|1)`.
+- **Убран спам `DLNA Browse` в Мониторе (`dlna_labels.rs`):**
+  - Для папок `torrent:*` с `marked == 0` записи больше не пишутся (убраны 140+ лишних строк при фоновой индексации Vimu UPnP).
+- **Версия и документация (`1.7.46 → 1.7.47`):** обновлены все файлы Rule 9, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (+ QA-сценарий `android_play_hook_dlna_quiet_v1747`), `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.46] - 2027-01-02
 - **Увеличена правая часть раскрывающейся кнопки Play до `~1/3` (`argus-table.css`):**
   - Пропорция split-кнопки `act_play` переведена на `2/3` (`▶`) и `1/3` (`▾`, `min-width: 15–20 px`, стрелка `11 px`, удобнее нажимать мышью и пальцем).

@@ -1,4 +1,4 @@
-//! Upgraded `lampa-sync.js` v1.8.6 generator:
+//! Upgraded `lampa-sync.js` v1.8.7 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
 //! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
@@ -11,7 +11,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.6';
+  var PLUGIN_VER = '1.8.7';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -182,9 +182,152 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   }
 
   var origTimelineUpdate = null;
+  var origPlayerPlay = null;
   var internalTimelineInject = false;
   var knownTimelineMap = {};
+  var recentCache = { byHash: {}, loadedAt: 0, loading: false };
   var lastStartedMeta = loadLastMeta();
+
+  function refreshRecentTimelines(force) {
+    var now = Date.now();
+    if (recentCache.loading) return;
+    if (!force && (now - recentCache.loadedAt) < 20000) return;
+    recentCache.loading = true;
+    fetch(cfg.base + '/api/lampa-timelines', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ infohashes: [], canonical_keys: [], recent: true })
+    }).then(function(r) { return r.ok ? r.json() : null; }).then(function(data) {
+      recentCache.loading = false;
+      if (!data || !data.ok) return;
+      recentCache.loadedAt = Date.now();
+      var nextMap = {};
+      if (data.by_hash && typeof data.by_hash === 'object') {
+        for (var hk in data.by_hash) {
+          if (Object.prototype.hasOwnProperty.call(data.by_hash, hk)) {
+            nextMap[hk.toLowerCase()] = data.by_hash[hk];
+          }
+        }
+      }
+      if (Array.isArray(data.recent)) {
+        for (var i = 0; i < data.recent.length; i++) {
+          var it = data.recent[i];
+          if (!it || !it.infohash) continue;
+          var lh = String(it.infohash).toLowerCase();
+          if (!nextMap[lh]) nextMap[lh] = { latest: it, episodes: [] };
+        }
+      }
+      recentCache.byHash = nextMap;
+    }).catch(function() {
+      recentCache.loading = false;
+    });
+  }
+
+  function lookupCachedPosition(hash, epIdx, isMovie) {
+    if (!hash) return null;
+    var entry = recentCache.byHash[String(hash).toLowerCase()];
+    if (!entry) return null;
+    var match = null;
+    if (Array.isArray(entry.episodes)) {
+      var wantIdx = isMovie ? 0 : (epIdx || 1);
+      for (var i = 0; i < entry.episodes.length; i++) {
+        var ep = entry.episodes[i];
+        if (!ep) continue;
+        if (ep.file_index === wantIdx || (!isMovie && ep.file_index === epIdx)) {
+          match = ep;
+          break;
+        }
+      }
+    }
+    if (!match && entry.latest) {
+      if (isMovie || entry.latest.episode_idx === epIdx) {
+        match = entry.latest;
+      }
+    }
+    if (!match) return null;
+    var pos = Math.floor(match.position_secs || 0);
+    var dur = Math.floor(match.duration_secs || 0);
+    var watched = !!match.watched;
+    if (pos < 15 && !watched) return null;
+    return { pos: pos, dur: dur, watched: watched, pct: Math.floor(match.progress_pct || 0) };
+  }
+
+  function installPlayerPlayHook() {
+    try {
+      if (!window.Lampa || !Lampa.Player || typeof Lampa.Player.play !== 'function') return false;
+      if (Lampa.Player.__asrxPlayWrapped) return true;
+      origPlayerPlay = Lampa.Player.play;
+      Lampa.Player.play = function(d) {
+        try {
+          if (d && typeof d === 'object') {
+            var url = d.url || '';
+            var h = extractHash(url);
+            if (h) {
+              var rawEp = extractIdx(url);
+              var plLen = (d.playlist && d.playlist.length) || 0;
+              var fileName = resolvePlaylistFileName(d, url, rawEp);
+              var isSeries = looksLikeSeries(d, rawEp, plLen, fileName);
+              var ep = isSeries ? (rawEp > 0 ? rawEp : 1) : 0;
+              var title = d.title || (d.card && d.card.title) || '';
+              var canon = buildCanonicalKey(d, !isSeries, ep, fileName);
+              var tlHash = (d.timeline && d.timeline.hash) || computeLampaTimelineHash(fileName || title);
+              lastStartedMeta = {
+                infohash: h,
+                epIdx: ep,
+                fileName: fileName,
+                title: title,
+                isMovie: !isSeries,
+                canonKey: canon,
+                totalEps: plLen > 1 ? plLen : 0,
+                startedAt: Date.now()
+              };
+              saveLastMeta(lastStartedMeta);
+              if (tlHash) registerTimelineCandidate(tlHash, lastStartedMeta);
+              var cached = lookupCachedPosition(h, ep, !isSeries);
+              var injected = 0;
+              if (cached && cached.pos >= 15 && (cached.dur === 0 || cached.pos < cached.dur * 0.95)) {
+                injected = cached.pos;
+                var pct = cached.dur > 0 ? Math.min(99, Math.max(1, Math.round((cached.pos * 100) / cached.dur))) : (cached.pct || 0);
+                if (!d.timeline || typeof d.timeline !== 'object') {
+                  d.timeline = { hash: tlHash || computeLampaTimelineHash(title || h), time: cached.pos, duration: cached.dur, percent: pct };
+                } else {
+                  d.timeline.time = cached.pos;
+                  if (cached.dur > 0) d.timeline.duration = cached.dur;
+                  if (pct > 0) d.timeline.percent = pct;
+                }
+                if (tlHash) applyTimelineToLampa(tlHash, cached.pos, cached.dur, cached.watched);
+              }
+              postPositionObj({
+                infohash: h,
+                title: title,
+                position_secs: 0,
+                duration_secs: 0,
+                episode_idx: ep,
+                episode_label: isSeries ? fileName : '',
+                file_name: fileName,
+                total_episodes: plLen > 1 ? plLen : 0,
+                is_movie: !isSeries,
+                source: 'lampa_ext',
+                is_exact: true,
+                pos_updated_at: Date.now(),
+                canonical_key: canon,
+                plugin_ver: PLUGIN_VER,
+                diag_event: 'play_hook',
+                diag_seek_info: 'inj=' + injected + 's,has_tl=' + (tlHash ? '1' : '0'),
+                diag_raw_ep: rawEp,
+                diag_pl_len: plLen
+              }, true);
+            }
+          }
+        } catch (e) {}
+        return origPlayerPlay.apply(this, arguments);
+      };
+      Lampa.Player.__asrxPlayWrapped = true;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
   function registerTimelineCandidate(tlHash, meta) {
     if (!tlHash || !meta || !meta.infohash) return;
@@ -730,13 +873,14 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
           send(true, 'visibilitychange', true);
         } else if (document.visibilityState === 'visible') {
           flushQueue(true);
+          refreshRecentTimelines(false);
         }
       });
       window.addEventListener('pagehide', function() {
         if (active.hash) send(true, 'pagehide', true);
       });
-      window.addEventListener('online', function() { flushQueue(true); });
-      window.addEventListener('focus', function() { flushQueue(true); });
+      window.addEventListener('online', function() { flushQueue(true); refreshRecentTimelines(false); });
+      window.addEventListener('focus', function() { flushQueue(true); refreshRecentTimelines(false); });
     } catch (e) {}
   }
 
@@ -796,8 +940,10 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   function hook() {
     if (!window.Lampa || !Lampa.Player || !Lampa.Player.listener) return false;
     installTimelineHook();
+    installPlayerPlayHook();
     registerSettingsPanel();
     hookPlayerVideoEvents();
+    refreshRecentTimelines(false);
 
     if (Lampa.Listener && typeof Lampa.Listener.follow === 'function' && !Lampa.Listener.__asrxHooked) {
       Lampa.Listener.__asrxHooked = true;
@@ -933,6 +1079,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
 
   bindPageLifecycle();
   setTimeout(sendDiagPing, 800);
+  setTimeout(function() { refreshRecentTimelines(true); }, 1200);
   setTimeout(function() { flushQueue(true); }, 1500);
   setInterval(function() { flushQueue(true); }, 45000);
   if (!hook()) {

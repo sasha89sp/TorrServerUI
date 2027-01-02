@@ -735,6 +735,7 @@ fn log_lampa_sync_detailed(
     let is_key_ev = matches!(
         diag_ev,
         "start"
+            | "play_hook"
             | "pause"
             | "pv_pause"
             | "destroy"

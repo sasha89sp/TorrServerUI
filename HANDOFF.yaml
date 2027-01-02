@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.46"
+version: "1.7.47"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.47 (Android Lampa Sync v1.8.7: recent prefetch + хук Lampa.Player.play, тишина DLNA Browse):
+  1) `lampa_sync_js.rs` (`v1.8.7`), `lan_bridge_playback.rs`: предзагрузка `POST /api/lampa-timelines { recent: true }` в `recentCache` на старте и при возврате в окно; синхронная обёртка `installPlayerPlayHook()` вокруг `Lampa.Player.play` с подстановкой `timeline` перед Intent и диагностикой `ev=play_hook` (`inj=...s`).
+  2) `dlna_labels.rs`: пропуск лога `torrent:*` при `marked == 0` (убран спам 140+ строк при индексации Vimu).
+  3) Версия `1.7.46 → 1.7.47`, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx` (QA `android_play_hook_dlna_quiet_v1747`), `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: дождаться зелёной сборки CI на `v1.7.47`, перезапустить Lampa APK на Android (проверить `v1.8.7` + `ev=play_hook`) и проверить переход `ПК/Samsung → Android Vimu`.
   v1.7.46 (Увеличена стрелка Play до 1/3 + 3 кликабельные зоны на графике VPN):
   1) `argus-table.css`: split-кнопка `act_play` переведена на `2/3` + `1/3` (`min-width: 42px`, стрелка `11px`).
   2) `ModuleVpnToggle.tsx`, `VpnTrafficWidget.tsx`, `HeaderStatusBar.tsx`, `App.tsx`, `argus-layout.css`: выделен хук `useModuleVpnRoute`, общий `handleToggleAwg`; график VPN на всю ширину с 3 зонами (1/3 вкл/выкл VPN, 2/3 режим Авто/VPN/Прямое, 3/3 детали и счётчики).

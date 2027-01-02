@@ -221,6 +221,9 @@ pub fn format_episode_title(
 }
 
 pub fn log_browse_labels_throttled(scope: &str, total: usize, marked: usize) {
+    if scope.starts_with("torrent:") && marked == 0 {
+        return;
+    }
     static LAST: OnceLock<std::sync::Mutex<HashMap<String, Instant>>> = OnceLock::new();
     let now = Instant::now();
     let cell = LAST.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
