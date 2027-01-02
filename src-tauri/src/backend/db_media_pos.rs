@@ -469,7 +469,11 @@ pub fn apply_media_position(
         ep_auto_watched
     };
 
-    let resume_text = if (stale_ignored || approx_blocked) && !prev_resume_text.trim().is_empty() {
+    let resume_text = if (stale_ignored
+        || approx_blocked
+        || (!incoming_has_pos && !switching_episode && input.total_episodes <= 1))
+        && !prev_resume_text.trim().is_empty()
+    {
         prev_resume_text
     } else if !final_exact && final_pos < 5 && final_pct >= 3 {
         if series_mode && !final_ep_label.is_empty() {

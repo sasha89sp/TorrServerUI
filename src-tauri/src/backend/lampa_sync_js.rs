@@ -1,4 +1,4 @@
-//! Upgraded `lampa-sync.js` v1.8.5 generator:
+//! Upgraded `lampa-sync.js` v1.8.6 generator:
 //! - Bidirectional exact playback sync (`GET` + `POST /api/playback-position`)
 //! - Samsung Tizen AVPlay + HTML5 readiness-aware seek (`PlayerVideo.listener` + `webapis.avplay`)
 //! - Teardown rollback guard (`lastGoodPos`) + offline queue tag (`from_queue: true`)
@@ -11,7 +11,7 @@
 const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var cfg = __ASRX_CFG__;
   window.ASRX_LAN_BRIDGE = cfg;
-  var PLUGIN_VER = '1.8.5';
+  var PLUGIN_VER = '1.8.6';
   var QUEUE_KEY = 'asrx_sync_queue_v1';
   var LAST_META_KEY = 'asrx_last_meta_v1';
   var MAX_QUEUE = 80;
@@ -349,12 +349,14 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   var playerReady = false;
   var pendingSeek = null;
   var pendingSeekTimer = null;
+  var pendingSeekBusy = false;
   var seekFailGuard = { hash: '', ep: 0, target: 0, until: 0 };
   var lastPauseSig = { key: '', at: 0 };
   var pollTimer = null;
   var active = { hash: '', title: '', ep: 0, epLabel: '', fileName: '', pos: 0, dur: 0, lastGoodPos: 0, lastGoodAt: 0, isMovie: false, rawEp: 0, plLen: 0, canon: '' };
 
   function clearPendingSeekTimer() {
+    pendingSeekBusy = false;
     if (pendingSeekTimer) {
       clearTimeout(pendingSeekTimer);
       pendingSeekTimer = null;
@@ -452,10 +454,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
   function attemptPendingSeek() {
     var ps = pendingSeek;
     if (!ps || ps.hash !== active.hash || ps.done) return;
-    if (pendingSeekTimer) return;
+    if (pendingSeekTimer || pendingSeekBusy) return;
     var cl = syncPlayerClock();
     var target = ps.sec;
     var now = Date.now();
+    var avStateNow = getAvplayState();
     // If already near/past target, confirm success and notify once
     if (cl.pos >= Math.max(5, target - 18)) {
       ps.done = true;
@@ -467,8 +470,8 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       send(true, 'seek_ok', false);
       return;
     }
-    if (ps.triesLeft <= 0 || now > (ps.maxWaitAt || (ps.startedAt + 25000))) {
-      var failInfo = String(cl.engine || 'none') + ',av=' + String(getAvplayState() || '-') + ',pos=' + Math.floor(cl.pos || 0) + ',target=' + Math.floor(target || 0) + ',tries=' + String(ps.attempts || 0);
+    if (ps.triesLeft <= 0 || now > (ps.maxWaitAt || (ps.startedAt + 45000))) {
+      var failInfo = String(cl.engine || 'none') + ',av=' + String(avStateNow || '-') + ',pos=' + Math.floor(cl.pos || 0) + ',target=' + Math.floor(target || 0) + ',tries=' + String(ps.attempts || 0);
       seekFailGuard = { hash: active.hash, ep: active.ep, target: target, until: now + 60000 };
       pendingSeek = null;
       clearPendingSeekTimer();
@@ -476,7 +479,10 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
       return;
     }
     var elapsedSinceStart = now - (ps.startedAt || 0);
-    var canAttempt = cl.ready || cl.dur > target + 5 || elapsedSinceStart >= 2500;
+    // On Samsung Tizen 9.0, avplay stays IDLE with pos=0/dur=0 while buffering:
+    // wait without burning seek retries until playback actually reports progress or state leaves IDLE.
+    var avStillIdle = (avStateNow === 'IDLE' || avStateNow === 'NONE') && cl.pos <= 0 && cl.dur <= 0;
+    var canAttempt = !avStillIdle && (cl.ready || cl.pos > 0 || cl.dur > target + 5 || elapsedSinceStart >= 3500);
     if (!canAttempt) {
       pendingSeekTimer = setTimeout(function() {
         pendingSeekTimer = null;
@@ -486,11 +492,11 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
     }
     ps.triesLeft--;
     ps.attempts = (ps.attempts || 0) + 1;
+    pendingSeekBusy = true;
     try {
       var usedDirectAvplay = false;
       if (ps.attemptedTo && window.webapis && webapis.avplay && typeof webapis.avplay.seekTo === 'function') {
-        var st = getAvplayState();
-        if (st === 'PLAYING' || st === 'READY' || st === 'PAUSED') {
+        if (avStateNow === 'PLAYING' || avStateNow === 'READY' || avStateNow === 'PAUSED') {
           webapis.avplay.seekTo(Math.floor(target * 1000), function(){}, function(){});
           usedDirectAvplay = true;
         }
@@ -506,6 +512,9 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
         }
       }
     } catch (e) {}
+    finally {
+      pendingSeekBusy = false;
+    }
     pendingSeekTimer = setTimeout(function() {
       pendingSeekTimer = null;
       if (!pendingSeek || pendingSeek.hash !== active.hash || pendingSeek.done) return;
@@ -661,7 +670,7 @@ const LAMPA_SYNC_JS_TEMPLATE: &str = r#"(function(){
             fromDev: dev,
             fromCanon: fromCanon,
             startedAt: Date.now(),
-            maxWaitAt: Date.now() + 25000,
+            maxWaitAt: Date.now() + 45000,
             attemptedTo: false,
             done: false
           };

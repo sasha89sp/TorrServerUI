@@ -1,8 +1,13 @@
 project: AsrX
-version: "1.7.41"
+version: "1.7.42"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.42 (Фикс рекурсии seek на Samsung v1.8.6, ожидание выхода из IDLE и сохранение (1/20) в resume_text):
+  1) `lampa_sync_js.rs` (`v1.8.6`): добавлен `pendingSeekBusy` (`try/finally`) вокруг `.to()`/`seekTo()` (устраняет `tries=12` за 0.75с), ожидание выхода `avplay` из `IDLE`/`NONE` до 45с без траты `triesLeft`.
+  2) `db_media_pos.rs`: сохранение `prev_resume_text` при `!incoming_has_pos && !switching_episode && input.total_episodes <= 1` (фикс `(1/7)` vs `(1/20)`).
+  3) Версия `1.7.41 → 1.7.42`, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx`, `SPEC.md`, `CHANGELOG.md`.
+  Следующий шаг: дождаться зелёной сборки CI на `v1.7.42`, перезапустить Lampa на Samsung (проверить `v1.8.6` и `seek_ok` после перехода из `mpv`/`Vimu`).
   v1.7.41 (Фикс E0597 в `dlna_labels.rs`):
   1) `dlna_labels.rs`: `let found = rows.flatten().any(...); found` (временный итератор освобождается до `stmt`) + уточнение комментария `Vimu / Nova`.
   2) `AboutUpdatesPanel.tsx`: уточнение `Vimu / Nova` в `dlna_browse_labels_v1739`.

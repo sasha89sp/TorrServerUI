@@ -2,6 +2,14 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.42] - 2027-01-02
+- **Фикс рекурсии `Lampa.PlayerVideo.to()` и ожидания `avplay:IDLE` на Samsung (`lampa_sync_js.rs` v1.8.6):**
+  - Добавлен флаг `pendingSeekBusy` (в `try ... finally`) вокруг `Lampa.PlayerVideo.to()`/`avplay.seekTo()` — устраняет мгновенное выгорание всех 12 попыток за `0.75 с` при синхронных событиях `play`/`playing`/`timeupdate`.
+  - Пока `avplay` в состоянии `IDLE`/`NONE` с `pos=0 && dur=0`, попытки `triesLeft` не тратятся; окно ожидания увеличено `25 → 45 с`.
+- **Сохранение `(1/20)` в `resume_text` при пустых `LAN stream hit` (`db_media_pos.rs`):**
+  - При `!incoming_has_pos && !switching_episode && input.total_episodes <= 1` сохраняется существующий `prev_resume_text`, убирая подмену `(1/20)` на `(1/7)` в логах `approx_blocked`.
+- **Версия и документация (`1.7.41 → 1.7.42`):** обновлены все файлы Rule 9, `LampaSyncGuideCard.tsx`, `AboutUpdatesPanel.tsx`, `SPEC.md`, `CHANGELOG.md` и `HANDOFF.yaml`.
+
 ## [1.7.41] - 2027-01-02
 - **Фикс ошибки компиляции Rust (`E0597` в `dlna_labels.rs`, `1.7.40 → 1.7.41`):**
   - В `has_column` результат `rows.flatten().any(...)` вынесен в локальную переменную `found` перед возвратом, чтобы временный итератор освобождался до `stmt`.
