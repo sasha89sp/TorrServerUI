@@ -846,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.36');
+  const [appVersion, setAppVersion] = useState<string>('1.7.37');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1253,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.36',
+            version: '1.7.37',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -5975,6 +5975,15 @@ export default function App() {
                 })
                 .then((saved) => {
                   if (reason === 'close') {
+                    if (!saved) {
+                      logUiAction(
+                        'Плеер',
+                        'warn',
+                        'Сохранение позиции при закрытии без ответа',
+                        `${row.title} · ${p}с (src=${src})`
+                      );
+                      return;
+                    }
                     const note = saved.stale_ignored
                       ? 'отклонено LWW'
                       : saved.approx_blocked

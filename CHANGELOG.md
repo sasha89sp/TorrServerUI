@@ -2,6 +2,9 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.37] - 2027-01-02
+- **Фикс ошибки TypeScript (`TS18047` в `src/App.tsx`, `1.7.36 → 1.7.37`):** добавлена проверка `if (!saved)` перед чтением полей `SaveMediaPositionResult | null` в `flushPos` при закрытии `mpv`/`vlc` (с предупреждением в «Реальный монитор»).
+
 ## [1.7.36] - 2027-01-02
 - **Lampa Sync v1.8.3: защита от отката на `destroy` Samsung Tizen и пинг плагина (`lampa_sync_js.rs`, `lan_routes_lampa.rs`, `lan_bridge.rs`, `lan_bridge_playback.rs`):**
   - В `lampa-sync.js v1.8.3` сохраняется последняя корректная позиция (`lastGoodPos`/`lastGoodAt`); при `destroy` / `visibilitychange` / `pagehide` игнорируется внезапный сброс `avplay.getCurrentTime()` вниз (метка `teardown_guard` в «Реальном мониторе»).

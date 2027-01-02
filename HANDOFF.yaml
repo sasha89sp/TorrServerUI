@@ -1,8 +1,12 @@
 project: AsrX
-version: "1.7.36"
+version: "1.7.37"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.37 (Фикс TS18047 в `src/App.tsx`):
+  1) `src/App.tsx`: добавлена проверка `if (!saved)` для результата `parityBridge.saveMediaPosition` (`SaveMediaPositionResult | null`) в `flushPos` на закрытии плеера.
+  2) Версия `1.7.36 → 1.7.37` синхронизирована во всех файлах проекта и `CHANGELOG.md`.
+  Следующий шаг: дождаться зелёной сборки CI на `v1.7.37` и протестировать Lampa Sync v1.8.3 (пинг `/api/lampa-ping`, `teardown_guard`, `skew`, склейку VLC).
   v1.7.36 (Lampa Sync v1.8.3: защита destroy Tizen, clock skew, пинг /api/lampa-ping, склейка VLC, лог закрытия mpv и лимит restore_missing_playlist_torrents):
   1) `lampa_sync_js.rs`, `lan_routes_lampa.rs`, `lan_bridge.rs`: `PLUGIN_VER = '1.8.3'`, защита `lastGoodPos`/`teardown_guard` на `destroy`/`visibilitychange`/`pagehide`, тег `from_queue: true` в `flushQueue` (ES5), диагностический `GET /api/lampa-ping` (версия, платформа, `player`, `player_android`, `link`).
   2) `lan_bridge_playback.rs`, `lan_axum_helpers.rs`: компенсация clock skew >15с для `!from_queue` (`skew=±Ns→server_ts`), склейка повторных `/stream` сессий VLC (`hash|peer_ip|ep_idx`, окно 90с, `max_end_byte`).
