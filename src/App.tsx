@@ -846,7 +846,7 @@ export default function App() {
   >({});
   const [lanInfo, setLanInfo] = useState<{ lanIp: string; port: number }>({ lanIp: '127.0.0.1', port: 8091 });
   const clearSearchAfterTorrentAddRef = useRef<() => void>(() => undefined);
-  const [appVersion, setAppVersion] = useState<string>('1.7.28');
+  const [appVersion, setAppVersion] = useState<string>('1.7.29');
   const [enginesBooted, setEnginesBooted] = useState<boolean>(() => !tauriBridge.isTauri());
   const enginesBootedRef = useRef<boolean>(!tauriBridge.isTauri());
   const [winProxyPorts, setWinProxyPorts] = useState<{ awg: number; tor: number }>({ awg: 10808, tor: 10809 });
@@ -1253,7 +1253,7 @@ export default function App() {
             is_tauri: tauriBridge.isTauri(),
             os: 'windows',
             arch: 'x86_64',
-            version: '1.7.28',
+            version: '1.7.29',
             userdata_path: 'UserData/',
             portable_mode: true,
             db_in_memory: false,
@@ -6454,10 +6454,11 @@ export default function App() {
           }
           const castWithAutoFallback = async (
             ctrl: string,
-            protoHint: 'dlna' | 'cast' | undefined,
+            protoHint: 'dlna' | 'cast' | 'kodi' | undefined,
             compat: ReturnType<typeof getEffectiveDlnaCompat>
           ) => {
-            const proto = protoHint || (ctrl.startsWith('cast://') ? 'cast' : 'dlna');
+            const proto: 'dlna' | 'cast' | 'kodi' =
+              protoHint || (ctrl.startsWith('cast://') ? 'cast' : ctrl.startsWith('kodi://') ? 'kodi' : 'dlna');
             const initialMode: TvStreamMode =
               compat.effectiveStreamMode === 'hls'
                 ? 'hls'
@@ -6465,15 +6466,25 @@ export default function App() {
                   ? 'mpegts'
                   : 'direct';
             const stages: TvStreamMode[] =
-              proto === 'cast' || compat.remuxMode === 'off'
-                ? [initialMode]
-                : initialMode === 'hls'
-                  ? ['hls', 'mpegts', 'direct']
-                  : initialMode === 'mpegts'
-                    ? ['mpegts', 'hls', 'direct']
-                    : ['direct', 'mpegts', 'hls'];
+              compat.remuxMode === 'off'
+                ? [initialMode === 'mpegts' && proto !== 'dlna' ? 'direct' : initialMode]
+                : proto === 'cast'
+                  ? initialMode === 'hls'
+                    ? ['hls', 'direct']
+                    : initialMode === 'direct'
+                      ? ['direct', 'hls']
+                      : ['auto', 'hls']
+                  : proto === 'kodi'
+                    ? initialMode === 'hls'
+                      ? ['hls', 'direct']
+                      : ['direct', 'hls']
+                    : initialMode === 'hls'
+                      ? ['hls', 'mpegts', 'direct']
+                      : initialMode === 'mpegts'
+                        ? ['mpegts', 'hls', 'direct']
+                        : ['direct', 'mpegts', 'hls'];
             const modeLabel = (m: TvStreamMode) =>
-              m === 'hls' ? 'HLS' : m === 'mpegts' ? 'MPEG-TS' : 'Direct';
+              m === 'hls' ? 'HLS' : m === 'mpegts' ? 'MPEG-TS' : m === 'auto' ? 'Авто' : 'Direct';
             let lastErr: unknown = null;
             for (let i = 0; i < stages.length; i++) {
               const stage = stages[i];
@@ -6482,7 +6493,7 @@ export default function App() {
                   posterUrl: effectiveRow.poster_url,
                   remuxLegacy: stage === 'mpegts' ? true : stage === 'direct' ? false : compat.remuxMode === 'always',
                   remuxMode: stage === 'mpegts' ? 'always' : stage === 'direct' ? 'off' : compat.remuxMode,
-                  videoMode: stage === 'direct' ? 'off' : compat.videoMode,
+                  videoMode: stage === 'direct' ? 'off' : i > 0 && stage === 'hls' ? 'always' : compat.videoMode,
                   audioMode: stage === 'direct' ? 'auto' : compat.audioMode,
                   encoderMode: compat.encoderMode,
                   streamMode: stage,
@@ -6491,14 +6502,14 @@ export default function App() {
                   startSecs: dlnaStartSecs,
                   protocol: protoHint,
                 });
-                if (i > 0 && proto === 'dlna') {
+                if (i > 0) {
                   const won: 'direct' | 'mpegts' | 'hls' =
-                    stage === 'hls' ? 'hls' : stage === 'mpegts' ? 'mpegts' : 'direct';
+                    stage === 'hls' || res?.mode === 'hls' ? 'hls' : stage === 'mpegts' ? 'mpegts' : 'direct';
                   rememberDlnaWorkingMode(ctrl, won, {
                     infohash: dlnaHash,
                     isLegacyTv: compat.isLegacyTv,
                   });
-                  logUiAction('Smart TV', 'ok', 'DLNA автопереключение при старте сработало', `${castTitle} → ${modeLabel(stage)}`);
+                  logUiAction('Smart TV', 'ok', `${proto.toUpperCase()} автопереключение при старте сработало`, `${castTitle} → ${modeLabel(stage)}`);
                 }
                 return { castRes: res, usedMode: stage };
               } catch (err) {
@@ -6512,7 +6523,7 @@ export default function App() {
                 logUiAction(
                   'Smart TV',
                   'retry',
-                  `DLNA автооткат при старте: ${modeLabel(stage)} → ${modeLabel(nextStage)}`,
+                  `${proto.toUpperCase()} автооткат при старте: ${modeLabel(stage)} → ${modeLabel(nextStage)}`,
                   `${castTitle}: ${msg}`
                 );
               }
@@ -6525,9 +6536,10 @@ export default function App() {
                 const { castRes, usedMode } = await castWithAutoFallback(savedCtrl, freshCachedTv?.protocol, cachedCompat);
                 if (effectiveRow.infohash) {
                   const h = effectiveRow.infohash.toLowerCase();
+                  const protoTag = castRes?.protocol === 'cast' ? 'Cast' : castRes?.protocol === 'kodi' ? 'Kodi' : 'DLNA';
                   const nowEntry: MediaRow = {
                     ...effectiveRow,
-                    studio: effectiveRow.studio || (freshCachedTv?.name ? `${castRes?.protocol === 'cast' ? 'Cast' : 'DLNA'} · ${freshCachedTv.name}` : 'DLNA'),
+                    studio: effectiveRow.studio || (freshCachedTv?.name ? `${protoTag} · ${freshCachedTv.name}` : protoTag),
                     date_ts: Date.now(),
                   };
                   setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);
@@ -6595,9 +6607,10 @@ export default function App() {
               const { castRes, usedMode } = await castWithAutoFallback(tvs[0].control_url, tvs[0].protocol, tvCompat);
               if (effectiveRow.infohash) {
                 const h = effectiveRow.infohash.toLowerCase();
+                const protoTag = castRes?.protocol === 'cast' ? 'Cast' : castRes?.protocol === 'kodi' ? 'Kodi' : 'DLNA';
                 const nowEntry: MediaRow = {
                   ...effectiveRow,
-                  studio: `${castRes?.protocol === 'cast' ? 'Cast' : 'DLNA'} · ${tvs[0].name}`,
+                  studio: `${protoTag} · ${tvs[0].name}`,
                   date_ts: Date.now(),
                 };
                 setHistoryRows((prev) => [nowEntry, ...prev.filter((x) => x.infohash.toLowerCase() !== h)]);

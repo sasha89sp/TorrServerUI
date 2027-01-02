@@ -15,14 +15,19 @@ import {
   type TvStreamMode,
 } from './parityBridge';
 
-export type TvProtocol = 'dlna' | 'cast';
+export type TvProtocol = 'dlna' | 'cast' | 'kodi';
 
 export function isCastControlUrl(controlUrl?: string): boolean {
   return Boolean(controlUrl && controlUrl.trim().toLowerCase().startsWith('cast://'));
 }
 
+export function isKodiControlUrl(controlUrl?: string): boolean {
+  return Boolean(controlUrl && controlUrl.trim().toLowerCase().startsWith('kodi://'));
+}
+
 export function detectTvProtocol(controlUrl?: string, explicit?: TvProtocol): TvProtocol {
-  if (explicit === 'cast' || explicit === 'dlna') return explicit;
+  if (explicit === 'cast' || explicit === 'kodi' || explicit === 'dlna') return explicit;
+  if (isKodiControlUrl(controlUrl)) return 'kodi';
   return isCastControlUrl(controlUrl) ? 'cast' : 'dlna';
 }
 
@@ -60,7 +65,7 @@ export const tvTransport = {
     if (proto === 'cast') {
       const res = await parityBridge.castUrlToChromecast(controlUrl, mediaUrl, title, {
         posterUrl: opts?.posterUrl,
-        streamMode: streamMode === 'direct' ? 'auto' : streamMode,
+        streamMode,
         startSecs: opts?.startSecs,
         audioMode: opts?.audioMode,
         encoderMode: opts?.encoderMode,
@@ -78,6 +83,53 @@ export const tvTransport = {
         detail: res.detail,
         protocol: 'cast',
         hls_session_id: res.hls_session_id || undefined,
+      };
+    }
+    if (proto === 'kodi') {
+      if (streamMode === 'hls') {
+        const hls = await parityBridge.hlsStartRemux({
+          media_url: mediaUrl,
+          seek_secs: opts?.startSecs && opts.startSecs >= 5 ? Math.floor(opts.startSecs) : 0,
+          audio_idx: 0,
+          aspect_mode: 'fit',
+          force_h264_1080p: opts?.videoMode === 'always',
+          audio_mode: opts?.audioMode ?? getLegacyTvAudioMode(),
+          encoder_mode: opts?.encoderMode ?? getLegacyTvEncoderMode(),
+          is_samsung: false,
+          owner_key: controlUrl,
+        });
+        try {
+          await parityBridge.kodiUrl(controlUrl, hls.playlist_url, title);
+        } catch (err) {
+          await parityBridge.hlsStopRemux(hls.session_id);
+          throw err;
+        }
+        return {
+          mode: 'hls',
+          remux_active: true,
+          start_secs: hls.start_secs,
+          duration_secs: 0,
+          video_transcode: hls.encoder !== 'copy',
+          is_hdr: false,
+          tonemapped: false,
+          audio_plan: hls.audio_plan,
+          detail: `Kodi HLS · video=${hls.encoder} · audio=${hls.audio_plan}`,
+          protocol: 'kodi',
+          hls_session_id: hls.session_id,
+        };
+      }
+      await parityBridge.kodiUrl(controlUrl, mediaUrl, title);
+      return {
+        mode: 'direct',
+        remux_active: false,
+        start_secs: 0,
+        duration_secs: 0,
+        video_transcode: false,
+        is_hdr: false,
+        tonemapped: false,
+        audio_plan: 'direct',
+        detail: 'Kodi HTTP JSON-RPC · direct',
+        protocol: 'kodi',
       };
     }
     if (streamMode === 'hls') {
@@ -124,16 +176,22 @@ export const tvTransport = {
   },
 
   async control(controlUrl: string, action: 'play' | 'pause' | 'stop', protocol?: TvProtocol): Promise<void> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast') {
       await parityBridge.castControl(controlUrl, action);
+    } else if (proto === 'kodi') {
+      await parityBridge.kodiControl(controlUrl, action);
     } else {
       await parityBridge.controlTv(controlUrl, action);
     }
   },
 
   async getPosition(controlUrl: string, protocol?: TvProtocol): Promise<DlnaPositionInfo & { castVolume?: DlnaVolumeInfo }> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
-      const st = await parityBridge.castGetStatus(controlUrl);
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast' || proto === 'kodi') {
+      const st = proto === 'kodi'
+        ? await parityBridge.kodiGetStatus(controlUrl)
+        : await parityBridge.castGetStatus(controlUrl);
       return {
         transport_state: st.transport_state,
         rel_time_secs: st.rel_time_secs,
@@ -152,32 +210,44 @@ export const tvTransport = {
   },
 
   async seek(controlUrl: string, targetSecs: number, protocol?: TvProtocol): Promise<void> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast') {
       await parityBridge.castSeek(controlUrl, targetSecs);
+    } else if (proto === 'kodi') {
+      await parityBridge.kodiSeek(controlUrl, targetSecs);
     } else {
       await parityBridge.dlnaSeek(controlUrl, targetSecs);
     }
   },
 
   async getVolume(controlUrl: string, renderingControlUrl: string, protocol?: TvProtocol): Promise<DlnaVolumeInfo> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
-      const st = await parityBridge.castGetStatus(controlUrl);
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast' || proto === 'kodi') {
+      const st = proto === 'kodi'
+        ? await parityBridge.kodiGetStatus(controlUrl)
+        : await parityBridge.castGetStatus(controlUrl);
       return { supported: st.volume_supported, volume: st.volume, muted: st.muted };
     }
     return parityBridge.dlnaGetVolume(renderingControlUrl);
   },
 
   async setVolume(controlUrl: string, renderingControlUrl: string, volume: number, protocol?: TvProtocol): Promise<void> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast') {
       await parityBridge.castSetVolume(controlUrl, volume);
+    } else if (proto === 'kodi') {
+      await parityBridge.kodiSetVolume(controlUrl, volume);
     } else {
       await parityBridge.dlnaSetVolume(renderingControlUrl, volume);
     }
   },
 
   async setMute(controlUrl: string, renderingControlUrl: string, muted: boolean, protocol?: TvProtocol): Promise<void> {
-    if (detectTvProtocol(controlUrl, protocol) === 'cast') {
+    const proto = detectTvProtocol(controlUrl, protocol);
+    if (proto === 'cast') {
       await parityBridge.castSetMute(controlUrl, muted);
+    } else if (proto === 'kodi') {
+      await parityBridge.kodiSetMute(controlUrl, muted);
     } else {
       await parityBridge.dlnaSetMute(renderingControlUrl, muted);
     }
@@ -213,11 +283,37 @@ export const tvTransport = {
         audioMode: opts.audioMode,
         encoderMode: opts.encoderMode,
         forceH264: opts.videoH264,
+        aspectMode: opts.aspectMode,
       });
       return {
         hlsSessionId: res.hls_session_id || undefined,
         detail: res.detail,
         mode: res.mode === 'hls' ? 'hls' : 'mpegts',
+      };
+    }
+    if (proto === 'kodi') {
+      const hls = await parityBridge.hlsStartRemux({
+        media_url: opts.mediaUrl,
+        seek_secs: Math.max(0, Math.floor(opts.seekSecs)),
+        audio_idx: opts.audioIdx,
+        audio_codec: opts.audioCodec,
+        aspect_mode: opts.aspectMode,
+        force_h264_1080p: opts.videoH264,
+        audio_mode: opts.audioMode,
+        encoder_mode: opts.encoderMode,
+        is_samsung: false,
+        owner_key: opts.controlUrl,
+      });
+      try {
+        await parityBridge.kodiUrl(opts.controlUrl, hls.playlist_url, opts.title);
+      } catch (err) {
+        await parityBridge.hlsStopRemux(hls.session_id);
+        throw err;
+      }
+      return {
+        hlsSessionId: hls.session_id,
+        detail: `Kodi HLS · video=${hls.encoder} · audio=${hls.audio_plan}`,
+        mode: 'hls',
       };
     }
     if (opts.streamMode === 'hls') {

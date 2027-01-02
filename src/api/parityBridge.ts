@@ -31,7 +31,7 @@ export interface DlnaTvDevice {
   connection_manager_url?: string;
   is_legacy_tv?: boolean;
   is_samsung?: boolean;
-  protocol?: 'dlna' | 'cast';
+  protocol?: 'dlna' | 'cast' | 'kodi';
   cast_port?: number;
 }
 
@@ -74,7 +74,7 @@ export interface DlnaCachedTv {
   host_ip?: string;
   is_legacy_tv?: boolean;
   is_samsung?: boolean;
-  protocol?: 'dlna' | 'cast';
+  protocol?: 'dlna' | 'cast' | 'kodi';
   cast_port?: number;
   cachedAt: number;
 }
@@ -196,7 +196,7 @@ export interface DlnaRemoteSession {
   initialRemuxActive?: boolean;
   initialOffsetSecs?: number;
   initialDurationSecs?: number;
-  protocol?: 'dlna' | 'cast';
+  protocol?: 'dlna' | 'cast' | 'kodi';
   streamMode?: TvStreamMode;
   hlsSessionId?: string;
   initialCastDetail?: string;
@@ -214,7 +214,7 @@ export interface DlnaCastResult {
   tonemapped?: boolean;
   audio_plan: string;
   detail: string;
-  protocol?: 'dlna' | 'cast';
+  protocol?: 'dlna' | 'cast' | 'kodi';
   hls_session_id?: string;
 }
 
@@ -447,7 +447,13 @@ export function saveCachedDlnaTv(dev: DlnaTvDevice): void {
       host_ip: dev.host_ip,
       is_legacy_tv: flags.isLegacyTv,
       is_samsung: flags.isSamsung,
-      protocol: dev.protocol || (dev.control_url.startsWith('cast://') ? 'cast' : 'dlna'),
+      protocol:
+        dev.protocol ||
+        (dev.control_url.startsWith('cast://')
+          ? 'cast'
+          : dev.control_url.startsWith('kodi://')
+            ? 'kodi'
+            : 'dlna'),
       cast_port: dev.cast_port ?? 0,
       cachedAt: Date.now(),
     };
@@ -817,9 +823,15 @@ export const parityBridge = {
   },
   async probeTvByIp(ip: string, port?: number): Promise<DlnaTvDevice> {
     const dev = await invokeTauri<DlnaTvDevice>('tv_probe_ip', { ip, port: port ?? null });
+    const proto: 'dlna' | 'cast' | 'kodi' =
+      dev.protocol === 'kodi' || dev.control_url.startsWith('kodi://')
+        ? 'kodi'
+        : dev.protocol === 'cast' || dev.control_url.startsWith('cast://')
+          ? 'cast'
+          : 'dlna';
     const normalized: DlnaTvDevice = {
       ...dev,
-      protocol: dev.protocol === 'cast' || dev.control_url.startsWith('cast://') ? 'cast' : 'dlna',
+      protocol: proto,
     };
     saveCachedDlnaTv(normalized);
     return normalized;
@@ -837,6 +849,7 @@ export const parityBridge = {
       audioMode?: LegacyTvAudioMode;
       encoderMode?: LegacyTvEncoderMode;
       forceH264?: boolean;
+      aspectMode?: DlnaAspectMode;
     }
   ): Promise<{
     mode: string;
@@ -860,6 +873,7 @@ export const parityBridge = {
       audioMode: opts?.audioMode ?? null,
       encoderMode: opts?.encoderMode ?? null,
       forceH264: opts?.forceH264 ?? false,
+      aspectMode: opts?.aspectMode ?? null,
     });
   },
   async castControl(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
@@ -876,6 +890,24 @@ export const parityBridge = {
   },
   async castSetMute(controlUrl: string, muted: boolean): Promise<void> {
     await invokeTauri('cast_set_mute', { controlUrl, muted });
+  },
+  async kodiUrl(controlUrl: string, mediaUrl: string, title: string): Promise<string> {
+    return invokeTauri<string>('kodi_url', { controlUrl, mediaUrl, title });
+  },
+  async kodiControl(controlUrl: string, action: 'play' | 'pause' | 'stop'): Promise<void> {
+    await invokeTauri('kodi_control', { controlUrl, action });
+  },
+  async kodiSeek(controlUrl: string, targetSecs: number): Promise<void> {
+    await invokeTauri('kodi_seek', { controlUrl, targetSecs: Math.max(0, Math.floor(targetSecs)) });
+  },
+  async kodiGetStatus(controlUrl: string): Promise<CastStatusInfo> {
+    return invokeTauri<CastStatusInfo>('kodi_get_status_cmd', { controlUrl });
+  },
+  async kodiSetVolume(controlUrl: string, volume: number): Promise<void> {
+    await invokeTauri('kodi_set_volume_cmd', { controlUrl, volume: Math.max(0, Math.min(100, Math.round(volume))) });
+  },
+  async kodiSetMute(controlUrl: string, muted: boolean): Promise<void> {
+    await invokeTauri('kodi_set_mute_cmd', { controlUrl, muted });
   },
   async hlsStartRemux(params: {
     media_url: string;

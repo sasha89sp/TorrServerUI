@@ -111,6 +111,7 @@ pub async fn dlna_self_check(
 
     let mut bridge_echo_ok = false;
     let mut bridge_echo_ms = 0u64;
+    let mut bridge_lan_ok = true;
     if bridge_running {
         let echo_t0 = Instant::now();
         if let Ok(cli) = reqwest::Client::builder()
@@ -123,6 +124,10 @@ pub async fn dlna_self_check(
                 bridge_echo_ok = resp.status().is_success();
                 bridge_echo_ms = echo_t0.elapsed().as_millis() as u64;
             }
+            if bridge_echo_ok && !lan_is_virtual && lan_ip != "127.0.0.1" {
+                let lan_echo_url = format!("http://{lan_ip}:{bridge_port}/echo");
+                bridge_lan_ok = matches!(cli.get(&lan_echo_url).send().await, Ok(r) if r.status().is_success());
+            }
         }
     }
 
@@ -134,6 +139,8 @@ pub async fn dlna_self_check(
 
     let ctrl = control_url.unwrap_or_default().trim().to_string();
     let is_dlna_http = ctrl.starts_with("http://") || ctrl.starts_with("https://");
+    let is_cast = ctrl.starts_with("cast://");
+    let is_kodi = ctrl.starts_with("kodi://");
     let mut tv_reachable = false;
     let mut tv_transport_state = String::new();
     let mut protocol_caps: Option<DlnaProtocolCaps> = None;
@@ -156,12 +163,71 @@ pub async fn dlna_self_check(
         )
         .await;
         protocol_caps = Some(caps);
+    } else if is_cast {
+        match tokio::time::timeout(
+            Duration::from_millis(2600),
+            crate::backend::cast_client::cast_get_status(&ctrl),
+        )
+        .await
+        {
+            Ok(Ok(st)) => {
+                tv_reachable = true;
+                tv_transport_state = st.transport_state;
+            }
+            Ok(Err(err)) => {
+                tv_transport_state = err;
+            }
+            Err(_) => {
+                tv_transport_state = "Таймаут Cast (:8009)".to_string();
+            }
+        }
+    } else if is_kodi {
+        match tokio::time::timeout(
+            Duration::from_millis(2400),
+            crate::backend::kodi_client::kodi_get_status(&ctrl),
+        )
+        .await
+        {
+            Ok(Ok(st)) => {
+                tv_reachable = true;
+                tv_transport_state = st.transport_state;
+            }
+            Ok(Err(err)) => {
+                tv_transport_state = err;
+            }
+            Err(_) => {
+                tv_transport_state = "Таймаут Kodi (:8080)".to_string();
+            }
+        }
     }
 
     let legacy_flag = is_legacy_tv.unwrap_or(false);
     let samsung_flag = is_samsung.unwrap_or(false);
-    let (rec_mode, mut recommendations) =
+    let (mut rec_mode, mut recommendations) =
         recommend_tv_mode(protocol_caps.as_ref(), legacy_flag, samsung_flag, ffmpeg_found);
+    if is_cast {
+        rec_mode = if ffmpeg_found { "hls" } else { "direct" };
+        if tv_reachable {
+            recommendations.push(
+                "Google Cast / AirScreen на связи: MP4 идёт напрямую, а MKV/HEVC/AC3 автоматически перекодируются в HLS.".to_string(),
+            );
+        } else {
+            recommendations.push(
+                "Cast (:8009) не отвечает: откройте AirScreen / CastReceiver на ТВ и проверьте общую сеть Wi-Fi.".to_string(),
+            );
+        }
+    } else if is_kodi {
+        rec_mode = "direct";
+        if tv_reachable {
+            recommendations.push(
+                "Kodi JSON-RPC на связи: MKV, HEVC, AC3 и DTS работают напрямую в режиме Direct.".to_string(),
+            );
+        } else {
+            recommendations.push(
+                "Kodi (:8080) не отвечает: проверьте «Настройки → Службы → Управление → Разрешить управление по HTTP» (без пароля).".to_string(),
+            );
+        }
+    }
 
     if lan_is_virtual {
         recommendations.push(
@@ -171,6 +237,10 @@ pub async fn dlna_self_check(
     if !bridge_running || !bridge_echo_ok {
         recommendations.push(
             format!("LAN-мост :{bridge_port} не отвечает локально — включите «Smart LAN Bridge» в настройках."),
+        );
+    } else if !bridge_lan_ok {
+        recommendations.push(
+            format!("Локальный порт {lan_ip}:{bridge_port} недоступен: разрешите входящие подключения для AsrX в Брандмауэре Windows / сети."),
         );
     }
     if !ffmpeg_found {
@@ -193,13 +263,9 @@ pub async fn dlna_self_check(
             );
         }
     }
-    if !is_dlna_http && !ctrl.is_empty() && ctrl.starts_with("cast://") {
+    if ctrl.is_empty() {
         recommendations.push(
-            "Выбран Chromecast (Cast v2). Проверка GetProtocolInfo относится только к DLNA-телевизорам.".to_string(),
-        );
-    } else if ctrl.is_empty() {
-        recommendations.push(
-            "Сначала нажмите «Найти ТВ» и выберите телевизор для проверки его кодеков.".to_string(),
+            "Сначала нажмите «Найти ТВ» и выберите телевизор (или подключите по IP).".to_string(),
         );
     }
 
@@ -210,7 +276,7 @@ pub async fn dlna_self_check(
         physical_ifaces,
         bridge_running,
         bridge_url,
-        bridge_echo_ok,
+        bridge_echo_ok: bridge_echo_ok && bridge_lan_ok,
         bridge_echo_ms,
         ffmpeg_found,
         ffmpeg_path,
@@ -222,7 +288,8 @@ pub async fn dlna_self_check(
     };
 
     let ms = t0.elapsed().as_millis() as u64;
-    let level = if report.bridge_echo_ok && !report.lan_is_virtual && (!is_dlna_http || report.tv_reachable) {
+    let has_tv_target = is_dlna_http || is_cast || is_kodi;
+    let level = if report.bridge_echo_ok && !report.lan_is_virtual && (!has_tv_target || report.tv_reachable) {
         "ok"
     } else {
         "warn"
@@ -236,17 +303,17 @@ pub async fn dlna_self_check(
                 "no_sink".to_string()
             }
         })
-        .unwrap_or_else(|| "skipped".to_string());
+        .unwrap_or_else(|| if is_cast { "cast_v2".to_string() } else if is_kodi { "kodi_rpc".to_string() } else { "skipped".to_string() });
     emit_activity(
         &app,
         &backend.userdata_dir,
         "Smart TV",
         level,
-        "Самопроверка DLNA завершена",
+        "Самопроверка ТВ завершена",
         &format!(
-            "lan={lan_ip} (virt={lan_is_virtual}, pref={lan_preferred}) | bridge={bridge_running}/echo={bridge_echo_ok}({bridge_echo_ms}ms) | ffmpeg={ffmpeg_found} | tv={tv_reachable}({tv_transport_state}) | {caps_lbl} | rec={rec_mode}"
+            "lan={lan_ip} (virt={lan_is_virtual}, pref={lan_preferred}) | bridge={bridge_running}/echo={bridge_echo_ok}/lan={bridge_lan_ok}({bridge_echo_ms}ms) | ffmpeg={ffmpeg_found} | tv={tv_reachable}({tv_transport_state}) | {caps_lbl} | rec={rec_mode}"
         ),
-        "DLNA SelfCheck",
+        "TV SelfCheck",
         ms,
         None,
     );

@@ -1,8 +1,15 @@
 project: AsrX
-version: "1.7.28"
+version: "1.7.29"
 current_stage: 8
 last_updated: "2027-01-02"
 next_action: >
+  v1.7.29 (Полная реализация пункта №2: Kodi JSON-RPC + усиленный IP-зонд BubbleUPnP/DLNA + улучшения Cast/HLS/Self-Check + фронтенд ТВ):
+  1) `kodi_client.rs`, `commands_kodi.rs`, `lib.rs`: нативная поддержка Kodi HTTP JSON-RPC (`:8080`, `kodi://ip:port`) — probe, load (direct/HLS), play/pause/stop, seek, get_status, volume/mute.
+  2) `net_lan.rs`, `dlna_ssdp.rs`, `commands_tv_probe.rs`, `cast_discovery.rs`: `parse_lan_ip_and_port` (`IP[:port]`), 2-проходный unicast SSDP + параллельный JoinSet HTTP-опрос BubbleUPnP/DLNA (`:58645`, `:49152`, `:49153`, `:9197`, `:1528`, DIAL `:8008`), маршрутизация `tv_probe_ip` по Kodi/Cast/DLNA.
+  3) `cast_client.rs`, `commands_cast.rs`, `commands_dlna_diag.rs`: мягкий `extract_receiver_app` + retry `GET_STATUS` после `LAUNCH` для AirScreen/CastReceiver, подробный `LOAD_FAILED`, pre-probe видео/аудио в `cast_url` (`auto` → HLS H.264/AAC/tone-map при сохранении явного `direct`), `dlna_self_check` с проверкой LAN `:8091/echo` и живым статусом `cast://`/`kodi://`.
+  4) `parityBridge.ts`, `tvTransport.ts`, `useDlnaRemote.ts`, `TvQuickPopover.tsx`, `DownloadsLampaPanel.tsx`, `DownloadsInspectorTabs.tsx`, `App.tsx`: интеграция `kodi` во все списки/пульт/настройки, автооткат `Direct/Авто → HLS` для Cast и Kodi, живой статус и «Тест ТВ» для всех протоколов, шпаргалка «Как подключить ТВ без Лампы?».
+  5) Версия `1.7.28 → 1.7.29` синхронизирована во всех файлах, `CHANGELOG.md` и `HANDOFF.yaml`.
+  Следующий шаг: запушить `v1.7.29` в GitHub для проверки сборки Rust CI и протестировать на Яндекс ТВ / Android TV с BubbleUPnP, Kodi (:8080 без пароля) или AirScreen/CastReceiver.
   v1.7.28 (Фикс сборки Rust `tv_probe_ip` → `dlna_cast::tv_http_client()`):
   1) `commands_cast.rs`: заменён несуществующий `&backend.direct_http` на `crate::backend::dlna_cast::tv_http_client()`.
   2) Версия `1.7.27 → 1.7.28` синхронизирована во всех файлах, `CHANGELOG.md` и `HANDOFF.yaml`.

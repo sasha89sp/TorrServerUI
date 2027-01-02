@@ -8,8 +8,7 @@ use crate::backend::activity::emit_activity;
 use crate::backend::cast_client::{
     cast_control_media, cast_load_media, cast_seek_media, CastStatusInfo,
 };
-use crate::backend::cast_discovery::{discover_cast_devices, probe_cast_device_by_ip};
-use crate::backend::dlna_cast::{send_set_uri_and_play, stop_and_wait_ready, DlnaTvDevice};
+use crate::backend::dlna_cast::{send_set_uri_and_play, stop_and_wait_ready};
 use crate::backend::lan_bridge_http::guess_mime_from_url;
 use crate::backend::net_lan::{detect_lan_ip_fast, rewrite_loopback_to_lan};
 use crate::backend::tv_remux_hls::{start_hls_session, stop_hls_session, HlsRemuxParams, HlsSessionInfo};
@@ -61,157 +60,6 @@ pub struct CastLoadResult {
     pub detail: String,
 }
 
-#[tauri::command]
-pub async fn cast_discover_tvs(
-    app: AppHandle,
-    backend: State<'_, Arc<BackendState>>,
-    timeout_ms: Option<u64>,
-) -> Result<Vec<DlnaTvDevice>, String> {
-    let t0 = std::time::Instant::now();
-    let eff_timeout = timeout_ms.unwrap_or(2400);
-    let (devs, stats) = discover_cast_devices(eff_timeout).await;
-    let ms = t0.elapsed().as_millis() as u64;
-    let ifaces = crate::backend::net_lan::detect_physical_lan_ipv4s();
-    let ifaces_str = if ifaces.is_empty() {
-        "none".to_string()
-    } else {
-        ifaces.iter().map(|ip| ip.to_string()).collect::<Vec<_>>().join(", ")
-    };
-    let peers_str = if stats.peer_diag.is_empty() {
-        String::new()
-    } else {
-        format!(" | peers=[{}]", stats.peer_diag.join(", "))
-    };
-    if devs.is_empty() {
-        emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "info",
-            "Cast-поиск: устройства не найдены",
-            &format!(
-                "timeout={eff_timeout}ms | LAN={ifaces_str} | sockets={} replies={}{peers_str}",
-                stats.sockets, stats.replies
-            ),
-            "mDNS Cast",
-            ms,
-            None,
-        );
-    } else {
-        let names = devs
-            .iter()
-            .take(5)
-            .map(|d| format!("{} ({}:{})", d.name, d.host_ip, d.cast_port))
-            .collect::<Vec<_>>()
-            .join(", ");
-        emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "ok",
-            &format!("Cast-поиск: найдено {}", devs.len()),
-            &format!("LAN={ifaces_str} | {names}{peers_str}"),
-            "mDNS Cast",
-            ms,
-            None,
-        );
-    }
-    Ok(devs)
-}
-
-#[tauri::command]
-pub async fn cast_probe_ip(
-    app: AppHandle,
-    backend: State<'_, Arc<BackendState>>,
-    ip: String,
-    port: Option<u16>,
-) -> Result<DlnaTvDevice, String> {
-    let t0 = std::time::Instant::now();
-    let res = probe_cast_device_by_ip(&ip, port).await;
-    let ms = t0.elapsed().as_millis() as u64;
-    match &res {
-        Ok(dev) => emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "ok",
-            "Chromecast добавлен по IP",
-            &format!("{} ({}:{}) · {}", dev.name, dev.host_ip, dev.cast_port, dev.model),
-            "Cast Probe",
-            ms,
-            None,
-        ),
-        Err(err) => emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "warn",
-            "Chromecast по IP не найден",
-            &format!("{ip}: {err}"),
-            "Cast Probe",
-            ms,
-            None,
-        ),
-    };
-    res
-}
-
-#[tauri::command]
-pub async fn tv_probe_ip(
-    app: AppHandle,
-    backend: State<'_, Arc<BackendState>>,
-    ip: String,
-    port: Option<u16>,
-) -> Result<DlnaTvDevice, String> {
-    let t0 = std::time::Instant::now();
-    if let Ok(dev) = probe_cast_device_by_ip(&ip, port).await {
-        let ms = t0.elapsed().as_millis() as u64;
-        emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "ok",
-            "ТВ добавлен по IP (Cast)",
-            &format!("{} ({}:{}) · {}", dev.name, dev.host_ip, dev.cast_port, dev.model),
-            "TV Probe",
-            ms,
-            None,
-        );
-        return Ok(dev);
-    }
-    let res = crate::backend::dlna_ssdp::probe_dlna_device_by_ip(
-        crate::backend::dlna_cast::tv_http_client(),
-        &ip,
-    )
-    .await;
-    let ms = t0.elapsed().as_millis() as u64;
-    match &res {
-        Ok(dev) => emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "ok",
-            "ТВ добавлен по IP (DLNA)",
-            &format!("{} ({}) · {}", dev.name, dev.host_ip, dev.model),
-            "TV Probe",
-            ms,
-            None,
-        ),
-        Err(err) => emit_activity(
-            &app,
-            &backend.userdata_dir,
-            "Smart TV",
-            "warn",
-            "ТВ по IP не найден",
-            &format!("{ip}: {err}"),
-            "TV Probe",
-            ms,
-            None,
-        ),
-    };
-    res
-}
-
 fn should_use_hls_for_cast(media_url: &str, stream_mode: &str) -> bool {
     match stream_mode.trim().to_ascii_lowercase().as_str() {
         "hls" => true,
@@ -244,28 +92,82 @@ pub async fn cast_url(
     audio_mode: Option<String>,
     encoder_mode: Option<String>,
     force_h264: Option<bool>,
+    aspect_mode: Option<String>,
 ) -> Result<CastLoadResult, String> {
     let t0 = std::time::Instant::now();
     let lan_ip = detect_lan_ip_fast();
     let effective_url = rewrite_loopback_to_lan(&media_url, &lan_ip);
     let mode_pref = stream_mode.unwrap_or_else(|| "auto".to_string());
+    let mode_low = mode_pref.trim().to_ascii_lowercase();
     let ss = start_secs.unwrap_or(0);
     let remux_allowed = crate::backend::lan_security::is_allowed_remux_url(&effective_url);
+    let is_already_hls = effective_url.to_ascii_lowercase().contains(".m3u8");
+
+    let probed = if remux_allowed && !is_already_hls && mode_low != "direct" {
+        let dir = backend.userdata_dir.clone();
+        let u_c = effective_url.clone();
+        tokio::task::spawn_blocking(move || crate::backend::tv_remux::probe_tv_audio_tracks(&dir, &u_c))
+            .await
+            .ok()
+    } else {
+        None
+    };
+
+    let probed_audio_idx = audio_idx.unwrap_or(0);
+    let probed_audio = probed
+        .as_ref()
+        .and_then(|p| p.tracks.iter().find(|t| t.index == probed_audio_idx).or_else(|| p.tracks.first()))
+        .map(|t| t.codec.clone())
+        .unwrap_or_default();
+    let eff_audio_codec = audio_codec
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(probed_audio);
+    let audio_base = eff_audio_codec
+        .trim()
+        .to_ascii_lowercase()
+        .split(|c: char| c.is_whitespace() || c == '(' || c == '/')
+        .next()
+        .unwrap_or("")
+        .to_string();
+    let audio_needs_cast_aac = !audio_base.is_empty() && !matches!(audio_base.as_str(), "aac" | "mp3" | "opus");
+    let probed_video = probed.as_ref().and_then(|p| p.video.as_ref());
+    let video_needs_h264 = probed_video.map(|v| v.needs_legacy_transcode).unwrap_or(false);
+    let is_hdr = probed_video.map(|v| v.is_hdr).unwrap_or(false);
+
     let use_hls = remux_allowed
-        && !effective_url.to_ascii_lowercase().contains(".m3u8")
-        && should_use_hls_for_cast(&effective_url, &mode_pref);
+        && !is_already_hls
+        && (should_use_hls_for_cast(&effective_url, &mode_pref)
+            || (mode_low == "auto" && (video_needs_h264 || audio_needs_cast_aac)));
 
     let (target_url, content_type, hls_sid, encoder, audio_plan, mode_label) = if use_hls {
         let lan_base = ensure_lan_bridge(&app, &backend).await?;
+        let eff_force_h264 = force_h264.unwrap_or(false) || video_needs_h264;
+        let tonemap_hdr = if eff_force_h264 && is_hdr {
+            if let Some(bin) = crate::backend::tv_remux_video::resolve_ffmpeg_binary(&backend.userdata_dir) {
+                tokio::task::spawn_blocking(move || crate::backend::tv_remux_video::supports_hdr_tonemap(&bin))
+                    .await
+                    .unwrap_or(false)
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        let req_amode = audio_mode.unwrap_or_else(|| "auto".to_string());
+        let eff_amode = if req_amode.trim().eq_ignore_ascii_case("auto") {
+            if audio_base == "aac" { "auto".to_string() } else { "aac".to_string() }
+        } else {
+            req_amode
+        };
         let params = HlsRemuxParams {
             media_url: effective_url.clone(),
             seek_secs: ss,
-            audio_idx: audio_idx.unwrap_or(0),
-            audio_codec: audio_codec.unwrap_or_default(),
-            aspect_mode: "fit".to_string(),
-            force_h264_1080p: force_h264.unwrap_or(false),
-            tonemap_hdr: false,
-            audio_mode: audio_mode.unwrap_or_else(|| "aac".to_string()),
+            audio_idx: probed_audio_idx,
+            audio_codec: eff_audio_codec.clone(),
+            aspect_mode: aspect_mode.unwrap_or_else(|| "fit".to_string()),
+            force_h264_1080p: eff_force_h264,
+            tonemap_hdr,
+            audio_mode: eff_amode,
             encoder_mode: encoder_mode.unwrap_or_else(|| "auto".to_string()),
             is_samsung: false,
             owner_key: control_url.clone(),
@@ -281,7 +183,7 @@ pub async fn cast_url(
         )
     } else {
         let mime = guess_mime_from_url(&effective_url);
-        let eff_mime = if effective_url.to_ascii_lowercase().contains(".m3u8") {
+        let eff_mime = if is_already_hls {
             "application/vnd.apple.mpegurl"
         } else {
             mime

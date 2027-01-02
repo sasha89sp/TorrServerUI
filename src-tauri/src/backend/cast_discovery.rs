@@ -393,14 +393,10 @@ pub async fn discover_cast_devices(timeout_ms: u64) -> (Vec<DlnaTvDevice>, CastD
 
 /// Manual Chromecast probe by IP (bypasses multicast restrictions on Android / strict Wi-Fi routers).
 pub async fn probe_cast_device_by_ip(ip_raw: &str, port: Option<u16>) -> Result<DlnaTvDevice, String> {
-    let ip_str = ip_raw.trim();
-    let ipv4: Ipv4Addr = ip_str
-        .parse()
-        .map_err(|_| format!("Некорректный IPv4-адрес: {ip_str}"))?;
-    if !ipv4.is_private() && !ipv4.is_loopback() {
-        return Err("Допускаются только локальные IP-адреса (192.168/10/172.16)".to_string());
-    }
-    let eff_port = port.unwrap_or(CAST_DEFAULT_PORT);
+    let (ipv4, parsed_port) = crate::backend::net_lan::parse_lan_ip_and_port(ip_raw)?;
+    let ip_s = ipv4.to_string();
+    let ip_str = ip_s.as_str();
+    let eff_port = port.or(parsed_port).unwrap_or(CAST_DEFAULT_PORT);
     let tcp_addr = SocketAddr::from((ipv4, eff_port));
     tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(tcp_addr))
         .await

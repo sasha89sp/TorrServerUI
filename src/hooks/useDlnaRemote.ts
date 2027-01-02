@@ -268,7 +268,7 @@ export function useDlnaRemote(
       })
       .catch(() => undefined);
 
-    if (session.renderingControlUrl || tvProto === 'cast') {
+    if (session.renderingControlUrl || tvProto === 'cast' || tvProto === 'kodi') {
       void tvTransport
         .getVolume(session.controlUrl, session.renderingControlUrl, tvProto)
         .then((v) => {

@@ -413,16 +413,11 @@ pub async fn discover_tvs_with_stats(
     Ok((devices, stats))
 }
 
-/// Probes a specific LAN IPv4 address for a UPnP/DLNA MediaRenderer (via unicast SSDP M-SEARCH
-/// and common renderer XML endpoints) or DIAL presence (for Yandex/Android TV diagnostics).
+/// Probes a specific LAN IPv4 address (optionally `ip:port`) for a UPnP/DLNA MediaRenderer
+/// via 2-pass unicast SSDP M-SEARCH and concurrent common renderer XML endpoints.
 pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<DlnaTvDevice, String> {
-    let ip_str = ip_raw.trim();
-    let ipv4: Ipv4Addr = ip_str
-        .parse()
-        .map_err(|_| format!("Некорректный IPv4-адрес: {ip_str}"))?;
-    if !ipv4.is_private() && !ipv4.is_loopback() {
-        return Err("Допускаются только локальные IP-адреса (192.168/10/172.16)".to_string());
-    }
+    let (ipv4, explicit_port) = crate::backend::net_lan::parse_lan_ip_and_port(ip_raw)?;
+    let ip_str = ipv4.to_string();
 
     let mut candidate_locs: Vec<String> = tokio::task::spawn_blocking(move || {
         let mut locs: Vec<String> = Vec::new();
@@ -431,19 +426,30 @@ pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<Dl
         };
         let _ = sock.set_nonblocking(true);
         let dst = std::net::SocketAddrV4::new(ipv4, 1900);
-        for st in [
+        let sts = [
             "urn:schemas-upnp-org:device:MediaRenderer:1",
             "urn:schemas-upnp-org:service:AVTransport:1",
             "upnp:rootdevice",
-        ] {
-            let msg = format!(
-                "M-SEARCH * HTTP/1.1\r\nHOST: {ipv4}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
-            );
-            let _ = sock.send_to(msg.as_bytes(), dst);
-        }
-        let deadline = Instant::now() + Duration::from_millis(850);
+            "ssdp:all",
+        ];
+        let send_pass = || {
+            for st in sts {
+                let msg = format!(
+                    "M-SEARCH * HTTP/1.1\r\nHOST: {ipv4}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {st}\r\n\r\n"
+                );
+                let _ = sock.send_to(msg.as_bytes(), dst);
+            }
+        };
+        send_pass();
+        let second_pass_at = Instant::now() + Duration::from_millis(160);
+        let mut sent_second = false;
+        let deadline = Instant::now() + Duration::from_millis(1050);
         let mut buf = [0u8; 2048];
         while Instant::now() < deadline {
+            if !sent_second && Instant::now() >= second_pass_at {
+                send_pass();
+                sent_second = true;
+            }
             match sock.recv_from(&mut buf) {
                 Ok((n, _)) => {
                     let text = String::from_utf8_lossy(&buf[..n]);
@@ -458,7 +464,7 @@ pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<Dl
                         }
                     }
                 }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(15)),
                 Err(_) => break,
             }
         }
@@ -467,10 +473,21 @@ pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<Dl
     .await
     .unwrap_or_default();
 
+    if let Some(p) = explicit_port {
+        for path in ["description.xml", "dmr", "dev/desc.xml", "DeviceDescription.xml"] {
+            let u = format!("http://{ip_str}:{p}/{path}");
+            if !candidate_locs.contains(&u) {
+                candidate_locs.push(u);
+            }
+        }
+    }
     for fallback in [
         format!("http://{ip_str}:9197/dmr"),
         format!("http://{ip_str}:1528/dmr"),
         format!("http://{ip_str}:49152/description.xml"),
+        format!("http://{ip_str}:49153/description.xml"),
+        format!("http://{ip_str}:58645/dev/desc.xml"),
+        format!("http://{ip_str}:58645/description.xml"),
         format!("http://{ip_str}:8008/ssdp/device-desc.xml"),
     ] {
         if !candidate_locs.contains(&fallback) {
@@ -478,32 +495,53 @@ pub async fn probe_dlna_device_by_ip(client: &Client, ip_raw: &str) -> Result<Dl
         }
     }
 
+    let mut join_set = JoinSet::new();
+    for (idx, loc) in candidate_locs.into_iter().enumerate() {
+        let cli = client.clone();
+        let ip_c = ip_str.clone();
+        join_set.spawn(async move {
+            let Ok(resp) = cli.get(&loc).timeout(Duration::from_millis(1400)).send().await else {
+                return (idx, None, false);
+            };
+            if !resp.status().is_success() {
+                return (idx, None, false);
+            }
+            let Ok(xml) = resp.text().await else {
+                return (idx, None, false);
+            };
+            if let Some((_, dev)) = parse_renderer_xml(&loc, &ip_c, &xml) {
+                return (idx, Some(dev), false);
+            }
+            let is_dial = loc.contains(":8008/") || xml.to_ascii_lowercase().contains("dial");
+            (idx, None, is_dial)
+        });
+    }
+
+    let mut found_dev: Option<(usize, DlnaTvDevice)> = None;
     let mut dial_detected = false;
-    for loc in candidate_locs {
-        let Ok(resp) = client.get(&loc).timeout(Duration::from_millis(1400)).send().await else {
-            continue;
-        };
-        if !resp.status().is_success() {
-            continue;
+    while let Some(res) = join_set.join_next().await {
+        if let Ok((idx, dev_opt, is_dial)) = res {
+            if is_dial {
+                dial_detected = true;
+            }
+            if let Some(dev) = dev_opt {
+                if found_dev.as_ref().map(|(best, _)| idx < *best).unwrap_or(true) {
+                    found_dev = Some((idx, dev));
+                }
+            }
         }
-        let Ok(xml) = resp.text().await else {
-            continue;
-        };
-        if let Some((_, dev)) = parse_renderer_xml(&loc, ip_str, &xml) {
-            return Ok(dev);
-        }
-        if loc.contains(":8008/") || xml.to_ascii_lowercase().contains("dial") {
-            dial_detected = true;
-        }
+    }
+    if let Some((_, dev)) = found_dev {
+        return Ok(dev);
     }
 
     if dial_detected {
         return Err(format!(
-            "ТВ {ip_str} отвечает по DIAL (:8008), но без DLNA-приёмника и Google Cast (:8009). На YaOS/Яндекс ТВ нужен DLNA-приёмник (BubbleUPnP, Kodi, VLC) или Lampa."
+            "ТВ {ip_str} отвечает по DIAL (:8008), но без DLNA-приёмника и Google Cast (:8009). На YaOS/Яндекс ТВ установите Kodi (вкл. UPnP или HTTP :8080), BubbleUPnP, AirScreen или CastReceiver."
         ));
     }
     Err(format!(
-        "На {ip_str} не найдено ни Chromecast (:8009), ни DLNA-приёмника (AVTransport). Проверьте IP и сеть Wi-Fi."
+        "На {ip_str} не найдено ни Google Cast (:8009), ни DLNA (AVTransport), ни Kodi (:8080). Проверьте IP, Wi-Fi и настройки приёмника."
     ))
 }
 

@@ -94,7 +94,7 @@ function resolveInitialTv(): { url: string; name: string; dev: DlnaTvDevice | nu
   if (prefUrl) {
     return {
       url: prefUrl,
-      name: prefUrl.startsWith('cast://') ? 'Cast ТВ' : 'DLNA ТВ',
+      name: prefUrl.startsWith('cast://') ? 'Cast ТВ' : prefUrl.startsWith('kodi://') ? 'Kodi ТВ' : 'DLNA ТВ',
       dev: null,
     };
   }
@@ -132,11 +132,12 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   const [stopping, setStopping] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [report, setReport] = useState<DlnaSelfCheckReport | null>(() => {
-    if (!initial.url || initial.url.startsWith('cast://')) return null;
+    if (!initial.url) return null;
     const hit = selfCheckCache.get(initial.url);
     return hit && Date.now() - hit.at < SELF_CHECK_CACHE_TTL_MS ? hit.report : null;
   });
   const [showReportDetails, setShowReportDetails] = useState(false);
+  const [showIpGuide, setShowIpGuide] = useState(false);
   const [appliedMode, setAppliedMode] = useState<string | null>(null);
   const autoCheckedUrlRef = useRef<string>('');
 
@@ -312,7 +313,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
     setActiveName(dev.name || 'Smart TV');
     saveCachedDlnaTv(dev);
     setPreferredDlnaTv(dev.control_url, dev);
-    const hit = !dev.control_url.startsWith('cast://') ? selfCheckCache.get(dev.control_url) : undefined;
+    const hit = selfCheckCache.get(dev.control_url);
     setReport(hit && Date.now() - hit.at < SELF_CHECK_CACHE_TTL_MS ? hit.report : null);
     setShowReportDetails(false);
     setCheckError(null);
@@ -355,7 +356,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
     if (!silent) {
       setShowReportDetails((prev) => (report && !force ? !prev : true));
     }
-    if (!force && activeUrl && !activeUrl.startsWith('cast://')) {
+    if (!force && activeUrl) {
       const cached = selfCheckCache.get(activeUrl);
       if (cached && Date.now() - cached.at < SELF_CHECK_CACHE_TTL_MS) {
         setReport(cached.report);
@@ -375,7 +376,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
       activeName || 'авто'
     );
     try {
-      const targetUrl = activeUrl && !activeUrl.startsWith('cast://') ? activeUrl : undefined;
+      const targetUrl = activeUrl || undefined;
       const rep = await parityBridge.dlnaSelfCheck({
         controlUrl: targetUrl,
         connectionManagerUrl: activeDev?.connection_manager_url,
@@ -409,7 +410,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
   }, [activeDev?.connection_manager_url, activeDev?.location, activeName, activeUrl, modeInfo.compat.isLegacyTv, modeInfo.compat.isSamsung, report]);
 
   useEffect(() => {
-    if (!activeUrl || activeUrl.startsWith('cast://') || !tauriBridge.isTauri()) return;
+    if (!activeUrl || !tauriBridge.isTauri()) return;
     if (autoCheckedUrlRef.current === activeUrl) return;
     autoCheckedUrlRef.current = activeUrl;
     void handleRunSelfCheck(true, false);
@@ -426,9 +427,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
       await tvTransport.control(activeUrl, 'stop', activeDev?.protocol);
       onToast('ТВ остановлен');
       logUiAction('Smart TV', 'ok', 'Команда «Стоп ТВ» из поповера', activeName || activeUrl);
-      if (!activeUrl.startsWith('cast://')) {
-        void handleRunSelfCheck(true, true);
-      }
+      void handleRunSelfCheck(true, true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       onToast(`Не удалось остановить ТВ: ${msg}`);
@@ -819,7 +818,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
                   >
                     <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0, textAlign: 'left' }}>
                       <span style={{ fontSize: 11, color: selected ? 'var(--accent)' : 'var(--text)', fontWeight: selected ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 215 }}>
-                        [{dev.protocol === 'cast' ? 'Cast' : 'DLNA'}] {dev.name}
+                        [{dev.protocol === 'cast' ? 'Cast' : dev.protocol === 'kodi' ? 'Kodi' : 'DLNA'}] {dev.name}
                       </span>
                       {(dev.host_ip || dev.model) && (
                         <span className="mono" style={{ fontSize: 9.6, color: 'var(--text-dim)' }}>
@@ -849,7 +848,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
                   void handleProbeByIp();
                 }
               }}
-              placeholder="IP ТВ (напр. 192.168.1.45)"
+              placeholder="IP[:порт] (напр. 192.168.1.45)"
               style={{ flex: 1, minWidth: 0, height: 24, fontSize: 10.4, padding: '0 6px' }}
               aria-label="IP-адрес телевизора"
             />
@@ -859,7 +858,7 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
               disabled={probingIp || !manualIp.trim()}
               style={{ height: 24, padding: '0 8px', fontSize: 10.2 }}
               onClick={() => void handleProbeByIp()}
-              title="Проверить Chromecast (:8009) и DLNA по указанному IP"
+              title="Проверить Chromecast (:8009), DLNA и Kodi (:8080) по указанному IP"
             >
               {probingIp ? '…' : 'По IP'}
             </button>
@@ -869,6 +868,24 @@ export const TvQuickPopover: React.FC<TvQuickPopoverProps> = ({
               {probeIpError}
             </div>
           )}
+          <div style={{ paddingTop: 2 }}>
+            <button
+              type="button"
+              className="vt-ctx-item"
+              style={{ padding: '2px 2px', fontSize: 10, color: 'var(--text-dim)', height: 'auto', width: '100%', justifyContent: 'space-between' }}
+              onClick={() => setShowIpGuide((v) => !v)}
+            >
+              <span>Как подключить ТВ без Лампы?</span>
+              <span>{showIpGuide ? '▲' : '▼'}</span>
+            </button>
+            {showIpGuide && (
+              <div style={{ fontSize: 9.8, color: 'var(--text-muted)', lineHeight: 1.4, padding: '4px 5px', borderRadius: 4, background: 'rgba(255,255,255,0.03)', marginTop: 2 }}>
+                <div><strong>Kodi</strong>: Службы → Управление → «Разрешить управление по HTTP» (порт <span className="mono">8080</span>, без пароля) или UPnP.</div>
+                <div><strong>BubbleUPnP</strong>: просто открыть на ТВ — появится Local Renderer (DLNA).</div>
+                <div><strong>AirScreen / CastReceiver</strong>: запустить на ТВ — примет Cast (<span className="mono">:8009</span>).</div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -2,6 +2,17 @@
 
 Все заметные изменения проекта фиксируются в этом файле. Содержимое встраивается в бинарники `AsrX` через `include_str!` и отображается на экране «О программе».
 
+## [1.7.29] - 2027-01-02
+- **Подключение Android TV / Яндекс ТВ без Lampa (`kodi_client.rs`, `commands_kodi.rs`, `commands_tv_probe.rs`, `cast_client.rs`, `dlna_ssdp.rs`, `net_lan.rs`, `commands_cast.rs`, `commands_dlna_diag.rs`):**
+  - Добавлена нативная поддержка **Kodi HTTP JSON-RPC (`:8080`, без пароля)** — поиск/подключение по IP (`IP:8080`), запуск прямого потока и HLS, пауза/стоп, перемотка, статус и громкость, включая подсказку в интерфейсе при включённом HTTP-пароле.
+  - Расширен зонд **«По IP»** (`parse_lan_ip_and_port`, `tv_probe_ip`, `probe_dlna_device_by_ip`): принимает `IP` и `IP:порт`, выполняет 2-проходный unicast SSDP и параллельный HTTP-опрос типичных DLNA/UPnP-путей (**BubbleUPnP** `:58645`, `:49152`, `:49153`, `:9197`, `:1528`, DIAL `:8008`) + **Cast** (`:8009`) + **Kodi** (`:8080`).
+  - Улучшен **Cast v2** (`cast_client.rs`, `commands_cast.rs`): поддержка ресиверов вроде **AirScreen / CastReceiver** (`transportId` с fallback и повторный `GET_STATUS`), подробная диагностика `LOAD_FAILED` (`reason`/`detailedErrorCode`), pre-probe через `ffprobe` для HEVC/10-bit/HDR/несовместимого аудио в режиме `Авто` → **HLS + H.264 + HDR tone-mapping + AAC** при сохранении явного `Direct`.
+  - В самопроверке `dlna_self_check` добавлена проверка внешнего `http://{lan_ip}:8091/echo` (ловит блокировку брандмауэра Windows) и живой опрос статуса для `cast://` и `kodi://`.
+- **Пульт, поповер и транспорт ТВ (`parityBridge.ts`, `tvTransport.ts`, `useDlnaRemote.ts`, `TvQuickPopover.tsx`, `DownloadsLampaPanel.tsx`, `DownloadsInspectorTabs.tsx`, `App.tsx`):**
+  - В поповере ТВ снят пропуск автопроверки для `Cast`/`Kodi` (статус и кнопка «Тест ТВ» работают для всех протоколов), добавлен бейдж `[Kodi]`, подсказка `IP[:порт]` и сворачиваемая шпаргалка «Как подключить ТВ без Лампы?» (Kodi, BubbleUPnP, AirScreen / CastReceiver).
+  - В `App.tsx` и `tvTransport.ts` убрана принудительная подмена `Direct → Авто` на Cast и добавлен автооткат `Direct/Авто → HLS` для Cast и Kodi.
+- **Версия (`1.7.28 → 1.7.29`):** синхронно повышена во всех файлах проекта и `HANDOFF.yaml`.
+
 ## [1.7.28] - 2027-01-02
 - **Исправление сборки Rust (`commands_cast.rs`):** в команде `tv_probe_ip` клиент `&backend.direct_http` заменён на `dlna_cast::tv_http_client()` (прямой HTTP-клиент без прокси для локальных TV-запросов).
 - **Версия (`1.7.27 → 1.7.28`):** синхронно повышена во всех файлах проекта и `HANDOFF.yaml`.

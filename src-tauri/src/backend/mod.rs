@@ -42,6 +42,7 @@ pub mod hum_types;
 pub mod hum_ytm;
 pub mod hum_ytm_parse;
 pub mod imdb_dataset;
+pub mod kodi_client;
 pub mod lampa_sync_js;
 pub mod lan_axum_helpers;
 pub mod lan_bridge;
@@ -179,7 +180,7 @@ impl BackendState {
         let http = Client::builder()
             .timeout(Duration::from_secs(12))
             .connect_timeout(Duration::from_secs(5))
-            .user_agent("AsrX/1.7.28 (Tauri v2)")
+            .user_agent("AsrX/1.7.29 (Tauri v2)")
             .build()
             .unwrap_or_else(|_| Client::new());
 

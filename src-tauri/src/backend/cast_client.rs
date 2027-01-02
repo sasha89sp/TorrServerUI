@@ -298,15 +298,27 @@ fn extract_receiver_app(val: &Value) -> (Option<String>, u8, bool) {
         .and_then(|v| v.get("muted"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let tid = status
+    let apps = status
         .and_then(|s| s.get("applications"))
-        .and_then(|a| a.as_array())
-        .and_then(|arr| {
-            arr.iter()
-                .find(|app| app.get("appId").and_then(|v| v.as_str()) == Some(DEFAULT_MEDIA_RECEIVER))
-                .and_then(|app| app.get("transportId").and_then(|v| v.as_str()))
-                .map(str::to_string)
-        });
+        .and_then(|a| a.as_array());
+    let tid = apps.and_then(|arr| {
+        arr.iter()
+            .find(|app| app.get("appId").and_then(|v| v.as_str()) == Some(DEFAULT_MEDIA_RECEIVER))
+            .or_else(|| {
+                arr.iter().find(|app| {
+                    let aid = app.get("appId").and_then(|v| v.as_str()).unwrap_or("");
+                    aid != "E8C28D3C"
+                        && aid != "00000000"
+                        && app
+                            .get("transportId")
+                            .and_then(|v| v.as_str())
+                            .map(|t| !t.trim().is_empty())
+                            .unwrap_or(false)
+                })
+            })
+            .and_then(|app| app.get("transportId").and_then(|v| v.as_str()))
+            .map(str::to_string)
+    });
     (tid, vol, muted)
 }
 
@@ -339,9 +351,17 @@ pub async fn cast_load_media(
         )
         .await?;
         let launch_val = wait_for_json(&mut s, NS_RCV, Some(launch_rid), 7000).await?;
-        extract_receiver_app(&launch_val)
-            .0
-            .ok_or_else(|| "Chromecast не запустил Default Media Receiver".to_string())?
+        let mut launched_tid = extract_receiver_app(&launch_val).0;
+        if launched_tid.is_none() {
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            let retry_rid = next_req_id();
+            if send_msg(&mut s, RECEIVER_ID, NS_RCV, &json!({ "type": "GET_STATUS", "requestId": retry_rid }).to_string()).await.is_ok() {
+                if let Ok(retry_val) = wait_for_json(&mut s, NS_RCV, Some(retry_rid), 2500).await {
+                    launched_tid = extract_receiver_app(&retry_val).0;
+                }
+            }
+        }
+        launched_tid.ok_or_else(|| "Chromecast/AirScreen не запустил медиа-приёмник".to_string())?
     };
 
     send_msg(&mut s, &tid, NS_CONN, r#"{"type":"CONNECT"}"#).await?;
@@ -365,9 +385,19 @@ pub async fn cast_load_media(
     });
     send_msg(&mut s, &tid, NS_MEDIA, &load_payload.to_string()).await?;
     let resp = wait_for_json(&mut s, NS_MEDIA, Some(load_rid), 7500).await?;
-    if resp.get("type").and_then(|v| v.as_str()) == Some("LOAD_FAILED") {
-        let reason = resp.get("reason").and_then(|v| v.as_str()).unwrap_or("LOAD_FAILED");
-        return Err(format!("Chromecast отклонил поток ({reason})"));
+    let resp_type = resp.get("type").and_then(|v| v.as_str()).unwrap_or("");
+    if resp_type == "LOAD_FAILED" || resp_type == "INVALID_REQUEST" {
+        let reason = resp
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .or_else(|| resp.get("errorDescription").and_then(|v| v.as_str()))
+            .unwrap_or(resp_type);
+        let code = resp
+            .get("detailedErrorCode")
+            .and_then(|v| v.as_u64())
+            .map(|c| format!(" #{c}"))
+            .unwrap_or_default();
+        return Err(format!("Cast отклонил поток ({reason}{code})"));
     }
     let msid = resp
         .get("status")

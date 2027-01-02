@@ -8,6 +8,7 @@ pub mod commands_cast;
 pub mod commands_dlna_diag;
 pub mod commands_extra;
 pub mod commands_hum;
+pub mod commands_kodi;
 pub mod commands_libreget;
 pub mod commands_media;
 pub mod commands_metadata;
@@ -21,6 +22,7 @@ pub mod commands_system;
 pub mod commands_system_ops;
 pub mod commands_trash;
 pub mod commands_tv;
+pub mod commands_tv_probe;
 pub mod commands_vpn_routes;
 pub mod platform {
     pub mod android_bridge;
@@ -460,9 +462,9 @@ pub fn run() {
             commands_tv::dlna_recast_remux,
             commands_dlna_diag::dlna_get_protocol_info,
             commands_dlna_diag::dlna_self_check,
-            commands_cast::cast_discover_tvs,
-            commands_cast::cast_probe_ip,
-            commands_cast::tv_probe_ip,
+            commands_tv_probe::cast_discover_tvs,
+            commands_tv_probe::cast_probe_ip,
+            commands_tv_probe::tv_probe_ip,
             commands_cast::cast_url,
             commands_cast::cast_control,
             commands_cast::cast_seek,
@@ -472,6 +474,12 @@ pub fn run() {
             commands_cast::hls_start_remux,
             commands_cast::hls_stop_remux,
             commands_cast::dlna_cast_hls,
+            commands_kodi::kodi_url,
+            commands_kodi::kodi_control,
+            commands_kodi::kodi_seek,
+            commands_kodi::kodi_get_status_cmd,
+            commands_kodi::kodi_set_volume_cmd,
+            commands_kodi::kodi_set_mute_cmd,
             commands_tv::load_lampa_tv_prefs,
             commands_tv::save_lampa_tv_prefs,
             commands_tv::refresh_torrent_seeds,

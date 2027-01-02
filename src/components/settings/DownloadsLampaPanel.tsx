@@ -724,7 +724,7 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                         { value: 'auto', label: 'Автовыбор ТВ в сети' },
                         ...tvs.map((t) => ({
                           value: t.control_url,
-                          label: `[${t.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${t.name}${t.model ? ` (${t.model})` : ''}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+                          label: `[${t.protocol === 'cast' ? 'Cast' : t.protocol === 'kodi' ? 'Kodi' : 'DLNA'}] ${t.name}${t.model ? ` (${t.model})` : ''}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
                         })),
                       ]
                     : selectedTvUrl !== 'auto'
@@ -732,7 +732,11 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                           { value: 'auto', label: 'Автовыбор ТВ в сети' },
                           {
                             value: selectedTvUrl,
-                            label: selectedTvUrl.startsWith('cast://') ? 'Сохранённый Cast ТВ' : 'Сохранённый DLNA ТВ',
+                            label: selectedTvUrl.startsWith('cast://')
+                              ? 'Сохранённый Cast ТВ'
+                              : selectedTvUrl.startsWith('kodi://')
+                                ? 'Сохранённый Kodi ТВ'
+                                : 'Сохранённый DLNA ТВ',
                           },
                         ]
                       : [{ value: 'auto', label: 'Автовыбор ТВ в сети' }]
@@ -762,8 +766,8 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                     }
                     onToast(
                       found.length > 0
-                        ? `Найдено ТВ: ${found.map((f) => `[${f.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${f.name}${f.host_ip ? ` (${f.host_ip})` : ''}`).join(', ')}`
-                        : 'Smart TV в локальной сети не найдены (можно добавить Chromecast по IP)'
+                        ? `Найдено ТВ: ${found.map((f) => `[${f.protocol === 'cast' ? 'Cast' : f.protocol === 'kodi' ? 'Kodi' : 'DLNA'}] ${f.name}${f.host_ip ? ` (${f.host_ip})` : ''}`).join(', ')}`
+                        : 'Smart TV в локальной сети не найдены (можно добавить по IP: Cast, DLNA или Kodi)'
                     );
                   } catch (err) {
                     onToast(`Ошибка поиска ТВ: ${err instanceof Error ? err.message : String(err)}`);
@@ -777,34 +781,35 @@ export const DownloadsLampaPanel: React.FC<DownloadsLampaPanelProps> = ({ onToas
                 className="argus-inp mono"
                 value={castIp}
                 onChange={(e) => setCastIp(e.target.value)}
-                placeholder="Cast IP (192.168.1.x)"
-                style={{ width: 138, height: 26, fontSize: 10.8 }}
+                placeholder="IP[:порт] (192.168.1.x)"
+                style={{ width: 148, height: 26, fontSize: 10.8 }}
               />
               <UiButton
                 size="xs"
                 disabled={castProbing || !castIp.trim()}
                 onClick={async () => {
                   if (!tauriBridge.isTauri()) {
-                    onToast('Проверка Chromecast IP доступна в Tauri v2');
+                    onToast('Проверка ТВ по IP доступна в Tauri v2');
                     return;
                   }
                   setCastProbing(true);
                   try {
-                    const dev = await parityBridge.castProbeIp(castIp.trim());
+                    const dev = await parityBridge.probeTvByIp(castIp.trim());
                     setTvs((prev) => [dev, ...prev.filter((t) => t.control_url !== dev.control_url)]);
                     setSelectedTvUrl(dev.control_url);
                     setPreferredDlnaTv(dev.control_url, dev);
                     setTvProfileState(getDlnaTvProfile(dev.control_url) ?? {});
                     setCastIp('');
-                    onToast(`Добавлен Chromecast: ${dev.name} (${dev.host_ip})`);
+                    onToast(`Подключён ТВ: ${dev.name} (${dev.host_ip})`);
                   } catch (err) {
-                    onToast(`Cast IP: ${err instanceof Error ? err.message : String(err)}`);
+                    onToast(`ТВ по IP: ${err instanceof Error ? err.message : String(err)}`);
                   } finally {
                     setCastProbing(false);
                   }
                 }}
+                title="Проверить Cast (:8009), DLNA и Kodi (:8080) по IP[:порт]"
               >
-                {castProbing ? 'Проверка…' : '+ Cast IP'}
+                {castProbing ? 'Проверка…' : '+ По IP'}
               </UiButton>
               <UiButton
                 size="xs"

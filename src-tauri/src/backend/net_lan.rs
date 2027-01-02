@@ -435,6 +435,35 @@ pub fn rewrite_loopback_to_lan(raw_url: &str, lan_ip: &str) -> String {
     trimmed.to_string()
 }
 
+/// Parses `192.168.1.45` or `192.168.1.45:8009` (optionally prefixed with scheme) into a private/loopback IPv4 and optional port.
+pub fn parse_lan_ip_and_port(raw: &str) -> Result<(Ipv4Addr, Option<u16>), String> {
+    let mut s = raw.trim();
+    for prefix in ["http://", "https://", "cast://", "kodi://"] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            s = rest;
+            break;
+        }
+    }
+    let host_port = s.split('/').next().unwrap_or(s).trim();
+    let (ip_s, port_opt) = if let Some((h, p)) = host_port.split_once(':') {
+        let port = p
+            .trim()
+            .parse::<u16>()
+            .ok()
+            .filter(|&v| v > 0);
+        (h.trim(), port)
+    } else {
+        (host_port, None)
+    };
+    let ipv4: Ipv4Addr = ip_s
+        .parse()
+        .map_err(|_| format!("Некорректный IPv4-адрес: {}", raw.trim()))?;
+    if !ipv4.is_private() && !ipv4.is_loopback() {
+        return Err("Допускаются только локальные IP-адреса (192.168/10/172.16)".to_string());
+    }
+    Ok((ipv4, port_opt))
+}
+
 /// Opens a `0.0.0.0:1900` SSDP UDP socket with `SO_REUSEADDR` and `SO_REUSEPORT` (macOS/Linux)
 /// and joins `239.255.255.250` on all detected local LAN IPv4 interfaces.
 pub fn bind_ssdp_multicast_socket() -> Result<tokio::net::UdpSocket, String> {

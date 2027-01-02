@@ -225,7 +225,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
     ];
     return (
       <div className="z6-block" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Smart TV (DLNA / Cast)</div>
+        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Smart TV (DLNA / Cast / Kodi)</div>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           <UiSelect
             compact
@@ -236,10 +236,22 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             }}
             style={{ flex: '1 1 130px' }}
             options={[
-              { value: '', label: tvs.length > 0 ? 'Выберите ТВ…' : tvControlUrl ? (tvControlUrl.startsWith('cast://') ? 'Сохранённый Cast' : 'Сохранённый ТВ') : 'Автовыбор ТВ…' },
+              {
+                value: '',
+                label:
+                  tvs.length > 0
+                    ? 'Выберите ТВ…'
+                    : tvControlUrl
+                      ? tvControlUrl.startsWith('cast://')
+                        ? 'Сохранённый Cast'
+                        : tvControlUrl.startsWith('kodi://')
+                          ? 'Сохранённый Kodi'
+                          : 'Сохранённый ТВ'
+                      : 'Автовыбор ТВ…',
+              },
               ...tvs.map((t) => ({
                 value: t.control_url,
-                label: `[${t.protocol === 'cast' ? 'Cast' : 'DLNA'}] ${t.name}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
+                label: `[${t.protocol === 'cast' ? 'Cast' : t.protocol === 'kodi' ? 'Kodi' : 'DLNA'}] ${t.name}${t.host_ip ? ` · ${t.host_ip}` : ''}`,
               })),
             ]}
           />
@@ -271,7 +283,7 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             className="argus-inp mono"
             value={castIp}
             onChange={(e) => setCastIp(e.target.value)}
-            placeholder="Cast IP (192.168.1.x)"
+            placeholder="IP[:порт] (192.168.1.x)"
             style={{ flex: 1, minWidth: 0, height: 24, fontSize: 10.6 }}
           />
           <UiButton
@@ -279,18 +291,18 @@ export const DownloadsInspectorTabs: React.FC<DownloadsInspectorTabsProps> = ({
             disabled={!castIp.trim()}
             onClick={() => {
               void parityBridge
-                .castProbeIp(castIp.trim())
+                .probeTvByIp(castIp.trim())
                 .then((dev) => {
                   setTvs((prev) => [dev, ...prev.filter((t) => t.control_url !== dev.control_url)]);
                   setTvControlUrl(dev.control_url);
                   setPreferredDlnaTv(dev.control_url, dev);
                   setCastIp('');
-                  onToast(`Добавлен Cast: ${dev.name}`);
+                  onToast(`Подключён ТВ: ${dev.name}`);
                 })
-                .catch((err) => onToast(`Cast IP: ${err instanceof Error ? err.message : String(err)}`));
+                .catch((err) => onToast(`ТВ по IP: ${err instanceof Error ? err.message : String(err)}`));
             }}
           >
-            + Cast
+            + По IP
           </UiButton>
         </div>
 
